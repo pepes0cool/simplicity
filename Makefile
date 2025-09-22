@@ -1,0 +1,23 @@
+createdb:
+	docker exec -it simplicity createdb --username=root --owner=root simplicity
+dropdb:
+	docker exec -it simplicity dropdb simplicity
+postgres:
+	docker run --name simplicity -p 5433:5432 -e POSTGRES_USER=root -e POSTGRES_PASSWORD=secret -d postgres:17-bookworm
+migrateup:
+	migrate -path db/migration/ -database "postgresql://root:secret@localhost:5433/simplicity?sslmode=disable" -verbose up
+migrateup1:
+	migrate -path db/migration/ -database "postgresql://root:secret@localhost:5433/simplicity?sslmode=disable" -verbose up 1
+migratedown:
+	migrate -path db/migration/ -database "postgresql://root:secret@localhost:5433/simplicity?sslmode=disable" -verbose down
+migratedown1:
+	migrate -path db/migration/ -database "postgresql://root:secret@localhost:5433/simplicity?sslmode=disable" -verbose down 1
+sqlc:
+	sqlc generate
+composeup:
+	docker compose up
+server:
+	go run main.go
+testall:
+	go test -v ./... -cover
+.PHONY: testall migratedown migrateup createdb dropdb postgres sqlc server migratedown1 migrateup1 composeup
