@@ -11,7 +11,7 @@ type SQLStore struct {
 	db *sql.DB
 }
 
-func NewSQLStore(db *sql.DB) *SQLStore {
+func NewStore(db *sql.DB) *SQLStore {
 	return &SQLStore{
 		db:      db,
 		Queries: New(db),
