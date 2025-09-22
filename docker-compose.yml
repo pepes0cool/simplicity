@@ -12,7 +12,7 @@ services:
       - data-volume:/var/lib/postgresql/data
   api:
     build:
-      context: ../../Downloads
+      context: .
       dockerfile: Dockerfile
     ports:
       - "8081:8080"
