@@ -1,8 +1,9 @@
 -- name: GetUser :one
 SELECT * FROM users
-WHERE username = $1 LIMIT 1;
+WHERE email = $1 LIMIT 1;
 
 -- name: CreateUser :one
 INSERT INTO users (
-full_name, email, username, password_hash
-) VALUES ($1, $2, $3, $4) RETURNING *;
+first_name,last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING *;

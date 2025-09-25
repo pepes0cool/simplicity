@@ -8,7 +8,102 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"fmt"
+	"time"
 )
+
+type ActiveType string
+
+const (
+	ActiveTypeVERYACTIVE       ActiveType = "VERY_ACTIVE"
+	ActiveTypeMODERATELYACTIVE ActiveType = "MODERATELY ACTIVE"
+	ActiveTypeLIGHTLYACTIVE    ActiveType = "LIGHTLY ACTIVE"
+	ActiveTypeNOTVERYACTIVE    ActiveType = "NOT VERY ACTIVE"
+)
+
+func (e *ActiveType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ActiveType(s)
+	case string:
+		*e = ActiveType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ActiveType: %T", src)
+	}
+	return nil
+}
+
+type NullActiveType struct {
+	ActiveType ActiveType `json:"active_type"`
+	Valid      bool       `json:"valid"` // Valid is true if ActiveType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullActiveType) Scan(value interface{}) error {
+	if value == nil {
+		ns.ActiveType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ActiveType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullActiveType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ActiveType), nil
+}
+
+type UserGoal string
+
+const (
+	UserGoalWEIGHTLOSS          UserGoal = "WEIGHT_LOSS"
+	UserGoalMUSCLEGAIN          UserGoal = "MUSCLE_GAIN"
+	UserGoalIMPROVEENDURANCE    UserGoal = "IMPROVE_ENDURANCE"
+	UserGoalINCREASESTRENGTH    UserGoal = "INCREASE_STRENGTH"
+	UserGoalFLEXIBILITY         UserGoal = "FLEXIBILITY"
+	UserGoalSTRESSRELIEF        UserGoal = "STRESS_RELIEF"
+	UserGoalGENERALFITNESS      UserGoal = "GENERAL_FITNESS"
+	UserGoalSPORTSPERFORMANCE   UserGoal = "SPORTS_PERFORMANCE"
+	UserGoalHEALTHMANAGEMENT    UserGoal = "HEALTH_MANAGEMENT"
+	UserGoalBALANCEANDSTABILITY UserGoal = "BALANCE_AND_STABILITY"
+)
+
+func (e *UserGoal) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = UserGoal(s)
+	case string:
+		*e = UserGoal(s)
+	default:
+		return fmt.Errorf("unsupported scan type for UserGoal: %T", src)
+	}
+	return nil
+}
+
+type NullUserGoal struct {
+	UserGoal UserGoal `json:"user_goal"`
+	Valid    bool     `json:"valid"` // Valid is true if UserGoal is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullUserGoal) Scan(value interface{}) error {
+	if value == nil {
+		ns.UserGoal, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.UserGoal.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullUserGoal) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.UserGoal), nil
+}
 
 type UserRole string
 
@@ -54,18 +149,47 @@ func (ns NullUserRole) Value() (driver.Value, error) {
 	return string(ns.UserRole), nil
 }
 
+type Forum struct {
+	ID          int32          `json:"id"`
+	Name        sql.NullString `json:"name"`
+	Description sql.NullString `json:"description"`
+	CreatedAt   sql.NullTime   `json:"created_at"`
+	UpdatedAt   sql.NullTime   `json:"updated_at"`
+}
+
+type ForumComment struct {
+	ID        int32          `json:"id"`
+	PostID    sql.NullInt32  `json:"post_id"`
+	UserID    sql.NullInt32  `json:"user_id"`
+	Content   sql.NullString `json:"content"`
+	CreatedAt sql.NullTime   `json:"created_at"`
+	UpdatedAt sql.NullTime   `json:"updated_at"`
+}
+
+type ForumPost struct {
+	ID        int32          `json:"id"`
+	ForumID   sql.NullInt32  `json:"forum_id"`
+	UserID    sql.NullInt32  `json:"user_id"`
+	Title     sql.NullString `json:"title"`
+	Content   sql.NullString `json:"content"`
+	CreatedAt sql.NullTime   `json:"created_at"`
+	UpdatedAt sql.NullTime   `json:"updated_at"`
+}
+
 type User struct {
 	ID           int32           `json:"id"`
-	FullName     sql.NullString  `json:"full_name"`
+	FirstName    string          `json:"first_name"`
+	LastName     string          `json:"last_name"`
 	Email        string          `json:"email"`
-	Username     sql.NullString  `json:"username"`
-	PasswordHash sql.NullString  `json:"password_hash"`
-	Gender       sql.NullString  `json:"gender"`
-	DateOfBirth  sql.NullTime    `json:"date_of_birth"`
+	PasswordHash string          `json:"password_hash"`
+	Gender       string          `json:"gender"`
+	DateOfBirth  time.Time       `json:"date_of_birth"`
 	HeightCm     sql.NullFloat64 `json:"height_cm"`
 	WeightKg     sql.NullFloat64 `json:"weight_kg"`
-	Role         NullUserRole    `json:"role"`
-	Locale       sql.NullString  `json:"locale"`
+	Role         UserRole        `json:"role"`
+	Goals        []UserGoal      `json:"goals"`
+	ActiveType   NullActiveType  `json:"active_type"`
+	Location     sql.NullString  `json:"location"`
 	CreatedAt    sql.NullTime    `json:"created_at"`
 	UpdatedAt    sql.NullTime    `json:"updated_at"`
 }

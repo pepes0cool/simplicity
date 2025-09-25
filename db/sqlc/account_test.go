@@ -14,7 +14,7 @@ func TestCreateUser(t *testing.T) {
 
 func CreateUser(t *testing.T) (User, error) {
 	fullName := sql.NullString{String: util.RandomName(), Valid: true}
-	username := sql.NullString{String: util.RandomName(), Valid: true}
+	username := util.RandomName()
 	password, _ := util.HashPassword("123456")
 	hashedPassword := sql.NullString{String: password, Valid: true}
 	args := CreateUserParams{

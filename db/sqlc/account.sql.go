@@ -8,41 +8,63 @@ package db
 import (
 	"context"
 	"database/sql"
+	"time"
+
+	"github.com/lib/pq"
 )
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (
-full_name, email, username, password_hash
-) VALUES ($1, $2, $3, $4) RETURNING id, full_name, email, username, password_hash, gender, date_of_birth, height_cm, weight_kg, role, locale, created_at, updated_at
+first_name,last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location, created_at, updated_at
 `
 
 type CreateUserParams struct {
-	FullName     sql.NullString `json:"full_name"`
-	Email        string         `json:"email"`
-	Username     sql.NullString `json:"username"`
-	PasswordHash sql.NullString `json:"password_hash"`
+	FirstName    string          `json:"first_name"`
+	LastName     string          `json:"last_name"`
+	Email        string          `json:"email"`
+	PasswordHash string          `json:"password_hash"`
+	Gender       string          `json:"gender"`
+	DateOfBirth  time.Time       `json:"date_of_birth"`
+	HeightCm     sql.NullFloat64 `json:"height_cm"`
+	WeightKg     sql.NullFloat64 `json:"weight_kg"`
+	Role         UserRole        `json:"role"`
+	Goals        []UserGoal      `json:"goals"`
+	ActiveType   NullActiveType  `json:"active_type"`
+	Location     sql.NullString  `json:"location"`
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
 	row := q.db.QueryRowContext(ctx, createUser,
-		arg.FullName,
+		arg.FirstName,
+		arg.LastName,
 		arg.Email,
-		arg.Username,
 		arg.PasswordHash,
+		arg.Gender,
+		arg.DateOfBirth,
+		arg.HeightCm,
+		arg.WeightKg,
+		arg.Role,
+		pq.Array(arg.Goals),
+		arg.ActiveType,
+		arg.Location,
 	)
 	var i User
 	err := row.Scan(
 		&i.ID,
-		&i.FullName,
+		&i.FirstName,
+		&i.LastName,
 		&i.Email,
-		&i.Username,
 		&i.PasswordHash,
 		&i.Gender,
 		&i.DateOfBirth,
 		&i.HeightCm,
 		&i.WeightKg,
 		&i.Role,
-		&i.Locale,
+		pq.Array(&i.Goals),
+		&i.ActiveType,
+		&i.Location,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -50,25 +72,27 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, full_name, email, username, password_hash, gender, date_of_birth, height_cm, weight_kg, role, locale, created_at, updated_at FROM users
-WHERE username = $1 LIMIT 1
+SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location, created_at, updated_at FROM users
+WHERE email = $1 LIMIT 1
 `
 
-func (q *Queries) GetUser(ctx context.Context, username sql.NullString) (User, error) {
-	row := q.db.QueryRowContext(ctx, getUser, username)
+func (q *Queries) GetUser(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRowContext(ctx, getUser, email)
 	var i User
 	err := row.Scan(
 		&i.ID,
-		&i.FullName,
+		&i.FirstName,
+		&i.LastName,
 		&i.Email,
-		&i.Username,
 		&i.PasswordHash,
 		&i.Gender,
 		&i.DateOfBirth,
 		&i.HeightCm,
 		&i.WeightKg,
 		&i.Role,
-		&i.Locale,
+		pq.Array(&i.Goals),
+		&i.ActiveType,
+		&i.Location,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
