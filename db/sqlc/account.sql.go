@@ -21,18 +21,18 @@ RETURNING id, first_name, last_name, email, password_hash, gender, date_of_birth
 `
 
 type CreateUserParams struct {
-	FirstName    string          `json:"first_name"`
-	LastName     string          `json:"last_name"`
-	Email        string          `json:"email"`
-	PasswordHash string          `json:"password_hash"`
-	Gender       string          `json:"gender"`
-	DateOfBirth  time.Time       `json:"date_of_birth"`
-	HeightCm     sql.NullFloat64 `json:"height_cm"`
-	WeightKg     sql.NullFloat64 `json:"weight_kg"`
-	Role         UserRole        `json:"role"`
-	Goals        []UserGoal      `json:"goals"`
-	ActiveType   NullActiveType  `json:"active_type"`
-	Location     sql.NullString  `json:"location"`
+	FirstName    string         `json:"first_name"`
+	LastName     string         `json:"last_name"`
+	Email        string         `json:"email"`
+	PasswordHash string         `json:"password_hash"`
+	Gender       string         `json:"gender"`
+	DateOfBirth  time.Time      `json:"date_of_birth"`
+	HeightCm     float64        `json:"height_cm"`
+	WeightKg     float64        `json:"weight_kg"`
+	Role         UserRole       `json:"role"`
+	Goals        []UserGoal     `json:"goals"`
+	ActiveType   ActiveType     `json:"active_type"`
+	Location     sql.NullString `json:"location"`
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
@@ -71,13 +71,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
-const getUser = `-- name: GetUser :one
+const getUserByMail = `-- name: GetUserByMail :one
 SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location, created_at, updated_at FROM users
 WHERE email = $1 LIMIT 1
 `
 
-func (q *Queries) GetUser(ctx context.Context, email string) (User, error) {
-	row := q.db.QueryRowContext(ctx, getUser, email)
+func (q *Queries) GetUserByMail(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRowContext(ctx, getUserByMail, email)
 	var i User
 	err := row.Scan(
 		&i.ID,
