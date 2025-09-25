@@ -1,0 +1,101 @@
+% !TeX root = ../main.tex      % báo cho VS Code root là main.tex
+
+% --- Bố cục trang ---
+\usepackage[a4paper, total={17cm, 24cm}]{geometry}
+
+% --- Ngôn ngữ & font ---
+% Với pdfLaTeX và tiếng Việt, nên dùng T5 để tránh cảnh báo:
+\usepackage[T5]{fontenc}
+\usepackage[english, vietnamese]{babel}
+
+% --- Toán & typographic ---
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage[letterspace=500]{microtype}
+\usepackage{lmodern}
+\usepackage{sectsty}
+\usepackage{indentfirst}
+
+% --- Tiện ích ---
+\usepackage{centernot}
+\usepackage{framed}
+\usepackage{lipsum}
+\usepackage[skins,theorems]{tcolorbox}
+\usepackage{url}
+\usepackage{listings}
+\usepackage{subcaption}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usepackage{etoolbox}
+\usepackage{lastpage}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage[svgnames]{xcolor}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{caption}
+
+% --- Liên kết (để cuối) ---
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks   = true,
+  urlcolor     = blue,
+  linkcolor    = black,
+  citecolor    = FireBrick
+}
+
+% --- Thiết lập bảng ---
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.15}
+
+% --- Tùy biến nhẹ ---
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\renewcommand\bfdefault{b}
+\renewcommand\qedsymbol{$\blacksquare$}
+\renewcommand\thesection{\arabic{section}}
+\setlength{\parindent}{6pt}
+\setlength{\parskip}{3pt}
+
+\lstset{
+  frame=tb,
+  numbers=left,
+  stepnumber=1,
+  language=Python,
+  aboveskip=3mm,
+  belowskip=3mm,
+  showstringspaces=false,
+  columns=flexible,
+  basicstyle={\small\ttfamily},
+  numberstyle=\tiny\color{DimGray},
+  keywordstyle=\color{blue},
+  commentstyle=\color{DarkGreen},
+  stringstyle=\color{FireBrick},
+  breaklines=true,
+  breakatwhitespace=true,
+  tabsize=3
+}
+
+\graphicspath{{img/}}
+
+% ==== Custom shortcuts ====
+\newcommand{\bd}{\textbf}
+\newcommand{\bdv}[1]{\textcolor{violet}{\textbf{#1}}}
+\newcommand{\divby}{\scalebox{0.75}{\textbf{\vdots}}}
+\newcommand{\Lrar}{\Rightarrow}
+\newcommand{\Llrar}{\Leftrightarrow}
+\newcommand{\limatob}[2]{\displaystyle\lim_{#1 \to #2}}
+\newcommand{\sumatob}[3]{\sum_{#1 = #2}^{#3}}
+\newcommand{\prodatob}[3]{\prod_{#1 = #2}^{#3}}
+\newcommand{\ngt}[1]{\left( #1 \right)}
+\newcommand{\ngv}[1]{\left[ #1 \right]}
+\newcommand{\ngn}[1]{\left\{ #1 \right\}}
+\newcommand{\abs}[1]{\lvert #1 \rvert}
+\newcommand{\modn}[1]{\text{ (mod $#1$)}}
+\DeclareMathOperator{\orderof}{ord}
+\newcommand{\ord}[2]{\orderof_{#1}\ngt{#2}}
+
+\pagestyle{fancy}

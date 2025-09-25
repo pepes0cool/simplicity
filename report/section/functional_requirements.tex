@@ -1,0 +1,38 @@
+\section{Functional Requirements}
+
+\subsection{Actors}
+\begin{itemize}
+  \item Student
+  \item Tutor
+  \item Tutor Coordinator
+  \item Department Chair / Program Admin
+  \item Office Admin (Academic Affairs / Student Affairs)
+  \item System Admin / IT
+  \item HCMUT\_SSO (external system)
+  \item HCMUT\_DATACORE (external system)
+  \item HCMUT\_LIBRARY (external system)
+  \item Notification Service (email/SMS/push)
+\end{itemize}
+
+\subsection{Use-case Diagram}
+<image>
+
+\subsection{Non-interactive functional requirement}
+\begin{description}
+  \item[Scheduled Data Sync:] Periodic (e.g., every 15 minutes or configurable) sync from HCMUT\_DATACORE to update user profiles, roles, enrollment and staff lists.
+  
+  \item[Batch Import \& Export:] Import tutors/assignments via CSV and export reports (CSV/PDF/Excel).
+  
+  \item[Automated Reporting Jobs:] Nightly aggregation jobs that compute program KPIs (participation rates, average feedback per course) and deliver weekly email reports to coordinators.
+  
+  \item[Audit \& Compliance Logging:] Immutable logs of critical actions (bookings, cancellations, data exports, role changes).
+  
+  \item[Backup \& Retention Jobs:] Automated DB backups with retention policy and ability to restore.
+  
+  \item[Notification Retry Queue:] Reliable delivery queue with exponential backoff and failure alerts.
+  
+  \item[API Endpoints for Integration:] REST API for HCMUT\_LIBRARY to link and retrieve resources; API for campus dashboards to query aggregated participation.
+  
+  \item[Automated Matching Engine (Batch):] Nightly run to auto-match students to tutors using defined rules (capacity, qualifications, student preferences). Results are suggestions for coordinators.
+\end{description}
+
