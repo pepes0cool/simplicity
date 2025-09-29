@@ -177,19 +177,19 @@ type ForumPost struct {
 }
 
 type User struct {
-	ID           int32           `json:"id"`
-	FirstName    string          `json:"first_name"`
-	LastName     string          `json:"last_name"`
-	Email        string          `json:"email"`
-	PasswordHash string          `json:"password_hash"`
-	Gender       string          `json:"gender"`
-	DateOfBirth  time.Time       `json:"date_of_birth"`
-	HeightCm     sql.NullFloat64 `json:"height_cm"`
-	WeightKg     sql.NullFloat64 `json:"weight_kg"`
-	Role         UserRole        `json:"role"`
-	Goals        []UserGoal      `json:"goals"`
-	ActiveType   NullActiveType  `json:"active_type"`
-	Location     sql.NullString  `json:"location"`
-	CreatedAt    sql.NullTime    `json:"created_at"`
-	UpdatedAt    sql.NullTime    `json:"updated_at"`
+	ID           int32          `json:"id"`
+	FirstName    string         `json:"first_name"`
+	LastName     string         `json:"last_name"`
+	Email        string         `json:"email"`
+	PasswordHash string         `json:"password_hash"`
+	Gender       string         `json:"gender"`
+	DateOfBirth  time.Time      `json:"date_of_birth"`
+	HeightCm     float64        `json:"height_cm"`
+	WeightKg     float64        `json:"weight_kg"`
+	Role         UserRole       `json:"role"`
+	Goals        []UserGoal     `json:"goals"`
+	ActiveType   ActiveType     `json:"active_type"`
+	Location     sql.NullString `json:"location"`
+	CreatedAt    sql.NullTime   `json:"created_at"`
+	UpdatedAt    sql.NullTime   `json:"updated_at"`
 }
