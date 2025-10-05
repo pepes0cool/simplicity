@@ -46,25 +46,25 @@
                     "200": {
                         "description": "Successful login response with Paseto",
                         "schema": {
-                            "$ref": "#/definitions/model.LoginResponse"
+                            "$ref": "#/definitions/documentModel.LoginResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request - validation error",
                         "schema": {
-                            "$ref": "#/definitions/model.ErrorAuth"
+                            "$ref": "#/definitions/documentModel.ErrorAuth"
                         }
                     },
                     "401": {
                         "description": "Unauthorized - wrong email or password",
                         "schema": {
-                            "$ref": "#/definitions/model.ErrorAuth"
+                            "$ref": "#/definitions/documentModel.ErrorAuth"
                         }
                     },
                     "500": {
                         "description": "Server error",
                         "schema": {
-                            "$ref": "#/definitions/model.ErrorToken"
+                            "$ref": "#/definitions/documentModel.ErrorToken"
                         }
                     }
                 }
@@ -98,19 +98,164 @@
                     "201": {
                         "description": "Successful registration response",
                         "schema": {
-                            "$ref": "#/definitions/model.RegisterResponse"
+                            "$ref": "#/definitions/documentModel.RegisterResponse"
                         }
                     },
                     "400": {
                         "description": "Conflict - user already exists",
                         "schema": {
-                            "$ref": "#/definitions/model.ErrorEmailExist"
+                            "$ref": "#/definitions/documentModel.ErrorEmailExist"
                         }
                     },
                     "500": {
                         "description": "Server error",
                         "schema": {
-                            "$ref": "#/definitions/model.ErrorServer"
+                            "$ref": "#/definitions/documentModel.ErrorServer"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/user_info": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Retrieves information about the currently authorized user",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Accounts"
+                ],
+                "summary": "Get user information",
+                "responses": {
+                    "200": {
+                        "description": "User information retrieved successfully",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.UserPayload"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - User not logged in",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorUnauthorized"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/users/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Allows authorized users or admins to update user information",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Accounts"
+                ],
+                "summary": "Update user information",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID of the user to update",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Updated user information",
+                        "name": "user",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.UpdateUserRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "User updated successfully",
+                        "schema": {
+                            "$ref": "#/definitions/api.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request - Invalid update payload",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorGoal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - User not authorized to update",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error - Database or other failure",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorServer"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes the user with the given ID if authorized",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Accounts"
+                ],
+                "summary": "Delete a user",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID of the user to delete",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "User deleted successfully",
+                        "schema": {
+                            "$ref": "#/definitions/api.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - User not authorized to delete",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error - Database or other failure",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorServer"
                         }
                     }
                 }
@@ -199,6 +344,53 @@
                 }
             }
         },
+        "api.ResponseAPI": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "message": {
+                    "type": "string"
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "api.UpdateUserRequest": {
+            "type": "object",
+            "properties": {
+                "date_of_birth": {
+                    "type": "string"
+                },
+                "first_name": {
+                    "type": "string"
+                },
+                "gender": {
+                    "type": "string"
+                },
+                "goals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/db.UserGoal"
+                    }
+                },
+                "height_cm": {
+                    "type": "number"
+                },
+                "last_name": {
+                    "type": "string"
+                },
+                "location": {
+                    "type": "string"
+                },
+                "weight_kg": {
+                    "type": "number"
+                }
+            }
+        },
         "api.UserLoginRequest": {
             "type": "object",
             "required": [
@@ -272,7 +464,7 @@
                 "UserRoleNUTRITIONIST"
             ]
         },
-        "model.ErrorActiveType": {
+        "documentModel.ErrorActiveType": {
             "type": "object",
             "properties": {
                 "error": {
@@ -281,7 +473,7 @@
                 }
             }
         },
-        "model.ErrorAuth": {
+        "documentModel.ErrorAuth": {
             "type": "object",
             "properties": {
                 "error": {
@@ -291,7 +483,7 @@
                 }
             }
         },
-        "model.ErrorBadRequest": {
+        "documentModel.ErrorBadRequest": {
             "type": "object",
             "properties": {
                 "error": {
@@ -300,7 +492,7 @@
                 }
             }
         },
-        "model.ErrorEmailExist": {
+        "documentModel.ErrorEmailExist": {
             "type": "object",
             "properties": {
                 "error": {
@@ -309,7 +501,7 @@
                 }
             }
         },
-        "model.ErrorServer": {
+        "documentModel.ErrorGoal": {
             "type": "object",
             "properties": {
                 "error": {
@@ -318,7 +510,16 @@
                 }
             }
         },
-        "model.ErrorToken": {
+        "documentModel.ErrorServer": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string",
+                    "example": "Server error"
+                }
+            }
+        },
+        "documentModel.ErrorToken": {
             "type": "object",
             "properties": {
                 "error": {
@@ -328,7 +529,17 @@
                 }
             }
         },
-        "model.ErrorUserGoal": {
+        "documentModel.ErrorUnauthorized": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "description": "Error message",
+                    "type": "string",
+                    "example": "You need to be logged in"
+                }
+            }
+        },
+        "documentModel.ErrorUserGoal": {
             "type": "object",
             "properties": {
                 "error": {
@@ -337,14 +548,14 @@
                 }
             }
         },
-        "model.LoginResponse": {
+        "documentModel.LoginResponse": {
             "type": "object",
             "properties": {
                 "data": {
                     "description": "Data contains the TokenData structure",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/model.TokenData"
+                            "$ref": "#/definitions/documentModel.TokenData"
                         }
                     ]
                 },
@@ -360,14 +571,14 @@
                 }
             }
         },
-        "model.RegisterResponse": {
+        "documentModel.RegisterResponse": {
             "type": "object",
             "properties": {
                 "data": {
                     "description": "Data contains the RegisterUserResponse structure",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/model.RegisterUserResponse"
+                            "$ref": "#/definitions/documentModel.RegisterUserResponse"
                         }
                     ]
                 },
@@ -383,7 +594,7 @@
                 }
             }
         },
-        "model.RegisterUserResponse": {
+        "documentModel.RegisterUserResponse": {
             "type": "object",
             "properties": {
                 "active_type": {
@@ -438,13 +649,88 @@
                 }
             }
         },
-        "model.TokenData": {
+        "documentModel.TokenData": {
             "type": "object",
             "properties": {
                 "token": {
                     "description": "Example Paseto",
                     "type": "string",
                     "example": "v2.local.YoctVMZSL02NHH1hQMD8llI91VDvz6pUIffLSc2hONQIhCcQzaxGtCYWr_HvvDXe0KfVzEW5LJ4tcQnvi5RijvwpKUQOZ9LuxFOU-LkSWMW4gvPJ6_LiiZj0HFR7rmqu3jXAKgOnfJPXK-gHdw3jO5Uo7hu34fUPccivvXoSpyqgt-uKL32wev8kI-iJcj8gg5saHj_8EiNeHejrN3rMF7eTinPLt51Y35mggvftma0YxF4FH_lzmjmvp8ghza5lamI-w2aMXct9HzZp9Ujd0nN2wBaP6RGaZ_6W9pFjnDyZ.bnVsbA"
+                }
+            }
+        },
+        "documentModel.UserPayload": {
+            "type": "object",
+            "properties": {
+                "active_type": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/db.ActiveType"
+                        }
+                    ],
+                    "example": "ACTIVE"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2023-01-01T12:00:00Z"
+                },
+                "date_of_birth": {
+                    "type": "string",
+                    "example": "1990-01-01T00:00:00Z"
+                },
+                "email": {
+                    "type": "string",
+                    "example": "john.doe@example.com"
+                },
+                "first_name": {
+                    "type": "string",
+                    "example": "John"
+                },
+                "gender": {
+                    "type": "string",
+                    "example": "male"
+                },
+                "goals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/db.UserGoal"
+                    },
+                    "example": [
+                        "[\"Lose weight\"",
+                        " \"Get fit\"]"
+                    ]
+                },
+                "height_cm": {
+                    "type": "number",
+                    "example": 180.5
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "last_name": {
+                    "type": "string",
+                    "example": "Doe"
+                },
+                "location": {
+                    "type": "string",
+                    "example": "New York"
+                },
+                "role": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/db.UserRole"
+                        }
+                    ],
+                    "example": "USER"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2023-01-15T15:00:00Z"
+                },
+                "weight_kg": {
+                    "type": "number",
+                    "example": 75.5
                 }
             }
         }

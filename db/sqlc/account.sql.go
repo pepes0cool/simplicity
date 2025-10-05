@@ -15,8 +15,8 @@ import (
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (
-first_name,last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+first_name,last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
 RETURNING id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location, created_at, updated_at
 `
 
@@ -71,6 +71,43 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
+const deleteUser = `-- name: DeleteUser :exec
+DELETE FROM users WHERE id = $1
+`
+
+func (q *Queries) DeleteUser(ctx context.Context, id int32) error {
+	_, err := q.db.ExecContext(ctx, deleteUser, id)
+	return err
+}
+
+const getUserById = `-- name: GetUserById :one
+SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location, created_at, updated_at FROM users
+WHERE id = $1 LIMIT 1
+`
+
+func (q *Queries) GetUserById(ctx context.Context, id int32) (User, error) {
+	row := q.db.QueryRowContext(ctx, getUserById, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.FirstName,
+		&i.LastName,
+		&i.Email,
+		&i.PasswordHash,
+		&i.Gender,
+		&i.DateOfBirth,
+		&i.HeightCm,
+		&i.WeightKg,
+		&i.Role,
+		pq.Array(&i.Goals),
+		&i.ActiveType,
+		&i.Location,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getUserByMail = `-- name: GetUserByMail :one
 SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location, created_at, updated_at FROM users
 WHERE email = $1 LIMIT 1
@@ -95,6 +132,65 @@ func (q *Queries) GetUserByMail(ctx context.Context, email string) (User, error)
 		&i.Location,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateUser = `-- name: UpdateUser :one
+UPDATE users SET first_name = $1,last_name = $2, gender = $3, date_of_birth = $4,
+height_cm = $5, weight_kg = $6, goals = $7, location = $8, updated_at = now() WHERE id = $9
+RETURNING id, first_name, last_name, email, gender, date_of_birth, height_cm, weight_kg, goals, location
+`
+
+type UpdateUserParams struct {
+	FirstName   string         `json:"first_name"`
+	LastName    string         `json:"last_name"`
+	Gender      string         `json:"gender"`
+	DateOfBirth time.Time      `json:"date_of_birth"`
+	HeightCm    float64        `json:"height_cm"`
+	WeightKg    float64        `json:"weight_kg"`
+	Goals       []UserGoal     `json:"goals"`
+	Location    sql.NullString `json:"location"`
+	ID          int32          `json:"id"`
+}
+
+type UpdateUserRow struct {
+	ID          int32          `json:"id"`
+	FirstName   string         `json:"first_name"`
+	LastName    string         `json:"last_name"`
+	Email       string         `json:"email"`
+	Gender      string         `json:"gender"`
+	DateOfBirth time.Time      `json:"date_of_birth"`
+	HeightCm    float64        `json:"height_cm"`
+	WeightKg    float64        `json:"weight_kg"`
+	Goals       []UserGoal     `json:"goals"`
+	Location    sql.NullString `json:"location"`
+}
+
+func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error) {
+	row := q.db.QueryRowContext(ctx, updateUser,
+		arg.FirstName,
+		arg.LastName,
+		arg.Gender,
+		arg.DateOfBirth,
+		arg.HeightCm,
+		arg.WeightKg,
+		pq.Array(arg.Goals),
+		arg.Location,
+		arg.ID,
+	)
+	var i UpdateUserRow
+	err := row.Scan(
+		&i.ID,
+		&i.FirstName,
+		&i.LastName,
+		&i.Email,
+		&i.Gender,
+		&i.DateOfBirth,
+		&i.HeightCm,
+		&i.WeightKg,
+		pq.Array(&i.Goals),
+		&i.Location,
 	)
 	return i, err
 }

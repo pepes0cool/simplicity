@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"github.com/aead/chacha20poly1305"
 	"github.com/o1egl/paseto"
-	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"time"
 )
 
@@ -13,8 +12,8 @@ type PasetoMaker struct {
 	symmetricKey []byte
 }
 
-func (maker *PasetoMaker) CreateToken(email string, duration time.Duration, role db.UserRole) (string, error) {
-	payload, err := newPayload(email, duration, role)
+func (maker *PasetoMaker) CreateToken(user UserPayload, duration time.Duration) (string, error) {
+	payload, err := newPayload(user, duration)
 	if err != nil {
 		return "", err
 	}
