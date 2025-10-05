@@ -187,6 +187,16 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 	})
 }
 
+// ViewUserInformation godoc
+// @Summary      Get user information
+// @Description  Retrieves information about the currently authorized user
+// @Tags         Accounts
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  documentModel.UserPayload        "User information retrieved successfully"
+// @Failure      401  {object}  documentModel.ErrorUnauthorized  "Unauthorized - User not logged in"
+// @Router       /api/user_info [get]
 func (server *Server) ViewUserInformation(ctx *gin.Context) {
 	payload, exist := ctx.Get(authorizationPayloadKey)
 	if !exist {
@@ -212,6 +222,20 @@ type UpdateUserRequest struct {
 	Location    string        `json:"location"`
 }
 
+// UpdateUser godoc
+// @Summary      Update user information
+// @Description  Allows authorized users or admins to update user information
+// @Tags         Accounts
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id      path      int              true  "ID of the user to update"
+// @Param        user    body      UpdateUserRequest  true  "Updated user information"
+// @Success      200     {object}  ResponseAPI        "User updated successfully"
+// @Failure      401     {object}  documentModel.ErrorUnauthorized  "Unauthorized - User not authorized to update"
+// @Failure      400     {object}  documentModel.ErrorGoal  "Bad Request - Invalid update payload"
+// @Failure      500     {object}  documentModel.ErrorServer "Internal Server Error - Database or other failure"
+// @Router       /api/users/{id} [put]
 func (server *Server) UpdateUser(ctx *gin.Context) {
 	var updateUserRequest UpdateUserRequest
 	_, id := server.VerifyPermission(ctx)
@@ -250,6 +274,18 @@ func (server *Server) UpdateUser(ctx *gin.Context) {
 	}})
 }
 
+// DeleteUser godoc
+// @Summary      Delete a user
+// @Description  Deletes the user with the given ID if authorized
+// @Tags         Accounts
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id   path      int     true  "ID of the user to delete"
+// @Success      200  {object}  ResponseAPI        "User deleted successfully"
+// @Failure      401  {object}  documentModel.ErrorUnauthorized  "Unauthorized - User not authorized to delete"
+// @Failure      500  {object}  documentModel.ErrorServer "Internal Server Error - Database or other failure"
+// @Router       /api/users/{id} [delete]
 func (server *Server) DeleteUser(ctx *gin.Context) {
 	_, id := server.VerifyPermission(ctx)
 	if id == 0 {
