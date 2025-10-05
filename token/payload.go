@@ -2,6 +2,8 @@ package token
 
 import (
 	"errors"
+	db "github.com/pepes0cool/simplicity/db/sqlc"
+	"github.com/spf13/cast"
 	"time"
 
 	uuid "github.com/google/uuid"
@@ -12,19 +14,21 @@ var ErrInvalidToken = errors.New("token is invalid")
 
 type Payload struct {
 	ID        uuid.UUID `json:"id"`
-	Username  string    `json:"username"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
 	IssuedAt  time.Time `json:"issued_at"`
 	ExpiredAt time.Time `json:"expired_at"`
 }
 
-func newPayload(username string, duration time.Duration, role int32) (*Payload, error) {
+func newPayload(email string, duration time.Duration, role db.UserRole) (*Payload, error) {
 	tokenID, err := uuid.NewRandom()
 	if err != nil {
 		return nil, err
 	}
 	payload := &Payload{
 		ID:        tokenID,
-		Username:  username,
+		Email:     email,
+		Role:      cast.ToString(role),
 		IssuedAt:  time.Now(),
 		ExpiredAt: time.Now().Add(duration),
 	}

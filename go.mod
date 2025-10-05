@@ -1,4 +1,4 @@
-module Simplicity
+module github.com/pepes0cool/simplicity
 
 go 1.24
 
@@ -10,7 +10,6 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/lib/pq v1.10.9
 	github.com/o1egl/paseto v1.0.0
-	github.com/pepes0cool/simplicity v0.0.0-00010101000000-000000000000
 	github.com/spf13/viper v1.21.0
 	github.com/stretchr/testify v1.11.1
 	golang.org/x/crypto v0.40.0
