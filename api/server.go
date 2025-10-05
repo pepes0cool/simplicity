@@ -3,9 +3,15 @@ package api
 import (
 	"fmt"
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
+	"github.com/go-playground/validator/v10"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
+	_ "github.com/pepes0cool/simplicity/docs"
 	"github.com/pepes0cool/simplicity/token"
 	"github.com/pepes0cool/simplicity/util"
+	validator2 "github.com/pepes0cool/simplicity/validator"
+	"github.com/swaggo/files"
+	"github.com/swaggo/gin-swagger"
 )
 
 type Server struct {
@@ -31,7 +37,16 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 
 func (server *Server) SetUpRouter() {
 	router := gin.Default()
+	validate, ok := binding.Validator.Engine().(*validator.Validate)
+	if ok {
+		err := validate.RegisterValidation("email_validation", validator2.ValidateEmail)
+		if err != nil {
+			return
+		}
+	}
 	router.POST("/api/register", server.RegisterUser)
+	router.POST("/api/login", server.LoginUser)
+	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	server.router = router
 }
 

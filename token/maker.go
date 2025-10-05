@@ -1,8 +1,11 @@
 package token
 
-import "time"
+import (
+	db "github.com/pepes0cool/simplicity/db/sqlc"
+	"time"
+)
 
 type Maker interface {
-	CreateToken(username string, duration time.Duration, role int32) (string, error)
+	CreateToken(email string, duration time.Duration, role db.UserRole) (string, error)
 	VerifyToken(token string) (*Payload, error)
 }
