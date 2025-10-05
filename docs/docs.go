@@ -52,25 +52,25 @@ const docTemplate = `{
                     "200": {
                         "description": "Successful login response with Paseto",
                         "schema": {
-                            "$ref": "#/definitions/model.LoginResponse"
+                            "$ref": "#/definitions/documentModel.LoginResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request - validation error",
                         "schema": {
-                            "$ref": "#/definitions/model.ErrorAuth"
+                            "$ref": "#/definitions/documentModel.ErrorAuth"
                         }
                     },
                     "401": {
                         "description": "Unauthorized - wrong email or password",
                         "schema": {
-                            "$ref": "#/definitions/model.ErrorAuth"
+                            "$ref": "#/definitions/documentModel.ErrorAuth"
                         }
                     },
                     "500": {
                         "description": "Server error",
                         "schema": {
-                            "$ref": "#/definitions/model.ErrorToken"
+                            "$ref": "#/definitions/documentModel.ErrorToken"
                         }
                     }
                 }
@@ -104,19 +104,19 @@ const docTemplate = `{
                     "201": {
                         "description": "Successful registration response",
                         "schema": {
-                            "$ref": "#/definitions/model.RegisterResponse"
+                            "$ref": "#/definitions/documentModel.RegisterResponse"
                         }
                     },
                     "400": {
                         "description": "Conflict - user already exists",
                         "schema": {
-                            "$ref": "#/definitions/model.ErrorEmailExist"
+                            "$ref": "#/definitions/documentModel.ErrorEmailExist"
                         }
                     },
                     "500": {
                         "description": "Server error",
                         "schema": {
-                            "$ref": "#/definitions/model.ErrorServer"
+                            "$ref": "#/definitions/documentModel.ErrorServer"
                         }
                     }
                 }
@@ -278,7 +278,7 @@ const docTemplate = `{
                 "UserRoleNUTRITIONIST"
             ]
         },
-        "model.ErrorActiveType": {
+        "documentModel.ErrorActiveType": {
             "type": "object",
             "properties": {
                 "error": {
@@ -287,7 +287,7 @@ const docTemplate = `{
                 }
             }
         },
-        "model.ErrorAuth": {
+        "documentModel.ErrorAuth": {
             "type": "object",
             "properties": {
                 "error": {
@@ -297,7 +297,7 @@ const docTemplate = `{
                 }
             }
         },
-        "model.ErrorBadRequest": {
+        "documentModel.ErrorBadRequest": {
             "type": "object",
             "properties": {
                 "error": {
@@ -306,7 +306,7 @@ const docTemplate = `{
                 }
             }
         },
-        "model.ErrorEmailExist": {
+        "documentModel.ErrorEmailExist": {
             "type": "object",
             "properties": {
                 "error": {
@@ -315,7 +315,7 @@ const docTemplate = `{
                 }
             }
         },
-        "model.ErrorServer": {
+        "documentModel.ErrorServer": {
             "type": "object",
             "properties": {
                 "error": {
@@ -324,7 +324,7 @@ const docTemplate = `{
                 }
             }
         },
-        "model.ErrorToken": {
+        "documentModel.ErrorToken": {
             "type": "object",
             "properties": {
                 "error": {
@@ -334,7 +334,7 @@ const docTemplate = `{
                 }
             }
         },
-        "model.ErrorUserGoal": {
+        "documentModel.ErrorUserGoal": {
             "type": "object",
             "properties": {
                 "error": {
@@ -343,14 +343,14 @@ const docTemplate = `{
                 }
             }
         },
-        "model.LoginResponse": {
+        "documentModel.LoginResponse": {
             "type": "object",
             "properties": {
                 "data": {
                     "description": "Data contains the TokenData structure",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/model.TokenData"
+                            "$ref": "#/definitions/documentModel.TokenData"
                         }
                     ]
                 },
@@ -366,14 +366,14 @@ const docTemplate = `{
                 }
             }
         },
-        "model.RegisterResponse": {
+        "documentModel.RegisterResponse": {
             "type": "object",
             "properties": {
                 "data": {
                     "description": "Data contains the RegisterUserResponse structure",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/model.RegisterUserResponse"
+                            "$ref": "#/definitions/documentModel.RegisterUserResponse"
                         }
                     ]
                 },
@@ -389,7 +389,7 @@ const docTemplate = `{
                 }
             }
         },
-        "model.RegisterUserResponse": {
+        "documentModel.RegisterUserResponse": {
             "type": "object",
             "properties": {
                 "active_type": {
@@ -444,7 +444,7 @@ const docTemplate = `{
                 }
             }
         },
-        "model.TokenData": {
+        "documentModel.TokenData": {
             "type": "object",
             "properties": {
                 "token": {

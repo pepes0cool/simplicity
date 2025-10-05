@@ -3,10 +3,13 @@ package api
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
+	token2 "github.com/pepes0cool/simplicity/token"
 	"github.com/pepes0cool/simplicity/util"
 	"net/http"
+	"strconv"
 	"time"
 )
 
@@ -60,19 +63,19 @@ func NewUserResponse(user db.User) UserResponse {
 	}
 }
 
-// Register godoc
+// RegisterUser Register godoc
 // @Summary      Register a new user
 // @Description  Register a new user by providing the necessary details
 // @Tags         Accounts
 // @Accept       json
 // @Produce      json
 // @Param        user  body      CreateUserRequest   true  "User registration details"
-// @Success      201   {object}  model.RegisterResponse "Successful registration response"
-// @Failure      400   {object}  model.ErrorBadRequest      "Bad Request - validation error"
-// @Failure      400   {object}  model.ErrorActiveType      "Bad Request - invalid active type"
-// @Failure      400   {object}  model.ErrorUserGoal      "Bad Request - invalid goals"
-// @Failure      400   {object}  model.ErrorEmailExist      "Conflict - user already exists"
-// @Failure      500   {object}  model.ErrorServer        "Server error"
+// @Success      201   {object}  documentModel.RegisterResponse "Successful registration response"
+// @Failure      400   {object}  documentModel.ErrorBadRequest      "Bad Request - validation error"
+// @Failure      400   {object}  documentModel.ErrorActiveType      "Bad Request - invalid active type"
+// @Failure      400   {object}  documentModel.ErrorUserGoal      "Bad Request - invalid goals"
+// @Failure      400   {object}  documentModel.ErrorEmailExist      "Conflict - user already exists"
+// @Failure      500   {object}  documentModel.ErrorServer        "Server error"
 // @Router       /api/register [post]
 func (server *Server) RegisterUser(ctx *gin.Context) {
 	var createUserReq CreateUserRequest
@@ -137,17 +140,17 @@ type UserLoginRequest struct {
 	Password string `json:"password" binding:"required,min=8"`
 }
 
-// Login godoc
+// LoginUser Login godoc
 // @Summary      Login using email and password
 // @Description  Login using email and password
 // @Tags         Accounts
 // @Accept       json
 // @Produce      json
 // @Param        login  body      UserLoginRequest  true  "The login credentials"
-// @Success      200    {object}  model.LoginResponse     "Successful login response with Paseto"
-// @Failure      401    {object}  model.ErrorAuth         "Unauthorized - wrong email or password"
-// @Failure      400    {object}  model.ErrorAuth         "Bad Request - validation error"
-// @Failure      500    {object}  model.ErrorToken         "Server error"
+// @Success      200    {object}  documentModel.LoginResponse     "Successful login response with Paseto"
+// @Failure      401    {object}  documentModel.ErrorAuth         "Unauthorized - wrong email or password"
+// @Failure      400    {object}  documentModel.ErrorAuth         "Bad Request - validation error"
+// @Failure      500    {object}  documentModel.ErrorToken         "Server error"
 // @Router       /api/login [post]
 func (server *Server) LoginUser(ctx *gin.Context) {
 	var loginUserReq UserLoginRequest
@@ -158,16 +161,19 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 	}
 	user, err := server.store.GetUserByMail(ctx, loginUserReq.Email)
 	if err != nil {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Wrong Email or Password"})
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		fmt.Println(loginUserReq)
+		fmt.Println("here1")
 		return
 	}
 	err = util.CheckPassword(loginUserReq.Password, user.PasswordHash)
 	if err != nil {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Wrong Email or Password"})
+		fmt.Println("here2")
 		return
 	}
 
-	token, err := server.tokenMaker.CreateToken(user.Email, server.config.AccessTokenDuration, user.Role)
+	token, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.config.AccessTokenDuration)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create token"})
 		return
@@ -179,4 +185,104 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 			"token": token,
 		},
 	})
+}
+
+func (server *Server) ViewUserInformation(ctx *gin.Context) {
+	payload, exist := ctx.Get(authorizationPayloadKey)
+	if !exist {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "You need to be logged in"})
+		return
+	}
+	userPayload, ok := payload.(*token2.Payload)
+	if !ok {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Error getting payload"})
+		return
+	}
+	ctx.JSON(http.StatusOK, userPayload.User)
+}
+
+type UpdateUserRequest struct {
+	FirstName   string        `json:"first_name"`
+	LastName    string        `json:"last_name"`
+	Gender      string        `json:"gender"`
+	DateOfBirth time.Time     `json:"date_of_birth"`
+	HeightCm    float64       `json:"height_cm"`
+	WeightKg    float64       `json:"weight_kg"`
+	Goals       []db.UserGoal `json:"goals"`
+	Location    string        `json:"location"`
+}
+
+func (server *Server) UpdateUser(ctx *gin.Context) {
+	var updateUserRequest UpdateUserRequest
+	_, id := server.VerifyPermission(ctx)
+	if id == 0 {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "You need to be authorized"})
+		return
+	}
+	err := ctx.ShouldBindJSON(&updateUserRequest)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+	goals, err := util.NormalizeGoals(updateUserRequest.Goals)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, "Error normalizing goals")
+		return
+	}
+	user, err := server.store.UpdateUser(ctx, db.UpdateUserParams{
+		FirstName:   updateUserRequest.FirstName,
+		LastName:    updateUserRequest.LastName,
+		Gender:      updateUserRequest.Gender,
+		DateOfBirth: updateUserRequest.DateOfBirth,
+		HeightCm:    updateUserRequest.HeightCm,
+		WeightKg:    updateUserRequest.WeightKg,
+		Goals:       goals,
+		Location:    sql.NullString{String: updateUserRequest.Location, Valid: true},
+		ID:          int32(id),
+	})
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot update user", "details": err.Error()})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "Update user successfully!", Data: map[string]interface{}{
+		"user": user,
+	}})
+}
+
+func (server *Server) DeleteUser(ctx *gin.Context) {
+	_, id := server.VerifyPermission(ctx)
+	if id == 0 {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "You need to be authorized"})
+		return
+	}
+	err := server.store.DeleteUser(ctx, int32(id))
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot delete user", "details": err.Error()})
+	}
+	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "Delete user successfully!"})
+}
+
+func (server *Server) VerifyPermission(ctx *gin.Context) (*token2.Payload, int) {
+	userId := ctx.Param("id")
+	payload, exist := ctx.Get(authorizationPayloadKey)
+	if !exist {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "You need to be logged in"})
+		return &token2.Payload{}, 0
+	}
+	userPayload, ok := payload.(*token2.Payload)
+	if !ok {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Error getting payload"})
+		return &token2.Payload{}, 0
+	}
+	id, err := strconv.ParseInt(userId, 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return &token2.Payload{}, 0
+	}
+	if userPayload.User.ID != int32(id) && userPayload.User.Role != db.UserRoleADMIN {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "You dont have permission"})
+		return &token2.Payload{}, 0
+	}
+	return userPayload, int(id)
 }

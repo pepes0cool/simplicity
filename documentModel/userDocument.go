@@ -1,4 +1,4 @@
-package model
+package documentModel
 
 // TokenData represents the token returned during login.
 type TokenData struct {
