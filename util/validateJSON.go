@@ -1,36 +1,53 @@
 package util
 
-import db "github.com/pepes0cool/simplicity/db/sqlc"
+import (
+	"fmt"
+	db "github.com/pepes0cool/simplicity/db/sqlc"
+	"strings"
+)
 
-func IsValidActiveType(active db.ActiveType) bool {
-	switch active {
-	case db.ActiveTypeVERYACTIVE,
-		db.ActiveTypeMODERATELYACTIVE,
-		db.ActiveTypeLIGHTLYACTIVE,
-		db.ActiveTypeNOTVERYACTIVE:
-		return true
+func NormalizeActiveType(activeType db.ActiveType) (db.ActiveType, error) {
+	switch strings.ToUpper(string(activeType)) {
+	case string(db.ActiveTypeVERYACTIVE):
+		return db.ActiveTypeVERYACTIVE, nil
+	case string(db.ActiveTypeMODERATELYACTIVE):
+		return db.ActiveTypeMODERATELYACTIVE, nil
+	case string(db.ActiveTypeLIGHTLYACTIVE):
+		return db.ActiveTypeLIGHTLYACTIVE, nil
+	case string(db.ActiveTypeNOTVERYACTIVE):
+		return db.ActiveTypeNOTVERYACTIVE, nil
 	default:
-		return false
+		return "", fmt.Errorf("invalid active type: %s", activeType)
 	}
 }
 
-func IsValidGoal(goals []db.UserGoal) bool {
+var validUserGoal = []db.UserGoal{
+	db.UserGoalWEIGHTLOSS,
+	db.UserGoalMUSCLEGAIN,
+	db.UserGoalIMPROVEENDURANCE,
+	db.UserGoalINCREASESTRENGTH,
+	db.UserGoalFLEXIBILITY,
+	db.UserGoalSTRESSRELIEF,
+	db.UserGoalGENERALFITNESS,
+	db.UserGoalSPORTSPERFORMANCE,
+	db.UserGoalHEALTHMANAGEMENT,
+	db.UserGoalBALANCEANDSTABILITY,
+}
+
+func NormalizeGoals(goals []db.UserGoal) ([]db.UserGoal, error) {
+	var normalizedGoals []db.UserGoal
 	for _, goal := range goals {
-		switch goal {
-		case db.UserGoalWEIGHTLOSS,
-			db.UserGoalMUSCLEGAIN,
-			db.UserGoalIMPROVEENDURANCE,
-			db.UserGoalINCREASESTRENGTH,
-			db.UserGoalFLEXIBILITY,
-			db.UserGoalSTRESSRELIEF,
-			db.UserGoalGENERALFITNESS,
-			db.UserGoalSPORTSPERFORMANCE,
-			db.UserGoalHEALTHMANAGEMENT,
-			db.UserGoalBALANCEANDSTABILITY:
-			return true
-		default:
-			return false
+		isValid := false
+		for _, validGoal := range validUserGoal {
+			if strings.EqualFold(string(goal), string(validGoal)) {
+				normalizedGoals = append(normalizedGoals, validGoal)
+				isValid = true
+				break
+			}
+		}
+		if !isValid {
+			return nil, fmt.Errorf("invalid goal: %s", goal)
 		}
 	}
-	return false
+	return normalizedGoals, nil
 }
