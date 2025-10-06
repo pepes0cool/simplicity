@@ -55,6 +55,94 @@ func (ns NullActiveType) Value() (driver.Value, error) {
 	return string(ns.ActiveType), nil
 }
 
+type ReactionTargetType string
+
+const (
+	ReactionTargetTypePOST    ReactionTargetType = "POST"
+	ReactionTargetTypeCOMMENT ReactionTargetType = "COMMENT"
+)
+
+func (e *ReactionTargetType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ReactionTargetType(s)
+	case string:
+		*e = ReactionTargetType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ReactionTargetType: %T", src)
+	}
+	return nil
+}
+
+type NullReactionTargetType struct {
+	ReactionTargetType ReactionTargetType `json:"reaction_target_type"`
+	Valid              bool               `json:"valid"` // Valid is true if ReactionTargetType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullReactionTargetType) Scan(value interface{}) error {
+	if value == nil {
+		ns.ReactionTargetType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ReactionTargetType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullReactionTargetType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ReactionTargetType), nil
+}
+
+type ReactionType string
+
+const (
+	ReactionTypeLIKE       ReactionType = "LIKE"
+	ReactionTypeLOVE       ReactionType = "LOVE"
+	ReactionTypeINSIGHTFUL ReactionType = "INSIGHTFUL"
+	ReactionTypeSUPPORT    ReactionType = "SUPPORT"
+	ReactionTypeFUNNY      ReactionType = "FUNNY"
+	ReactionTypeDISAGREE   ReactionType = "DISAGREE"
+)
+
+func (e *ReactionType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ReactionType(s)
+	case string:
+		*e = ReactionType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ReactionType: %T", src)
+	}
+	return nil
+}
+
+type NullReactionType struct {
+	ReactionType ReactionType `json:"reaction_type"`
+	Valid        bool         `json:"valid"` // Valid is true if ReactionType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullReactionType) Scan(value interface{}) error {
+	if value == nil {
+		ns.ReactionType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ReactionType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullReactionType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ReactionType), nil
+}
+
 type UserGoal string
 
 const (
@@ -151,29 +239,38 @@ func (ns NullUserRole) Value() (driver.Value, error) {
 
 type Forum struct {
 	ID          int32          `json:"id"`
-	Name        sql.NullString `json:"name"`
+	Name        string         `json:"name"`
 	Description sql.NullString `json:"description"`
 	CreatedAt   sql.NullTime   `json:"created_at"`
 	UpdatedAt   sql.NullTime   `json:"updated_at"`
 }
 
 type ForumComment struct {
-	ID        int32          `json:"id"`
-	PostID    sql.NullInt32  `json:"post_id"`
-	UserID    sql.NullInt32  `json:"user_id"`
-	Content   sql.NullString `json:"content"`
-	CreatedAt sql.NullTime   `json:"created_at"`
-	UpdatedAt sql.NullTime   `json:"updated_at"`
+	ID        int32         `json:"id"`
+	PostID    sql.NullInt32 `json:"post_id"`
+	UserID    sql.NullInt32 `json:"user_id"`
+	Content   string        `json:"content"`
+	CreatedAt sql.NullTime  `json:"created_at"`
+	UpdatedAt sql.NullTime  `json:"updated_at"`
 }
 
 type ForumPost struct {
 	ID        int32          `json:"id"`
 	ForumID   sql.NullInt32  `json:"forum_id"`
 	UserID    sql.NullInt32  `json:"user_id"`
-	Title     sql.NullString `json:"title"`
+	Title     string         `json:"title"`
 	Content   sql.NullString `json:"content"`
 	CreatedAt sql.NullTime   `json:"created_at"`
 	UpdatedAt sql.NullTime   `json:"updated_at"`
+}
+
+type Reaction struct {
+	ID         int32              `json:"id"`
+	UserID     int32              `json:"user_id"`
+	TargetType ReactionTargetType `json:"target_type"`
+	TargetID   int32              `json:"target_id"`
+	Reaction   ReactionType       `json:"reaction"`
+	CreatedAt  sql.NullTime       `json:"created_at"`
 }
 
 type User struct {

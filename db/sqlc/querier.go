@@ -9,10 +9,16 @@ import (
 )
 
 type Querier interface {
+	CreateForum(ctx context.Context, arg CreateForumParams) (Forum, error)
+	CreatePost(ctx context.Context, arg CreatePostParams) (ForumPost, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	DeleteForum(ctx context.Context, id int32) error
 	DeleteUser(ctx context.Context, id int32) error
 	GetUserById(ctx context.Context, id int32) (User, error)
 	GetUserByMail(ctx context.Context, email string) (User, error)
+	ListForum(ctx context.Context, arg ListForumParams) ([]Forum, error)
+	ListPostInForum(ctx context.Context, arg ListPostInForumParams) ([]ListPostInForumRow, error)
+	UpdateForum(ctx context.Context, arg UpdateForumParams) (Forum, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error)
 }
 
