@@ -38,6 +38,7 @@ CREATE TABLE "users" (
                          "height_cm" float NOT NULL,
                          "weight_kg" float NOT NULL,
                          "role" user_role NOT NULL,
+                         "email_verified" bool default false,
                          "goals" user_goal[] NOT NULL,
                          "active_type" active_type NOT NULL,
                          "location" varchar,

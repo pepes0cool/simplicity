@@ -1,5 +1,16 @@
 basePath: /api
 definitions:
+  api.CreateForumRequest:
+    properties:
+      description:
+        example: This is a basketball forum
+        type: string
+      name:
+        example: Basketball
+        type: string
+    required:
+    - name
+    type: object
   api.CreateUserRequest:
     properties:
       active_type:
@@ -350,6 +361,32 @@ info:
   title: API Docs
   version: "1.0"
 paths:
+  /api/forum/create:
+    post:
+      consumes:
+      - application/json
+      description: Admin can make a new forum
+      parameters:
+      - description: Forum details
+        in: body
+        name: user
+        required: true
+        schema:
+          $ref: '#/definitions/api.CreateForumRequest'
+      produces:
+      - application/json
+      responses:
+        "400":
+          description: Bad Request - validation error
+          schema:
+            $ref: '#/definitions/documentModel.ErrorBadRequest'
+        "500":
+          description: Server error
+          schema:
+            $ref: '#/definitions/documentModel.ErrorServer'
+      summary: Create forum by admin
+      tags:
+      - Forums
   /api/login:
     post:
       consumes:
