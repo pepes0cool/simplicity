@@ -20,4 +20,6 @@ server:
 	go run main.go
 testall:
 	go test -v ./... -cover
-.PHONY: testall migratedown migrateup createdb dropdb postgres sqlc server migratedown1 migrateup1 composeup
+uml:
+	goplantuml -recursive ./. >> class_diagram.uml
+.PHONY: testall migratedown migrateup createdb dropdb postgres sqlc server migratedown1 migrateup1 composeup uml

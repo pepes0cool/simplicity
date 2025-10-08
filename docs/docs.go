@@ -24,6 +24,46 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/api/forum/create": {
+            "post": {
+                "description": "Admin can make a new forum",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Forums"
+                ],
+                "summary": "Create forum by admin",
+                "parameters": [
+                    {
+                        "description": "Forum details",
+                        "name": "user",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.CreateForumRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "400": {
+                        "description": "Bad Request - validation error",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorBadRequest"
+                        }
+                    },
+                    "500": {
+                        "description": "Server error",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorServer"
+                        }
+                    }
+                }
+            }
+        },
         "/api/login": {
             "post": {
                 "description": "Login using email and password",
@@ -121,9 +161,170 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/api/user_info": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Retrieves information about the currently authorized user",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Accounts"
+                ],
+                "summary": "Get user information",
+                "responses": {
+                    "200": {
+                        "description": "User information retrieved successfully",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.UserPayload"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - User not logged in",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorUnauthorized"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/users/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Allows authorized users or admins to update user information",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Accounts"
+                ],
+                "summary": "Update user information",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID of the user to update",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Updated user information",
+                        "name": "user",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.UpdateUserRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "User updated successfully",
+                        "schema": {
+                            "$ref": "#/definitions/api.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request - Invalid update payload",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorGoal"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - User not authorized to update",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error - Database or other failure",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorServer"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes the user with the given ID if authorized",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Accounts"
+                ],
+                "summary": "Delete a user",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID of the user to delete",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "User deleted successfully",
+                        "schema": {
+                            "$ref": "#/definitions/api.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - User not authorized to delete",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error - Database or other failure",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorServer"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
+        "api.CreateForumRequest": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "example": "This is a basketball forum"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Basketball"
+                }
+            }
+        },
         "api.CreateUserRequest": {
             "type": "object",
             "required": [
@@ -202,6 +403,53 @@ const docTemplate = `{
                 "weight_kg": {
                     "type": "number",
                     "example": 70
+                }
+            }
+        },
+        "api.ResponseAPI": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "message": {
+                    "type": "string"
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "api.UpdateUserRequest": {
+            "type": "object",
+            "properties": {
+                "date_of_birth": {
+                    "type": "string"
+                },
+                "first_name": {
+                    "type": "string"
+                },
+                "gender": {
+                    "type": "string"
+                },
+                "goals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/db.UserGoal"
+                    }
+                },
+                "height_cm": {
+                    "type": "number"
+                },
+                "last_name": {
+                    "type": "string"
+                },
+                "location": {
+                    "type": "string"
+                },
+                "weight_kg": {
+                    "type": "number"
                 }
             }
         },
@@ -315,12 +563,21 @@ const docTemplate = `{
                 }
             }
         },
-        "documentModel.ErrorServer": {
+        "documentModel.ErrorGoal": {
             "type": "object",
             "properties": {
                 "error": {
                     "type": "string",
                     "example": "invalid goals"
+                }
+            }
+        },
+        "documentModel.ErrorServer": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string",
+                    "example": "Server error"
                 }
             }
         },
@@ -331,6 +588,16 @@ const docTemplate = `{
                     "description": "Error message",
                     "type": "string",
                     "example": "Cannot Create Token"
+                }
+            }
+        },
+        "documentModel.ErrorUnauthorized": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "description": "Error message",
+                    "type": "string",
+                    "example": "You need to be logged in"
                 }
             }
         },
@@ -451,6 +718,81 @@ const docTemplate = `{
                     "description": "Example Paseto",
                     "type": "string",
                     "example": "v2.local.YoctVMZSL02NHH1hQMD8llI91VDvz6pUIffLSc2hONQIhCcQzaxGtCYWr_HvvDXe0KfVzEW5LJ4tcQnvi5RijvwpKUQOZ9LuxFOU-LkSWMW4gvPJ6_LiiZj0HFR7rmqu3jXAKgOnfJPXK-gHdw3jO5Uo7hu34fUPccivvXoSpyqgt-uKL32wev8kI-iJcj8gg5saHj_8EiNeHejrN3rMF7eTinPLt51Y35mggvftma0YxF4FH_lzmjmvp8ghza5lamI-w2aMXct9HzZp9Ujd0nN2wBaP6RGaZ_6W9pFjnDyZ.bnVsbA"
+                }
+            }
+        },
+        "documentModel.UserPayload": {
+            "type": "object",
+            "properties": {
+                "active_type": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/db.ActiveType"
+                        }
+                    ],
+                    "example": "ACTIVE"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2023-01-01T12:00:00Z"
+                },
+                "date_of_birth": {
+                    "type": "string",
+                    "example": "1990-01-01T00:00:00Z"
+                },
+                "email": {
+                    "type": "string",
+                    "example": "john.doe@example.com"
+                },
+                "first_name": {
+                    "type": "string",
+                    "example": "John"
+                },
+                "gender": {
+                    "type": "string",
+                    "example": "male"
+                },
+                "goals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/db.UserGoal"
+                    },
+                    "example": [
+                        "[\"Lose weight\"",
+                        " \"Get fit\"]"
+                    ]
+                },
+                "height_cm": {
+                    "type": "number",
+                    "example": 180.5
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "last_name": {
+                    "type": "string",
+                    "example": "Doe"
+                },
+                "location": {
+                    "type": "string",
+                    "example": "New York"
+                },
+                "role": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/db.UserRole"
+                        }
+                    ],
+                    "example": "USER"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2023-01-15T15:00:00Z"
+                },
+                "weight_kg": {
+                    "type": "number",
+                    "example": 75.5
                 }
             }
         }

@@ -2,6 +2,8 @@ package api
 
 import (
 	"github.com/gin-gonic/gin"
+	db "github.com/pepes0cool/simplicity/db/sqlc"
+	token2 "github.com/pepes0cool/simplicity/token"
 	"net/http"
 	"strings"
 )
@@ -39,5 +41,30 @@ func AuthMiddleware(server *Server) gin.HandlerFunc {
 		}
 		c.Set(authorizationPayloadKey, payload)
 		c.Next()
+	}
+}
+
+func RoleMiddleware(roles ...db.UserRole) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		value, exist := c.Get(authorizationPayloadKey)
+		if !exist {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "No access token provided"})
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
+		payload, ok := value.(*token2.Payload)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Can't get payload"})
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
+		for _, role := range roles {
+			if payload.User.Role == role {
+				c.Next()
+				return
+			}
+		}
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "access denied"})
+		return
 	}
 }

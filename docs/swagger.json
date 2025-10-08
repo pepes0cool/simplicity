@@ -18,6 +18,46 @@
     "host": "localhost:8080",
     "basePath": "/api",
     "paths": {
+        "/api/forum/create": {
+            "post": {
+                "description": "Admin can make a new forum",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Forums"
+                ],
+                "summary": "Create forum by admin",
+                "parameters": [
+                    {
+                        "description": "Forum details",
+                        "name": "user",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.CreateForumRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "400": {
+                        "description": "Bad Request - validation error",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorBadRequest"
+                        }
+                    },
+                    "500": {
+                        "description": "Server error",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorServer"
+                        }
+                    }
+                }
+            }
+        },
         "/api/login": {
             "post": {
                 "description": "Login using email and password",
@@ -263,6 +303,22 @@
         }
     },
     "definitions": {
+        "api.CreateForumRequest": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "example": "This is a basketball forum"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Basketball"
+                }
+            }
+        },
         "api.CreateUserRequest": {
             "type": "object",
             "required": [
