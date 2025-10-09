@@ -1,7 +1,11 @@
+DROP TRIGGER IF EXISTS trg_update_reaction_counts ON reactions;
+DROP FUNCTION IF EXISTS update_reaction_counts;
 ALTER TABLE "forum_comments" DROP CONSTRAINT IF EXISTS "forum_comments_post_id_fkey";
 ALTER TABLE "forum_comments" DROP CONSTRAINT IF EXISTS "forum_comments_user_id_fkey";
+DROP INDEX IF EXISTS idx_images_target;
 DROP INDEX IF EXISTS idx_reactions_target;
 DROP INDEX IF EXISTS idx_reactions_user;
+DROP TABLE IF EXISTS "post_comment_images";
 DROP TABLE IF EXISTS "reactions";
 DROP TABLE IF EXISTS "forum_comments";
 

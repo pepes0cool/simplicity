@@ -216,6 +216,18 @@ definitions:
         example: invalid goals
         type: string
     type: object
+  documentModel.ForumResponse:
+    properties:
+      description:
+        example: This is a basketball
+        type: string
+      id:
+        example: 1
+        type: integer
+      name:
+        example: Basketball
+        type: string
+    type: object
   documentModel.LoginResponse:
     properties:
       data:
@@ -285,6 +297,20 @@ definitions:
       weight_kg:
         example: 70
         type: number
+    type: object
+  documentModel.ResponseForum:
+    properties:
+      data:
+        properties:
+          forum:
+            $ref: '#/definitions/documentModel.ForumResponse'
+        type: object
+      message:
+        example: Forum created successfully
+        type: string
+      success:
+        example: true
+        type: boolean
     type: object
   documentModel.TokenData:
     properties:
@@ -376,6 +402,10 @@ paths:
       produces:
       - application/json
       responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/documentModel.ResponseForum'
         "400":
           description: Bad Request - validation error
           schema:

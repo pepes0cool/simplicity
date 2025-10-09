@@ -17,7 +17,7 @@ const createUser = `-- name: CreateUser :one
 INSERT INTO users (
 first_name,last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
-RETURNING id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location, created_at, updated_at
+RETURNING id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, location, created_at, updated_at
 `
 
 type CreateUserParams struct {
@@ -62,6 +62,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.HeightCm,
 		&i.WeightKg,
 		&i.Role,
+		&i.EmailVerified,
 		pq.Array(&i.Goals),
 		&i.ActiveType,
 		&i.Location,
@@ -81,7 +82,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id int32) error {
 }
 
 const getUserById = `-- name: GetUserById :one
-SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location, created_at, updated_at FROM users
+SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, location, created_at, updated_at FROM users
 WHERE id = $1 LIMIT 1
 `
 
@@ -99,6 +100,7 @@ func (q *Queries) GetUserById(ctx context.Context, id int32) (User, error) {
 		&i.HeightCm,
 		&i.WeightKg,
 		&i.Role,
+		&i.EmailVerified,
 		pq.Array(&i.Goals),
 		&i.ActiveType,
 		&i.Location,
@@ -109,7 +111,7 @@ func (q *Queries) GetUserById(ctx context.Context, id int32) (User, error) {
 }
 
 const getUserByMail = `-- name: GetUserByMail :one
-SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location, created_at, updated_at FROM users
+SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, location, created_at, updated_at FROM users
 WHERE email = $1 LIMIT 1
 `
 
@@ -127,6 +129,7 @@ func (q *Queries) GetUserByMail(ctx context.Context, email string) (User, error)
 		&i.HeightCm,
 		&i.WeightKg,
 		&i.Role,
+		&i.EmailVerified,
 		pq.Array(&i.Goals),
 		&i.ActiveType,
 		&i.Location,

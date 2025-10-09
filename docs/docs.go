@@ -49,6 +49,12 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ResponseForum"
+                        }
+                    },
                     "400": {
                         "description": "Bad Request - validation error",
                         "schema": {
@@ -610,6 +616,23 @@ const docTemplate = `{
                 }
             }
         },
+        "documentModel.ForumResponse": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "example": "This is a basketball"
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Basketball"
+                }
+            }
+        },
         "documentModel.LoginResponse": {
             "type": "object",
             "properties": {
@@ -708,6 +731,27 @@ const docTemplate = `{
                 "weight_kg": {
                     "type": "number",
                     "example": 70
+                }
+            }
+        },
+        "documentModel.ResponseForum": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "object",
+                    "properties": {
+                        "forum": {
+                            "$ref": "#/definitions/documentModel.ForumResponse"
+                        }
+                    }
+                },
+                "message": {
+                    "type": "string",
+                    "example": "Forum created successfully"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
                 }
             }
         },
