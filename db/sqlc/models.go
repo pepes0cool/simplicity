@@ -100,12 +100,8 @@ func (ns NullReactionTargetType) Value() (driver.Value, error) {
 type ReactionType string
 
 const (
-	ReactionTypeLIKE       ReactionType = "LIKE"
-	ReactionTypeLOVE       ReactionType = "LOVE"
-	ReactionTypeINSIGHTFUL ReactionType = "INSIGHTFUL"
-	ReactionTypeSUPPORT    ReactionType = "SUPPORT"
-	ReactionTypeFUNNY      ReactionType = "FUNNY"
-	ReactionTypeDISAGREE   ReactionType = "DISAGREE"
+	ReactionTypeLIKE    ReactionType = "LIKE"
+	ReactionTypeDISLIKE ReactionType = "DISLIKE"
 )
 
 func (e *ReactionType) Scan(src interface{}) error {
@@ -246,22 +242,34 @@ type Forum struct {
 }
 
 type ForumComment struct {
-	ID        int32         `json:"id"`
-	PostID    sql.NullInt32 `json:"post_id"`
-	UserID    sql.NullInt32 `json:"user_id"`
-	Content   string        `json:"content"`
-	CreatedAt sql.NullTime  `json:"created_at"`
-	UpdatedAt sql.NullTime  `json:"updated_at"`
+	ID           int32         `json:"id"`
+	PostID       sql.NullInt32 `json:"post_id"`
+	UserID       sql.NullInt32 `json:"user_id"`
+	Content      string        `json:"content"`
+	LikeCount    int32         `json:"like_count"`
+	DislikeCount int32         `json:"dislike_count"`
+	CreatedAt    sql.NullTime  `json:"created_at"`
+	UpdatedAt    sql.NullTime  `json:"updated_at"`
 }
 
 type ForumPost struct {
-	ID        int32          `json:"id"`
-	ForumID   sql.NullInt32  `json:"forum_id"`
-	UserID    sql.NullInt32  `json:"user_id"`
-	Title     string         `json:"title"`
-	Content   sql.NullString `json:"content"`
-	CreatedAt sql.NullTime   `json:"created_at"`
-	UpdatedAt sql.NullTime   `json:"updated_at"`
+	ID           int32          `json:"id"`
+	ForumID      int32          `json:"forum_id"`
+	UserID       int32          `json:"user_id"`
+	Title        string         `json:"title"`
+	Content      sql.NullString `json:"content"`
+	LikeCount    int32          `json:"like_count"`
+	DislikeCount int32          `json:"dislike_count"`
+	CreatedAt    sql.NullTime   `json:"created_at"`
+	UpdatedAt    sql.NullTime   `json:"updated_at"`
+}
+
+type PostCommentImage struct {
+	ID         int32        `json:"id"`
+	TargetType string       `json:"target_type"`
+	TargetID   int32        `json:"target_id"`
+	ImageUrl   string       `json:"image_url"`
+	CreatedAt  sql.NullTime `json:"created_at"`
 }
 
 type Reaction struct {
@@ -274,19 +282,20 @@ type Reaction struct {
 }
 
 type User struct {
-	ID           int32          `json:"id"`
-	FirstName    string         `json:"first_name"`
-	LastName     string         `json:"last_name"`
-	Email        string         `json:"email"`
-	PasswordHash string         `json:"password_hash"`
-	Gender       string         `json:"gender"`
-	DateOfBirth  time.Time      `json:"date_of_birth"`
-	HeightCm     float64        `json:"height_cm"`
-	WeightKg     float64        `json:"weight_kg"`
-	Role         UserRole       `json:"role"`
-	Goals        []UserGoal     `json:"goals"`
-	ActiveType   ActiveType     `json:"active_type"`
-	Location     sql.NullString `json:"location"`
-	CreatedAt    sql.NullTime   `json:"created_at"`
-	UpdatedAt    sql.NullTime   `json:"updated_at"`
+	ID            int32          `json:"id"`
+	FirstName     string         `json:"first_name"`
+	LastName      string         `json:"last_name"`
+	Email         string         `json:"email"`
+	PasswordHash  string         `json:"password_hash"`
+	Gender        string         `json:"gender"`
+	DateOfBirth   time.Time      `json:"date_of_birth"`
+	HeightCm      float64        `json:"height_cm"`
+	WeightKg      float64        `json:"weight_kg"`
+	Role          UserRole       `json:"role"`
+	EmailVerified sql.NullBool   `json:"email_verified"`
+	Goals         []UserGoal     `json:"goals"`
+	ActiveType    ActiveType     `json:"active_type"`
+	Location      sql.NullString `json:"location"`
+	CreatedAt     sql.NullTime   `json:"created_at"`
+	UpdatedAt     sql.NullTime   `json:"updated_at"`
 }

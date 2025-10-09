@@ -8,7 +8,62 @@ package db
 import (
 	"context"
 	"database/sql"
+
+	"github.com/sqlc-dev/pqtype"
 )
+
+const addImage = `-- name: AddImage :one
+INSERT INTO post_comment_images (target_type, target_id, image_url)
+VALUES ($1, $2, $3)
+    RETURNING id, target_type, target_id, image_url, created_at
+`
+
+type AddImageParams struct {
+	TargetType string `json:"target_type"`
+	TargetID   int32  `json:"target_id"`
+	ImageUrl   string `json:"image_url"`
+}
+
+func (q *Queries) AddImage(ctx context.Context, arg AddImageParams) (PostCommentImage, error) {
+	row := q.db.QueryRowContext(ctx, addImage, arg.TargetType, arg.TargetID, arg.ImageUrl)
+	var i PostCommentImage
+	err := row.Scan(
+		&i.ID,
+		&i.TargetType,
+		&i.TargetID,
+		&i.ImageUrl,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const createComment = `-- name: CreateComment :one
+INSERT INTO forum_comments (post_id, user_id, content)
+VALUES ($1, $2, $3)
+    RETURNING id, post_id, user_id, content, like_count, dislike_count, created_at, updated_at
+`
+
+type CreateCommentParams struct {
+	PostID  sql.NullInt32 `json:"post_id"`
+	UserID  sql.NullInt32 `json:"user_id"`
+	Content string        `json:"content"`
+}
+
+func (q *Queries) CreateComment(ctx context.Context, arg CreateCommentParams) (ForumComment, error) {
+	row := q.db.QueryRowContext(ctx, createComment, arg.PostID, arg.UserID, arg.Content)
+	var i ForumComment
+	err := row.Scan(
+		&i.ID,
+		&i.PostID,
+		&i.UserID,
+		&i.Content,
+		&i.LikeCount,
+		&i.DislikeCount,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
 
 const createForum = `-- name: CreateForum :one
 INSERT INTO forums (name, description) VALUES ($1, $2) RETURNING id, name, description, created_at, updated_at
@@ -33,12 +88,12 @@ func (q *Queries) CreateForum(ctx context.Context, arg CreateForumParams) (Forum
 }
 
 const createPost = `-- name: CreatePost :one
-INSERT INTO forum_posts (forum_id, user_id, title, content) VALUES ($1, $2, $3, $4) RETURNING id, forum_id, user_id, title, content, created_at, updated_at
+INSERT INTO forum_posts (forum_id, user_id, title, content) VALUES ($1, $2, $3, $4) RETURNING id, forum_id, user_id, title, content, like_count, dislike_count, created_at, updated_at
 `
 
 type CreatePostParams struct {
-	ForumID sql.NullInt32  `json:"forum_id"`
-	UserID  sql.NullInt32  `json:"user_id"`
+	ForumID int32          `json:"forum_id"`
+	UserID  int32          `json:"user_id"`
 	Title   string         `json:"title"`
 	Content sql.NullString `json:"content"`
 }
@@ -57,6 +112,8 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) (ForumPo
 		&i.UserID,
 		&i.Title,
 		&i.Content,
+		&i.LikeCount,
+		&i.DislikeCount,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -70,6 +127,77 @@ DELETE FROM forums WHERE id = $1
 func (q *Queries) DeleteForum(ctx context.Context, id int32) error {
 	_, err := q.db.ExecContext(ctx, deleteForum, id)
 	return err
+}
+
+const listCommentByPost = `-- name: ListCommentByPost :many
+    SELECT c.id,
+           c.user_id,
+           c.content,
+           c.like_count,
+           c.dislike_count,
+           c.created_at,
+           c.updated_at,
+           COALESCE(
+                json_agg(json_build_object('id', i.id, 'url',i.image_url))
+                FILTER(WHERE i.id IS NOT NULL),
+                '[]'
+           ) AS images
+    FROM forum_comments as c
+    LEFT JOIN post_comment_images AS i
+        ON i.target_type = 'COMMENT' AND i.target_id = c.id
+    WHERE c.post_id = $1
+    GROUP BY c.id
+    ORDER BY c.created_at ASC
+    LIMIT $2 OFFSET $3
+`
+
+type ListCommentByPostParams struct {
+	PostID sql.NullInt32 `json:"post_id"`
+	Limit  int64         `json:"limit"`
+	Offset int64         `json:"offset"`
+}
+
+type ListCommentByPostRow struct {
+	ID           int32                 `json:"id"`
+	UserID       sql.NullInt32         `json:"user_id"`
+	Content      string                `json:"content"`
+	LikeCount    int32                 `json:"like_count"`
+	DislikeCount int32                 `json:"dislike_count"`
+	CreatedAt    sql.NullTime          `json:"created_at"`
+	UpdatedAt    sql.NullTime          `json:"updated_at"`
+	Images       pqtype.NullRawMessage `json:"images"`
+}
+
+func (q *Queries) ListCommentByPost(ctx context.Context, arg ListCommentByPostParams) ([]ListCommentByPostRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCommentByPost, arg.PostID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCommentByPostRow{}
+	for rows.Next() {
+		var i ListCommentByPostRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Content,
+			&i.LikeCount,
+			&i.DislikeCount,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Images,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listForum = `-- name: ListForum :many
@@ -111,24 +239,89 @@ func (q *Queries) ListForum(ctx context.Context, arg ListForumParams) ([]Forum, 
 	return items, nil
 }
 
+const listImagesByTarget = `-- name: ListImagesByTarget :many
+SELECT id, image_url, created_at
+FROM post_comment_images
+WHERE target_type = $1 AND target_id = $2
+ORDER BY created_at ASC
+`
+
+type ListImagesByTargetParams struct {
+	TargetType string `json:"target_type"`
+	TargetID   int32  `json:"target_id"`
+}
+
+type ListImagesByTargetRow struct {
+	ID        int32        `json:"id"`
+	ImageUrl  string       `json:"image_url"`
+	CreatedAt sql.NullTime `json:"created_at"`
+}
+
+func (q *Queries) ListImagesByTarget(ctx context.Context, arg ListImagesByTargetParams) ([]ListImagesByTargetRow, error) {
+	rows, err := q.db.QueryContext(ctx, listImagesByTarget, arg.TargetType, arg.TargetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListImagesByTargetRow{}
+	for rows.Next() {
+		var i ListImagesByTargetRow
+		if err := rows.Scan(&i.ID, &i.ImageUrl, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPostInForum = `-- name: ListPostInForum :many
-SELECT id, user_id, title, content, created_at, updated_at FROM forum_posts
-WHERE forum_id = $1 LIMIT $2 OFFSET $3
+SELECT
+    p.id,
+    p.forum_id,
+    p.user_id,
+    p.title,
+    p.content,
+    p.like_count,
+    p.dislike_count,
+    p.created_at,
+    p.updated_at,
+    COALESCE(
+            json_agg(json_build_object('id', i.id, 'image_url', i.image_url))
+            FILTER (WHERE i.id IS NOT NULL),
+            '[]'
+    ) AS images
+FROM forum_posts AS p
+         LEFT JOIN post_comment_images AS i
+            ON i.target_type = 'POST' AND i.target_id = p.id
+WHERE p.forum_id = $1
+GROUP BY p.id
+ORDER BY p.created_at DESC
+    LIMIT $2 OFFSET $3
 `
 
 type ListPostInForumParams struct {
-	ForumID sql.NullInt32 `json:"forum_id"`
-	Limit   int64         `json:"limit"`
-	Offset  int64         `json:"offset"`
+	ForumID int32 `json:"forum_id"`
+	Limit   int64 `json:"limit"`
+	Offset  int64 `json:"offset"`
 }
 
 type ListPostInForumRow struct {
-	ID        int32          `json:"id"`
-	UserID    sql.NullInt32  `json:"user_id"`
-	Title     string         `json:"title"`
-	Content   sql.NullString `json:"content"`
-	CreatedAt sql.NullTime   `json:"created_at"`
-	UpdatedAt sql.NullTime   `json:"updated_at"`
+	ID           int32                 `json:"id"`
+	ForumID      int32                 `json:"forum_id"`
+	UserID       int32                 `json:"user_id"`
+	Title        string                `json:"title"`
+	Content      sql.NullString        `json:"content"`
+	LikeCount    int32                 `json:"like_count"`
+	DislikeCount int32                 `json:"dislike_count"`
+	CreatedAt    sql.NullTime          `json:"created_at"`
+	UpdatedAt    sql.NullTime          `json:"updated_at"`
+	Images       pqtype.NullRawMessage `json:"images"`
 }
 
 func (q *Queries) ListPostInForum(ctx context.Context, arg ListPostInForumParams) ([]ListPostInForumRow, error) {
@@ -142,11 +335,15 @@ func (q *Queries) ListPostInForum(ctx context.Context, arg ListPostInForumParams
 		var i ListPostInForumRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.ForumID,
 			&i.UserID,
 			&i.Title,
 			&i.Content,
+			&i.LikeCount,
+			&i.DislikeCount,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Images,
 		); err != nil {
 			return nil, err
 		}
@@ -162,7 +359,10 @@ func (q *Queries) ListPostInForum(ctx context.Context, arg ListPostInForumParams
 }
 
 const updateForum = `-- name: UpdateForum :one
-UPDATE forums SET name = $1, description = $2 WHERE id = $3 RETURNING id, name, description, created_at, updated_at
+UPDATE forums
+SET name = $1, description = $2, updated_at = NOW()
+WHERE id = $3
+    RETURNING id, name, description, created_at, updated_at
 `
 
 type UpdateForumParams struct {

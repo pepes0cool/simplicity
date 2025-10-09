@@ -19,6 +19,7 @@ type CreateForumRequest struct {
 // @Accept       json
 // @Produce      json
 // @Param        user  body      CreateForumRequest   true  "Forum details"
+// @Success 	 200   {object}  documentModel.ResponseForum
 // @Failure      400   {object}  documentModel.ErrorBadRequest      "Bad Request - validation error"
 // @Failure      500   {object}  documentModel.ErrorServer        "Server error"
 // @Router       /api/forum/create [post]
@@ -33,5 +34,7 @@ func (server *Server) CreateForum(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
-	ctx.JSON(http.StatusCreated, ResponseAPI{Success: true, Message: "Created forum " + forum.Name})
+	ctx.JSON(http.StatusCreated, ResponseAPI{Success: true, Message: "Forum created successfully", Data: map[string]interface{}{"forum": forum}})
 }
+
+func (server *Server) ListForums(ctx *gin.Context) {}
