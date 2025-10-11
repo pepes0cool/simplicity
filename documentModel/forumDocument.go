@@ -13,3 +13,16 @@ type ForumResponse struct {
 	Name        string  `json:"name" example:"Basketball"`
 	Description *string `json:"description,omitempty" example:"This is a basketball"`
 }
+
+type ResponseListForum struct {
+	Success bool `json:"success" example:"true"`
+	Data    struct {
+		Forum []ListForumResponse `json:"forum"`
+	} `json:"data"`
+}
+
+type ListForumResponse struct {
+	ID          int64   `json:"id" example:"1"`
+	Name        string  `json:"name" example:"Basketball"`
+	Description *string `json:"description,omitempty" example:"This is a basketball"`
+}

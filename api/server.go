@@ -52,6 +52,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/user_info", server.ViewUserInformation)
 	authGroup.POST("/api/user/update/:id", server.UpdateUser)
 	authGroup.DELETE("/api/user/delete/:id", server.DeleteUser)
+	authGroup.GET("/api/forums", server.ListForums)
 	rolesGroup.POST("/api/forum/create", server.CreateForum)
 	server.router = router
 }

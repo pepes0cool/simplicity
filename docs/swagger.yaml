@@ -228,6 +228,18 @@ definitions:
         example: Basketball
         type: string
     type: object
+  documentModel.ListForumResponse:
+    properties:
+      description:
+        example: This is a basketball
+        type: string
+      id:
+        example: 1
+        type: integer
+      name:
+        example: Basketball
+        type: string
+    type: object
   documentModel.LoginResponse:
     properties:
       data:
@@ -308,6 +320,19 @@ definitions:
       message:
         example: Forum created successfully
         type: string
+      success:
+        example: true
+        type: boolean
+    type: object
+  documentModel.ResponseListForum:
+    properties:
+      data:
+        properties:
+          forum:
+            items:
+              $ref: '#/definitions/documentModel.ListForumResponse'
+            type: array
+        type: object
       success:
         example: true
         type: boolean
@@ -415,6 +440,33 @@ paths:
           schema:
             $ref: '#/definitions/documentModel.ErrorServer'
       summary: Create forum by admin
+      tags:
+      - Forums
+  /api/forums:
+    get:
+      consumes:
+      - application/json
+      description: Allows users to fetch a paginated list of forums. Pagination is
+        controlled using the `page` query parameter.
+      parameters:
+      - description: Page number to fetch forums
+        example: 1
+        in: query
+        name: page
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: List Forum
+          schema:
+            $ref: '#/definitions/documentModel.ResponseListForum'
+        "500":
+          description: Server error
+          schema:
+            $ref: '#/definitions/documentModel.ErrorServer'
+      summary: Get a paginated list of forums from the database 'api/forums?page=1
       tags:
       - Forums
   /api/login:

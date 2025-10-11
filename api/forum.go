@@ -5,6 +5,7 @@ import (
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"net/http"
+	"strconv"
 )
 
 type CreateForumRequest struct {
@@ -37,4 +38,32 @@ func (server *Server) CreateForum(ctx *gin.Context) {
 	ctx.JSON(http.StatusCreated, ResponseAPI{Success: true, Message: "Forum created successfully", Data: map[string]interface{}{"forum": forum}})
 }
 
-func (server *Server) ListForums(ctx *gin.Context) {}
+// ListForums Get List Forum
+// @Summary      Get a paginated list of forums from the database 'api/forums?page=1
+// @Description  Allows users to fetch a paginated list of forums. Pagination is controlled using the `page` query parameter.
+// @Tags         Forums
+// @Accept       json
+// @Produce      json
+// @Param        page      query     int     true   "Page number to fetch forums"  example(1)
+// @Success      200       {object}  documentModel.ResponseListForum "List Forum"
+// @Failure      500       {object}  documentModel.ErrorServer      "Server error"
+// @Router       /api/forums [get]
+func (server *Server) ListForums(ctx *gin.Context) {
+	page, err := strconv.ParseInt(ctx.Query("page"), 10, 64)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cant parse query (page)"})
+		return
+	}
+	limit := int64(20)
+	offset := (page - 1) * limit
+
+	forum, err := server.store.ListForum(ctx, db.ListForumParams{Limit: limit, Offset: offset})
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error get list forum"})
+	}
+	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Data: map[string]interface{}{"forum": forum}})
+}
+
+func (server *Server) UpdateForum(ctx *gin.Context) {
+
+}

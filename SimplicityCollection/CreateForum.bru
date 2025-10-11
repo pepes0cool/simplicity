@@ -1,0 +1,20 @@
+meta {
+  name: CreateForum
+  type: http
+  seq: 7
+}
+
+post {
+  url: http://localhost:8080/api/forum/create
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {"name":"Basketball",
+  "description":"mai mai gay"}
+}

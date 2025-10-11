@@ -70,6 +70,45 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/forums": {
+            "get": {
+                "description": "Allows users to fetch a paginated list of forums. Pagination is controlled using the ` + "`" + `page` + "`" + ` query parameter.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Forums"
+                ],
+                "summary": "Get a paginated list of forums from the database 'api/forums?page=1",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "example": 1,
+                        "description": "Page number to fetch forums",
+                        "name": "page",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "List Forum",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ResponseListForum"
+                        }
+                    },
+                    "500": {
+                        "description": "Server error",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorServer"
+                        }
+                    }
+                }
+            }
+        },
         "/api/login": {
             "post": {
                 "description": "Login using email and password",
@@ -633,6 +672,23 @@ const docTemplate = `{
                 }
             }
         },
+        "documentModel.ListForumResponse": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "example": "This is a basketball"
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Basketball"
+                }
+            }
+        },
         "documentModel.LoginResponse": {
             "type": "object",
             "properties": {
@@ -748,6 +804,26 @@ const docTemplate = `{
                 "message": {
                     "type": "string",
                     "example": "Forum created successfully"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "documentModel.ResponseListForum": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "object",
+                    "properties": {
+                        "forum": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/documentModel.ListForumResponse"
+                            }
+                        }
+                    }
                 },
                 "success": {
                     "type": "boolean",
