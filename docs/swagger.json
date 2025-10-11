@@ -64,6 +64,46 @@
                 }
             }
         },
+        "/api/forum/update": {
+            "put": {
+                "description": "Admin can update forum base on its id",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Forums"
+                ],
+                "summary": "Update a forum base on its id",
+                "parameters": [
+                    {
+                        "description": "Forum details",
+                        "name": "forum",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.UpdateForumRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Forum",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.UpdateForumResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Server error",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorServer"
+                        }
+                    }
+                }
+            }
+        },
         "/api/forums": {
             "get": {
                 "description": "Allows users to fetch a paginated list of forums. Pagination is controlled using the `page` query parameter.",
@@ -460,6 +500,27 @@
                 }
             }
         },
+        "api.UpdateForumRequest": {
+            "type": "object",
+            "required": [
+                "id",
+                "name"
+            ],
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "example": "changes goes here"
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Basketball"
+                }
+            }
+        },
         "api.UpdateUserRequest": {
             "type": "object",
             "properties": {
@@ -832,6 +893,17 @@
                     "description": "Example Paseto",
                     "type": "string",
                     "example": "v2.local.YoctVMZSL02NHH1hQMD8llI91VDvz6pUIffLSc2hONQIhCcQzaxGtCYWr_HvvDXe0KfVzEW5LJ4tcQnvi5RijvwpKUQOZ9LuxFOU-LkSWMW4gvPJ6_LiiZj0HFR7rmqu3jXAKgOnfJPXK-gHdw3jO5Uo7hu34fUPccivvXoSpyqgt-uKL32wev8kI-iJcj8gg5saHj_8EiNeHejrN3rMF7eTinPLt51Y35mggvftma0YxF4FH_lzmjmvp8ghza5lamI-w2aMXct9HzZp9Ujd0nN2wBaP6RGaZ_6W9pFjnDyZ.bnVsbA"
+                }
+            }
+        },
+        "documentModel.UpdateForumResponse": {
+            "type": "object",
+            "properties": {
+                "Updated forum successfully": {
+                    "type": "string"
+                },
+                "success": {
+                    "type": "boolean"
                 }
             }
         },

@@ -235,7 +235,7 @@ type UpdateUserRequest struct {
 // @Failure      401     {object}  documentModel.ErrorUnauthorized  "Unauthorized - User not authorized to update"
 // @Failure      400     {object}  documentModel.ErrorGoal  "Bad Request - Invalid update payload"
 // @Failure      500     {object}  documentModel.ErrorServer "Internal Server Error - Database or other failure"
-// @Router       /api/users/{id} [put]
+// @Router       /api/users/{id} [post]
 func (server *Server) UpdateUser(ctx *gin.Context) {
 	var updateUserRequest UpdateUserRequest
 	_, id := server.VerifyPermission(ctx)

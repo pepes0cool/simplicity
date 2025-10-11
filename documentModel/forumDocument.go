@@ -26,3 +26,8 @@ type ListForumResponse struct {
 	Name        string  `json:"name" example:"Basketball"`
 	Description *string `json:"description,omitempty" example:"This is a basketball"`
 }
+
+type UpdateForumResponse struct {
+	Success bool   `json:"success"`
+	Message string `json:"Updated forum successfully"`
+}

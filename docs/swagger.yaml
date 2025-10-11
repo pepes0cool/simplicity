@@ -79,6 +79,21 @@ definitions:
       success:
         type: boolean
     type: object
+  api.UpdateForumRequest:
+    properties:
+      description:
+        example: changes goes here
+        type: string
+      id:
+        example: 1
+        type: integer
+      name:
+        example: Basketball
+        type: string
+    required:
+    - id
+    - name
+    type: object
   api.UpdateUserRequest:
     properties:
       date_of_birth:
@@ -344,6 +359,13 @@ definitions:
         example: v2.local.YoctVMZSL02NHH1hQMD8llI91VDvz6pUIffLSc2hONQIhCcQzaxGtCYWr_HvvDXe0KfVzEW5LJ4tcQnvi5RijvwpKUQOZ9LuxFOU-LkSWMW4gvPJ6_LiiZj0HFR7rmqu3jXAKgOnfJPXK-gHdw3jO5Uo7hu34fUPccivvXoSpyqgt-uKL32wev8kI-iJcj8gg5saHj_8EiNeHejrN3rMF7eTinPLt51Y35mggvftma0YxF4FH_lzmjmvp8ghza5lamI-w2aMXct9HzZp9Ujd0nN2wBaP6RGaZ_6W9pFjnDyZ.bnVsbA
         type: string
     type: object
+  documentModel.UpdateForumResponse:
+    properties:
+      Updated forum successfully:
+        type: string
+      success:
+        type: boolean
+    type: object
   documentModel.UserPayload:
     properties:
       active_type:
@@ -440,6 +462,32 @@ paths:
           schema:
             $ref: '#/definitions/documentModel.ErrorServer'
       summary: Create forum by admin
+      tags:
+      - Forums
+  /api/forum/update:
+    put:
+      consumes:
+      - application/json
+      description: Admin can update forum base on its id
+      parameters:
+      - description: Forum details
+        in: body
+        name: forum
+        required: true
+        schema:
+          $ref: '#/definitions/api.UpdateForumRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Forum
+          schema:
+            $ref: '#/definitions/documentModel.UpdateForumResponse'
+        "500":
+          description: Server error
+          schema:
+            $ref: '#/definitions/documentModel.ErrorServer'
+      summary: Update a forum base on its id
       tags:
       - Forums
   /api/forums:

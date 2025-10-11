@@ -2,6 +2,7 @@ package api
 
 import (
 	"database/sql"
+	"errors"
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"net/http"
@@ -64,6 +65,52 @@ func (server *Server) ListForums(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Data: map[string]interface{}{"forum": forum}})
 }
 
+type UpdateForumRequest struct {
+	ID          int32  `json:"id" binding:"required" example:"1"`
+	Name        string `json:"name" binding:"required" example:"Basketball"`
+	Description string `json:"description,omitempty" example:"changes goes here"`
+}
+
+// UpdateForum Update forum
+// @Summary Update a forum base on its id
+// @Description Admin can update forum base on its id
+// @Tags Forums
+// @Accept json
+// @Produce json
+// @Param forum body UpdateForumRequest true "Forum details"
+// @Success 200 {object}  documentModel.UpdateForumResponse "Forum"
+// @Failure 500 {object}  documentModel.ErrorServer      "Server error"
+// @Router       /api/forum/update [put]
 func (server *Server) UpdateForum(ctx *gin.Context) {
+	var req UpdateForumRequest
+	err := ctx.ShouldBindJSON(&req)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+	arg := db.UpdateForumParams{
+		ID:          req.ID,
+		Name:        req.Name,
+		Description: sql.NullString{String: req.Description, Valid: true},
+	}
+	forum, err := server.store.UpdateForum(ctx, arg)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "Forum not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update forum"})
+		return
+	}
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Forum updated successfully",
+		Data: map[string]interface{}{
+			"forum": forum,
+		},
+	})
+}
+
+func (server *Server) DeleteForum(ctx *gin.Context) {
 
 }

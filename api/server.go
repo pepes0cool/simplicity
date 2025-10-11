@@ -38,7 +38,7 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 func (server *Server) SetUpRouter() {
 	router := gin.Default()
 	authGroup := router.Group("/", AuthMiddleware(server))
-	rolesGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleADMIN))
+	adminGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleADMIN))
 	validate, ok := binding.Validator.Engine().(*validator.Validate)
 	if ok {
 		err := validate.RegisterValidation("email_validation", validator2.ValidateEmail)
@@ -53,7 +53,8 @@ func (server *Server) SetUpRouter() {
 	authGroup.POST("/api/user/update/:id", server.UpdateUser)
 	authGroup.DELETE("/api/user/delete/:id", server.DeleteUser)
 	authGroup.GET("/api/forums", server.ListForums)
-	rolesGroup.POST("/api/forum/create", server.CreateForum)
+	adminGroup.POST("/api/forum/create", server.CreateForum)
+	adminGroup.PUT("/api/forum/update", server.UpdateForum)
 	server.router = router
 }
 
