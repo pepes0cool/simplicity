@@ -1,5 +1,19 @@
 basePath: /api
 definitions:
+  api.CreateCommentRequest:
+    properties:
+      content:
+        type: string
+      images:
+        items:
+          type: string
+        type: array
+      user_id:
+        type: integer
+    required:
+    - content
+    - user_id
+    type: object
   api.CreateForumRequest:
     properties:
       description:
@@ -10,6 +24,23 @@ definitions:
         type: string
     required:
     - name
+    type: object
+  api.CreatePostRequest:
+    properties:
+      content:
+        type: string
+      images:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+      user_id:
+        type: integer
+    required:
+    - content
+    - title
+    - user_id
     type: object
   api.CreateUserRequest:
     properties:
@@ -78,6 +109,21 @@ definitions:
         type: string
       success:
         type: boolean
+    type: object
+  api.UpdateForumRequest:
+    properties:
+      description:
+        example: changes goes here
+        type: string
+      id:
+        example: 1
+        type: integer
+      name:
+        example: Basketball
+        type: string
+    required:
+    - id
+    - name
     type: object
   api.UpdateUserRequest:
     properties:
@@ -159,6 +205,13 @@ definitions:
     - UserRoleADMIN
     - UserRoleTRAINER
     - UserRoleNUTRITIONIST
+  documentModel.DeleteForumResponse:
+    properties:
+      Deleted forum successfully:
+        type: string
+      success:
+        type: boolean
+    type: object
   documentModel.ErrorActiveType:
     properties:
       error:
@@ -190,6 +243,12 @@ definitions:
         example: invalid goals
         type: string
     type: object
+  documentModel.ErrorNotFound:
+    properties:
+      error:
+        example: object not found
+        type: string
+    type: object
   documentModel.ErrorServer:
     properties:
       error:
@@ -216,7 +275,105 @@ definitions:
         example: invalid goals
         type: string
     type: object
+  documentModel.ForumComment:
+    properties:
+      content:
+        example: Great advice!
+        type: string
+      created_at:
+        example: "2025-10-12T09:10:00Z"
+        type: string
+      id:
+        example: 100
+        type: integer
+      images:
+        example:
+        - '["comment_img1.png"]'
+        items:
+          type: string
+        type: array
+      like_count:
+        example: 3
+        type: integer
+      post_id:
+        example: 1
+        type: integer
+      user_id:
+        example: 15
+        type: integer
+    type: object
+  documentModel.ForumCommentResponse:
+    properties:
+      data:
+        properties:
+          comment:
+            $ref: '#/definitions/documentModel.ForumComment'
+        type: object
+      message:
+        example: comment created successfully
+        type: string
+      success:
+        example: true
+        type: boolean
+    type: object
+  documentModel.ForumPost:
+    properties:
+      content:
+        example: Here are some useful tips...
+        type: string
+      created_at:
+        example: "2025-10-12T09:00:00Z"
+        type: string
+      forum_id:
+        example: 5
+        type: integer
+      id:
+        example: 1
+        type: integer
+      images:
+        example:
+        - '["img1.png"'
+        - ' "img2.jpg"]'
+        items:
+          type: string
+        type: array
+      like_count:
+        example: 12
+        type: integer
+      title:
+        example: How to train effectively?
+        type: string
+      user_id:
+        example: 10
+        type: integer
+    type: object
+  documentModel.ForumPostResponse:
+    properties:
+      data:
+        properties:
+          post:
+            $ref: '#/definitions/documentModel.ForumPost'
+        type: object
+      message:
+        example: post created successfully
+        type: string
+      success:
+        example: true
+        type: boolean
+    type: object
   documentModel.ForumResponse:
+    properties:
+      description:
+        example: This is a basketball
+        type: string
+      id:
+        example: 1
+        type: integer
+      name:
+        example: Basketball
+        type: string
+    type: object
+  documentModel.ListForumResponse:
     properties:
       description:
         example: This is a basketball
@@ -312,12 +469,32 @@ definitions:
         example: true
         type: boolean
     type: object
+  documentModel.ResponseListForum:
+    properties:
+      data:
+        properties:
+          forum:
+            items:
+              $ref: '#/definitions/documentModel.ListForumResponse'
+            type: array
+        type: object
+      success:
+        example: true
+        type: boolean
+    type: object
   documentModel.TokenData:
     properties:
       token:
         description: Example Paseto
         example: v2.local.YoctVMZSL02NHH1hQMD8llI91VDvz6pUIffLSc2hONQIhCcQzaxGtCYWr_HvvDXe0KfVzEW5LJ4tcQnvi5RijvwpKUQOZ9LuxFOU-LkSWMW4gvPJ6_LiiZj0HFR7rmqu3jXAKgOnfJPXK-gHdw3jO5Uo7hu34fUPccivvXoSpyqgt-uKL32wev8kI-iJcj8gg5saHj_8EiNeHejrN3rMF7eTinPLt51Y35mggvftma0YxF4FH_lzmjmvp8ghza5lamI-w2aMXct9HzZp9Ujd0nN2wBaP6RGaZ_6W9pFjnDyZ.bnVsbA
         type: string
+    type: object
+  documentModel.UpdateForumResponse:
+    properties:
+      Updated forum successfully:
+        type: string
+      success:
+        type: boolean
     type: object
   documentModel.UserPayload:
     properties:
@@ -387,6 +564,39 @@ info:
   title: API Docs
   version: "1.0"
 paths:
+  /api/forum/:id:
+    delete:
+      consumes:
+      - application/json
+      description: Admin can Delete forum base on its id
+      parameters:
+      - description: Forum id
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Forum
+          schema:
+            $ref: '#/definitions/documentModel.DeleteForumResponse'
+        "400":
+          description: Bad Request - validation error
+          schema:
+            $ref: '#/definitions/documentModel.ErrorBadRequest'
+        "404":
+          description: Not Found - forum not found
+          schema:
+            $ref: '#/definitions/documentModel.ErrorNotFound'
+        "500":
+          description: Server error
+          schema:
+            $ref: '#/definitions/documentModel.ErrorServer'
+      summary: Delete a forum base on its id
+      tags:
+      - Forums
   /api/forum/create:
     post:
       consumes:
@@ -415,6 +625,98 @@ paths:
           schema:
             $ref: '#/definitions/documentModel.ErrorServer'
       summary: Create forum by admin
+      tags:
+      - Forums
+  /api/forum/update:
+    put:
+      consumes:
+      - application/json
+      description: Admin can update forum base on its id
+      parameters:
+      - description: Forum details
+        in: body
+        name: forum
+        required: true
+        schema:
+          $ref: '#/definitions/api.UpdateForumRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Forum
+          schema:
+            $ref: '#/definitions/documentModel.UpdateForumResponse'
+        "500":
+          description: Server error
+          schema:
+            $ref: '#/definitions/documentModel.ErrorServer'
+      summary: Update a forum base on its id
+      tags:
+      - Forums
+  /api/forums:
+    get:
+      consumes:
+      - application/json
+      description: Allows users to fetch a paginated list of forums. Pagination is
+        controlled using the `page` query parameter.
+      parameters:
+      - description: Page number to fetch forums
+        example: 1
+        in: query
+        name: page
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: List Forum
+          schema:
+            $ref: '#/definitions/documentModel.ResponseListForum'
+        "500":
+          description: Server error
+          schema:
+            $ref: '#/definitions/documentModel.ErrorServer'
+      summary: Get a paginated list of forums from the database 'api/forums?page=1
+      tags:
+      - Forums
+  /api/forums/{forum_id}/posts:
+    post:
+      consumes:
+      - application/json
+      description: Create a new post in a specific forum with optional images
+      parameters:
+      - description: Forum ID
+        in: path
+        name: forum_id
+        required: true
+        type: integer
+      - description: Post data
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/api.CreatePostRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: The result
+          schema:
+            $ref: '#/definitions/documentModel.ForumPostResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/documentModel.ErrorBadRequest'
+        "404":
+          description: Forum or user not found
+          schema:
+            $ref: '#/definitions/documentModel.ErrorNotFound'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/documentModel.ErrorServer'
+      summary: Create a post
       tags:
       - Forums
   /api/login:
@@ -451,6 +753,45 @@ paths:
       summary: Login using email and password
       tags:
       - Accounts
+  /api/posts/{post_id}/comments:
+    post:
+      consumes:
+      - application/json
+      description: Create a new Comment in a specific post with optional images
+      parameters:
+      - description: Post ID
+        in: path
+        name: forum_id
+        required: true
+        type: integer
+      - description: Post data
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/api.CreateCommentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: The result
+          schema:
+            $ref: '#/definitions/documentModel.ForumCommentResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/documentModel.ErrorBadRequest'
+        "404":
+          description: Forum or user not found
+          schema:
+            $ref: '#/definitions/documentModel.ErrorNotFound'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/documentModel.ErrorServer'
+      summary: Create a Comment
+      tags:
+      - Forums
   /api/register:
     post:
       consumes:
@@ -533,7 +874,7 @@ paths:
       summary: Delete a user
       tags:
       - Accounts
-    put:
+    post:
       consumes:
       - application/json
       description: Allows authorized users or admins to update user information

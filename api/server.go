@@ -16,12 +16,12 @@ import (
 
 type Server struct {
 	config     util.Config
-	store      db.Store
+	store      *db.SQLStore
 	tokenMaker token.Maker
 	router     *gin.Engine
 }
 
-func NewServer(config util.Config, store db.Store) (*Server, error) {
+func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 	tokenMaker, err := token.NewPasetoMaker(config.TokenSymmetricKey)
 	if err != nil {
 		return nil, fmt.Errorf("can not create a token maker: %w", err)
@@ -38,7 +38,7 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 func (server *Server) SetUpRouter() {
 	router := gin.Default()
 	authGroup := router.Group("/", AuthMiddleware(server))
-	rolesGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleADMIN))
+	adminGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleADMIN))
 	validate, ok := binding.Validator.Engine().(*validator.Validate)
 	if ok {
 		err := validate.RegisterValidation("email_validation", validator2.ValidateEmail)
@@ -51,8 +51,13 @@ func (server *Server) SetUpRouter() {
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	authGroup.GET("/api/user_info", server.ViewUserInformation)
 	authGroup.POST("/api/user/update/:id", server.UpdateUser)
-	authGroup.DELETE("/api/user/delete/:id", server.DeleteUser)
-	rolesGroup.POST("/api/forum/create", server.CreateForum)
+	authGroup.DELETE("/api/user/:id", server.DeleteUser)
+	authGroup.GET("/api/forums", server.ListForums)
+	adminGroup.POST("/api/forum/create", server.CreateForum)
+	adminGroup.PUT("/api/forum/update", server.UpdateForum)
+	adminGroup.DELETE("/api/forum/:id", server.DeleteForum)
+	authGroup.POST("/api/forum/:forum_id/posts", server.CreatePost)
+	authGroup.POST("/api/post/:post_id/comments", server.CreateComment)
 	server.router = router
 }
 

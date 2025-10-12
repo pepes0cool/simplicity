@@ -1,0 +1,15 @@
+meta {
+  name: DeleteForum
+  type: http
+  seq: 10
+}
+
+delete {
+  url: http://localhost:8080/api/forum/3
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

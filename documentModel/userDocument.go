@@ -103,3 +103,7 @@ type UserPayload struct {
 	CreatedAt   string        `json:"created_at,omitempty" example:"2023-01-01T12:00:00Z"`
 	UpdatedAt   string        `json:"updated_at,omitempty" example:"2023-01-15T15:00:00Z"`
 }
+
+type ErrorNotFound struct {
+	Error string `json:"error" example:"object not found"`
+}

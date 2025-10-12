@@ -80,3 +80,8 @@ FROM post_comment_images
 WHERE target_type = $1 AND target_id = $2
 ORDER BY created_at ASC;
 
+-- name: GetForumById :one
+SELECT * FROM forums WHERE id = $1;
+
+-- name: GetPostById :one
+SELECT * FROM forum_posts WHERE id = $1;

@@ -242,14 +242,14 @@ type Forum struct {
 }
 
 type ForumComment struct {
-	ID           int32         `json:"id"`
-	PostID       sql.NullInt32 `json:"post_id"`
-	UserID       sql.NullInt32 `json:"user_id"`
-	Content      string        `json:"content"`
-	LikeCount    int32         `json:"like_count"`
-	DislikeCount int32         `json:"dislike_count"`
-	CreatedAt    sql.NullTime  `json:"created_at"`
-	UpdatedAt    sql.NullTime  `json:"updated_at"`
+	ID           int32        `json:"id"`
+	PostID       int32        `json:"post_id"`
+	UserID       int32        `json:"user_id"`
+	Content      string       `json:"content"`
+	LikeCount    int32        `json:"like_count"`
+	DislikeCount int32        `json:"dislike_count"`
+	CreatedAt    sql.NullTime `json:"created_at"`
+	UpdatedAt    sql.NullTime `json:"updated_at"`
 }
 
 type ForumPost struct {
