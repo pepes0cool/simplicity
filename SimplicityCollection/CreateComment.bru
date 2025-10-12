@@ -1,0 +1,25 @@
+meta {
+  name: CreateComment
+  type: http
+  seq: 12
+}
+
+post {
+  url: http://localhost:8080/api/post/2/comments
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+          "user_id": 1,
+          "content": "Nice post! I totally agree.",
+          "images": [
+            "https://picsum.photos/id/237/200/300"
+          ]
+        }
+}

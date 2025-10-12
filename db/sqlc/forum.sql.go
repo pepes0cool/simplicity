@@ -44,9 +44,9 @@ VALUES ($1, $2, $3)
 `
 
 type CreateCommentParams struct {
-	PostID  sql.NullInt32 `json:"post_id"`
-	UserID  sql.NullInt32 `json:"user_id"`
-	Content string        `json:"content"`
+	PostID  int32  `json:"post_id"`
+	UserID  int32  `json:"user_id"`
+	Content string `json:"content"`
 }
 
 func (q *Queries) CreateComment(ctx context.Context, arg CreateCommentParams) (ForumComment, error) {
@@ -129,6 +129,44 @@ func (q *Queries) DeleteForum(ctx context.Context, id int32) error {
 	return err
 }
 
+const getForumById = `-- name: GetForumById :one
+SELECT id, name, description, created_at, updated_at FROM forums WHERE id = $1
+`
+
+func (q *Queries) GetForumById(ctx context.Context, id int32) (Forum, error) {
+	row := q.db.QueryRowContext(ctx, getForumById, id)
+	var i Forum
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getPostById = `-- name: GetPostById :one
+SELECT id, forum_id, user_id, title, content, like_count, dislike_count, created_at, updated_at FROM forum_posts WHERE id = $1
+`
+
+func (q *Queries) GetPostById(ctx context.Context, id int32) (ForumPost, error) {
+	row := q.db.QueryRowContext(ctx, getPostById, id)
+	var i ForumPost
+	err := row.Scan(
+		&i.ID,
+		&i.ForumID,
+		&i.UserID,
+		&i.Title,
+		&i.Content,
+		&i.LikeCount,
+		&i.DislikeCount,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listCommentByPost = `-- name: ListCommentByPost :many
     SELECT c.id,
            c.user_id,
@@ -152,14 +190,14 @@ const listCommentByPost = `-- name: ListCommentByPost :many
 `
 
 type ListCommentByPostParams struct {
-	PostID sql.NullInt32 `json:"post_id"`
-	Limit  int64         `json:"limit"`
-	Offset int64         `json:"offset"`
+	PostID int32 `json:"post_id"`
+	Limit  int64 `json:"limit"`
+	Offset int64 `json:"offset"`
 }
 
 type ListCommentByPostRow struct {
 	ID           int32                 `json:"id"`
-	UserID       sql.NullInt32         `json:"user_id"`
+	UserID       int32                 `json:"user_id"`
 	Content      string                `json:"content"`
 	LikeCount    int32                 `json:"like_count"`
 	DislikeCount int32                 `json:"dislike_count"`

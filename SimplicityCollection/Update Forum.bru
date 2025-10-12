@@ -4,8 +4,8 @@ meta {
   seq: 9
 }
 
-post {
-  url: http://localhost:8080/api/forum/create
+put {
+  url: http://localhost:8080/api/forum/update
   body: json
   auth: none
 }
@@ -15,6 +15,6 @@ headers {
 }
 
 body:json {
-  {"name":"Basketball",
-  "description":"mai mai gay"}
+  {"id":2,"name":"Basketball",
+  "description":"hehehe"}
 }

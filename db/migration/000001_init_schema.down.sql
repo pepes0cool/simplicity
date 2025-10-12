@@ -1,4 +1,7 @@
 DROP TRIGGER IF EXISTS trg_update_reaction_counts ON reactions;
+DROP TRIGGER IF EXISTS trg_delete_post_images ON forum_posts;
+DROP TRIGGER IF EXISTS trg_delete_comment_images ON forum_comments;
+DROP FUNCTION IF EXISTS cascade_delete_images();
 DROP FUNCTION IF EXISTS update_reaction_counts;
 ALTER TABLE "forum_comments" DROP CONSTRAINT IF EXISTS "forum_comments_post_id_fkey";
 ALTER TABLE "forum_comments" DROP CONSTRAINT IF EXISTS "forum_comments_user_id_fkey";

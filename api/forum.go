@@ -88,6 +88,13 @@ func (server *Server) UpdateForum(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
+	_, err = server.store.GetForumById(ctx, req.ID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "Forum not found"})
+			return
+		}
+	}
 	arg := db.UpdateForumParams{
 		ID:          req.ID,
 		Name:        req.Name,
@@ -95,10 +102,6 @@ func (server *Server) UpdateForum(ctx *gin.Context) {
 	}
 	forum, err := server.store.UpdateForum(ctx, arg)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			ctx.JSON(http.StatusNotFound, gin.H{"error": "Forum not found"})
-			return
-		}
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update forum"})
 		return
 	}
@@ -111,6 +114,171 @@ func (server *Server) UpdateForum(ctx *gin.Context) {
 	})
 }
 
+// DeleteForum Delete forum
+// @Summary Delete a forum base on its id
+// @Description Admin can Delete forum base on its id
+// @Tags Forums
+// @Accept json
+// @Produce json
+// @Param id path int true "Forum id"
+// @Success 200 {object}  documentModel.DeleteForumResponse "Forum"
+// @Failure 400 {object}  documentModel.ErrorBadRequest      "Bad Request - validation error"
+// @Failure 404 {object}  documentModel.ErrorNotFound        "Not Found - forum not found"
+// @Failure 500 {object}  documentModel.ErrorServer      "Server error"
+// @Router       /api/forum/:id [delete]
 func (server *Server) DeleteForum(ctx *gin.Context) {
+	param := ctx.Param("id")
+	if param == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "id is required"})
+		return
+	}
+	id, err := strconv.ParseInt(param, 10, 64)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "id is not a number"})
+		return
+	}
+	_, err = server.store.GetForumById(ctx, int32(id))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "forum not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get forum"})
+		return
+	}
+	err = server.store.DeleteForum(ctx, int32(id))
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete forum"})
+		return
+	}
+	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "forum deleted successfully"})
+}
 
+type CreatePostRequest struct {
+	UserID  int32    `json:"user_id" binding:"required"`
+	Title   string   `json:"title" binding:"required"`
+	Content string   `json:"content" binding:"required"`
+	Images  []string `json:"images"`
+}
+
+// CreatePost creates a new post in a forum
+// @Summary      Create a post
+// @Description  Create a new post in a specific forum with optional images
+// @Tags         Forums
+// @Accept       json
+// @Produce      json
+// @Param        forum_id  path      int  true  "Forum ID"
+// @Param        request   body      CreatePostRequest  true  "Post data"
+// @Success      200  {object}  documentModel.ForumPostResponse "The result"
+// @Failure      400  {object}  documentModel.ErrorBadRequest  "Bad Request"
+// @Failure      404  {object}  documentModel.ErrorNotFound  "Forum or user not found"
+// @Failure      500  {object}  documentModel.ErrorServer  "Internal server error"
+// @Router       /api/forums/{forum_id}/posts [post]
+func (server *Server) CreatePost(ctx *gin.Context) {
+	forumID, err := strconv.ParseInt(ctx.Param("forum_id"), 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid forum id"})
+		return
+	}
+	_, err = server.store.GetForumById(ctx, int32(forumID))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "forum not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get forum"})
+		return
+	}
+
+	var req CreatePostRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	_, err = server.store.GetUserById(ctx, req.UserID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get user"})
+		return
+	}
+
+	result, err := server.store.CreatePostTx(ctx, db.CreatePostTxParams{
+		ForumID: int32(forumID),
+		UserID:  req.UserID,
+		Title:   req.Title,
+		Content: req.Content,
+		Images:  req.Images,
+	})
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "post created successfully", Data: map[string]interface{}{"post": result.Post, "images": result.Images}})
+}
+
+type CreateCommentRequest struct {
+	UserID  int32    `json:"user_id" binding:"required"`
+	Content string   `json:"content" binding:"required"`
+	Images  []string `json:"images"`
+}
+
+// CreateComment creates a new Comment in a post
+// @Summary      Create a Comment
+// @Description  Create a new Comment in a specific post with optional images
+// @Tags         Forums
+// @Accept       json
+// @Produce      json
+// @Param        forum_id  path      int  true  "Post ID"
+// @Param        request   body      CreateCommentRequest  true  "Post data"
+// @Success      200  {object}  documentModel.ForumCommentResponse "The result"
+// @Failure      400  {object}  documentModel.ErrorBadRequest  "Bad Request"
+// @Failure      404  {object}  documentModel.ErrorNotFound  "Forum or user not found"
+// @Failure      500  {object}  documentModel.ErrorServer  "Internal server error"
+// @Router       /api/posts/{post_id}/comments [post]
+func (server *Server) CreateComment(ctx *gin.Context) {
+	postID, err := strconv.ParseInt(ctx.Param("post_id"), 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid post id"})
+		return
+	}
+	_, err = server.store.GetPostById(ctx, int32(postID))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "post not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get post"})
+		return
+	}
+	var req CreateCommentRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	_, err = server.store.GetUserById(ctx, req.UserID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get user"})
+		return
+	}
+
+	result, err := server.store.CreateCommentTx(ctx, db.CreateCommentTxParams{
+		PostID:  int32(postID),
+		UserID:  req.UserID,
+		Content: req.Content,
+		Images:  req.Images,
+	})
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "comment created successfully", Data: map[string]interface{}{"comment": result.Comment, "images": result.Images}})
 }
