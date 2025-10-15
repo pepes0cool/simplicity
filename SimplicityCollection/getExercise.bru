@@ -1,0 +1,15 @@
+meta {
+  name: getExercise
+  type: http
+  seq: 13
+}
+
+get {
+  url: https://www.muscleandstrength.com/exercises/cable-crunch.html
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
