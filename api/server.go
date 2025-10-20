@@ -58,6 +58,10 @@ func (server *Server) SetUpRouter() {
 	adminGroup.DELETE("/api/forum/:id", server.DeleteForum)
 	authGroup.POST("/api/forum/:forum_id/posts", server.CreatePost)
 	authGroup.POST("/api/post/:post_id/comments", server.CreateComment)
+	authGroup.GET("/api/forum/:forum_id/posts", server.GetPostByForum)
+	authGroup.GET("api/post/:post_id/comments", server.GetCommentByPost)
+	authGroup.GET("api/exercises", server.ListExercise)
+	authGroup.Static("static/exercise", "./exercises")
 	server.router = router
 }
 

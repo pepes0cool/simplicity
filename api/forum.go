@@ -282,3 +282,96 @@ func (server *Server) CreateComment(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "comment created successfully", Data: map[string]interface{}{"comment": result.Comment, "images": result.Images}})
 }
+
+// GetPostByForum Get posts in a forum
+// @Summary      Get all posts in forum
+// @Description  Get all posts in forum by forum id
+// @Tags         Forums
+// @Accept       json
+// @Produce      json
+// @Param        forum_id  path      int  true  "Forum ID"
+// @Param        page     query  int  false "Page number (default: 1)"
+// @Success      200  {object}  documentModel.ListPostForumResponse "The result"
+// @Failure      400  {object}  documentModel.ErrorBadRequest  "Bad Request"
+// @Failure      404  {object}  documentModel.ErrorNotFound  "Forum or user not found"
+// @Failure      500  {object}  documentModel.ErrorServer  "Internal server error"
+// @Router       /api/forum/{forum_id}/posts [get]
+func (server *Server) GetPostByForum(ctx *gin.Context) {
+	forumID, err := strconv.ParseInt(ctx.Param("forum_id"), 10, 32)
+	page, err := strconv.ParseInt(ctx.Query("page"), 10, 64)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid forum id"})
+		return
+	}
+	_, err = server.store.GetForumById(ctx, int32(forumID))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "forum not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get forum"})
+		return
+	}
+	offset := (page - 1) * 20
+
+	arg := db.ListPostInForumParams{
+		ForumID: int32(forumID),
+		Limit:   20,
+		Offset:  offset,
+	}
+	posts, err := server.store.ListPostInForum(ctx, arg)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get post"})
+		return
+	}
+	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Data: map[string]interface{}{"posts": posts}})
+}
+
+// GetCommentByPost Get comments in a post
+// @Summary      Get comments in post
+// @Description  Get comment in posts
+// @Tags         Forums
+// @Accept       json
+// @Produce      json
+// @Param        post_id  path   int  true  "Post ID"
+// @Param        page     query  int  false "Page number (default: 1)"
+// @Success      200  {object}  documentModel.ListPostForumResponse "The result"
+// @Failure      400  {object}  documentModel.ErrorBadRequest  "Bad Request"
+// @Failure      404  {object}  documentModel.ErrorNotFound  "Forum or user not found"
+// @Failure      500  {object}  documentModel.ErrorServer  "Internal server error"
+// @Router       /api/post/{post_id}/comments [get]
+func (server *Server) GetCommentByPost(ctx *gin.Context) {
+	postId, err := strconv.ParseInt(ctx.Param("post_id"), 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid post id"})
+		return
+	}
+	page, err := strconv.ParseInt(ctx.DefaultQuery("page", "1"), 10, 64)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Cant get page"})
+		return
+	}
+
+	_, err = server.store.GetPostById(ctx, int32(postId))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "post not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get post"})
+		return
+	}
+
+	offset := (page - 1) * 20
+	arg := db.ListCommentByPostParams{
+		PostID: int32(postId),
+		Limit:  20,
+		Offset: offset,
+	}
+	comments, err := server.store.ListCommentByPost(ctx, arg)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get comment"})
+		return
+	}
+	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Data: map[string]interface{}{"comments": comments}})
+}

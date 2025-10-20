@@ -55,6 +55,387 @@ func (ns NullActiveType) Value() (driver.Value, error) {
 	return string(ns.ActiveType), nil
 }
 
+type DifficultyLevel string
+
+const (
+	DifficultyLevelBEGINNER     DifficultyLevel = "BEGINNER"
+	DifficultyLevelINTERMEDIATE DifficultyLevel = "INTERMEDIATE"
+	DifficultyLevelADVANCED     DifficultyLevel = "ADVANCED"
+)
+
+func (e *DifficultyLevel) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = DifficultyLevel(s)
+	case string:
+		*e = DifficultyLevel(s)
+	default:
+		return fmt.Errorf("unsupported scan type for DifficultyLevel: %T", src)
+	}
+	return nil
+}
+
+type NullDifficultyLevel struct {
+	DifficultyLevel DifficultyLevel `json:"difficulty_level"`
+	Valid           bool            `json:"valid"` // Valid is true if DifficultyLevel is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullDifficultyLevel) Scan(value interface{}) error {
+	if value == nil {
+		ns.DifficultyLevel, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.DifficultyLevel.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullDifficultyLevel) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.DifficultyLevel), nil
+}
+
+type ExerciseCategoryDetail string
+
+const (
+	ExerciseCategoryDetailStrength             ExerciseCategoryDetail = "strength"
+	ExerciseCategoryDetailPowerlifting         ExerciseCategoryDetail = "powerlifting"
+	ExerciseCategoryDetailOlympicweightlifting ExerciseCategoryDetail = "olympic weightlifting"
+	ExerciseCategoryDetailStrongman            ExerciseCategoryDetail = "strongman"
+	ExerciseCategoryDetailCardio               ExerciseCategoryDetail = "cardio"
+	ExerciseCategoryDetailPlyometrics          ExerciseCategoryDetail = "plyometrics"
+	ExerciseCategoryDetailStretching           ExerciseCategoryDetail = "stretching"
+	ExerciseCategoryDetailBodybuilding         ExerciseCategoryDetail = "bodybuilding"
+)
+
+func (e *ExerciseCategoryDetail) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ExerciseCategoryDetail(s)
+	case string:
+		*e = ExerciseCategoryDetail(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ExerciseCategoryDetail: %T", src)
+	}
+	return nil
+}
+
+type NullExerciseCategoryDetail struct {
+	ExerciseCategoryDetail ExerciseCategoryDetail `json:"exercise_category_detail"`
+	Valid                  bool                   `json:"valid"` // Valid is true if ExerciseCategoryDetail is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullExerciseCategoryDetail) Scan(value interface{}) error {
+	if value == nil {
+		ns.ExerciseCategoryDetail, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ExerciseCategoryDetail.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullExerciseCategoryDetail) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ExerciseCategoryDetail), nil
+}
+
+type ExerciseEquipment string
+
+const (
+	ExerciseEquipmentBarbell      ExerciseEquipment = "barbell"
+	ExerciseEquipmentDumbbell     ExerciseEquipment = "dumbbell"
+	ExerciseEquipmentKettlebells  ExerciseEquipment = "kettlebells"
+	ExerciseEquipmentCable        ExerciseEquipment = "cable"
+	ExerciseEquipmentMachine      ExerciseEquipment = "machine"
+	ExerciseEquipmentBodyonly     ExerciseEquipment = "body only"
+	ExerciseEquipmentBands        ExerciseEquipment = "bands"
+	ExerciseEquipmentMedicineball ExerciseEquipment = "medicine ball"
+	ExerciseEquipmentFoamroll     ExerciseEquipment = "foam roll"
+	ExerciseEquipmentEZcurlbar    ExerciseEquipment = "e-z curl bar"
+	ExerciseEquipmentExerciseball ExerciseEquipment = "exercise ball"
+	ExerciseEquipmentOther        ExerciseEquipment = "other"
+)
+
+func (e *ExerciseEquipment) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ExerciseEquipment(s)
+	case string:
+		*e = ExerciseEquipment(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ExerciseEquipment: %T", src)
+	}
+	return nil
+}
+
+type NullExerciseEquipment struct {
+	ExerciseEquipment ExerciseEquipment `json:"exercise_equipment"`
+	Valid             bool              `json:"valid"` // Valid is true if ExerciseEquipment is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullExerciseEquipment) Scan(value interface{}) error {
+	if value == nil {
+		ns.ExerciseEquipment, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ExerciseEquipment.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullExerciseEquipment) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ExerciseEquipment), nil
+}
+
+type ExerciseForce string
+
+const (
+	ExerciseForcePull     ExerciseForce = "pull"
+	ExerciseForcePush     ExerciseForce = "push"
+	ExerciseForceHinge    ExerciseForce = "hinge"
+	ExerciseForceSquat    ExerciseForce = "squat"
+	ExerciseForceStatic   ExerciseForce = "static"
+	ExerciseForceCarry    ExerciseForce = "carry"
+	ExerciseForceLunge    ExerciseForce = "lunge"
+	ExerciseForceRotation ExerciseForce = "rotation"
+	ExerciseForceOther    ExerciseForce = "other"
+)
+
+func (e *ExerciseForce) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ExerciseForce(s)
+	case string:
+		*e = ExerciseForce(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ExerciseForce: %T", src)
+	}
+	return nil
+}
+
+type NullExerciseForce struct {
+	ExerciseForce ExerciseForce `json:"exercise_force"`
+	Valid         bool          `json:"valid"` // Valid is true if ExerciseForce is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullExerciseForce) Scan(value interface{}) error {
+	if value == nil {
+		ns.ExerciseForce, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ExerciseForce.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullExerciseForce) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ExerciseForce), nil
+}
+
+type ExerciseMechanic string
+
+const (
+	ExerciseMechanicCompound   ExerciseMechanic = "compound"
+	ExerciseMechanicIsolation  ExerciseMechanic = "isolation"
+	ExerciseMechanicIsometric  ExerciseMechanic = "isometric"
+	ExerciseMechanicPlyometric ExerciseMechanic = "plyometric"
+)
+
+func (e *ExerciseMechanic) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ExerciseMechanic(s)
+	case string:
+		*e = ExerciseMechanic(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ExerciseMechanic: %T", src)
+	}
+	return nil
+}
+
+type NullExerciseMechanic struct {
+	ExerciseMechanic ExerciseMechanic `json:"exercise_mechanic"`
+	Valid            bool             `json:"valid"` // Valid is true if ExerciseMechanic is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullExerciseMechanic) Scan(value interface{}) error {
+	if value == nil {
+		ns.ExerciseMechanic, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ExerciseMechanic.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullExerciseMechanic) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ExerciseMechanic), nil
+}
+
+type ExperienceLevel string
+
+const (
+	ExperienceLevelBEGINNER     ExperienceLevel = "BEGINNER"
+	ExperienceLevelINTERMEDIATE ExperienceLevel = "INTERMEDIATE"
+	ExperienceLevelEXPERT       ExperienceLevel = "EXPERT"
+)
+
+func (e *ExperienceLevel) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ExperienceLevel(s)
+	case string:
+		*e = ExperienceLevel(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ExperienceLevel: %T", src)
+	}
+	return nil
+}
+
+type NullExperienceLevel struct {
+	ExperienceLevel ExperienceLevel `json:"experience_level"`
+	Valid           bool            `json:"valid"` // Valid is true if ExperienceLevel is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullExperienceLevel) Scan(value interface{}) error {
+	if value == nil {
+		ns.ExperienceLevel, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ExperienceLevel.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullExperienceLevel) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ExperienceLevel), nil
+}
+
+type MuscleNameEnum string
+
+const (
+	MuscleNameEnumAbdominals MuscleNameEnum = "abdominals"
+	MuscleNameEnumNeck       MuscleNameEnum = "neck"
+	MuscleNameEnumObliques   MuscleNameEnum = "obliques"
+	MuscleNameEnumLowerBack  MuscleNameEnum = "lower_back"
+	MuscleNameEnumBiceps     MuscleNameEnum = "biceps"
+	MuscleNameEnumTriceps    MuscleNameEnum = "triceps"
+	MuscleNameEnumForearms   MuscleNameEnum = "forearms"
+	MuscleNameEnumShoulders  MuscleNameEnum = "shoulders"
+	MuscleNameEnumTraps      MuscleNameEnum = "traps"
+	MuscleNameEnumChest      MuscleNameEnum = "chest"
+	MuscleNameEnumLats       MuscleNameEnum = "lats"
+	MuscleNameEnumMiddleback MuscleNameEnum = "middle back"
+	MuscleNameEnumQuadriceps MuscleNameEnum = "quadriceps"
+	MuscleNameEnumHamstrings MuscleNameEnum = "hamstrings"
+	MuscleNameEnumGlutes     MuscleNameEnum = "glutes"
+	MuscleNameEnumCalves     MuscleNameEnum = "calves"
+	MuscleNameEnumAdductors  MuscleNameEnum = "adductors"
+	MuscleNameEnumAbductors  MuscleNameEnum = "abductors"
+	MuscleNameEnumLowerback  MuscleNameEnum = "lower back"
+)
+
+func (e *MuscleNameEnum) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = MuscleNameEnum(s)
+	case string:
+		*e = MuscleNameEnum(s)
+	default:
+		return fmt.Errorf("unsupported scan type for MuscleNameEnum: %T", src)
+	}
+	return nil
+}
+
+type NullMuscleNameEnum struct {
+	MuscleNameEnum MuscleNameEnum `json:"muscle_name_enum"`
+	Valid          bool           `json:"valid"` // Valid is true if MuscleNameEnum is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullMuscleNameEnum) Scan(value interface{}) error {
+	if value == nil {
+		ns.MuscleNameEnum, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.MuscleNameEnum.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullMuscleNameEnum) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.MuscleNameEnum), nil
+}
+
+type MuscleRole string
+
+const (
+	MuscleRolePrimary    MuscleRole = "primary"
+	MuscleRoleSecondary  MuscleRole = "secondary"
+	MuscleRoleStabilizer MuscleRole = "stabilizer"
+)
+
+func (e *MuscleRole) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = MuscleRole(s)
+	case string:
+		*e = MuscleRole(s)
+	default:
+		return fmt.Errorf("unsupported scan type for MuscleRole: %T", src)
+	}
+	return nil
+}
+
+type NullMuscleRole struct {
+	MuscleRole MuscleRole `json:"muscle_role"`
+	Valid      bool       `json:"valid"` // Valid is true if MuscleRole is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullMuscleRole) Scan(value interface{}) error {
+	if value == nil {
+		ns.MuscleRole, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.MuscleRole.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullMuscleRole) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.MuscleRole), nil
+}
+
 type ReactionTargetType string
 
 const (
@@ -233,6 +614,85 @@ func (ns NullUserRole) Value() (driver.Value, error) {
 	return string(ns.UserRole), nil
 }
 
+type WorkoutCategory string
+
+const (
+	WorkoutCategoryCARDIO   WorkoutCategory = "CARDIO"
+	WorkoutCategorySTRENGTH WorkoutCategory = "STRENGTH"
+	WorkoutCategoryYOGA     WorkoutCategory = "YOGA"
+	WorkoutCategoryHIIT     WorkoutCategory = "HIIT"
+	WorkoutCategoryPILATES  WorkoutCategory = "PILATES"
+	WorkoutCategoryMOBILITY WorkoutCategory = "MOBILITY"
+)
+
+func (e *WorkoutCategory) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = WorkoutCategory(s)
+	case string:
+		*e = WorkoutCategory(s)
+	default:
+		return fmt.Errorf("unsupported scan type for WorkoutCategory: %T", src)
+	}
+	return nil
+}
+
+type NullWorkoutCategory struct {
+	WorkoutCategory WorkoutCategory `json:"workout_category"`
+	Valid           bool            `json:"valid"` // Valid is true if WorkoutCategory is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullWorkoutCategory) Scan(value interface{}) error {
+	if value == nil {
+		ns.WorkoutCategory, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.WorkoutCategory.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullWorkoutCategory) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.WorkoutCategory), nil
+}
+
+type Exercise struct {
+	ID        string                     `json:"id"`
+	Name      string                     `json:"name"`
+	Force     NullExerciseForce          `json:"force"`
+	Level     NullExperienceLevel        `json:"level"`
+	Mechanic  NullExerciseMechanic       `json:"mechanic"`
+	Equipment NullExerciseEquipment      `json:"equipment"`
+	Category  NullExerciseCategoryDetail `json:"category"`
+	CreatedAt sql.NullTime               `json:"created_at"`
+	UpdatedAt sql.NullTime               `json:"updated_at"`
+}
+
+type ExerciseImage struct {
+	ID         int32         `json:"id"`
+	ExerciseID string        `json:"exercise_id"`
+	ImageUrl   string        `json:"image_url"`
+	PositionNo sql.NullInt32 `json:"position_no"`
+}
+
+type ExerciseInstruction struct {
+	ID         int32  `json:"id"`
+	ExerciseID string `json:"exercise_id"`
+	StepNo     int32  `json:"step_no"`
+	Text       string `json:"text"`
+}
+
+type ExerciseMuscle struct {
+	ID         int32          `json:"id"`
+	ExerciseID string         `json:"exercise_id"`
+	Role       MuscleRole     `json:"role"`
+	MuscleName MuscleNameEnum `json:"muscle_name"`
+}
+
 type Forum struct {
 	ID          int32          `json:"id"`
 	Name        string         `json:"name"`
@@ -298,4 +758,31 @@ type User struct {
 	Location      sql.NullString `json:"location"`
 	CreatedAt     sql.NullTime   `json:"created_at"`
 	UpdatedAt     sql.NullTime   `json:"updated_at"`
+}
+
+type Workout struct {
+	ID             int32           `json:"id"`
+	Title          string          `json:"title"`
+	Description    sql.NullString  `json:"description"`
+	Difficulty     DifficultyLevel `json:"difficulty"`
+	Category       WorkoutCategory `json:"category"`
+	DurationMin    sql.NullInt32   `json:"duration_min"`
+	CaloriesBurned sql.NullInt32   `json:"calories_burned"`
+	CreatedBy      int32           `json:"created_by"`
+	CreatedAt      sql.NullTime    `json:"created_at"`
+	UpdatedAt      sql.NullTime    `json:"updated_at"`
+}
+
+type WorkoutExercise struct {
+	ID          int32          `json:"id"`
+	WorkoutID   int32          `json:"workout_id"`
+	ExerciseID  string         `json:"exercise_id"`
+	OrderNo     int32          `json:"order_no"`
+	Sets        sql.NullInt32  `json:"sets"`
+	Reps        sql.NullInt32  `json:"reps"`
+	MinReps     sql.NullInt32  `json:"min_reps"`
+	MaxReps     sql.NullInt32  `json:"max_reps"`
+	RestSeconds sql.NullInt32  `json:"rest_seconds"`
+	Tempo       sql.NullString `json:"tempo"`
+	Unilateral  sql.NullBool   `json:"unilateral"`
 }
