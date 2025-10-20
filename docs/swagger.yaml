@@ -390,6 +390,38 @@ definitions:
         example: true
         type: boolean
     type: object
+  documentModel.ListExerciseResponse:
+    properties:
+      category:
+        example: strength
+        type: string
+      created_at:
+        example: "2025-10-12T09:00:00Z"
+        type: string
+      equipment:
+        example: body only
+        type: string
+      force:
+        example: push
+        type: string
+      id:
+        example: "1"
+        type: string
+      image_url:
+        $ref: '#/definitions/documentModel.ImageInRawMessage'
+      level:
+        example: beginner
+        type: string
+      mechanic:
+        example: compound
+        type: string
+      name:
+        example: Push Ups
+        type: string
+      updated_at:
+        example: "2025-10-12T09:00:00Z"
+        type: string
+    type: object
   documentModel.ListForumResponse:
     properties:
       description:
@@ -615,6 +647,30 @@ info:
   title: API Docs
   version: "1.0"
 paths:
+  /api/exercise:
+    get:
+      consumes:
+      - application/json
+      description: Returns a paginated list of exercises
+      parameters:
+      - description: 'Page number (default: 1)'
+        in: query
+        name: page
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: List of exercises
+          schema:
+            $ref: '#/definitions/documentModel.ListExerciseResponse'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/documentModel.ErrorServer'
+      summary: Get all exercises
+      tags:
+      - Exercises
   /api/forum/:id:
     delete:
       consumes:

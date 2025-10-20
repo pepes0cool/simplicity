@@ -18,6 +18,43 @@
     "host": "localhost:8080",
     "basePath": "/api",
     "paths": {
+        "/api/exercise": {
+            "get": {
+                "description": "Returns a paginated list of exercises",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Exercises"
+                ],
+                "summary": "Get all exercises",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Page number (default: 1)",
+                        "name": "page",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "List of exercises",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ListExerciseResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorServer"
+                        }
+                    }
+                }
+            }
+        },
         "/api/forum/:id": {
             "delete": {
                 "description": "Admin can Delete forum base on its id",
@@ -1218,6 +1255,50 @@
                 "Valid": {
                     "type": "boolean",
                     "example": true
+                }
+            }
+        },
+        "documentModel.ListExerciseResponse": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "type": "string",
+                    "example": "strength"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2025-10-12T09:00:00Z"
+                },
+                "equipment": {
+                    "type": "string",
+                    "example": "body only"
+                },
+                "force": {
+                    "type": "string",
+                    "example": "push"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "1"
+                },
+                "image_url": {
+                    "$ref": "#/definitions/documentModel.ImageInRawMessage"
+                },
+                "level": {
+                    "type": "string",
+                    "example": "beginner"
+                },
+                "mechanic": {
+                    "type": "string",
+                    "example": "compound"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Push Ups"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2025-10-12T09:00:00Z"
                 }
             }
         },
