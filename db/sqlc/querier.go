@@ -21,6 +21,7 @@ type Querier interface {
 	GetUserById(ctx context.Context, id int32) (User, error)
 	GetUserByMail(ctx context.Context, email string) (User, error)
 	ListCommentByPost(ctx context.Context, arg ListCommentByPostParams) ([]ListCommentByPostRow, error)
+	ListExercises(ctx context.Context, arg ListExercisesParams) ([]ListExercisesRow, error)
 	ListForum(ctx context.Context, arg ListForumParams) ([]Forum, error)
 	ListImagesByTarget(ctx context.Context, arg ListImagesByTargetParams) ([]ListImagesByTargetRow, error)
 	ListPostInForum(ctx context.Context, arg ListPostInForumParams) ([]ListPostInForumRow, error)

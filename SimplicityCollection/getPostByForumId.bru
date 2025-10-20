@@ -1,0 +1,19 @@
+meta {
+  name: getPostByForumId
+  type: http
+  seq: 14
+}
+
+get {
+  url: http://localhost:8080/api/forums?page=1
+  body: json
+  auth: none
+}
+
+params:query {
+  page: 1
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

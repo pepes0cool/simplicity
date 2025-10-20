@@ -1,5 +1,9 @@
 package documentModel
 
+import (
+	"time"
+)
+
 type ResponseForum struct {
 	Success bool   `json:"success" example:"true"`
 	Message string `json:"message,omitempty" example:"Forum created successfully"`
@@ -72,4 +76,26 @@ type ForumPostResponse struct {
 	Data    struct {
 		Comment ForumPost `json:"post"`
 	} `json:"data"`
+}
+
+type Image struct {
+	ID       int32  `json:"id" example:"1"`
+	ImageURL string `json:"image_url" example:"https://picsum.photos/seed/picsum/200/300"`
+}
+type ImageInRawMessage struct {
+	Image Image `json:"RawMessage"`
+	Valid bool  `json:"Valid" example:"true"`
+}
+
+type ListPostForumResponse struct {
+	ID           int32               `json:"id" example:"2"`
+	ForumID      int32               `json:"forum_id" example:"1"`
+	UserID       int32               `json:"user_id" example:"1"`
+	Title        string              `json:"title" example:"First Post in Forum"`
+	Content      string              `json:"content" example:"This is my first post in the forum!"`
+	LikeCount    int32               `json:"like_count" example:"0"`
+	DislikeCount int32               `json:"dislike_count" example:"0"`
+	CreatedAt    time.Time           `json:"created_at" example:"2025-10-12T05:17:48.326974Z"`
+	UpdatedAt    time.Time           `json:"updated_at" example:"2025-10-12T05:17:48.326974Z"`
+	Images       []ImageInRawMessage `json:"images"`
 }

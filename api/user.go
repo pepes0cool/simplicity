@@ -238,7 +238,7 @@ type UpdateUserRequest struct {
 // @Router       /api/users/{id} [post]
 func (server *Server) UpdateUser(ctx *gin.Context) {
 	var updateUserRequest UpdateUserRequest
-	_, id := server.VerifyPermission(ctx)
+	_, id := server.VerifyPermission(ctx, db.UserRoleADMIN)
 	if id == 0 {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "You need to be authorized"})
 		return
@@ -287,7 +287,7 @@ func (server *Server) UpdateUser(ctx *gin.Context) {
 // @Failure      500  {object}  documentModel.ErrorServer "Internal Server Error - Database or other failure"
 // @Router       /api/users/{id} [delete]
 func (server *Server) DeleteUser(ctx *gin.Context) {
-	_, id := server.VerifyPermission(ctx)
+	_, id := server.VerifyPermission(ctx, db.UserRoleADMIN)
 	if id == 0 {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "You need to be authorized"})
 		return
@@ -299,26 +299,36 @@ func (server *Server) DeleteUser(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "Delete user successfully!"})
 }
 
-func (server *Server) VerifyPermission(ctx *gin.Context) (*token2.Payload, int) {
+func (server *Server) VerifyPermission(ctx *gin.Context, VerifyRoles ...db.UserRole) (*token2.Payload, int) {
 	userId := ctx.Param("id")
-	payload, exist := ctx.Get(authorizationPayloadKey)
-	if !exist {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "You need to be logged in"})
-		return &token2.Payload{}, 0
-	}
-	userPayload, ok := payload.(*token2.Payload)
-	if !ok {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Error getting payload"})
-		return &token2.Payload{}, 0
-	}
+	userPayload, err := server.GetPayload(ctx)
 	id, err := strconv.ParseInt(userId, 10, 32)
 	if err != nil {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return &token2.Payload{}, 0
 	}
-	if userPayload.User.ID != int32(id) && userPayload.User.Role != db.UserRoleADMIN {
+	var check = false
+	for _, role := range VerifyRoles {
+		if userPayload.User.Role == role {
+			check = true
+			break
+		}
+	}
+	if userPayload.User.ID != int32(id) && !check {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "You dont have permission"})
 		return &token2.Payload{}, 0
 	}
 	return userPayload, int(id)
+}
+
+func (server *Server) GetPayload(ctx *gin.Context) (*token2.Payload, error) {
+	payload, exist := ctx.Get(authorizationPayloadKey)
+	if !exist {
+		return &token2.Payload{}, errors.New("you need to be logged in")
+	}
+	userPayload, ok := payload.(*token2.Payload)
+	if !ok {
+		return &token2.Payload{}, errors.New("error getting payload")
+	}
+	return userPayload, nil
 }

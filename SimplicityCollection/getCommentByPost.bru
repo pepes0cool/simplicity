@@ -1,0 +1,19 @@
+meta {
+  name: getCommentByPost
+  type: http
+  seq: 15
+}
+
+get {
+  url: http://localhost:8080/api/forum/1/posts?page=1
+  body: json
+  auth: none
+}
+
+params:query {
+  page: 1
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

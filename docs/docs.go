@@ -160,6 +160,62 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/forum/{forum_id}/posts": {
+            "get": {
+                "description": "Get all posts in forum by forum id",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Forums"
+                ],
+                "summary": "Get all posts in forum",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Forum ID",
+                        "name": "forum_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number (default: 1)",
+                        "name": "page",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The result",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ListPostForumResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorBadRequest"
+                        }
+                    },
+                    "404": {
+                        "description": "Forum or user not found",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorNotFound"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorServer"
+                        }
+                    }
+                }
+            }
+        },
         "/api/forums": {
             "get": {
                 "description": "Allows users to fetch a paginated list of forums. Pagination is controlled using the ` + "`" + `page` + "`" + ` query parameter.",
@@ -305,6 +361,62 @@ const docTemplate = `{
                         "description": "Server error",
                         "schema": {
                             "$ref": "#/definitions/documentModel.ErrorToken"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/post/{post_id}/comments": {
+            "get": {
+                "description": "Get comment in posts",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Forums"
+                ],
+                "summary": "Get comments in post",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Post ID",
+                        "name": "post_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number (default: 1)",
+                        "name": "page",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The result",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ListPostForumResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorBadRequest"
+                        }
+                    },
+                    "404": {
+                        "description": "Forum or user not found",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorNotFound"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorServer"
                         }
                     }
                 }
@@ -1090,6 +1202,31 @@ const docTemplate = `{
                 }
             }
         },
+        "documentModel.Image": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "image_url": {
+                    "type": "string",
+                    "example": "https://picsum.photos/seed/picsum/200/300"
+                }
+            }
+        },
+        "documentModel.ImageInRawMessage": {
+            "type": "object",
+            "properties": {
+                "RawMessage": {
+                    "$ref": "#/definitions/documentModel.Image"
+                },
+                "Valid": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
         "documentModel.ListForumResponse": {
             "type": "object",
             "properties": {
@@ -1104,6 +1241,53 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "example": "Basketball"
+                }
+            }
+        },
+        "documentModel.ListPostForumResponse": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string",
+                    "example": "This is my first post in the forum!"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2025-10-12T05:17:48.326974Z"
+                },
+                "dislike_count": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "forum_id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "images": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/documentModel.ImageInRawMessage"
+                    }
+                },
+                "like_count": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "title": {
+                    "type": "string",
+                    "example": "First Post in Forum"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2025-10-12T05:17:48.326974Z"
+                },
+                "user_id": {
+                    "type": "integer",
+                    "example": 1
                 }
             }
         },
