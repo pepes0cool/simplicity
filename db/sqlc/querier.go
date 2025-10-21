@@ -16,6 +16,8 @@ type Querier interface {
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	DeleteForum(ctx context.Context, id int32) error
 	DeleteUser(ctx context.Context, id int32) error
+	GetExerciseImagesById(ctx context.Context, exerciseID string) ([]GetExerciseImagesByIdRow, error)
+	GetExerciseInfo(ctx context.Context, id string) (Exercise, error)
 	GetForumById(ctx context.Context, id int32) (Forum, error)
 	GetPostById(ctx context.Context, id int32) (ForumPost, error)
 	GetUserById(ctx context.Context, id int32) (User, error)

@@ -1,9 +1,13 @@
 package api
 
 import (
+	"fmt"
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
+	"github.com/pepes0cool/simplicity/util"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 )
 
@@ -51,4 +55,56 @@ func (server *Server) ListExercise(ctx *gin.Context) {
 			"exercises": exercises,
 		},
 	})
+}
+
+func (server *Server) GetExerciseInfo(ctx *gin.Context) {
+	id := ctx.Param("id")
+	if id == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "id is required"})
+		return
+	}
+
+	exercise, err := server.store.GetExerciseInfo(ctx, id)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Data:    gin.H{"exercise": exercise},
+	})
+}
+
+func (server *Server) GetExerciseGif(ctx *gin.Context) {
+	id := ctx.Param("id")
+
+	images, err := server.store.GetExerciseImagesById(ctx, id)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	if len(images) == 0 {
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "no images found"})
+		return
+	}
+	root, err := os.Getwd()
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get working directory"})
+		return
+	}
+
+	var filePaths []string
+	for _, img := range images {
+		filePaths = append(filePaths, filepath.Join(root, "exercises", img.ImageUrl))
+	}
+	fmt.Println(filePaths)
+	gif, err := util.CreateExerciseGIF(filePaths)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create GIF"})
+		return
+	}
+	fmt.Println(gif)
+	ctx.Data(http.StatusOK, "image/gif", gif)
 }

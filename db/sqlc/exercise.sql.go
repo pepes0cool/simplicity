@@ -10,6 +10,65 @@ import (
 	"database/sql"
 )
 
+const getExerciseImagesById = `-- name: GetExerciseImagesById :many
+SELECT image_url, position_no
+FROM exercise_images
+WHERE exercise_id = $1
+ORDER BY position_no
+`
+
+type GetExerciseImagesByIdRow struct {
+	ImageUrl   string        `json:"image_url"`
+	PositionNo sql.NullInt32 `json:"position_no"`
+}
+
+func (q *Queries) GetExerciseImagesById(ctx context.Context, exerciseID string) ([]GetExerciseImagesByIdRow, error) {
+	rows, err := q.db.QueryContext(ctx, getExerciseImagesById, exerciseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetExerciseImagesByIdRow{}
+	for rows.Next() {
+		var i GetExerciseImagesByIdRow
+		if err := rows.Scan(&i.ImageUrl, &i.PositionNo); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getExerciseInfo = `-- name: GetExerciseInfo :one
+SELECT
+    id, name, force, level, mechanic, equipment, category, created_at, updated_at
+FROM exercises
+WHERE id = $1
+`
+
+func (q *Queries) GetExerciseInfo(ctx context.Context, id string) (Exercise, error) {
+	row := q.db.QueryRowContext(ctx, getExerciseInfo, id)
+	var i Exercise
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Force,
+		&i.Level,
+		&i.Mechanic,
+		&i.Equipment,
+		&i.Category,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listExercises = `-- name: ListExercises :many
 SELECT
     e.id,
