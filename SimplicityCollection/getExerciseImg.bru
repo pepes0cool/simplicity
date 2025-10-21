@@ -1,0 +1,15 @@
+meta {
+  name: getExerciseImg
+  type: http
+  seq: 17
+}
+
+get {
+  url: http://localhost:8080/api/exercises/3_4_Sit-Up
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

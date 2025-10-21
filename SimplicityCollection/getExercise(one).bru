@@ -1,0 +1,15 @@
+meta {
+  name: getExercise(one)
+  type: http
+  seq: 16
+}
+
+get {
+  url: http://localhost:8080/api/exercises
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
