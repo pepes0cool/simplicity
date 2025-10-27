@@ -15,9 +15,8 @@ DB_CONFIG = {
     "port": os.getenv("DB_PORT")
 }
 
-# --- PATH CONFIGURATION ---
-# The path to the main folder containing all exercise assets.
-EXERCISES_BASE_DIR = './exercises'
+
+EXERCISES_BASE_DIR = 'static/exercises'
 
 def seed_database():
     """Connects to the database and seeds exercise data by matching JSON files to their corresponding asset folders."""

@@ -1,0 +1,84 @@
+meta {
+  name: CreateWorkout
+  type: http
+  seq: 17
+}
+
+post {
+  url: http://localhost:8080/api/workout/create
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+      "title": "Full Body Strength Workout",
+      "description": "A comprehensive full body workout targeting all major muscle groups. Perfect for building strength and muscle mass.",
+      "difficulty": "INTERMEDIATE",
+      "category": "STRENGTH",
+      "duration_min": 60,
+      "calories_burned": 450,
+      "published": false,
+      "exercises": [
+        {
+          "exercise_id": "Barbell_Full_Squat",
+          "order_no": 1,
+          "sets": 4,
+          "reps": 8,
+          "min_reps": 11,
+          "max_reps": 10,
+          "rest_seconds": 120,
+          "tempo": "3-1-1-0",
+          "unilateral": false
+        },
+        {
+          "exercise_id": "Barbell_Hack_Squat",
+          "order_no": 2,
+          "sets": 4,
+          "reps": 8,
+          "min_reps": 6,
+          "max_reps": 10,
+          "rest_seconds": 120,
+          "tempo": "2-0-2-0",
+          "unilateral": false
+        },
+        {
+          "exercise_id": "Barbell_Deadlift",
+          "order_no": 3,
+          "sets": 3,
+          "reps": 6,
+          "min_reps": 5,
+          "max_reps": 8,
+          "rest_seconds": 180,
+          "tempo": "3-1-1-0",
+          "unilateral": false
+        },
+        {
+          "exercise_id": "Balance_Board",
+          "order_no": 4,
+          "sets": 3,
+          "reps": 10,
+          "min_reps": 8,
+          "max_reps": 12,
+          "rest_seconds": 90,
+          "tempo": "2-0-2-1",
+          "unilateral": false
+        },
+        {
+          "exercise_id": "Axle_Deadlift",
+          "order_no": 5,
+          "sets": 3,
+          "reps": 10,
+          "min_reps": 8,
+          "max_reps": 12,
+          "rest_seconds": 90,
+          "tempo": "2-0-2-0",
+          "unilateral": false
+        }
+      ]
+    }
+}

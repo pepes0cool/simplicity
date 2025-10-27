@@ -1,10 +1,12 @@
 DROP INDEX IF EXISTS "idx_workout_exercise_pair";
+DROP INDEX IF EXISTS idx_workout_visibility_user_id;
 DROP INDEX IF EXISTS "idx_exercises_category";
 DROP INDEX IF EXISTS "idx_exercises_name";
 DROP TABLE IF EXISTS "workout_exercises";
 DROP TABLE IF EXISTS "exercise_images";
 DROP TABLE IF EXISTS "exercise_instructions";
 DROP TABLE IF EXISTS "exercise_muscles";
+DROP TABLE IF EXISTS "workout_visibility";
 DROP TABLE IF EXISTS "workouts";
 DROP TABLE IF EXISTS "exercises";
 DROP TYPE IF EXISTS "muscle_name_enum";

@@ -763,12 +763,13 @@ type User struct {
 type Workout struct {
 	ID             int32           `json:"id"`
 	Title          string          `json:"title"`
-	Description    sql.NullString  `json:"description"`
+	Description    string          `json:"description"`
 	Difficulty     DifficultyLevel `json:"difficulty"`
 	Category       WorkoutCategory `json:"category"`
-	DurationMin    sql.NullInt32   `json:"duration_min"`
-	CaloriesBurned sql.NullInt32   `json:"calories_burned"`
+	DurationMin    int32           `json:"duration_min"`
+	CaloriesBurned int32           `json:"calories_burned"`
 	CreatedBy      int32           `json:"created_by"`
+	Published      bool            `json:"published"`
 	CreatedAt      sql.NullTime    `json:"created_at"`
 	UpdatedAt      sql.NullTime    `json:"updated_at"`
 }
@@ -778,11 +779,17 @@ type WorkoutExercise struct {
 	WorkoutID   int32          `json:"workout_id"`
 	ExerciseID  string         `json:"exercise_id"`
 	OrderNo     int32          `json:"order_no"`
-	Sets        sql.NullInt32  `json:"sets"`
-	Reps        sql.NullInt32  `json:"reps"`
-	MinReps     sql.NullInt32  `json:"min_reps"`
-	MaxReps     sql.NullInt32  `json:"max_reps"`
-	RestSeconds sql.NullInt32  `json:"rest_seconds"`
+	Sets        int32          `json:"sets"`
+	Reps        int32          `json:"reps"`
+	MinReps     int32          `json:"min_reps"`
+	MaxReps     int32          `json:"max_reps"`
+	RestSeconds int32          `json:"rest_seconds"`
 	Tempo       sql.NullString `json:"tempo"`
 	Unilateral  sql.NullBool   `json:"unilateral"`
+}
+
+type WorkoutVisibility struct {
+	ID        int32 `json:"id"`
+	WorkoutID int32 `json:"workout_id"`
+	UserID    int32 `json:"user_id"`
 }

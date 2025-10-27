@@ -97,7 +97,7 @@ func (server *Server) GetExerciseGif(ctx *gin.Context) {
 
 	var filePaths []string
 	for _, img := range images {
-		filePaths = append(filePaths, filepath.Join(root, "exercises", img.ImageUrl))
+		filePaths = append(filePaths, filepath.Join(root, "static/exercises", img.ImageUrl))
 	}
 	fmt.Println(filePaths)
 	gif, err := util.CreateExerciseGIF(filePaths)

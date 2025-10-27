@@ -22,4 +22,6 @@ testall:
 	go test -v ./... -cover
 uml:
 	goplantuml -recursive ./. >> class_diagram.uml
-.PHONY: testall migratedown migrateup createdb dropdb postgres sqlc server migratedown1 migrateup1 composeup uml
+seed_ex:
+	python seed_exercises.py
+.PHONY: testall migratedown migrateup createdb dropdb postgres sqlc server migratedown1 migrateup1 composeup uml seed_ex
