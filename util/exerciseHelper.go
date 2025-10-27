@@ -32,7 +32,7 @@ func CreateExerciseGIF(imagePaths []string) ([]byte, error) {
 		draw.Draw(paletted, img.Bounds(), img, image.Point{}, draw.Src)
 
 		frames = append(frames, paletted)
-		delays = append(delays, 30)
+		delays = append(delays, 45)
 	}
 
 	if len(frames) == 0 {

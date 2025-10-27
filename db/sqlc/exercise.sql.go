@@ -10,6 +10,112 @@ import (
 	"database/sql"
 )
 
+const addWorkoutExercise = `-- name: AddWorkoutExercise :exec
+INSERT INTO workout_exercises (
+    workout_id,
+    exercise_id,
+    order_no,
+    sets,
+    reps,
+    min_reps,
+    max_reps,
+    rest_seconds,
+    tempo,
+    unilateral
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, false))
+`
+
+type AddWorkoutExerciseParams struct {
+	WorkoutID   int32          `json:"workout_id"`
+	ExerciseID  string         `json:"exercise_id"`
+	OrderNo     int32          `json:"order_no"`
+	Sets        int32          `json:"sets"`
+	Reps        int32          `json:"reps"`
+	MinReps     int32          `json:"min_reps"`
+	MaxReps     int32          `json:"max_reps"`
+	RestSeconds int32          `json:"rest_seconds"`
+	Tempo       sql.NullString `json:"tempo"`
+	Column10    sql.NullBool   `json:"column_10"`
+}
+
+func (q *Queries) AddWorkoutExercise(ctx context.Context, arg AddWorkoutExerciseParams) error {
+	_, err := q.db.ExecContext(ctx, addWorkoutExercise,
+		arg.WorkoutID,
+		arg.ExerciseID,
+		arg.OrderNo,
+		arg.Sets,
+		arg.Reps,
+		arg.MinReps,
+		arg.MaxReps,
+		arg.RestSeconds,
+		arg.Tempo,
+		arg.Column10,
+	)
+	return err
+}
+
+const createWorkout = `-- name: CreateWorkout :one
+INSERT INTO workouts (
+    title, description, difficulty, category, duration_min, calories_burned, created_by, published
+)
+VALUES (
+           $1, $2, $3, $4, $5, $6, $7, COALESCE($8, false)
+       )
+    RETURNING id, title, description, difficulty, category, duration_min, calories_burned, created_by, published, created_at
+`
+
+type CreateWorkoutParams struct {
+	Title          string          `json:"title"`
+	Description    string          `json:"description"`
+	Difficulty     DifficultyLevel `json:"difficulty"`
+	Category       WorkoutCategory `json:"category"`
+	DurationMin    int32           `json:"duration_min"`
+	CaloriesBurned int32           `json:"calories_burned"`
+	CreatedBy      int32           `json:"created_by"`
+	Column8        sql.NullBool    `json:"column_8"`
+}
+
+type CreateWorkoutRow struct {
+	ID             int32           `json:"id"`
+	Title          string          `json:"title"`
+	Description    string          `json:"description"`
+	Difficulty     DifficultyLevel `json:"difficulty"`
+	Category       WorkoutCategory `json:"category"`
+	DurationMin    int32           `json:"duration_min"`
+	CaloriesBurned int32           `json:"calories_burned"`
+	CreatedBy      int32           `json:"created_by"`
+	Published      bool            `json:"published"`
+	CreatedAt      sql.NullTime    `json:"created_at"`
+}
+
+func (q *Queries) CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (CreateWorkoutRow, error) {
+	row := q.db.QueryRowContext(ctx, createWorkout,
+		arg.Title,
+		arg.Description,
+		arg.Difficulty,
+		arg.Category,
+		arg.DurationMin,
+		arg.CaloriesBurned,
+		arg.CreatedBy,
+		arg.Column8,
+	)
+	var i CreateWorkoutRow
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Description,
+		&i.Difficulty,
+		&i.Category,
+		&i.DurationMin,
+		&i.CaloriesBurned,
+		&i.CreatedBy,
+		&i.Published,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getExerciseImagesById = `-- name: GetExerciseImagesById :many
 SELECT image_url, position_no
 FROM exercise_images

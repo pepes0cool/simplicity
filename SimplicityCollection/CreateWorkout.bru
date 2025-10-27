@@ -1,0 +1,26 @@
+meta {
+  name: CreateWorkout
+  type: http
+  seq: 17
+}
+
+post {
+  url: http://localhost:8080/api/forum/1/posts
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+          "user_id": 2,
+          "title": "First Post in Forum",
+          "content": "This is my first post in the forum!",
+          "images": [
+            "https://picsum.photos/seed/picsum/200/300"
+          ]
+        }
+}

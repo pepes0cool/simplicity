@@ -33,3 +33,28 @@ SELECT image_url, position_no
 FROM exercise_images
 WHERE exercise_id = $1
 ORDER BY position_no;
+
+-- name: CreateWorkout :one
+INSERT INTO workouts (
+    title, description, difficulty, category, duration_min, calories_burned, created_by, published
+)
+VALUES (
+           $1, $2, $3, $4, $5, $6, $7, COALESCE($8, false)
+       )
+    RETURNING id, title, description, difficulty, category, duration_min, calories_burned, created_by, published, created_at;
+
+
+-- name: AddWorkoutExercise :exec
+INSERT INTO workout_exercises (
+    workout_id,
+    exercise_id,
+    order_no,
+    sets,
+    reps,
+    min_reps,
+    max_reps,
+    rest_seconds,
+    tempo,
+    unilateral
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, false));

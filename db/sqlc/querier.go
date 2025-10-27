@@ -10,10 +10,12 @@ import (
 
 type Querier interface {
 	AddImage(ctx context.Context, arg AddImageParams) (PostCommentImage, error)
+	AddWorkoutExercise(ctx context.Context, arg AddWorkoutExerciseParams) error
 	CreateComment(ctx context.Context, arg CreateCommentParams) (ForumComment, error)
 	CreateForum(ctx context.Context, arg CreateForumParams) (Forum, error)
 	CreatePost(ctx context.Context, arg CreatePostParams) (ForumPost, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (CreateWorkoutRow, error)
 	DeleteForum(ctx context.Context, id int32) error
 	DeleteUser(ctx context.Context, id int32) error
 	GetExerciseImagesById(ctx context.Context, exerciseID string) ([]GetExerciseImagesByIdRow, error)
