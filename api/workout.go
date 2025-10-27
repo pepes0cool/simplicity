@@ -1,7 +1,6 @@
 package api
 
 import (
-	"fmt"
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"net/http"
@@ -67,7 +66,10 @@ func (server *Server) createWorkout(ctx *gin.Context) {
 		return
 	}
 	userID := payload.User.ID
-
+	if req.Published == true && payload.User.Role != db.UserRoleTRAINER {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": "only trainers can publish workouts"})
+		return
+	}
 	for i, ex := range req.Exercises {
 		if ex.MinReps > ex.MaxReps {
 			ctx.JSON(http.StatusBadRequest, gin.H{
@@ -110,7 +112,6 @@ func (server *Server) createWorkout(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
-	fmt.Println(workout)
 	rsp := workoutResponse{
 		ID:             workout.ID,
 		Title:          workout.Title,

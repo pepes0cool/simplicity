@@ -39,7 +39,7 @@ func (server *Server) SetUpRouter() {
 	router := gin.Default()
 	authGroup := router.Group("/", AuthMiddleware(server))
 	adminGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleADMIN))
-	trainerGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleTRAINER))
+	//trainerGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleTRAINER))
 	validate, ok := binding.Validator.Engine().(*validator.Validate)
 	if ok {
 		err := validate.RegisterValidation("email_validation", validator2.ValidateEmail)
@@ -47,7 +47,7 @@ func (server *Server) SetUpRouter() {
 			return
 		}
 	}
-	authGroup.Static("static/exercise", "./exercises")
+	authGroup.Static("static/exercise", "/static/exercises")
 	router.POST("/api/register", server.RegisterUser)
 	router.POST("/api/login", server.LoginUser)
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
@@ -65,7 +65,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/exercises", server.ListExercise)
 	authGroup.GET("/api/exercises/:id", server.GetExerciseInfo)
 	authGroup.GET("/api/exercises/:id/images", server.GetExerciseGif)
-	trainerGroup.POST("/api/workout/create", server.createWorkout)
+	authGroup.POST("/api/workout/create", server.createWorkout)
 	server.router = router
 }
 

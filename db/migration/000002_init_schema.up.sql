@@ -58,6 +58,7 @@ CREATE TABLE "workouts" (
                             "calories_burned" integer NOT NULL,
                             "created_by" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE ,
                             "published" boolean NOT NULL DEFAULT false,
+                            "image_url" varchar NOT NULL,
                             "created_at" timestamp DEFAULT NOW(),
                             "updated_at" timestamp DEFAULT NOW()
 );

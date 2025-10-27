@@ -5,9 +5,13 @@ meta {
 }
 
 get {
-  url: http://localhost:8080/api/exercises
+  url: http://localhost:8080/api/exercises?page=1
   body: json
   auth: none
+}
+
+params:query {
+  page: 1
 }
 
 headers {
