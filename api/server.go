@@ -2,6 +2,8 @@ package api
 
 import (
 	"fmt"
+
+	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
@@ -10,8 +12,8 @@ import (
 	"github.com/pepes0cool/simplicity/token"
 	"github.com/pepes0cool/simplicity/util"
 	validator2 "github.com/pepes0cool/simplicity/validator"
-	"github.com/swaggo/files"
-	"github.com/swaggo/gin-swagger"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
 type Server struct {
@@ -36,7 +38,16 @@ func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 }
 
 func (server *Server) SetUpRouter() {
-	router := gin.Default()
+    router := gin.Default()
+
+    // CORS: allow Next.js client (adjust origins for production)
+    router.Use(cors.New(cors.Config{
+        AllowOrigins:     []string{"http://localhost:3000", "http://127.0.0.1:3000"},
+        AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+        AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", "Accept"},
+        ExposeHeaders:    []string{"Content-Length"},
+        AllowCredentials: true,
+    }))
 	authGroup := router.Group("/", AuthMiddleware(server))
 	adminGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleADMIN))
 	//trainerGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleTRAINER))
