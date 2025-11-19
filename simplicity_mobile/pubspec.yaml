@@ -58,9 +58,31 @@ flutter:
   uses-material-design: true
 
   # To add assets to your application, add an assets section, like this:
-  # assets:
-  #   - images/a_dot_burr.jpeg
-  #   - images/a_dot_ham.jpeg
+  assets:
+    - assets/images/logo.png
+    - assets/images/1_onboarding_2.png
+    - assets/images/2_onboarding_2.png
+    - assets/images/3_onboarding_2.png
+    - assets/images/google.png
+    - assets/images/apple.png
+    - assets/images/1_signup_3.png
+    - assets/images/2_signup_3.png
+    - assets/images/3_signup_3.png
+    - assets/images/4_signup_3.png
+    - assets/images/1_signup_4.png
+    - assets/images/2_signup_4.gif
+    - assets/images/4_signup_4.gif
+    - assets/images/community/red.png
+    - assets/images/community/white.png
+    - assets/images/home/red.png
+    - assets/images/home/white.png
+    - assets/images/profile/red.png
+    - assets/images/profile/white.png
+    - assets/images/meal/red.png
+    - assets/images/meal/white.png
+    - assets/images/workout/red.png
+    - assets/images/workout/white.png
+    - assets/images/workout_list.png
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
