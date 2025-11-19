@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/screens/workout_screen.dart';
+import 'package:simplicity_mobile/screens/meal_screen.dart';
+import 'package:simplicity_mobile/screens/home_screen.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  final int initialIndex;
+
+  const DashboardScreen({super.key, this.initialIndex = 0});
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -16,7 +20,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       headerTitle: 'DASHBOARD',
       activeAsset: 'assets/images/home/red.png',
       inactiveAsset: 'assets/images/home/white.png',
-      builder: (context) => const _PlaceholderTab(label: 'Home'),
+      builder: (context) => const HomeScreen(),
     ),
     _NavDestination(
       label: 'Workouts',
@@ -30,7 +34,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       headerTitle: 'MEAL PLANS',
       activeAsset: 'assets/images/meal/red.png',
       inactiveAsset: 'assets/images/meal/white.png',
-      builder: (context) => const _PlaceholderTab(label: 'Meal plans'),
+      builder: (context) => const MealScreen(),
     ),
     _NavDestination(
       label: 'Community',
@@ -54,6 +58,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     StatusBarHelper.show();
+    _currentIndex = widget.initialIndex.clamp(0, _destinations.length - 1);
   }
 
   @override
@@ -66,14 +71,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-              child: Text(
-                current.headerTitle,
-                style: const TextStyle(
-                  fontFamily: 'BebasNeue',
-                  fontSize: 28,
-                  fontWeight: FontWeight.w400,
-                  color: Colors.white,
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+              child: Center(
+                child: Text(
+                  current.headerTitle,
+                  style: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ),

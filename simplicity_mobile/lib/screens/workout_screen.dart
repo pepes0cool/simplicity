@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
 
 class WorkoutScreen extends StatelessWidget {
   const WorkoutScreen({super.key});
@@ -26,23 +27,45 @@ class WorkoutScreen extends StatelessWidget {
       itemCount: _categories.length,
       itemBuilder: (context, index) {
         final category = _categories[index];
-        return _WorkoutCard(title: category);
+        return _WorkoutCard(
+          title: category,
+          onTap: () => _openDetail(context, category),
+        );
       },
+    );
+  }
+
+  void _openDetail(BuildContext context, String category) {
+    Navigator.of(context).push(
+      PageRouteBuilder(
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            WorkoutDetailScreen(category: category),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          final curvedAnimation = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeInOut,
+          );
+          return FadeTransition(
+            opacity: curvedAnimation,
+            child: child,
+          );
+        },
+        transitionDuration: const Duration(milliseconds: 250),
+      ),
     );
   }
 }
 
 class _WorkoutCard extends StatelessWidget {
   final String title;
+  final VoidCallback onTap;
 
-  const _WorkoutCard({required this.title});
+  const _WorkoutCard({required this.title, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () {
-        // TODO: Navigate to workout details
-      },
+      onTap: onTap,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Stack(

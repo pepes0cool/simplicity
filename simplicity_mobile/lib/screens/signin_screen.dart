@@ -12,6 +12,9 @@ class SigninScreen extends StatefulWidget {
 class _SigninScreenState extends State<SigninScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+  String? _emailError;
+  String? _passwordError;
 
   @override
   void initState() {
@@ -94,7 +97,7 @@ class _SigninScreenState extends State<SigninScreen> {
           style: TextStyle(
             fontFamily: 'BebasNeue',
             fontSize: 20,
-            fontWeight: FontWeight.w400,
+            fontWeight: FontWeight.w700,
             color: Colors.white,
           ),
         ),
@@ -113,7 +116,7 @@ class _SigninScreenState extends State<SigninScreen> {
           style: TextStyle(
             fontFamily: 'BebasNeue',
             fontSize: 24,
-            fontWeight: FontWeight.w400,
+            fontWeight: FontWeight.w700,
             color: Colors.white,
           ),
         ),
@@ -134,70 +137,92 @@ class _SigninScreenState extends State<SigninScreen> {
   }
 
   Widget _buildEmailField() {
-    return Container(
-      height: 50,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(
-          color: const Color(0xFF454C53),
-          width: 1.5,
-        ),
-      ),
-      child: TextField(
-        controller: _emailController,
-        style: const TextStyle(
-          fontFamily: 'Inter',
-          fontSize: 12,
-          fontWeight: FontWeight.w400,
-          color: Colors.white,
-        ),
-        decoration: const InputDecoration(
-          hintText: 'Email',
-          hintStyle: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 12,
-            fontWeight: FontWeight.w400,
-            color: Color(0xFF9EA4AA),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          height: 50,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(
+              color: const Color(0xFF454C53),
+              width: 1.5,
+            ),
           ),
-          contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          border: InputBorder.none,
+          child: TextField(
+            controller: _emailController,
+            onChanged: (_) {
+              if (_emailError != null) {
+                setState(() => _emailError = null);
+              }
+            },
+            style: const TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 12,
+              fontWeight: FontWeight.w400,
+              color: Colors.white,
+            ),
+            decoration: const InputDecoration(
+              hintText: 'Email',
+              hintStyle: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 12,
+                fontWeight: FontWeight.w400,
+                color: Color(0xFF9EA4AA),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              border: InputBorder.none,
+            ),
+            keyboardType: TextInputType.emailAddress,
+          ),
         ),
-        keyboardType: TextInputType.emailAddress,
-      ),
+        _buildErrorText(_emailError),
+      ],
     );
   }
 
   Widget _buildPasswordField() {
-    return Container(
-      height: 50,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(
-          color: const Color(0xFF454C53),
-          width: 1.5,
-        ),
-      ),
-      child: TextField(
-        controller: _passwordController,
-        obscureText: true,
-        style: const TextStyle(
-          fontFamily: 'Inter',
-          fontSize: 12,
-          fontWeight: FontWeight.w400,
-          color: Colors.white,
-        ),
-        decoration: const InputDecoration(
-          hintText: 'Password',
-          hintStyle: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 12,
-            fontWeight: FontWeight.w400,
-            color: Color(0xFF9EA4AA),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          height: 50,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(
+              color: const Color(0xFF454C53),
+              width: 1.5,
+            ),
           ),
-          contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          border: InputBorder.none,
+          child: TextField(
+            controller: _passwordController,
+            obscureText: true,
+            onChanged: (_) {
+              if (_passwordError != null) {
+                setState(() => _passwordError = null);
+              }
+            },
+            style: const TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 12,
+              fontWeight: FontWeight.w400,
+              color: Colors.white,
+            ),
+            decoration: const InputDecoration(
+              hintText: 'Password',
+              hintStyle: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 12,
+                fontWeight: FontWeight.w400,
+                color: Color(0xFF9EA4AA),
+              ),
+              contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              border: InputBorder.none,
+            ),
+          ),
         ),
-      ),
+        _buildErrorText(_passwordError),
+      ],
     );
   }
 
@@ -206,27 +231,7 @@ class _SigninScreenState extends State<SigninScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         GestureDetector(
-          onTap: () {
-            Navigator.of(context).pushAndRemoveUntil(
-              PageRouteBuilder(
-                pageBuilder: (context, animation, secondaryAnimation) =>
-                    const DashboardScreen(),
-                transitionsBuilder:
-                    (context, animation, secondaryAnimation, child) {
-                  final curvedAnimation = CurvedAnimation(
-                    parent: animation,
-                    curve: Curves.easeInOut,
-                  );
-                  return FadeTransition(
-                    opacity: curvedAnimation,
-                    child: child,
-                  );
-                },
-                transitionDuration: const Duration(milliseconds: 250),
-              ),
-              (route) => false,
-            );
-          },
+          onTap: _attemptSignIn,
           child: Container(
             height: 48,
             padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -240,7 +245,7 @@ class _SigninScreenState extends State<SigninScreen> {
                 style: TextStyle(
                   fontFamily: 'Inter',
                   fontSize: 16,
-                  fontWeight: FontWeight.w400,
+                  fontWeight: FontWeight.w900,
                   color: Colors.white,
                 ),
               ),
@@ -345,6 +350,53 @@ class _SigninScreenState extends State<SigninScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  void _attemptSignIn() {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text.trim();
+
+    setState(() {
+      _emailError =
+          _emailRegex.hasMatch(email) ? null : 'Please enter a valid email.';
+      _passwordError = password.isNotEmpty ? null : 'Password cannot be empty.';
+    });
+
+    if (_emailError != null || _passwordError != null) return;
+
+    Navigator.of(context).pushAndRemoveUntil(
+      PageRouteBuilder(
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            const DashboardScreen(),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          final curvedAnimation = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeInOut,
+          );
+          return FadeTransition(
+            opacity: curvedAnimation,
+            child: child,
+          );
+        },
+        transitionDuration: const Duration(milliseconds: 250),
+      ),
+      (route) => false,
+    );
+  }
+
+  Widget _buildErrorText(String? error) {
+    if (error == null) return const SizedBox(height: 0);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(
+        error,
+        style: const TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 12,
+          color: Colors.redAccent,
+        ),
+      ),
     );
   }
 }

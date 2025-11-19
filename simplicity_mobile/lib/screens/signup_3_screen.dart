@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/signup_4_screen.dart';
+import 'package:simplicity_mobile/widgets/signup_progress_bar.dart';
 
 class Signup3Screen extends StatefulWidget {
   const Signup3Screen({super.key});
@@ -122,7 +123,7 @@ class _Signup3ScreenState extends State<Signup3Screen> {
           style: TextStyle(
             fontFamily: 'BebasNeue',
             fontSize: 24,
-            fontWeight: FontWeight.w400,
+            fontWeight: FontWeight.w700,
             color: Colors.white,
           ),
         ),
@@ -142,10 +143,10 @@ class _Signup3ScreenState extends State<Signup3Screen> {
   }
 
   Widget _buildProgressIndicator() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        const Text(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: const [
+        Text(
           '3/3',
           style: TextStyle(
             fontFamily: 'Inter',
@@ -155,28 +156,8 @@ class _Signup3ScreenState extends State<Signup3Screen> {
             height: 1.5,
           ),
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Container(
-            height: 10,
-            decoration: BoxDecoration(
-              color: const Color(0xFF454C53),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: 1.0,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDD0426),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+        SizedBox(height: 8),
+        SignupProgressBar(progress: 1),
       ],
     );
   }
@@ -286,24 +267,7 @@ class _Signup3ScreenState extends State<Signup3Screen> {
         Expanded(
           child: GestureDetector(
             onTap: () {
-              Navigator.of(context).push(
-                PageRouteBuilder(
-                  pageBuilder: (context, animation, secondaryAnimation) =>
-                      const Signup4Screen(),
-                  transitionsBuilder:
-                      (context, animation, secondaryAnimation, child) {
-                    final curvedAnimation = CurvedAnimation(
-                      parent: animation,
-                      curve: Curves.easeInOut,
-                    );
-                    return FadeTransition(
-                      opacity: curvedAnimation,
-                      child: child,
-                    );
-                  },
-                  transitionDuration: const Duration(milliseconds: 250),
-                ),
-              );
+              Navigator.of(context).push(_createSlideRoute(const Signup4Screen()));
             },
             child: Container(
               height: 48,
@@ -342,4 +306,21 @@ class _ActivityLevel {
     required this.assetPath,
     required this.gradientColors,
   });
+}
+
+Route _createSlideRoute(Widget page) {
+  return PageRouteBuilder(
+    pageBuilder: (context, animation, secondaryAnimation) => page,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final curved =
+          CurvedAnimation(parent: animation, curve: Curves.easeInOut);
+      final offsetAnimation =
+          Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(curved);
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(position: offsetAnimation, child: child),
+      );
+    },
+    transitionDuration: const Duration(milliseconds: 350),
+  );
 }

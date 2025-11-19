@@ -86,7 +86,7 @@ class _SignupScreenState extends State<SignupScreen> {
           style: TextStyle(
             fontFamily: 'BebasNeue',
             fontSize: 20,
-            fontWeight: FontWeight.w400,
+            fontWeight: FontWeight.w700,
             color: Colors.white,
           ),
         ),
@@ -104,7 +104,7 @@ class _SignupScreenState extends State<SignupScreen> {
           style: TextStyle(
             fontFamily: 'BebasNeue',
             fontSize: 24,
-            fontWeight: FontWeight.w400,
+            fontWeight: FontWeight.w700,
             color: Colors.white,
           ),
         ),

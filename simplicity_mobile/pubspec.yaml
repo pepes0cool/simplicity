@@ -80,9 +80,62 @@ flutter:
     - assets/images/profile/white.png
     - assets/images/meal/red.png
     - assets/images/meal/white.png
+    - assets/images/meal/arrow.png
+    - assets/images/meal/breakfast.png
+    - assets/images/meal/lunch.png
+    - assets/images/meal/snack.png
+    - assets/images/meal/dinner.png
+    - assets/images/meal/avocado_egg_toast.png
+    - assets/images/meal/banana_smoothie.png
+    - assets/images/meal/grill_chicken_salad.png
+    - assets/images/meal/greek_yogurt_cup.png
+    - assets/images/meal/garlic_shrimp_rice.png
+    - assets/images/meal/chickpea_fresh_salad.png
+    - assets/images/meal/protein_oat_bowl.png
+    - assets/images/meal/fruit_mixed_salad.png
+    - assets/images/meal/tuna_brown_rice.png
+    - assets/images/meal/strawberry_detox.png
+    - assets/images/meal/chicken_green_bean_rice.png
+    - assets/images/meal/mushroom_light _salad.png
+    - assets/images/meal/turkey_quinn.png
+    - assets/images/meal/calories_red.png
+    - assets/images/meal/calories_green.png
+    - assets/images/meal/Protein.png
+    - assets/images/meal/Fat.png
+    - assets/images/meal/calories_food.png
     - assets/images/workout/red.png
     - assets/images/workout/white.png
     - assets/images/workout_list.png
+    - assets/images/workout/duration.png
+    - assets/images/workout/human.png
+    - assets/images/workout/calories.png
+    - assets/images/workout/workout.png
+    - assets/images/workout/play.png
+    - assets/images/workout/detail.png
+    - assets/images/meal/avocado_egg_toast.png
+    - assets/images/meal/banana_smoothie.png
+    - assets/images/meal/arrow.png
+    - assets/images/meal/breakfast.png
+    - assets/images/meal/calories_food.png
+    - assets/images/meal/calories_green.png
+    - assets/images/meal/calories_red.png
+    - assets/images/meal/chicken_green_bean_rice.png
+    - assets/images/meal/chickpea_fresh_salad.png
+    - assets/images/meal/dinner.png
+    - assets/images/meal/Fat.png
+    - assets/images/meal/fruit_mixed_salad.png
+    - assets/images/meal/garlic_shrimp_rice.png
+    - assets/images/meal/greek_yogurt_cup.png
+    - assets/images/meal/grill_chicken_salad.png
+    - assets/images/meal/lunch.png
+    - assets/images/meal/mushroom_light _salad.png
+    - assets/images/meal/Protein.png
+    - assets/images/meal/protein_oat_bowl.png
+    - assets/images/meal/snack.png
+    - assets/images/meal/strawberry_detox.png
+    - assets/images/meal/tuna_brown_rice.png
+    - assets/images/meal/turkey_quinn.png
+
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

@@ -28,32 +28,57 @@ class Onboarding2Screen extends StatelessWidget {
               final double largeImageWidth = constraints.maxWidth * 0.9;
 
               return Column(
+                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  SizedBox(height: constraints.maxHeight * 0.10),
-
+                  SizedBox(height: constraints.maxHeight * 0.12),
                   _OnboardingImage(
                     path: 'assets/images/1_onboarding_2.png',
                     width: smallImageWidth,
                     height: 100,
                   ),
-                  const SizedBox(height: 24),
-
+                  const SizedBox(height: 16),
                   _OnboardingImage(
                     path: 'assets/images/2_onboarding_2.png',
                     width: largeImageWidth,
                     height: 130,
                   ),
-                  const SizedBox(height: 24),
-
+                  const SizedBox(height: 16),
                   _OnboardingImage(
                     path: 'assets/images/3_onboarding_2.png',
                     width: smallImageWidth,
                     height: 100,
                   ),
-
-                  const Spacer(),
-
-                  // Nút Get started
+                  const SizedBox(height: 28),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 24.0),
+                    child: Text(
+                      'WORKOUT THAT GET BETTER AS YOU DO',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'BebasNeue',
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.1,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 32.0),
+                    child: Text(
+                      'Reach your goals at home or in the gym with 175+ programs designed to match your progress.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        height: 1.5,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16.0),
                     child: GestureDetector(

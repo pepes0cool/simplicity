@@ -51,7 +51,7 @@ class _Signup4ScreenState extends State<Signup4Screen> {
                   style: TextStyle(
                     fontFamily: 'BebasNeue',
                     fontSize: 28,
-                    fontWeight: FontWeight.w400,
+                    fontWeight: FontWeight.w900,
                     color: Colors.white,
                   ),
                 ),
