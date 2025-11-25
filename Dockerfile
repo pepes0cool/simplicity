@@ -17,7 +17,9 @@ COPY start.sh .
 #COPY wait-for.sh .
 COPY db/migration ./db/migration
 
-RUN chmod +x start.sh
+RUN sed -i 's/\r$//' start.sh && \
+    chmod +x start.sh
+
 EXPOSE 8080
 CMD [ "/app/main" ]
 ENTRYPOINT [ "/app/start.sh" ]

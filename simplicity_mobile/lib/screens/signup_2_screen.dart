@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/signup_3_screen.dart';
 import 'package:simplicity_mobile/widgets/signup_progress_bar.dart';
+import 'package:simplicity_mobile/models/signup_data.dart';
 
 class Signup2Screen extends StatefulWidget {
-  const Signup2Screen({super.key});
+  final SignupData signupData;
+
+  const Signup2Screen({super.key, required this.signupData});
 
   @override
   State<Signup2Screen> createState() => _Signup2ScreenState();
@@ -18,11 +21,61 @@ class _Signup2ScreenState extends State<Signup2Screen> {
   final TextEditingController _heightController = TextEditingController();
   String? _selectedGender;
   List<String> _selectedGoals = [];
+  DateTime? _selectedBirthday;
+
+  String? _firstNameError;
+  String? _lastNameError;
+  String? _genderError;
+  String? _birthdayError;
+  String? _weightError;
+  String? _heightError;
+  String? _goalError;
 
   @override
   void initState() {
     super.initState();
     StatusBarHelper.showTransparentForDuration();
+  }
+
+  void _handleNext() {
+    final firstName = _firstNameController.text.trim();
+    final lastName = _lastNameController.text.trim();
+    final weight = double.tryParse(_weightController.text.trim());
+    final height = double.tryParse(_heightController.text.trim());
+
+    setState(() {
+      _firstNameError = firstName.isEmpty ? 'First name is required' : null;
+      _lastNameError = lastName.isEmpty ? 'Last name is required' : null;
+      _genderError = _selectedGender == null ? 'Please choose gender' : null;
+      _birthdayError =
+          _selectedBirthday == null ? 'Please pick your birthday' : null;
+      _weightError = weight == null ? 'Weight is required' : null;
+      _heightError = height == null ? 'Height is required' : null;
+      _goalError =
+          _selectedGoals.isEmpty ? 'Please choose at least one goal' : null;
+    });
+
+    if (_firstNameError != null ||
+        _lastNameError != null ||
+        _genderError != null ||
+        _birthdayError != null ||
+        _weightError != null ||
+        _heightError != null ||
+        _goalError != null) {
+      return;
+    }
+
+    final updated = widget.signupData.copyWith(
+      firstName: firstName,
+      lastName: lastName,
+      gender: _selectedGender,
+      dateOfBirth: _selectedBirthday,
+      weightKg: weight,
+      heightCm: height,
+      goals: _selectedGoals,
+    );
+
+    Navigator.of(context).push(_createSlideRoute(Signup3Screen(signupData: updated)));
   }
 
   @override
@@ -65,16 +118,23 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                 _buildProgressIndicator(),
                 const SizedBox(height: 24),
                 _buildNameFields(),
+                _buildErrorText(_firstNameError),
+                _buildErrorText(_lastNameError),
                 const SizedBox(height: 12),
                 _buildGenderField(),
+                _buildErrorText(_genderError),
                 const SizedBox(height: 12),
                 _buildBirthdayField(),
+                _buildErrorText(_birthdayError),
                 const SizedBox(height: 12),
                 _buildWeightField(),
+                _buildErrorText(_weightError),
                 const SizedBox(height: 12),
                 _buildHeightField(),
+                _buildErrorText(_heightError),
                 const SizedBox(height: 12),
                 _buildGoalsField(),
+                _buildErrorText(_goalError),
                 const SizedBox(height: 24),
                 _buildActionButtons(),
                 const SizedBox(height: 20),
@@ -450,9 +510,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
         const SizedBox(width: 16),
         Expanded(
           child: GestureDetector(
-            onTap: () {
-              Navigator.of(context).push(_createSlideRoute(const Signup3Screen()));
-            },
+            onTap: _handleNext,
             child: Container(
               height: 48,
               decoration: BoxDecoration(
@@ -474,6 +532,21 @@ class _Signup2ScreenState extends State<Signup2Screen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildErrorText(String? error) {
+    if (error == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(
+        error,
+        style: const TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 12,
+          color: Colors.redAccent,
+        ),
+      ),
     );
   }
 
@@ -526,6 +599,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
       onTap: () {
         setState(() {
           _selectedGender = gender;
+          _genderError = null;
         });
         Navigator.pop(context);
       },
@@ -555,6 +629,8 @@ class _Signup2ScreenState extends State<Signup2Screen> {
 
     if (picked != null) {
       setState(() {
+        _selectedBirthday = picked;
+        _birthdayError = null;
         _birthdayController.text =
             '${picked.day.toString().padLeft(2, '0')}/${picked.month.toString().padLeft(2, '0')}/${picked.year}';
       });
@@ -618,6 +694,9 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                             }
                           } else {
                             _selectedGoals.remove(goal);
+                          }
+                          if (_selectedGoals.isNotEmpty) {
+                            _goalError = null;
                           }
                         });
                         setState(() {});

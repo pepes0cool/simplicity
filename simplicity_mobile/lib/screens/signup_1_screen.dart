@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/signup_2_screen.dart';
 import 'package:simplicity_mobile/widgets/signup_progress_bar.dart';
+import 'package:simplicity_mobile/models/signup_data.dart';
 
 class Signup1Screen extends StatefulWidget {
   const Signup1Screen({super.key});
@@ -426,7 +427,8 @@ class _Signup1ScreenState extends State<Signup1Screen> {
       return;
     }
 
-    Navigator.of(context).push(_createSlideRoute(const Signup2Screen()));
+    final signupData = SignupData(email: email, password: password);
+    Navigator.of(context).push(_createSlideRoute(Signup2Screen(signupData: signupData)));
   }
 
   Route _createSlideRoute(Widget page) {

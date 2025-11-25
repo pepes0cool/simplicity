@@ -1,15 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/models/signup_data.dart';
 
 class Signup4Screen extends StatefulWidget {
-  const Signup4Screen({super.key});
+  final SignupData signupData;
+
+  const Signup4Screen({super.key, required this.signupData});
 
   @override
   State<Signup4Screen> createState() => _Signup4ScreenState();
 }
 
 class _Signup4ScreenState extends State<Signup4Screen> {
+  bool _isSubmitting = false;
+
   @override
   void initState() {
     super.initState();
@@ -77,26 +83,7 @@ class _Signup4ScreenState extends State<Signup4Screen> {
                 ),
                 const Spacer(),
                 GestureDetector(
-                  onTap: () {
-                    Navigator.of(context).pushAndRemoveUntil(
-                      PageRouteBuilder(
-                        pageBuilder: (context, animation, secondaryAnimation) =>
-                            const DashboardScreen(),
-                        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-                          final curvedAnimation = CurvedAnimation(
-                            parent: animation,
-                            curve: Curves.easeInOut,
-                          );
-                          return FadeTransition(
-                            opacity: curvedAnimation,
-                            child: child,
-                          );
-                        },
-                        transitionDuration: const Duration(milliseconds: 250),
-                      ),
-                      (route) => false,
-                    );
-                  },
+                  onTap: _isSubmitting ? null : _submitSignup,
                   child: Container(
                     width: double.infinity,
                     height: 50,
@@ -104,16 +91,25 @@ class _Signup4ScreenState extends State<Signup4Screen> {
                       color: const Color(0xFFDD0426),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Center(
-                      child: Text(
-                        'Start Training',
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.white,
-                        ),
-                      ),
+                    child: Center(
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text(
+                              'Start Training',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 16,
+                                fontWeight: FontWeight.w500,
+                                color: Colors.white,
+                              ),
+                            ),
                     ),
                   ),
                 ),
@@ -124,5 +120,59 @@ class _Signup4ScreenState extends State<Signup4Screen> {
         ),
       ),
     );
+  }
+
+  Future<void> _submitSignup() async {
+    setState(() => _isSubmitting = true);
+    try {
+      await ApiService.register(widget.signupData);
+      await ApiService.login(
+        email: widget.signupData.email,
+        password: widget.signupData.password,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: const [
+              Icon(Icons.check_circle, color: Colors.white),
+              SizedBox(width: 8),
+              Text(
+                'Signed up & logged in successfully',
+                style: TextStyle(color: Colors.white),
+              ),
+            ],
+          ),
+          backgroundColor: const Color(0xFFDD0426),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      );
+      Navigator.of(context).pushAndRemoveUntil(
+        PageRouteBuilder(
+          pageBuilder: (context, animation, secondaryAnimation) =>
+              const DashboardScreen(initialIndex: 0),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            final curvedAnimation = CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeInOut,
+            );
+            return FadeTransition(
+              opacity: curvedAnimation,
+              child: child,
+            );
+          },
+          transitionDuration: const Duration(milliseconds: 250),
+        ),
+        (route) => false,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Đăng ký thất bại: $e')),
+      );
+    }
   }
 }

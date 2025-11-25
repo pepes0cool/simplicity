@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/signup_4_screen.dart';
 import 'package:simplicity_mobile/widgets/signup_progress_bar.dart';
+import 'package:simplicity_mobile/models/signup_data.dart';
 
 class Signup3Screen extends StatefulWidget {
-  const Signup3Screen({super.key});
+  final SignupData signupData;
+
+  const Signup3Screen({super.key, required this.signupData});
 
   @override
   State<Signup3Screen> createState() => _Signup3ScreenState();
@@ -56,6 +59,7 @@ class _Signup3ScreenState extends State<Signup3Screen> {
   void initState() {
     super.initState();
     StatusBarHelper.showTransparentForDuration();
+    _selectedIndex = _indexFromActiveType(widget.signupData.activeType);
   }
 
   @override
@@ -266,9 +270,7 @@ class _Signup3ScreenState extends State<Signup3Screen> {
         const SizedBox(width: 16),
         Expanded(
           child: GestureDetector(
-            onTap: () {
-              Navigator.of(context).push(_createSlideRoute(const Signup4Screen()));
-            },
+            onTap: _handleNext,
             child: Container(
               height: 48,
               decoration: BoxDecoration(
@@ -291,6 +293,27 @@ class _Signup3ScreenState extends State<Signup3Screen> {
         ),
       ],
     );
+  }
+
+  void _handleNext() {
+    final updated = widget.signupData
+        .copyWith(activeType: activeTypeFromIndex(_selectedIndex));
+    Navigator.of(context)
+        .push(_createSlideRoute(Signup4Screen(signupData: updated)));
+  }
+
+  int _indexFromActiveType(String? activeType) {
+    switch (activeType) {
+      case 'MODERATELY ACTIVE':
+        return 1;
+      case 'LIGHTLY ACTIVE':
+        return 2;
+      case 'NOT VERY ACTIVE':
+        return 3;
+      case 'VERY_ACTIVE':
+      default:
+        return 0;
+    }
   }
 }
 

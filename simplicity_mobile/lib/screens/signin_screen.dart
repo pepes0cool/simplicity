@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
 
 class SigninScreen extends StatefulWidget {
   const SigninScreen({super.key});
@@ -15,6 +16,7 @@ class _SigninScreenState extends State<SigninScreen> {
   final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
   String? _emailError;
   String? _passwordError;
+  bool _isLoading = false;
 
   @override
   void initState() {
@@ -231,7 +233,7 @@ class _SigninScreenState extends State<SigninScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         GestureDetector(
-          onTap: _attemptSignIn,
+          onTap: _isLoading ? null : _attemptSignIn,
           child: Container(
             height: 48,
             padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -239,16 +241,25 @@ class _SigninScreenState extends State<SigninScreen> {
               color: const Color(0xFFDD0426),
               borderRadius: BorderRadius.circular(5),
             ),
-            child: const Center(
-              child: Text(
-                'Sign in',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
-                ),
-              ),
+            child: Center(
+              child: _isLoading
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text(
+                      'Sign in',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                      ),
+                    ),
             ),
           ),
         ),
@@ -353,7 +364,7 @@ class _SigninScreenState extends State<SigninScreen> {
     );
   }
 
-  void _attemptSignIn() {
+  Future<void> _attemptSignIn() async {
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
 
@@ -365,24 +376,54 @@ class _SigninScreenState extends State<SigninScreen> {
 
     if (_emailError != null || _passwordError != null) return;
 
-    Navigator.of(context).pushAndRemoveUntil(
-      PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            const DashboardScreen(),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          final curvedAnimation = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeInOut,
-          );
-          return FadeTransition(
-            opacity: curvedAnimation,
-            child: child,
-          );
-        },
-        transitionDuration: const Duration(milliseconds: 250),
-      ),
-      (route) => false,
-    );
+    setState(() => _isLoading = true);
+    try {
+      await ApiService.login(email: email, password: password);
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: const [
+              Icon(Icons.check_circle, color: Colors.white),
+              SizedBox(width: 8),
+              Text(
+                'Signed in successfully',
+                style: TextStyle(color: Colors.white),
+              ),
+            ],
+          ),
+          backgroundColor: const Color(0xFFDD0426),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      );
+      Navigator.of(context).pushAndRemoveUntil(
+        PageRouteBuilder(
+          pageBuilder: (context, animation, secondaryAnimation) =>
+              const DashboardScreen(initialIndex: 0),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            final curvedAnimation = CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeInOut,
+            );
+            return FadeTransition(
+              opacity: curvedAnimation,
+              child: child,
+            );
+          },
+          transitionDuration: const Duration(milliseconds: 250),
+        ),
+        (route) => false,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Đăng nhập thất bại: $e')),
+      );
+    }
   }
 
   Widget _buildErrorText(String? error) {
