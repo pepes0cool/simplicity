@@ -3,6 +3,7 @@ import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
+import 'package:simplicity_mobile/utils/error_popup.dart';
 
 class Signup4Screen extends StatefulWidget {
   final SignupData signupData;
@@ -170,8 +171,10 @@ class _Signup4ScreenState extends State<Signup4Screen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Đăng ký thất bại: $e')),
+      await showErrorPopup(
+        context,
+        title: 'Sign up failed',
+        message: friendlyErrorMessage(e),
       );
     }
   }

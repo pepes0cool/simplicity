@@ -17,13 +17,18 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   Timer? _navigationTimer;
   late final AnimationController _controller;
   late final Animation<double> _animation;
+  final List<String> _onboardingAssets = const [
+    'assets/images/1_onboarding_2.png',
+    'assets/images/2_onboarding_2.png',
+    'assets/images/3_onboarding_2.png',
+  ];
+  bool _imagesPrecached = false;
 
   @override
   void initState() {
     super.initState();
 
     _controller = AnimationController(
-      // Slower animation duration
       duration: const Duration(milliseconds: 800),
       vsync: this,
     );
@@ -57,6 +62,16 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         );
       });
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_imagesPrecached) return;
+    for (final path in _onboardingAssets) {
+      precacheImage(AssetImage(path), context);
+    }
+    _imagesPrecached = true;
   }
 
   void _handleTap(TapDownDetails details) {

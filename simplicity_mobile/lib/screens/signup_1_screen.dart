@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/signup_2_screen.dart';
 import 'package:simplicity_mobile/widgets/signup_progress_bar.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
+import 'package:simplicity_mobile/widgets/animated_input_field.dart';
 
 class Signup1Screen extends StatefulWidget {
   const Signup1Screen({super.key});
@@ -136,47 +139,17 @@ class _Signup1ScreenState extends State<Signup1Screen> {
   }
 
   Widget _buildEmailField() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          height: 50,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(5),
-            border: Border.all(
-              color: const Color(0xFF454C53),
-              width: 1.5,
-            ),
-          ),
-          child: TextField(
-            controller: _emailController,
-            onChanged: (_) {
-              if (_emailError != null) {
-                setState(() => _emailError = null);
-              }
-            },
-            style: const TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-              color: Colors.white,
-            ),
-            decoration: const InputDecoration(
-              hintText: 'Email',
-              hintStyle: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: Color(0xFF9EA4AA),
-              ),
-              contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              border: InputBorder.none,
-            ),
-            keyboardType: TextInputType.emailAddress,
-          ),
-        ),
-        _buildErrorText(_emailError),
-      ],
+    return AnimatedInputField(
+      controller: _emailController,
+      label: 'Email',
+      keyboardType: TextInputType.emailAddress,
+      errorText: _emailError,
+      inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+      onChanged: (_) {
+        if (_emailError != null) {
+          setState(() => _emailError = null);
+        }
+      },
     );
   }
 
@@ -184,50 +157,23 @@ class _Signup1ScreenState extends State<Signup1Screen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          height: 50,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(5),
-            border: Border.all(
-              color: const Color(0xFF454C53),
-              width: 1.5,
-            ),
-          ),
-          child: TextField(
-            controller: _passwordController,
-            obscureText: !_isPasswordVisible,
-            onChanged: _updatePasswordCriteria,
-            style: const TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-              color: Colors.white,
-            ),
-            decoration: InputDecoration(
-              hintText: 'Password',
-              hintStyle: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: Color(0xFF9EA4AA),
-              ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              border: InputBorder.none,
-              suffixIcon: GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _isPasswordVisible = !_isPasswordVisible;
-                  });
-                },
-                child: Padding(
-                  padding: const EdgeInsets.all(9.0),
-                  child: Icon(
-                    _isPasswordVisible ? Icons.visibility : Icons.visibility_off,
-                    color: const Color(0xFF454C53),
-                    size: 24,
-                  ),
-                ),
-              ),
+        AnimatedInputField(
+          controller: _passwordController,
+          label: 'Password',
+          obscureText: !_isPasswordVisible,
+          errorText: _passwordError,
+          inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+          onChanged: _updatePasswordCriteria,
+          suffix: GestureDetector(
+            onTap: () {
+              setState(() {
+                _isPasswordVisible = !_isPasswordVisible;
+              });
+            },
+            child: Icon(
+              _isPasswordVisible ? Icons.visibility : Icons.visibility_off,
+              color: const Color(0xFF9EA4AA),
+              size: 22,
             ),
           ),
         ),
@@ -235,68 +181,34 @@ class _Signup1ScreenState extends State<Signup1Screen> {
         _buildCriteriaRow('Contains a letter', _hasLetter),
         _buildCriteriaRow('Contains a number', _hasNumber),
         _buildCriteriaRow('Contains a special character', _hasSpecial),
-        _buildErrorText(_passwordError),
       ],
     );
   }
 
   Widget _buildConfirmPasswordField() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          height: 50,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(5),
-            border: Border.all(
-              color: const Color(0xFF454C53),
-              width: 1.5,
-            ),
-          ),
-          child: TextField(
-            controller: _confirmPasswordController,
-            obscureText: !_isConfirmPasswordVisible,
-            onChanged: (_) {
-              if (_confirmError != null) {
-                setState(() => _confirmError = null);
-              }
-            },
-            style: const TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-              color: Colors.white,
-            ),
-            decoration: InputDecoration(
-              hintText: 'Confirm Password',
-              hintStyle: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: Color(0xFF9EA4AA),
-              ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              border: InputBorder.none,
-              suffixIcon: GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _isConfirmPasswordVisible = !_isConfirmPasswordVisible;
-                  });
-                },
-                child: Padding(
-                  padding: const EdgeInsets.all(9.0),
-                  child: Icon(
-                    _isConfirmPasswordVisible ? Icons.visibility : Icons.visibility_off,
-                    color: const Color(0xFF454C53),
-                    size: 24,
-                  ),
-                ),
-              ),
-            ),
-          ),
+    return AnimatedInputField(
+      controller: _confirmPasswordController,
+      label: 'Confirm Password',
+      obscureText: !_isConfirmPasswordVisible,
+      errorText: _confirmError,
+      inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+      onChanged: (_) {
+        if (_confirmError != null) {
+          setState(() => _confirmError = null);
+        }
+      },
+      suffix: GestureDetector(
+        onTap: () {
+          setState(() {
+            _isConfirmPasswordVisible = !_isConfirmPasswordVisible;
+          });
+        },
+        child: Icon(
+          _isConfirmPasswordVisible ? Icons.visibility : Icons.visibility_off,
+          color: const Color(0xFF9EA4AA),
+          size: 22,
         ),
-        _buildErrorText(_confirmError),
-      ],
+      ),
     );
   }
 
@@ -394,33 +306,23 @@ class _Signup1ScreenState extends State<Signup1Screen> {
     );
   }
 
-  Widget _buildErrorText(String? error) {
-    if (error == null) return const SizedBox(height: 0);
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Text(
-        error,
-        style: const TextStyle(
-          fontFamily: 'Inter',
-          fontSize: 12,
-          color: Colors.redAccent,
-        ),
-      ),
-    );
-  }
-
   void _handleNext() {
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
     final confirm = _confirmPasswordController.text.trim();
 
     setState(() {
-      _emailError =
-          _emailRegex.hasMatch(email) ? null : 'Please enter a valid email.';
-      _passwordError =
-          _isPasswordValid ? null : 'Password must meet all requirements.';
-      _confirmError =
-          password == confirm && confirm.isNotEmpty ? null : 'Passwords do not match.';
+      _emailError = email.contains(' ')
+          ? 'Email cannot contain spaces.'
+          : (_emailRegex.hasMatch(email) ? null : 'Please enter a valid email.');
+      _passwordError = password.contains(' ')
+          ? 'Password cannot contain spaces.'
+          : (_isPasswordValid ? null : 'Password must meet all requirements.');
+      _confirmError = confirm.contains(' ')
+          ? 'Password cannot contain spaces.'
+          : (password == confirm && confirm.isNotEmpty
+              ? null
+              : 'Passwords do not match.');
     });
 
     if (_emailError != null || _passwordError != null || _confirmError != null) {
@@ -428,28 +330,7 @@ class _Signup1ScreenState extends State<Signup1Screen> {
     }
 
     final signupData = SignupData(email: email, password: password);
-    Navigator.of(context).push(_createSlideRoute(Signup2Screen(signupData: signupData)));
-  }
-
-  Route _createSlideRoute(Widget page) {
-    return PageRouteBuilder(
-      pageBuilder: (context, animation, secondaryAnimation) => page,
-      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeInOut,
-        );
-        final offsetAnimation =
-            Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(curved);
-        return FadeTransition(
-          opacity: curved,
-          child: SlideTransition(
-            position: offsetAnimation,
-            child: child,
-          ),
-        );
-      },
-      transitionDuration: const Duration(milliseconds: 350),
-    );
+    Navigator.of(context)
+        .push(softFadeSlideRoute(Signup2Screen(signupData: signupData)));
   }
 }

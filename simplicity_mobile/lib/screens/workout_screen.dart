@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class WorkoutScreen extends StatelessWidget {
   const WorkoutScreen({super.key});
@@ -36,23 +37,8 @@ class WorkoutScreen extends StatelessWidget {
   }
 
   void _openDetail(BuildContext context, String category) {
-    Navigator.of(context).push(
-      PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            WorkoutDetailScreen(category: category),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          final curvedAnimation = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeInOut,
-          );
-          return FadeTransition(
-            opacity: curvedAnimation,
-            child: child,
-          );
-        },
-        transitionDuration: const Duration(milliseconds: 250),
-      ),
-    );
+    Navigator.of(context)
+        .push(softFadeSlideRoute(WorkoutDetailScreen(category: category)));
   }
 }
 

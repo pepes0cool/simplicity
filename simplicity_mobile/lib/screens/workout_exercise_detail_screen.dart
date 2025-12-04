@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
 import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class WorkoutExerciseDetailScreen extends StatefulWidget {
   final WorkoutExercise exercise;
@@ -127,22 +128,7 @@ class _WorkoutExerciseDetailScreenState
         currentIndex: 1,
         onItemSelected: (index) {
           Navigator.of(context).pushAndRemoveUntil(
-            PageRouteBuilder(
-              pageBuilder: (context, animation, secondaryAnimation) =>
-                  DashboardScreen(initialIndex: index),
-              transitionsBuilder:
-                  (context, animation, secondaryAnimation, child) {
-                final curvedAnimation = CurvedAnimation(
-                  parent: animation,
-                  curve: Curves.easeInOut,
-                );
-                return FadeTransition(
-                  opacity: curvedAnimation,
-                  child: child,
-                );
-              },
-              transitionDuration: const Duration(milliseconds: 250),
-            ),
+            softFadeSlideRoute(DashboardScreen(initialIndex: index)),
             (route) => false,
           );
         },

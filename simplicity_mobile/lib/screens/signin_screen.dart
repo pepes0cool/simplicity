@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/widgets/animated_input_field.dart';
+import 'package:simplicity_mobile/utils/error_popup.dart';
 
 class SigninScreen extends StatefulWidget {
   const SigninScreen({super.key});
@@ -17,6 +20,7 @@ class _SigninScreenState extends State<SigninScreen> {
   String? _emailError;
   String? _passwordError;
   bool _isLoading = false;
+  bool _isPasswordVisible = false;
 
   @override
   void initState() {
@@ -139,92 +143,44 @@ class _SigninScreenState extends State<SigninScreen> {
   }
 
   Widget _buildEmailField() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          height: 50,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(5),
-            border: Border.all(
-              color: const Color(0xFF454C53),
-              width: 1.5,
-            ),
-          ),
-          child: TextField(
-            controller: _emailController,
-            onChanged: (_) {
-              if (_emailError != null) {
-                setState(() => _emailError = null);
-              }
-            },
-            style: const TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-              color: Colors.white,
-            ),
-            decoration: const InputDecoration(
-              hintText: 'Email',
-              hintStyle: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: Color(0xFF9EA4AA),
-              ),
-              contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              border: InputBorder.none,
-            ),
-            keyboardType: TextInputType.emailAddress,
-          ),
-        ),
-        _buildErrorText(_emailError),
-      ],
+    return AnimatedInputField(
+      controller: _emailController,
+      label: 'Email',
+      keyboardType: TextInputType.emailAddress,
+      errorText: _emailError,
+      inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+      onChanged: (_) {
+        if (_emailError != null) {
+          setState(() => _emailError = null);
+        }
+      },
     );
   }
 
   Widget _buildPasswordField() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          height: 50,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(5),
-            border: Border.all(
-              color: const Color(0xFF454C53),
-              width: 1.5,
-            ),
-          ),
-          child: TextField(
-            controller: _passwordController,
-            obscureText: true,
-            onChanged: (_) {
-              if (_passwordError != null) {
-                setState(() => _passwordError = null);
-              }
-            },
-            style: const TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-              color: Colors.white,
-            ),
-            decoration: const InputDecoration(
-              hintText: 'Password',
-              hintStyle: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: Color(0xFF9EA4AA),
-              ),
-              contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              border: InputBorder.none,
-            ),
-          ),
+    return AnimatedInputField(
+      controller: _passwordController,
+      label: 'Password',
+      obscureText: !_isPasswordVisible,
+      errorText: _passwordError,
+      inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+      onChanged: (_) {
+        if (_passwordError != null) {
+          setState(() => _passwordError = null);
+        }
+      },
+      suffix: GestureDetector(
+        onTap: () {
+          setState(() {
+            _isPasswordVisible = !_isPasswordVisible;
+          });
+        },
+        child: Icon(
+          _isPasswordVisible ? Icons.visibility : Icons.visibility_off,
+          color: const Color(0xFF9EA4AA),
+          size: 22,
         ),
-        _buildErrorText(_passwordError),
-      ],
+      ),
     );
   }
 
@@ -369,9 +325,14 @@ class _SigninScreenState extends State<SigninScreen> {
     final password = _passwordController.text.trim();
 
     setState(() {
-      _emailError =
-          _emailRegex.hasMatch(email) ? null : 'Please enter a valid email.';
-      _passwordError = password.isNotEmpty ? null : 'Password cannot be empty.';
+      _emailError = email.contains(' ')
+          ? 'Email cannot contain spaces.'
+          : (_emailRegex.hasMatch(email) ? null : 'Please enter a valid email.');
+      _passwordError = password.isEmpty
+          ? 'Password cannot be empty.'
+          : (password.contains(' ')
+              ? 'Password cannot contain spaces.'
+              : null);
     });
 
     if (_emailError != null || _passwordError != null) return;
@@ -420,26 +381,14 @@ class _SigninScreenState extends State<SigninScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Đăng nhập thất bại: $e')),
+      await showErrorPopup(
+        context,
+        title: 'Sign in failed',
+        message: friendlyErrorMessage(e),
       );
     }
   }
 
-  Widget _buildErrorText(String? error) {
-    if (error == null) return const SizedBox(height: 0);
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Text(
-        error,
-        style: const TextStyle(
-          fontFamily: 'Inter',
-          fontSize: 12,
-          color: Colors.redAccent,
-        ),
-      ),
-    );
-  }
 }
 
 class _SocialButton extends StatelessWidget {

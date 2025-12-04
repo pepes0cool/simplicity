@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/signup_3_screen.dart';
 import 'package:simplicity_mobile/widgets/signup_progress_bar.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
+import 'package:simplicity_mobile/widgets/animated_input_field.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class Signup2Screen extends StatefulWidget {
   final SignupData signupData;
@@ -19,6 +22,9 @@ class _Signup2ScreenState extends State<Signup2Screen> {
   final TextEditingController _birthdayController = TextEditingController();
   final TextEditingController _weightController = TextEditingController();
   final TextEditingController _heightController = TextEditingController();
+  final TextEditingController _genderController = TextEditingController();
+  final TextEditingController _goalsController = TextEditingController();
+  final RegExp _nameRegex = RegExp(r'^[A-Za-z]+$');
   String? _selectedGender;
   List<String> _selectedGoals = [];
   DateTime? _selectedBirthday;
@@ -44,13 +50,29 @@ class _Signup2ScreenState extends State<Signup2Screen> {
     final height = double.tryParse(_heightController.text.trim());
 
     setState(() {
-      _firstNameError = firstName.isEmpty ? 'First name is required' : null;
-      _lastNameError = lastName.isEmpty ? 'Last name is required' : null;
+      _firstNameError = firstName.isEmpty
+          ? 'First name is required'
+          : (_nameRegex.hasMatch(firstName)
+              ? null
+              : 'Use letters only, no spaces or symbols.');
+      _lastNameError = lastName.isEmpty
+          ? 'Last name is required'
+          : (_nameRegex.hasMatch(lastName)
+              ? null
+              : 'Use letters only, no spaces or symbols.');
       _genderError = _selectedGender == null ? 'Please choose gender' : null;
       _birthdayError =
           _selectedBirthday == null ? 'Please pick your birthday' : null;
-      _weightError = weight == null ? 'Weight is required' : null;
-      _heightError = height == null ? 'Height is required' : null;
+      _weightError = weight == null
+          ? 'Weight is required'
+          : (weight < 30 || weight > 300
+              ? 'Enter weight between 30-300 kg'
+              : null);
+      _heightError = height == null
+          ? 'Height is required'
+          : (height < 120 || height > 250
+              ? 'Enter height between 120-250 cm'
+              : null);
       _goalError =
           _selectedGoals.isEmpty ? 'Please choose at least one goal' : null;
     });
@@ -75,7 +97,8 @@ class _Signup2ScreenState extends State<Signup2Screen> {
       goals: _selectedGoals,
     );
 
-    Navigator.of(context).push(_createSlideRoute(Signup3Screen(signupData: updated)));
+    Navigator.of(context)
+        .push(softFadeSlideRoute(Signup3Screen(signupData: updated)));
   }
 
   @override
@@ -85,6 +108,8 @@ class _Signup2ScreenState extends State<Signup2Screen> {
     _birthdayController.dispose();
     _weightController.dispose();
     _heightController.dispose();
+    _genderController.dispose();
+    _goalsController.dispose();
     StatusBarHelper.show();
     super.dispose();
   }
@@ -118,23 +143,16 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                 _buildProgressIndicator(),
                 const SizedBox(height: 24),
                 _buildNameFields(),
-                _buildErrorText(_firstNameError),
-                _buildErrorText(_lastNameError),
                 const SizedBox(height: 12),
                 _buildGenderField(),
-                _buildErrorText(_genderError),
                 const SizedBox(height: 12),
                 _buildBirthdayField(),
-                _buildErrorText(_birthdayError),
                 const SizedBox(height: 12),
                 _buildWeightField(),
-                _buildErrorText(_weightError),
                 const SizedBox(height: 12),
                 _buildHeightField(),
-                _buildErrorText(_heightError),
                 const SizedBox(height: 12),
                 _buildGoalsField(),
-                _buildErrorText(_goalError),
                 const SizedBox(height: 24),
                 _buildActionButtons(),
                 const SizedBox(height: 20),
@@ -198,68 +216,34 @@ class _Signup2ScreenState extends State<Signup2Screen> {
     return Row(
       children: [
         Expanded(
-          child: Container(
-            height: 50,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(5),
-              border: Border.all(
-                color: const Color(0xFF454C53),
-                width: 1.5,
-              ),
-            ),
-            child: TextField(
-              controller: _firstNameController,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: Colors.white,
-              ),
-              decoration: const InputDecoration(
-                hintText: 'First Name',
-                hintStyle: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                  color: Color(0xFF9EA4AA),
-                ),
-                contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                border: InputBorder.none,
-              ),
-            ),
+          child: AnimatedInputField(
+            controller: _firstNameController,
+            label: 'First Name',
+            keyboardType: TextInputType.name,
+            textInputAction: TextInputAction.next,
+            errorText: _firstNameError,
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))],
+            onChanged: (_) {
+              if (_firstNameError != null) {
+                setState(() => _firstNameError = null);
+              }
+            },
           ),
         ),
         const SizedBox(width: 16),
         Expanded(
-          child: Container(
-            height: 50,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(5),
-              border: Border.all(
-                color: const Color(0xFF454C53),
-                width: 1.5,
-              ),
-            ),
-            child: TextField(
-              controller: _lastNameController,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: Colors.white,
-              ),
-              decoration: const InputDecoration(
-                hintText: 'Last Name',
-                hintStyle: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                  color: Color(0xFF9EA4AA),
-                ),
-                contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                border: InputBorder.none,
-              ),
-            ),
+          child: AnimatedInputField(
+            controller: _lastNameController,
+            label: 'Last Name',
+            keyboardType: TextInputType.name,
+            textInputAction: TextInputAction.next,
+            errorText: _lastNameError,
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))],
+            onChanged: (_) {
+              if (_lastNameError != null) {
+                setState(() => _lastNameError = null);
+              }
+            },
           ),
         ),
       ],
@@ -267,213 +251,82 @@ class _Signup2ScreenState extends State<Signup2Screen> {
   }
 
   Widget _buildGenderField() {
-    return GestureDetector(
+    return AnimatedInputField(
+      controller: _genderController,
+      label: 'Gender',
+      readOnly: true,
+      errorText: _genderError,
       onTap: () => _showGenderPicker(),
-      child: Container(
-        height: 50,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(5),
-          border: Border.all(
-            color: const Color(0xFF454C53),
-            width: 1.5,
-          ),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              _selectedGender ?? 'Gender',
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: _selectedGender == null
-                    ? const Color(0xFF9EA4AA)
-                    : Colors.white,
-              ),
-            ),
-            const Icon(
-              Icons.keyboard_arrow_down,
-              color: Colors.white,
-              size: 24,
-            ),
-          ],
-        ),
+      suffix: const Icon(
+        Icons.keyboard_arrow_down,
+        color: Colors.white,
+        size: 22,
       ),
     );
   }
 
   Widget _buildBirthdayField() {
-    return GestureDetector(
+    return AnimatedInputField(
+      controller: _birthdayController,
+      label: 'Birthday',
+      readOnly: true,
+      errorText: _birthdayError,
       onTap: () => _selectBirthday(),
-      child: Container(
-        height: 50,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(5),
-          border: Border.all(
-            color: const Color(0xFF454C53),
-            width: 1.0,
-          ),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        alignment: Alignment.centerLeft,
-        child: Text(
-          _birthdayController.text.isEmpty ? 'Birthday' : _birthdayController.text,
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 12,
-            fontWeight: FontWeight.w400,
-            color: _birthdayController.text.isEmpty
-                ? const Color(0xFF9EA4AA)
-                : Colors.white,
-          ),
-        ),
+      suffix: const Icon(
+        Icons.calendar_month,
+        color: Colors.white,
+        size: 20,
       ),
     );
   }
 
   Widget _buildWeightField() {
-    return Container(
-      height: 50,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(
-          color: const Color(0xFF454C53),
-          width: 1.5,
-        ),
-      ),
-      child: Stack(
-        children: [
-          TextField(
-            controller: _weightController,
-            keyboardType: TextInputType.number,
-            style: const TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-              color: Colors.white,
-            ),
-            decoration: const InputDecoration(
-              hintText: 'Weight',
-              hintStyle: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: Color(0xFF9EA4AA),
-              ),
-              contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              border: InputBorder.none,
-            ),
-          ),
-          const Positioned(
-            right: 20,
-            top: 16,
-            child: Text(
-              'Kg',
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: Color(0xFF9EA4AA),
-              ),
-            ),
-          ),
-        ],
-      ),
+    return AnimatedInputField(
+      controller: _weightController,
+      label: 'Weight',
+      keyboardType: TextInputType.number,
+      errorText: _weightError,
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+      ],
+      onChanged: (_) {
+        if (_weightError != null) {
+          setState(() => _weightError = null);
+        }
+      },
+      trailingText: 'Kg',
     );
   }
 
   Widget _buildHeightField() {
-    return Container(
-      height: 50,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(
-          color: const Color(0xFF454C53),
-          width: 1.5,
-        ),
-      ),
-      child: Stack(
-        children: [
-          TextField(
-            controller: _heightController,
-            keyboardType: TextInputType.number,
-            style: const TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-              color: Colors.white,
-            ),
-            decoration: const InputDecoration(
-              hintText: 'Height',
-              hintStyle: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: Color(0xFF9EA4AA),
-              ),
-              contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              border: InputBorder.none,
-            ),
-          ),
-          const Positioned(
-            right: 20,
-            top: 16,
-            child: Text(
-              'Cm',
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: Color(0xFF9EA4AA),
-              ),
-            ),
-          ),
-        ],
-      ),
+    return AnimatedInputField(
+      controller: _heightController,
+      label: 'Height',
+      keyboardType: TextInputType.number,
+      errorText: _heightError,
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+      ],
+      onChanged: (_) {
+        if (_heightError != null) {
+          setState(() => _heightError = null);
+        }
+      },
+      trailingText: 'Cm',
     );
   }
 
   Widget _buildGoalsField() {
-    return GestureDetector(
+    return AnimatedInputField(
+      controller: _goalsController,
+      label: 'Choose your goals (up to 2)',
+      readOnly: true,
+      errorText: _goalError,
       onTap: () => _showGoalsPicker(),
-      child: Container(
-        height: 50,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(5),
-          border: Border.all(
-            color: const Color(0xFF454C53),
-            width: 1.5,
-          ),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(
-                _selectedGoals.isEmpty
-                    ? 'Choose your goals (up to 2)'
-                    : _selectedGoals.join(', '),
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                  color: _selectedGoals.isEmpty
-                      ? const Color(0xFF9EA4AA)
-                      : Colors.white,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const Icon(
-              Icons.keyboard_arrow_down,
-              color: Colors.white,
-              size: 24,
-            ),
-          ],
-        ),
+      suffix: const Icon(
+        Icons.keyboard_arrow_down,
+        color: Colors.white,
+        size: 22,
       ),
     );
   }
@@ -535,21 +388,6 @@ class _Signup2ScreenState extends State<Signup2Screen> {
     );
   }
 
-  Widget _buildErrorText(String? error) {
-    if (error == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Text(
-        error,
-        style: const TextStyle(
-          fontFamily: 'Inter',
-          fontSize: 12,
-          color: Colors.redAccent,
-        ),
-      ),
-    );
-  }
-
   void _showGenderPicker() {
     showModalBottomSheet(
       context: context,
@@ -600,6 +438,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
         setState(() {
           _selectedGender = gender;
           _genderError = null;
+          _genderController.text = gender;
         });
         Navigator.pop(context);
       },
@@ -698,6 +537,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                           if (_selectedGoals.isNotEmpty) {
                             _goalError = null;
                           }
+                          _goalsController.text = _selectedGoals.join(', ');
                         });
                         setState(() {});
                       },
@@ -736,21 +576,4 @@ class _Signup2ScreenState extends State<Signup2Screen> {
       },
     );
   }
-}
-
-Route _createSlideRoute(Widget page) {
-  return PageRouteBuilder(
-    pageBuilder: (context, animation, secondaryAnimation) => page,
-    transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final curved =
-          CurvedAnimation(parent: animation, curve: Curves.easeInOut);
-      final offsetAnimation =
-          Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(curved);
-      return FadeTransition(
-        opacity: curved,
-        child: SlideTransition(position: offsetAnimation, child: child),
-      );
-    },
-    transitionDuration: const Duration(milliseconds: 350),
-  );
 }

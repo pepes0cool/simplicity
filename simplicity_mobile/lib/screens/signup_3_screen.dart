@@ -3,6 +3,7 @@ import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/signup_4_screen.dart';
 import 'package:simplicity_mobile/widgets/signup_progress_bar.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class Signup3Screen extends StatefulWidget {
   final SignupData signupData;
@@ -299,7 +300,7 @@ class _Signup3ScreenState extends State<Signup3Screen> {
     final updated = widget.signupData
         .copyWith(activeType: activeTypeFromIndex(_selectedIndex));
     Navigator.of(context)
-        .push(_createSlideRoute(Signup4Screen(signupData: updated)));
+        .push(softFadeSlideRoute(Signup4Screen(signupData: updated)));
   }
 
   int _indexFromActiveType(String? activeType) {
@@ -329,21 +330,4 @@ class _ActivityLevel {
     required this.assetPath,
     required this.gradientColors,
   });
-}
-
-Route _createSlideRoute(Widget page) {
-  return PageRouteBuilder(
-    pageBuilder: (context, animation, secondaryAnimation) => page,
-    transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final curved =
-          CurvedAnimation(parent: animation, curve: Curves.easeInOut);
-      final offsetAnimation =
-          Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(curved);
-      return FadeTransition(
-        opacity: curved,
-        child: SlideTransition(position: offsetAnimation, child: child),
-      );
-    },
-    transitionDuration: const Duration(milliseconds: 350),
-  );
 }

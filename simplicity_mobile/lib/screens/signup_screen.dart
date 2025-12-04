@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/signin_screen.dart';
 import 'package:simplicity_mobile/screens/signup_1_screen.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -128,22 +129,7 @@ class _SignupScreenState extends State<SignupScreen> {
     return GestureDetector(
       onTap: () {
         Navigator.of(context).push(
-          PageRouteBuilder(
-            pageBuilder: (context, animation, secondaryAnimation) =>
-                const Signup1Screen(),
-            transitionsBuilder:
-                (context, animation, secondaryAnimation, child) {
-              final curvedAnimation = CurvedAnimation(
-                parent: animation,
-                curve: Curves.easeInOut,
-              );
-              return FadeTransition(
-                opacity: curvedAnimation,
-                child: child,
-              );
-            },
-            transitionDuration: const Duration(milliseconds: 250),
-          ),
+          softFadeSlideRoute(const Signup1Screen()),
         );
       },
       child: Container(
@@ -232,22 +218,7 @@ class _SignupScreenState extends State<SignupScreen> {
         GestureDetector(
           onTap: () {
             Navigator.of(context).push(
-              PageRouteBuilder(
-                pageBuilder: (context, animation, secondaryAnimation) =>
-                    const SigninScreen(),
-                transitionsBuilder:
-                    (context, animation, secondaryAnimation, child) {
-                  final curvedAnimation = CurvedAnimation(
-                    parent: animation,
-                    curve: Curves.easeInOut,
-                  );
-                  return FadeTransition(
-                    opacity: curvedAnimation,
-                    child: child,
-                  );
-                },
-                transitionDuration: const Duration(milliseconds: 250),
-              ),
+              softFadeSlideRoute(const SigninScreen()),
             );
           },
           child: const Text(

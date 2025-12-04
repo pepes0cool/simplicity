@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/screens/recipe_screen.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class MealScreen extends StatefulWidget {
   const MealScreen({super.key});
@@ -101,25 +102,8 @@ class _MealScreenState extends State<MealScreen> {
               Expanded(
                 child: GestureDetector(
                   onTap: () {
-                    Navigator.of(context).push(
-                      PageRouteBuilder(
-                        pageBuilder: (context, animation, secondaryAnimation) =>
-                            const RecipeScreen(),
-                        transitionsBuilder: (context, animation,
-                            secondaryAnimation, child) {
-                          final curvedAnimation = CurvedAnimation(
-                            parent: animation,
-                            curve: Curves.easeInOut,
-                          );
-                          return FadeTransition(
-                            opacity: curvedAnimation,
-                            child: child,
-                          );
-                        },
-                        transitionDuration:
-                            const Duration(milliseconds: 250),
-                      ),
-                    );
+                    Navigator.of(context)
+                        .push(softFadeSlideRoute(const RecipeScreen()));
                   },
                   child: Container(
                     height: 48,

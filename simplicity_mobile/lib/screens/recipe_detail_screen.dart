@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/recipe_item.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class RecipeDetailScreen extends StatelessWidget {
   final RecipeItem recipe;
@@ -39,19 +40,7 @@ class RecipeDetailScreen extends StatelessWidget {
         currentIndex: 2,
         onItemSelected: (index) {
           Navigator.of(context).pushAndRemoveUntil(
-            PageRouteBuilder(
-              pageBuilder: (context, animation, secondaryAnimation) =>
-                  DashboardScreen(initialIndex: index),
-              transitionsBuilder:
-                  (context, animation, secondaryAnimation, child) {
-                final curved = CurvedAnimation(
-                  parent: animation,
-                  curve: Curves.easeInOut,
-                );
-                return FadeTransition(opacity: curved, child: child);
-              },
-              transitionDuration: const Duration(milliseconds: 250),
-            ),
+            softFadeSlideRoute(DashboardScreen(initialIndex: index)),
             (route) => false,
           );
         },

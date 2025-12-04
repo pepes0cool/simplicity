@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/screens/signup_screen.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class Onboarding2Screen extends StatelessWidget {
   const Onboarding2Screen({super.key});
@@ -83,10 +84,10 @@ class Onboarding2Screen extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 16.0),
                     child: GestureDetector(
                       onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const SignupScreen(),
+                        Navigator.of(context).push(
+                          softFadeSlideRoute(
+                            const SignupScreen(),
+                            begin: const Offset(0, 0.05),
                           ),
                         );
                       },
