@@ -16,6 +16,12 @@ COPY app.env .
 COPY start.sh .
 #COPY wait-for.sh .
 COPY db/migration ./db/migration
+COPY static ./static
+
+RUN apk add --no-cache python3 py3-pip py3-psycopg2
+RUN pip3 install python-dotenv --break-system-packages
+COPY seed_data.py .
+COPY MM-Food-100K.csv .
 
 RUN chmod +x start.sh
 EXPOSE 8080
