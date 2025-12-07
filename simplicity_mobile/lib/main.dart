@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 import 'screens/onboarding_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Ensure any debug baseline paints stay off to avoid yellow underlines in text.
+  debugPaintBaselinesEnabled = false;
   
   SystemChrome.setEnabledSystemUIMode(
     SystemUiMode.immersiveSticky,
