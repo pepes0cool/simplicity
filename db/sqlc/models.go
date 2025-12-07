@@ -55,6 +55,53 @@ func (ns NullActiveType) Value() (driver.Value, error) {
 	return string(ns.ActiveType), nil
 }
 
+type DietType string
+
+const (
+	DietTypeVEGAN      DietType = "VEGAN"
+	DietTypeVEGETARIAN DietType = "VEGETARIAN"
+	DietTypeKETO       DietType = "KETO"
+	DietTypePALEO      DietType = "PALEO"
+	DietTypeGLUTENFREE DietType = "GLUTEN_FREE"
+	DietTypeDAIRYFREE  DietType = "DAIRY_FREE"
+	DietTypeNONE       DietType = "NONE"
+)
+
+func (e *DietType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = DietType(s)
+	case string:
+		*e = DietType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for DietType: %T", src)
+	}
+	return nil
+}
+
+type NullDietType struct {
+	DietType DietType `json:"diet_type"`
+	Valid    bool     `json:"valid"` // Valid is true if DietType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullDietType) Scan(value interface{}) error {
+	if value == nil {
+		ns.DietType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.DietType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullDietType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.DietType), nil
+}
+
 type DifficultyLevel string
 
 const (
@@ -332,6 +379,97 @@ func (ns NullExperienceLevel) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.ExperienceLevel), nil
+}
+
+type FoodCategory string
+
+const (
+	FoodCategoryHOMEMADE   FoodCategory = "HOMEMADE"
+	FoodCategoryRESTAURANT FoodCategory = "RESTAURANT"
+	FoodCategoryPACKAGED   FoodCategory = "PACKAGED"
+	FoodCategorySTREETFOOD FoodCategory = "STREET_FOOD"
+	FoodCategoryUNKNOWN    FoodCategory = "UNKNOWN"
+)
+
+func (e *FoodCategory) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = FoodCategory(s)
+	case string:
+		*e = FoodCategory(s)
+	default:
+		return fmt.Errorf("unsupported scan type for FoodCategory: %T", src)
+	}
+	return nil
+}
+
+type NullFoodCategory struct {
+	FoodCategory FoodCategory `json:"food_category"`
+	Valid        bool         `json:"valid"` // Valid is true if FoodCategory is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullFoodCategory) Scan(value interface{}) error {
+	if value == nil {
+		ns.FoodCategory, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.FoodCategory.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullFoodCategory) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.FoodCategory), nil
+}
+
+type MealTime string
+
+const (
+	MealTimeBREAKFAST   MealTime = "BREAKFAST"
+	MealTimeLUNCH       MealTime = "LUNCH"
+	MealTimeDINNER      MealTime = "DINNER"
+	MealTimeSNACK       MealTime = "SNACK"
+	MealTimePREWORKOUT  MealTime = "PRE_WORKOUT"
+	MealTimePOSTWORKOUT MealTime = "POST_WORKOUT"
+)
+
+func (e *MealTime) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = MealTime(s)
+	case string:
+		*e = MealTime(s)
+	default:
+		return fmt.Errorf("unsupported scan type for MealTime: %T", src)
+	}
+	return nil
+}
+
+type NullMealTime struct {
+	MealTime MealTime `json:"meal_time"`
+	Valid    bool     `json:"valid"` // Valid is true if MealTime is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullMealTime) Scan(value interface{}) error {
+	if value == nil {
+		ns.MealTime, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.MealTime.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullMealTime) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.MealTime), nil
 }
 
 type MuscleNameEnum string
@@ -693,6 +831,25 @@ type ExerciseMuscle struct {
 	MuscleName MuscleNameEnum `json:"muscle_name"`
 }
 
+type Food struct {
+	ID                 int32            `json:"id"`
+	Name               string           `json:"name"`
+	ImageUrl           sql.NullString   `json:"image_url"`
+	Category           NullFoodCategory `json:"category"`
+	Ingredients        []string         `json:"ingredients"`
+	CookingMethod      sql.NullString   `json:"cooking_method"`
+	PortionDescription []string         `json:"portion_description"`
+	Calories           sql.NullFloat64  `json:"calories"`
+	ProteinG           sql.NullFloat64  `json:"protein_g"`
+	CarbsG             sql.NullFloat64  `json:"carbs_g"`
+	FatG               sql.NullFloat64  `json:"fat_g"`
+	FoodProb           sql.NullFloat64  `json:"food_prob"`
+	CreatedBy          sql.NullInt32    `json:"created_by"`
+	IsPublic           sql.NullBool     `json:"is_public"`
+	CreatedAt          sql.NullTime     `json:"created_at"`
+	UpdatedAt          sql.NullTime     `json:"updated_at"`
+}
+
 type Forum struct {
 	ID          int32          `json:"id"`
 	Name        string         `json:"name"`
@@ -722,6 +879,28 @@ type ForumPost struct {
 	DislikeCount int32          `json:"dislike_count"`
 	CreatedAt    sql.NullTime   `json:"created_at"`
 	UpdatedAt    sql.NullTime   `json:"updated_at"`
+}
+
+type MealPlan struct {
+	ID            int32          `json:"id"`
+	Title         string         `json:"title"`
+	Description   sql.NullString `json:"description"`
+	CreatorID     int32          `json:"creator_id"`
+	IsPublic      sql.NullBool   `json:"is_public"`
+	TotalCalories sql.NullInt32  `json:"total_calories"`
+	DietTags      []DietType     `json:"diet_tags"`
+	CreatedAt     sql.NullTime   `json:"created_at"`
+	UpdatedAt     sql.NullTime   `json:"updated_at"`
+}
+
+type MealPlanItem struct {
+	ID                 int32           `json:"id"`
+	MealPlanID         int32           `json:"meal_plan_id"`
+	FoodID             int32           `json:"food_id"`
+	DayNumber          sql.NullInt32   `json:"day_number"`
+	MealTime           MealTime        `json:"meal_time"`
+	QuantityMultiplier sql.NullFloat64 `json:"quantity_multiplier"`
+	OrderNo            int32           `json:"order_no"`
 }
 
 type PostCommentImage struct {
@@ -760,6 +939,22 @@ type User struct {
 	UpdatedAt     sql.NullTime   `json:"updated_at"`
 }
 
+type UserNutritionLog struct {
+	ID              int32           `json:"id"`
+	UserID          int32           `json:"user_id"`
+	FoodID          sql.NullInt32   `json:"food_id"`
+	LogDate         time.Time       `json:"log_date"`
+	MealTime        MealTime        `json:"meal_time"`
+	NameSnapshot    string          `json:"name_snapshot"`
+	CaloriesLogged  float64         `json:"calories_logged"`
+	ProteinLogged   sql.NullFloat64 `json:"protein_logged"`
+	CarbsLogged     sql.NullFloat64 `json:"carbs_logged"`
+	FatLogged       sql.NullFloat64 `json:"fat_logged"`
+	PortionConsumed sql.NullFloat64 `json:"portion_consumed"`
+	ImageUrl        sql.NullString  `json:"image_url"`
+	CreatedAt       sql.NullTime    `json:"created_at"`
+}
+
 type Workout struct {
 	ID             int32           `json:"id"`
 	Title          string          `json:"title"`
@@ -770,6 +965,7 @@ type Workout struct {
 	CaloriesBurned int32           `json:"calories_burned"`
 	CreatedBy      int32           `json:"created_by"`
 	Published      bool            `json:"published"`
+	ImageUrl       string          `json:"image_url"`
 	CreatedAt      sql.NullTime    `json:"created_at"`
 	UpdatedAt      sql.NullTime    `json:"updated_at"`
 }
