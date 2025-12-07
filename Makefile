@@ -24,4 +24,6 @@ uml:
 	goplantuml -recursive ./. >> class_diagram.uml
 seed_ex:
 	python seed_exercises.py
-.PHONY: testall migratedown migrateup createdb dropdb postgres sqlc server migratedown1 migrateup1 composeup uml seed_ex
+meili:
+	docker run -d --name meili-dev -p 7700:7700 -e MEILI_MASTER_KEY=masterKey -v meili_dev_data:/meili_data getmeili/meilisearch:v1.12
+.PHONY: testall migratedown migrateup createdb dropdb postgres sqlc server migratedown1 migrateup1 composeup uml seed_ex meili

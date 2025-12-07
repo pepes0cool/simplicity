@@ -14,12 +14,12 @@ COPY --from=builder /app/main .
 COPY --from=builder /app/migrate .
 COPY app.env .
 COPY start.sh .
-#COPY wait-for.sh .
+COPY wait-for.sh .
 COPY db/migration ./db/migration
 COPY static ./static
 
 RUN apk add --no-cache python3 py3-pip py3-psycopg2
-RUN pip3 install python-dotenv --break-system-packages
+RUN pip3 install python-dotenv --break-system-packages requests meilisearch
 COPY seed_data.py .
 COPY MM-Food-100K.csv .
 
