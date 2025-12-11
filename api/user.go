@@ -162,8 +162,6 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 	user, err := server.store.GetUserByMail(ctx, loginUserReq.Email)
 	if err != nil {
 		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
-		fmt.Println(loginUserReq)
-		fmt.Println("here1")
 		return
 	}
 	err = util.CheckPassword(loginUserReq.Password, user.PasswordHash)

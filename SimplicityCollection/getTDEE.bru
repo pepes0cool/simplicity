@@ -1,0 +1,15 @@
+meta {
+  name: getTDEE
+  type: http
+  seq: 20
+}
+
+get {
+  url: http://localhost:8080/api/nutrition/tdee
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

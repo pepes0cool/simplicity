@@ -397,6 +397,46 @@
                 }
             }
         },
+        "/api/meal_plans": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Get a paginated list of meal plans (user's own + public ones)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Meal Plans"
+                ],
+                "summary": "List Meal Plans",
+                "responses": {}
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Creates a plan header and adds all food items in a transaction",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Meal Plans"
+                ],
+                "summary": "Create a new Meal Plan",
+                "responses": {}
+            }
+        },
         "/api/post/{post_id}/comments": {
             "get": {
                 "description": "Get comment in posts",

@@ -78,6 +78,12 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/exercises/:id", server.GetExerciseInfo)
 	authGroup.GET("/api/exercises/:id/images", server.GetExerciseGif)
 	authGroup.POST("/api/workout/create", server.createWorkout)
+	authGroup.GET("/api/nutrition/tdee", server.GetTDEE)
+	authGroup.POST("/api/meal_plans", server.CreateMealPlan)
+	authGroup.GET("/api/meal_plans", server.ListMealPlans)
+	authGroup.GET("/api/meal_plans/:id", server.GetMealPlan)
+	authGroup.GET("/api/diet_tags", server.ListDietTags)
+	authGroup.GET("/api/meal_plans/search", server.SearchMealPlansByDiet)
 	server.router = router
 }
 

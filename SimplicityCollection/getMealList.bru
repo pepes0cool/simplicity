@@ -1,0 +1,20 @@
+meta {
+  name: getMealList
+  type: http
+  seq: 22
+}
+
+get {
+  url: http://localhost:8080/api/meal_plans?page_id=1&page_size=20
+  body: json
+  auth: none
+}
+
+params:query {
+  page_id: 1
+  page_size: 20
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

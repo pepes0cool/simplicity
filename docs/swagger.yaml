@@ -897,6 +897,31 @@ paths:
       summary: Login using email and password
       tags:
       - Accounts
+  /api/meal_plans:
+    get:
+      consumes:
+      - application/json
+      description: Get a paginated list of meal plans (user's own + public ones)
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: List Meal Plans
+      tags:
+      - Meal Plans
+    post:
+      consumes:
+      - application/json
+      description: Creates a plan header and adds all food items in a transaction
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Create a new Meal Plan
+      tags:
+      - Meal Plans
   /api/post/{post_id}/comments:
     get:
       consumes:

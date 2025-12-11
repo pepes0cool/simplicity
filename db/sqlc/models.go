@@ -886,21 +886,21 @@ type MealPlan struct {
 	Title         string         `json:"title"`
 	Description   sql.NullString `json:"description"`
 	CreatorID     int32          `json:"creator_id"`
-	IsPublic      sql.NullBool   `json:"is_public"`
-	TotalCalories sql.NullInt32  `json:"total_calories"`
+	IsPublic      bool           `json:"is_public"`
+	TotalCalories int32          `json:"total_calories"`
 	DietTags      []DietType     `json:"diet_tags"`
 	CreatedAt     sql.NullTime   `json:"created_at"`
 	UpdatedAt     sql.NullTime   `json:"updated_at"`
 }
 
 type MealPlanItem struct {
-	ID                 int32           `json:"id"`
-	MealPlanID         int32           `json:"meal_plan_id"`
-	FoodID             int32           `json:"food_id"`
-	DayNumber          sql.NullInt32   `json:"day_number"`
-	MealTime           MealTime        `json:"meal_time"`
-	QuantityMultiplier sql.NullFloat64 `json:"quantity_multiplier"`
-	OrderNo            int32           `json:"order_no"`
+	ID                 int32    `json:"id"`
+	MealPlanID         int32    `json:"meal_plan_id"`
+	FoodID             int32    `json:"food_id"`
+	DayNumber          int32    `json:"day_number"`
+	MealTime           MealTime `json:"meal_time"`
+	QuantityMultiplier float64  `json:"quantity_multiplier"`
+	OrderNo            int32    `json:"order_no"`
 }
 
 type PostCommentImage struct {

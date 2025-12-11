@@ -25,7 +25,7 @@ CSV_FILE_PATH = 'MM-Food-100K.csv'
 try:
     meili = meilisearch.Client(MEILI_HOST, MEILI_KEY)
     index = meili.index('foods')
-    index.update_searchable_attributes(['name', 'ingredients', 'category', 'description'])
+    index.update_searchable_attributes(['name', 'ingredients', 'category', 'protein_g', 'fat_g', 'carbs_g'])
     index.update_filterable_attributes(['category', 'calories', 'id', 'protein_g', 'carbs_g', 'fat_g'])
 
     ex_idx = meili.index('exercises')
@@ -262,7 +262,10 @@ def seed_foods():
                                 "image_url": original_data[1],
                                 "category": original_data[2],
                                 "ingredients": original_data[3],
-                                "calories": original_data[5]
+                                "calories": original_data[5],
+                                "protein_g": original_data[6],
+                                "fat_g": original_data[7],
+                                "carbs_g": original_data[8]
                             }
                             current_meili_batch.append(doc)
 
@@ -303,5 +306,7 @@ def seed_foods():
         if conn: conn.close()
 
 if __name__ == "__main__":
+    meili.index("foods").delete_all_documents()
+    meili.index("exercises").delete_all_documents()
     seed_exercises()
     seed_foods()

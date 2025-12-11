@@ -1,0 +1,58 @@
+meta {
+  name: CreateMealPlan
+  type: http
+  seq: 21
+}
+
+post {
+  url: http://localhost:8080/api/meal_plans
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "title": "High Protein Bulk Week 1",
+    "description": "A focused plan for muscle gain with 4 meals a day.",
+    "is_public": true,
+    "total_calories": 2800,
+    "diet_tags": [
+      "NONE",
+      "DAIRY_FREE"
+    ],
+    "items": [
+      {
+        "food_id": 1,
+        "day_number": 1,
+        "meal_time": "BREAKFAST",
+        "quantity": 1.0,
+        "order_no": 1
+      },
+      {
+        "food_id": 2,
+        "day_number": 1,
+        "meal_time": "LUNCH",
+        "quantity": 1.5,
+        "order_no": 1
+      },
+      {
+        "food_id": 1,
+        "day_number": 1,
+        "meal_time": "DINNER",
+        "quantity": 1.0,
+        "order_no": 1
+      },
+      {
+        "food_id": 3,
+        "day_number": 2,
+        "meal_time": "BREAKFAST",
+        "quantity": 1.0,
+        "order_no": 1
+      }
+    ]
+  }
+}

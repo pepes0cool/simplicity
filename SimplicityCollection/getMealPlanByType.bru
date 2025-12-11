@@ -1,0 +1,21 @@
+meta {
+  name: getMealPlanByType
+  type: http
+  seq: 25
+}
+
+get {
+  url: http://localhost:8080/api/meal_plans/search?tag=NONE&page_num=1&page_size=5
+  body: json
+  auth: none
+}
+
+params:query {
+  tag: NONE
+  page_num: 1
+  page_size: 5
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
