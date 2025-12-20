@@ -56,7 +56,7 @@ class Onboarding2Screen extends StatelessWidget {
                       'WORKOUT THAT GET BETTER AS YOU DO',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontFamily: 'BebasNeue',
+                        fontFamily: 'Barlow',
                         fontSize: 24,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 1.1,
@@ -71,7 +71,7 @@ class Onboarding2Screen extends StatelessWidget {
                       'Reach your goals at home or in the gym with 175+ programs designed to match your progress.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontFamily: 'Inter',
+                        fontFamily: 'Barlow',
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                         height: 1.5,
@@ -101,7 +101,7 @@ class Onboarding2Screen extends StatelessWidget {
                           child: Text(
                             'Get started',
                             style: TextStyle(
-                              fontFamily: 'Inter',
+                              fontFamily: 'Barlow',
                               fontSize: 14,
                               fontWeight: FontWeight.w400,
                               color: Colors.white,

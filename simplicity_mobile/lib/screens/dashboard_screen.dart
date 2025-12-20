@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/screens/workout_screen.dart';
 import 'package:simplicity_mobile/screens/meal_screen.dart';
 import 'package:simplicity_mobile/screens/home_screen.dart';
+import 'package:simplicity_mobile/screens/profile_screen.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -21,6 +22,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       activeAsset: 'assets/images/home/red.png',
       inactiveAsset: 'assets/images/home/white.png',
       builder: (context) => const HomeScreen(),
+      showHeader: false,
     ),
     _NavDestination(
       label: 'Workouts',
@@ -48,7 +50,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       headerTitle: 'PROFILE',
       activeAsset: 'assets/images/profile/red.png',
       inactiveAsset: 'assets/images/profile/white.png',
-      builder: (context) => const _PlaceholderTab(label: 'Profile'),
+      builder: (context) => const ProfileScreen(),
+      showHeader: false,
     ),
   ];
 
@@ -64,31 +67,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final current = _destinations[_currentIndex];
+    final bool showHeader = current.showHeader;
     return Scaffold(
       backgroundColor: const Color(0xFF0E0F11),
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-              child: Center(
-                child: Text(
-                  current.headerTitle,
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
+      body: showHeader
+          ? SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+                    child: Center(
+                      child: Text(
+                        current.headerTitle,
+                        style: const TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 16),
+                  Expanded(child: current.builder(context)),
+                ],
               ),
-            ),
-            const SizedBox(height: 16),
-            Expanded(child: current.builder(context)),
-          ],
-        ),
-      ),
+            )
+          : current.builder(context),
       bottomNavigationBar: Padding(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         child: Container(
@@ -141,6 +147,7 @@ class _NavDestination {
   final String activeAsset;
   final String inactiveAsset;
   final WidgetBuilder builder;
+  final bool showHeader;
 
   const _NavDestination({
     required this.label,
@@ -148,6 +155,7 @@ class _NavDestination {
     required this.activeAsset,
     required this.inactiveAsset,
     required this.builder,
+    this.showHeader = true,
   });
 }
 

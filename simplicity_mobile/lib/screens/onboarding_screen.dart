@@ -151,9 +151,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 const Text(
                   'SIMPLICITY',
                   style: TextStyle(
-                    fontFamily: 'BebasNeue',
-                    fontSize: 40,
-                    fontWeight: FontWeight.w400,
+                    fontFamily: 'Barlow',
+                    fontSize: 46,
+                    fontWeight: FontWeight.w700,
                     color: Colors.white,
                     letterSpacing: 1.0,
                   ),
