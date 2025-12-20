@@ -8,6 +8,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"fmt"
 )
 
 const addWorkoutExercise = `-- name: AddWorkoutExercise :exec
@@ -134,6 +135,7 @@ func (q *Queries) GetExerciseImagesById(ctx context.Context, exerciseID string) 
 		return nil, err
 	}
 	defer rows.Close()
+	fmt.Println(exerciseID)
 	items := []GetExerciseImagesByIdRow{}
 	for rows.Next() {
 		var i GetExerciseImagesByIdRow
@@ -142,6 +144,7 @@ func (q *Queries) GetExerciseImagesById(ctx context.Context, exerciseID string) 
 		}
 		items = append(items, i)
 	}
+	fmt.Println(items)
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
