@@ -1,10 +1,18 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 Future<void> showErrorPopup(
   BuildContext context, {
-  String title = 'Something went wrong',
+  String title = 'Task failed',
   required String message,
+  VoidCallback? onRetry,
 }) {
+  const primaryColor = Color(0xFFDD0426);
+  const accentColor = Color(0xFFF6A833);
+  const panelColor = Color(0xFF0F0F10);
+  const buttonSurface = Color(0xFF1C1C1E);
+
   return showGeneralDialog(
     context: context,
     barrierDismissible: true,
@@ -29,152 +37,193 @@ Future<void> showErrorPopup(
           ).animate(curved),
           child: ScaleTransition(
             scale: Tween<double>(begin: 0.97, end: 1.0).animate(curved),
-            child: Center(
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 24),
-                    padding: const EdgeInsets.fromLTRB(18, 30, 18, 16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFDD0426),
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.45),
-                          blurRadius: 28,
-                          offset: const Offset(0, 18),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const SizedBox(height: 10),
-                        Text(
-                          title,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
+            child: Builder(
+              builder: (context) {
+                final dialogWidth = math.min(
+                  400.0,
+                  math.max(300.0, MediaQuery.of(context).size.width * 0.9),
+                );
+
+                return Center(
+                  child: SizedBox(
+                    width: dialogWidth,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: panelColor,
+                        borderRadius: BorderRadius.circular(22),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.38),
+                            blurRadius: 26,
+                            offset: const Offset(0, 18),
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          message,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            height: 1.5,
-                            color: Colors.white70,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Container(
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.08),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          padding: const EdgeInsets.all(6),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: TextButton(
-                                  onPressed: () => Navigator.of(context).maybePop(),
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: Colors.white,
-                                    backgroundColor: Colors.white.withOpacity(0.12),
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 12),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                      side: BorderSide(
-                                        color: Colors.white.withOpacity(0.22),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            height: 140,
+                            child: Stack(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: const BorderRadius.vertical(
+                                    top: Radius.circular(22),
+                                  ),
+                                  child: ClipPath(
+                                    clipper: _HeaderWaveClipper(),
+                                    child: Container(
+                                      height: 140,
+                                      decoration: const BoxDecoration(
+                                        color: primaryColor,
                                       ),
                                     ),
                                   ),
-                                  child: const Text(
-                                    'Close',
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
+                                ),
+                                Align(
+                                  alignment: Alignment.topCenter,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(top: 14),
+                                    child: Container(
+                                      height: 72,
+                                      width: 72,
+                                      decoration: BoxDecoration(
+                                        color: buttonSurface,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.white.withOpacity(0.06),
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color:
+                                                Colors.black.withOpacity(0.32),
+                                            blurRadius: 18,
+                                            offset: const Offset(0, 8),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Center(
+                                        child: Container(
+                                          height: 52,
+                                          width: 52,
+                                          decoration: const BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: primaryColor,
+                                          ),
+                                          child: const Icon(
+                                            Icons.error_outline,
+                                            color: Colors.white,
+                                            size: 28,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: TextButton(
-                                  onPressed: () => Navigator.of(context).maybePop(),
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: const Color(0xFFDD0426),
-                                    backgroundColor: Colors.white,
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 12),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                  child: const Text(
-                                    'Got it',
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
-                                    ),
+                              ],
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(22, 10, 22, 22),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  title,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    color: primaryColor,
+                                    letterSpacing: 0.2,
+                                    decoration: TextDecoration.none,
                                   ),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 10),
+                                Text(
+                                  message,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                    height: 1.6,
+                                    color: Colors.white.withOpacity(0.82),
+                                    decoration: TextDecoration.none,
+                                  ),
+                                ),
+                                const SizedBox(height: 20),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextButton(
+                                        onPressed: () =>
+                                            Navigator.of(context).maybePop(),
+                                        style: TextButton.styleFrom(
+                                          backgroundColor: primaryColor,
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 13,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          'Close',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: TextButton(
+                                        onPressed: () {
+                                          Navigator.of(context).maybePop();
+                                          onRetry?.call();
+                                        },
+                                        style: TextButton.styleFrom(
+                                          backgroundColor: buttonSurface,
+                                          foregroundColor: accentColor,
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 13,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            side: const BorderSide(
+                                              color: accentColor,
+                                              width: 1.2,
+                                            ),
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          'Retry',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Positioned(
-                    top: -28,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: Container(
-                        height: 56,
-                        width: 56,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.2),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Center(
-                          child: Container(
-                            height: 44,
-                            width: 44,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: const Color(0xFFDD0426),
-                            ),
-                            child: const Icon(
-                              Icons.close,
-                              color: Colors.white,
-                              size: 22,
-                            ),
-                          ),
-                        ),
+                        ],
                       ),
                     ),
                   ),
-                ],
-              ),
+                );
+              },
             ),
           ),
         ),
@@ -196,11 +245,15 @@ String friendlyErrorMessage(Object error) {
       (lower.contains('exist') ||
           lower.contains('used') ||
           lower.contains('taken'))) {
-    return 'This email is already registered. Try signing in or use another email.';
+    return 'This email is already registered. Sign in instead or use another address.';
   }
 
-  if (lower.contains('401') || lower.contains('unauthor')) {
-    return 'You are not signed up yet. Create an account to continue.';
+  if (lower.contains('401') || lower.contains('unauthor') || lower.contains('expired')) {
+    return 'Your session has expired. Please sign in again to continue.';
+  }
+
+  if (lower.contains('403') || lower.contains('permission') || lower.contains('forbidden')) {
+    return 'You do not have permission to perform this action.';
   }
 
   if (lower.contains('invalid') ||
@@ -210,15 +263,18 @@ String friendlyErrorMessage(Object error) {
     return 'Email or password is incorrect. Please try again.';
   }
 
-  if (lower.contains('timeout') || lower.contains('connection')) {
-    return 'Network is a bit slow. Please check your connection and retry.';
+  if (lower.contains('timeout') ||
+      lower.contains('connection') ||
+      lower.contains('socket') ||
+      lower.contains('network')) {
+    return 'Connection seems unstable. Check your internet and try again.';
   }
 
   if (lower.contains('500') || lower.contains('server')) {
-    return 'Our server is busy right now. Please try again in a moment.';
+    return 'We are having trouble on our side. Please try again in a moment.';
   }
 
-  return 'Something went wrong. Please try again.';
+  return 'Something unexpected happened. Please try again shortly.';
 }
 
 String? _extractServerMessage(String raw) {
@@ -240,4 +296,30 @@ String? _extractServerMessage(String raw) {
     }
   }
   return null;
+}
+
+class _HeaderWaveClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    final path = Path();
+    path.lineTo(0, size.height * 0.58);
+    path.quadraticBezierTo(
+      size.width * 0.25,
+      size.height * 0.96,
+      size.width * 0.5,
+      size.height * 0.78,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.75,
+      size.height * 0.58,
+      size.width,
+      size.height * 0.88,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
 }
