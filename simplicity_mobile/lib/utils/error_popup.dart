@@ -132,7 +132,7 @@ Future<void> showErrorPopup(
                                   title,
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(
-                                    fontFamily: 'Inter',
+                                    fontFamily: 'Barlow',
                                     fontSize: 18,
                                     fontWeight: FontWeight.w800,
                                     color: primaryColor,
@@ -145,7 +145,7 @@ Future<void> showErrorPopup(
                                   message,
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
-                                    fontFamily: 'Inter',
+                                    fontFamily: 'Barlow',
                                     fontSize: 14,
                                     fontWeight: FontWeight.w500,
                                     height: 1.6,
@@ -174,7 +174,7 @@ Future<void> showErrorPopup(
                                         child: const Text(
                                           'Close',
                                           style: TextStyle(
-                                            fontFamily: 'Inter',
+                                            fontFamily: 'Barlow',
                                             fontSize: 14,
                                             fontWeight: FontWeight.w700,
                                           ),
@@ -206,7 +206,7 @@ Future<void> showErrorPopup(
                                         child: const Text(
                                           'Retry',
                                           style: TextStyle(
-                                            fontFamily: 'Inter',
+                                            fontFamily: 'Barlow',
                                             fontSize: 14,
                                             fontWeight: FontWeight.w800,
                                           ),

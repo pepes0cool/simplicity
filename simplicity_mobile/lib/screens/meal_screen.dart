@@ -115,7 +115,7 @@ class _MealScreenState extends State<MealScreen> {
                       child: Text(
                         'Generate my day',
                         style: TextStyle(
-                          fontFamily: 'Inter',
+                          fontFamily: 'Barlow',
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: Colors.white,
@@ -148,7 +148,7 @@ class _MealScreenState extends State<MealScreen> {
                         const Text(
                           'View recipe',
                           style: TextStyle(
-                            fontFamily: 'Inter',
+                            fontFamily: 'Barlow',
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                             color: Colors.white,
@@ -165,9 +165,9 @@ class _MealScreenState extends State<MealScreen> {
           const Text(
             'Today meals',
             style: TextStyle(
-              fontFamily: 'Inter',
+              fontFamily: 'Barlow',
               fontSize: 16,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
               color: Colors.white,
             ),
           ),
@@ -205,9 +205,9 @@ class _MealScreenState extends State<MealScreen> {
           const Text(
             "Today's summary",
             style: TextStyle(
-              fontFamily: 'Inter',
+              fontFamily: 'Barlow',
               fontSize: 14,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
               color: Colors.white,
             ),
           ),
@@ -223,7 +223,7 @@ class _MealScreenState extends State<MealScreen> {
               const Text(
                 'Calories',
                 style: TextStyle(
-                  fontFamily: 'Inter',
+                  fontFamily: 'Barlow',
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: Color(0xFFDD0426),
@@ -238,7 +238,7 @@ class _MealScreenState extends State<MealScreen> {
               const Text(
                 '1,708 ',
                 style: TextStyle(
-                  fontFamily: 'Inter',
+                  fontFamily: 'Barlow',
                   fontSize: 32,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
@@ -249,7 +249,7 @@ class _MealScreenState extends State<MealScreen> {
                 child: Text(
                   'left',
                   style: TextStyle(
-                    fontFamily: 'Inter',
+                    fontFamily: 'Barlow',
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
                     color: Colors.white70,
@@ -263,7 +263,7 @@ class _MealScreenState extends State<MealScreen> {
                   Text(
                     '93 eaten',
                     style: TextStyle(
-                      fontFamily: 'Inter',
+                      fontFamily: 'Barlow',
                       fontSize: 12,
                       color: Colors.white70,
                     ),
@@ -271,7 +271,7 @@ class _MealScreenState extends State<MealScreen> {
                   Text(
                     '0 burned',
                     style: TextStyle(
-                      fontFamily: 'Inter',
+                      fontFamily: 'Barlow',
                       fontSize: 12,
                       color: Colors.white70,
                     ),
@@ -318,9 +318,9 @@ class _MealScreenState extends State<MealScreen> {
           const Text(
             'Macronutrients',
             style: TextStyle(
-              fontFamily: 'Inter',
+              fontFamily: 'Barlow',
               fontSize: 14,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
               color: Colors.white,
             ),
           ),
@@ -391,7 +391,7 @@ class _MacroColumn extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                fontFamily: 'Inter',
+                fontFamily: 'Barlow',
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: color,
@@ -403,7 +403,7 @@ class _MacroColumn extends StatelessWidget {
         Text(
           value,
           style: const TextStyle(
-            fontFamily: 'Inter',
+            fontFamily: 'Barlow',
             fontSize: 14,
             fontWeight: FontWeight.w700,
             color: Colors.white,
@@ -463,16 +463,16 @@ class _MealCategoryCard extends StatelessWidget {
                         Text(
                           category.title,
                           style: const TextStyle(
-                            fontFamily: 'Inter',
+                            fontFamily: 'Barlow',
                             fontSize: 16,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w700,
                             color: Colors.white,
                           ),
                         ),
                         Text(
                           'Total intake ${category.totalKcal}',
                           style: const TextStyle(
-                            fontFamily: 'Inter',
+                            fontFamily: 'Barlow',
                             fontSize: 12,
                             color: Color(0xFFDD0426),
                           ),
@@ -528,9 +528,9 @@ class _MealCategoryCard extends StatelessWidget {
                             Text(
                               meal.name,
                               style: const TextStyle(
-                                fontFamily: 'Inter',
+                                fontFamily: 'Barlow',
                                 fontSize: 14,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w700,
                                 color: Colors.white,
                               ),
                             ),
@@ -585,7 +585,7 @@ class _MealStat extends StatelessWidget {
         Text(
           value,
           style: const TextStyle(
-            fontFamily: 'Inter',
+            fontFamily: 'Barlow',
             fontSize: 12,
             color: Colors.white,
           ),

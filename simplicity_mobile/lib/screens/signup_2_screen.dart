@@ -37,10 +37,30 @@ class _Signup2ScreenState extends State<Signup2Screen> {
   String? _heightError;
   String? _goalError;
 
+  static const TextStyle _bigTitleStyle = TextStyle(
+    fontFamily: 'Barlow',
+    fontWeight: FontWeight.w900,
+    fontSize: 32,
+    height: 1.5,
+    letterSpacing: 0,
+    color: Colors.white,
+  );
+
+  static const TextStyle _smallTextStyle = TextStyle(
+    fontFamily: 'FS PF BeauSans Pro',
+    fontWeight: FontWeight.w400,
+    fontSize: 16,
+    height: 1.5,
+    letterSpacing: 0,
+    color: Color(0xFFA5A5A5),
+  );
+
   @override
   void initState() {
     super.initState();
     StatusBarHelper.showTransparentForDuration();
+    _firstNameController.text = widget.signupData.firstName ?? '';
+    _lastNameController.text = widget.signupData.lastName ?? '';
   }
 
   void _handleNext() {
@@ -120,97 +140,83 @@ class _Signup2ScreenState extends State<Signup2Screen> {
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFF4B0000),
-              Color(0xFF000000),
-            ],
-            stops: [0.0, 0.7],
-          ),
-        ),
+        decoration: const BoxDecoration(color: Color(0xFF121213)),
         child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 125),
-                _buildHeaderSection(),
-                const SizedBox(height: 24),
-                _buildProgressIndicator(),
-                const SizedBox(height: 24),
-                _buildNameFields(),
-                const SizedBox(height: 12),
-                _buildGenderField(),
-                const SizedBox(height: 12),
-                _buildBirthdayField(),
-                const SizedBox(height: 12),
-                _buildWeightField(),
-                const SizedBox(height: 12),
-                _buildHeightField(),
-                const SizedBox(height: 12),
-                _buildGoalsField(),
-                const SizedBox(height: 24),
-                _buildActionButtons(),
-                const SizedBox(height: 20),
-              ],
-            ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _buildTopRow(context),
+                        const SizedBox(height: 28),
+                        _buildHeaderSection(),
+                        const SizedBox(height: 20),
+                        _buildNameFields(),
+                        const SizedBox(height: 12),
+                        _buildGenderField(),
+                        const SizedBox(height: 12),
+                        _buildBirthdayField(),
+                        const SizedBox(height: 12),
+                        _buildWeightField(),
+                        const SizedBox(height: 12),
+                        _buildHeightField(),
+                        const SizedBox(height: 12),
+                        _buildGoalsField(),
+                        const SizedBox(height: 28),
+                        _buildActionButtons(),
+                        const SizedBox(height: 20),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),
     );
   }
 
-  Widget _buildHeaderSection() {
-    return const Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildTopRow(BuildContext context) {
+    return Row(
       children: [
+        GestureDetector(
+          onTap: () => Navigator.pop(context),
+          child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
+        ),
+        const Spacer(),
+        const SignupProgressBar(progress: 2 / 3),
+        const Spacer(),
+        const SizedBox(width: 22),
+      ],
+    );
+  }
+
+  Widget _buildHeaderSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: const [
         Text(
           'BODY PROFILE',
-          style: TextStyle(
-            fontFamily: 'BebasNeue',
-            fontSize: 24,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-          ),
+          style: _bigTitleStyle,
         ),
         SizedBox(height: 10),
         Text(
           'Tell us about yourself so we can personalize your plan.',
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
-            color: Colors.white,
-            height: 1.5,
-          ),
+          style: _smallTextStyle,
+          textAlign: TextAlign.center,
         ),
       ],
     );
   }
 
-  Widget _buildProgressIndicator() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: const [
-        Text(
-          '2/3',
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
-            color: Colors.white,
-            height: 1.5,
-          ),
-        ),
-        SizedBox(height: 8),
-        SignupProgressBar(progress: 2 / 3),
-      ],
-    );
-  }
+  Widget _buildProgressIndicator() => const SizedBox.shrink();
 
   Widget _buildNameFields() {
     return Row(
@@ -332,59 +338,38 @@ class _Signup2ScreenState extends State<Signup2Screen> {
   }
 
   Widget _buildActionButtons() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Expanded(
-          child: GestureDetector(
-            onTap: () {
-              Navigator.pop(context);
-            },
-            child: Container(
-              height: 48,
-              decoration: BoxDecoration(
-                color: const Color(0xFF454C53),
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: const Center(
-                child: Text(
-                  'Back',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
+    return GestureDetector(
+      onTap: _handleNext,
+      child: Container(
+        height: 52,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [
+              Color(0xFFFF3366),
+              Color(0xFFDD0426),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFDD0426).withOpacity(0.35),
+              blurRadius: 12,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: const Center(
+          child: Text(
+            'Next',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
             ),
           ),
         ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: GestureDetector(
-            onTap: _handleNext,
-            child: Container(
-              height: 48,
-              decoration: BoxDecoration(
-                color: const Color(0xFFDD0426),
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: const Center(
-                child: Text(
-                  'Next',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -404,9 +389,9 @@ class _Signup2ScreenState extends State<Signup2Screen> {
               const Text(
                 'Select Gender',
                 style: TextStyle(
-                  fontFamily: 'Inter',
+                  fontFamily: 'Barlow',
                   fontSize: 16,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                   color: Colors.white,
                 ),
               ),
@@ -428,7 +413,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
       title: Text(
         gender,
         style: const TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: 'Barlow',
           fontSize: 14,
           fontWeight: FontWeight.w400,
           color: Colors.white,
@@ -496,19 +481,19 @@ class _Signup2ScreenState extends State<Signup2Screen> {
         return StatefulBuilder(
           builder: (context, setModalState) {
             return SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Choose your goals (up to 2)',
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 16),
+              const Text(
+                'Choose your goals (up to 2)',
+                style: TextStyle(
+                  fontFamily: 'Barlow',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
                   const Divider(color: Color(0xFF454C53)),
                   ...availableGoals.map((goal) {
                     final isSelected = _selectedGoals.contains(goal);
@@ -516,7 +501,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                       title: Text(
                         goal,
                         style: const TextStyle(
-                          fontFamily: 'Inter',
+                          fontFamily: 'Barlow',
                           fontSize: 14,
                           fontWeight: FontWeight.w400,
                           color: Colors.white,
@@ -559,7 +544,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                         child: const Text(
                           'Done',
                           style: TextStyle(
-                            fontFamily: 'Inter',
+                            fontFamily: 'Barlow',
                             fontSize: 14,
                             fontWeight: FontWeight.w400,
                             color: Colors.white,

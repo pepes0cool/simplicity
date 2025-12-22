@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
-  static const String _fontFamily = 'FS PF BeauSans Pro';
+  static const String _fontFamily = 'Barlow';
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +37,7 @@ class ProfileScreen extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: _fontFamily,
                     fontSize: 16,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                     color: Colors.white,
                   ),
                 ),

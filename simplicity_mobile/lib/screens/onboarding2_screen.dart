@@ -16,73 +16,81 @@ class Onboarding2Screen extends StatelessWidget {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Color(0xFF8B0000),
-              Color(0xFF000000),
+              Color(0xFFB3001F),
+              Color(0xFF0A0A0A),
             ],
-            stops: [0.0, 0.7],
+            stops: [0.0, 0.72],
           ),
         ),
         child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final double smallImageWidth = constraints.maxWidth * 0.75;
-              final double largeImageWidth = constraints.maxWidth * 0.9;
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final double baseWidth = constraints.maxWidth;
+                final double narrowWidth = baseWidth * 0.78;
+                final double wideWidth = baseWidth * 0.9;
 
-              return Column(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  SizedBox(height: constraints.maxHeight * 0.12),
-                  _OnboardingImage(
-                    path: 'assets/images/1_onboarding_2.png',
-                    width: smallImageWidth,
-                    height: 100,
-                  ),
-                  const SizedBox(height: 16),
-                  _OnboardingImage(
-                    path: 'assets/images/2_onboarding_2.png',
-                    width: largeImageWidth,
-                    height: 130,
-                  ),
-                  const SizedBox(height: 16),
+                return Column(
+                  children: [
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _OnboardingImage(
+                            path: 'assets/images/1_onboarding_2.png',
+                            width: narrowWidth,
+                            height: 110,
+                          ),
+                          const SizedBox(height: 14),
+                          _OnboardingImage(
+                            path: 'assets/images/2_onboarding_2.png',
+                            width: wideWidth,
+                            height: 130,
+                          ),
+                          const SizedBox(height: 14),
                   _OnboardingImage(
                     path: 'assets/images/3_onboarding_2.png',
-                    width: smallImageWidth,
-                    height: 100,
+                    width: narrowWidth,
+                    height: 110,
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 26),
                   const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 24.0),
+                    padding: EdgeInsets.symmetric(horizontal: 12),
                     child: Text(
                       'WORKOUT THAT GET BETTER AS YOU DO',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: 'Barlow',
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.1,
+                        fontSize: 32,
+                        fontWeight: FontWeight.w900,
+                        height: 1.5,
+                        letterSpacing: 0,
                         color: Colors.white,
                       ),
                     ),
                   ),
                   const SizedBox(height: 12),
                   const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 32.0),
+                    padding: EdgeInsets.symmetric(horizontal: 24),
                     child: Text(
-                      'Reach your goals at home or in the gym with 175+ programs designed to match your progress.',
+                      'Reach your goals at home or at the gym with over 175+ programs designed for results.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontFamily: 'Barlow',
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                        fontFamily: 'FS PF BeauSans Pro',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w400,
                         height: 1.5,
-                        color: Colors.white70,
+                        letterSpacing: 0,
+                        color: Color(0xFFA5A5A5),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: GestureDetector(
+                        ],
+                      ),
+                    ),
+                    GestureDetector(
                       onTap: () {
                         Navigator.of(context).push(
                           softFadeSlideRoute(
@@ -92,29 +100,41 @@ class Onboarding2Screen extends StatelessWidget {
                         );
                       },
                       child: Container(
-                        height: 48,
+                        height: 52,
+                        margin: const EdgeInsets.only(bottom: 24),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFDD0426),
-                          borderRadius: BorderRadius.circular(5),
+                          gradient: const LinearGradient(
+                            colors: [
+                              Color(0xFFFF3366),
+                              Color(0xFFDD0426),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFDD0426).withOpacity(0.35),
+                              blurRadius: 12,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
                         ),
                         child: const Center(
                           child: Text(
                             'Get started',
                             style: TextStyle(
                               fontFamily: 'Barlow',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w400,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
                               color: Colors.white,
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 32),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -136,23 +156,30 @@ class _OnboardingImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(7),
-        child: Image.asset(
-          path,
-          width: width,
-          height: height,
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) {
-            return Container(
-              width: width,
-              height: height,
-              decoration: BoxDecoration(
+      child: Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.35),
+              blurRadius: 14,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.asset(
+            path,
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) {
+              return Container(
                 color: Colors.grey[300],
-                borderRadius: BorderRadius.circular(7),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );

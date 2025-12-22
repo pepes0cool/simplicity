@@ -163,7 +163,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
                 label: const Text(
                   'Load more',
                   style: TextStyle(
-                    fontFamily: 'Inter',
+                    fontFamily: 'Barlow',
                     fontSize: 14,
                     color: Colors.white,
                   ),
@@ -193,7 +193,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
           const Text(
             'RECIPE',
             style: TextStyle(
-              fontFamily: 'Inter',
+              fontFamily: 'Barlow',
               fontSize: 18,
               fontWeight: FontWeight.w700,
               color: Colors.white,
@@ -225,14 +225,14 @@ class _RecipeScreenState extends State<RecipeScreen> {
                 decoration: const InputDecoration(
                   hintText: 'Search....',
                   hintStyle: TextStyle(
-                    fontFamily: 'Inter',
+                    fontFamily: 'Barlow',
                     fontSize: 14,
                     color: Color(0xFF8C9198),
                   ),
                   border: InputBorder.none,
                 ),
                 style: const TextStyle(
-                  fontFamily: 'Inter',
+                  fontFamily: 'Barlow',
                   fontSize: 14,
                   color: Colors.white,
                 ),
@@ -272,7 +272,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
                 child: Text(
                   _filters[index],
                   style: TextStyle(
-                    fontFamily: 'Inter',
+                    fontFamily: 'Barlow',
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: Colors.white,
@@ -319,9 +319,9 @@ class _RecipeCard extends StatelessWidget {
                 Text(
                   recipe.name,
                   style: const TextStyle(
-                    fontFamily: 'Inter',
+                    fontFamily: 'Barlow',
                     fontSize: 16,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                     color: Colors.white,
                   ),
                 ),
@@ -371,7 +371,7 @@ class _RecipeStat extends StatelessWidget {
         Text(
           label,
           style: const TextStyle(
-            fontFamily: 'Inter',
+            fontFamily: 'Barlow',
             fontSize: 12,
             color: Colors.white,
           ),

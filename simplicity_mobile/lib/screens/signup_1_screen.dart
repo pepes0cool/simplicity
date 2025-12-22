@@ -15,15 +15,20 @@ class Signup1Screen extends StatefulWidget {
 }
 
 class _Signup1ScreenState extends State<Signup1Screen> {
+  final TextEditingController _firstNameController = TextEditingController();
+  final TextEditingController _lastNameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController = TextEditingController();
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
   final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+  final RegExp _nameRegex = RegExp(r'^[A-Za-z]+$');
   final RegExp _letters = RegExp(r'[A-Za-z]');
   final RegExp _numbers = RegExp(r'[0-9]');
   final RegExp _special = RegExp(r'[!@#\$%^&*(),.?":{}|<>]');
+  String? _firstNameError;
+  String? _lastNameError;
   String? _emailError;
   String? _passwordError;
   String? _confirmError;
@@ -31,6 +36,23 @@ class _Signup1ScreenState extends State<Signup1Screen> {
   bool _hasNumber = false;
   bool _hasSpecial = false;
 
+  static const TextStyle _bigTitleStyle = TextStyle(
+    fontFamily: 'Barlow',
+    fontWeight: FontWeight.w900,
+    fontSize: 32,
+    height: 1.5,
+    letterSpacing: 0,
+    color: Colors.white,
+  );
+
+  static const TextStyle _smallTextStyle = TextStyle(
+    fontFamily: 'FS PF BeauSans Pro',
+    fontWeight: FontWeight.w400,
+    fontSize: 16,
+    height: 1.5,
+    letterSpacing: 0,
+    color: Color(0xFFA5A5A5),
+  );
   @override
   void initState() {
     super.initState();
@@ -39,6 +61,8 @@ class _Signup1ScreenState extends State<Signup1Screen> {
 
   @override
   void dispose() {
+    _firstNameController.dispose();
+    _lastNameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
@@ -52,91 +76,113 @@ class _Signup1ScreenState extends State<Signup1Screen> {
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFF4B0000),
-              Color(0xFF000000),
-            ],
-            stops: [0.0, 0.7],
-          ),
-        ),
+        decoration: const BoxDecoration(color: Color(0xFF121213)),
         child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 200),
-                _buildHeaderSection(),
-                const SizedBox(height: 24),
-                _buildProgressIndicator(),
-                const SizedBox(height: 24),
-                _buildEmailField(),
-                const SizedBox(height: 12),
-                _buildPasswordField(),
-                const SizedBox(height: 12),
-                _buildConfirmPasswordField(),
-                const SizedBox(height: 24),
-                _buildActionButtons(),
-                const SizedBox(height: 20),
-              ],
-            ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _buildTopRow(context),
+                        const SizedBox(height: 32),
+                        _buildHeaderSection(),
+                        const SizedBox(height: 20),
+                        _buildNameFields(),
+                        const SizedBox(height: 12),
+                        _buildEmailField(),
+                        const SizedBox(height: 12),
+                        _buildPasswordField(),
+                        const SizedBox(height: 12),
+                        _buildConfirmPasswordField(),
+                        const SizedBox(height: 28),
+                        _buildActionButtons(),
+                        const SizedBox(height: 20),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),
     );
   }
 
-  Widget _buildHeaderSection() {
-    return const Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildTopRow(BuildContext context) {
+    return Row(
       children: [
+        GestureDetector(
+          onTap: () => Navigator.pop(context),
+          child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
+        ),
+        const Spacer(),
+        const SignupProgressBar(progress: 1 / 3),
+        const Spacer(),
+        const SizedBox(width: 22),
+      ],
+    );
+  }
+
+  Widget _buildHeaderSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: const [
         Text(
           'ACCOUNT SETUP',
-          style: TextStyle(
-            fontFamily: 'BebasNeue',
-            fontSize: 24,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-          ),
+          style: _bigTitleStyle,
         ),
         SizedBox(height: 10),
         Text(
-          'Enter your information to begin your fitness journey.',
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
-            color: Colors.white,
-            height: 1.5,
+          'Enter your information to begin your personalized fitness journey today.',
+          style: _smallTextStyle,
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNameFields() {
+    return Row(
+      children: [
+        Expanded(
+          child: AnimatedInputField(
+            controller: _firstNameController,
+            label: 'First name',
+            keyboardType: TextInputType.name,
+            textInputAction: TextInputAction.next,
+            errorText: _firstNameError,
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))],
+            onChanged: (_) {
+              if (_firstNameError != null) setState(() => _firstNameError = null);
+            },
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: AnimatedInputField(
+            controller: _lastNameController,
+            label: 'Last name',
+            keyboardType: TextInputType.name,
+            textInputAction: TextInputAction.next,
+            errorText: _lastNameError,
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))],
+            onChanged: (_) {
+              if (_lastNameError != null) setState(() => _lastNameError = null);
+            },
           ),
         ),
       ],
     );
   }
 
-  Widget _buildProgressIndicator() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: const [
-        Text(
-          '1/3',
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
-            color: Colors.white,
-            height: 1.5,
-          ),
-        ),
-        SizedBox(height: 8),
-        SignupProgressBar(progress: 1 / 3),
-      ],
-    );
-  }
+  Widget _buildProgressIndicator() => const SizedBox.shrink();
 
   Widget _buildEmailField() {
     return AnimatedInputField(
@@ -178,9 +224,11 @@ class _Signup1ScreenState extends State<Signup1Screen> {
           ),
         ),
         const SizedBox(height: 8),
-        _buildCriteriaRow('Contains a letter', _hasLetter),
-        _buildCriteriaRow('Contains a number', _hasNumber),
-        _buildCriteriaRow('Contains a special character', _hasSpecial),
+        if (_passwordController.text.isNotEmpty && !_isPasswordValid) ...[
+          _buildCriteriaRow('Contains a letter', _hasLetter),
+          _buildCriteriaRow('Contains a number', _hasNumber),
+          _buildCriteriaRow('Contains a special character', _hasSpecial),
+        ],
       ],
     );
   }
@@ -213,59 +261,38 @@ class _Signup1ScreenState extends State<Signup1Screen> {
   }
 
   Widget _buildActionButtons() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Expanded(
-          child: GestureDetector(
-            onTap: () {
-              Navigator.pop(context);
-            },
-            child: Container(
-              height: 48,
-              decoration: BoxDecoration(
-                color: const Color(0xFF454C53),
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: const Center(
-                child: Text(
-                  'Back',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
+    return GestureDetector(
+      onTap: _handleNext,
+      child: Container(
+        height: 52,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [
+              Color(0xFFFF3366),
+              Color(0xFFDD0426),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFDD0426).withOpacity(0.35),
+              blurRadius: 12,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: const Center(
+          child: Text(
+            'Next',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
             ),
           ),
         ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: GestureDetector(
-            onTap: _handleNext,
-            child: Container(
-              height: 48,
-              decoration: BoxDecoration(
-                color: const Color(0xFFDD0426),
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: const Center(
-                child: Text(
-                  'Next',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -296,7 +323,7 @@ class _Signup1ScreenState extends State<Signup1Screen> {
           Text(
             text,
             style: TextStyle(
-              fontFamily: 'Inter',
+              fontFamily: 'Barlow',
               fontSize: 12,
               color: met ? Colors.white : Colors.white60,
             ),
@@ -307,11 +334,23 @@ class _Signup1ScreenState extends State<Signup1Screen> {
   }
 
   void _handleNext() {
+    final firstName = _firstNameController.text.trim();
+    final lastName = _lastNameController.text.trim();
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
     final confirm = _confirmPasswordController.text.trim();
 
     setState(() {
+      _firstNameError = firstName.isEmpty
+          ? 'First name is required'
+          : (_nameRegex.hasMatch(firstName)
+              ? null
+              : 'Use letters only, no spaces or symbols.');
+      _lastNameError = lastName.isEmpty
+          ? 'Last name is required'
+          : (_nameRegex.hasMatch(lastName)
+              ? null
+              : 'Use letters only, no spaces or symbols.');
       _emailError = email.contains(' ')
           ? 'Email cannot contain spaces.'
           : (_emailRegex.hasMatch(email) ? null : 'Please enter a valid email.');
@@ -325,11 +364,20 @@ class _Signup1ScreenState extends State<Signup1Screen> {
               : 'Passwords do not match.');
     });
 
-    if (_emailError != null || _passwordError != null || _confirmError != null) {
+    if (_firstNameError != null ||
+        _lastNameError != null ||
+        _emailError != null ||
+        _passwordError != null ||
+        _confirmError != null) {
       return;
     }
 
-    final signupData = SignupData(email: email, password: password);
+    final signupData = SignupData(
+      email: email,
+      password: password,
+      firstName: firstName,
+      lastName: lastName,
+    );
     Navigator.of(context)
         .push(softFadeSlideRoute(Signup2Screen(signupData: signupData)));
   }

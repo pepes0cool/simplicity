@@ -11,6 +11,8 @@ type Config struct {
 	ServerAddress       string        `mapstructure:"SERVER_ADDRESS"`
 	TokenSymmetricKey   string        `mapstructure:"TOKEN_SYMMETRIC_KEY"`
 	AccessTokenDuration time.Duration `mapstructure:"ACCESS_TOKEN_DURATION"`
+	MeiliHost           string        `mapstructure:"MEILI_HOST"`
+	MeiliAPIKey         string        `mapstructure:"MEILI_MASTER_KEY"`
 }
 
 // LoadConfig reads configuration from file or environment variables.

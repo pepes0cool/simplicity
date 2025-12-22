@@ -81,7 +81,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       child: Text(
                         current.headerTitle,
                         style: const TextStyle(
-                          fontFamily: 'Inter',
+                          fontFamily: 'Barlow',
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
                           color: Colors.white,
@@ -123,7 +123,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       Text(
                         destination.label,
                         style: TextStyle(
-                          fontFamily: 'Inter',
+                          fontFamily: 'Barlow',
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
                           color: isActive ? const Color(0xFFDD0426) : Colors.white,
@@ -170,7 +170,7 @@ class _PlaceholderTab extends StatelessWidget {
       child: Text(
         'Coming soon: $label',
         style: const TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: 'Barlow',
           fontSize: 16,
           fontWeight: FontWeight.w400,
           color: Color(0xFF9EA4AA),

@@ -1,12 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/models/exercise.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
-import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class WorkoutExerciseDetailScreen extends StatefulWidget {
-  final WorkoutExercise exercise;
+  final ExerciseSummary exercise;
 
   const WorkoutExerciseDetailScreen({super.key, required this.exercise});
 
@@ -19,11 +20,13 @@ class _WorkoutExerciseDetailScreenState
     extends State<WorkoutExerciseDetailScreen> {
   bool _showControls = true;
   Timer? _hideTimer;
+  late Future<ExerciseDetail> _detailFuture;
 
   @override
   void initState() {
     super.initState();
     _startHideTimer();
+    _detailFuture = ApiService.getExerciseDetail(widget.exercise.id);
   }
 
   @override
@@ -51,77 +54,18 @@ class _WorkoutExerciseDetailScreenState
     return Scaffold(
       backgroundColor: const Color(0xFF111315),
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: GestureDetector(
-                      onTap: () => Navigator.pop(context),
-                      child: const Icon(
-                        Icons.arrow_back_ios_new,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    widget.exercise.title.toUpperCase(),
-                    style: const TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildHeroImage(),
-                    const SizedBox(height: 24),
-                    _buildSectionTitle('CARDIO EXERCISES'),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: const [
-                        _MetricCard(
-                          value: '1200',
-                          unit: 'kcal',
-                          label: 'Calories Burn',
-                        ),
-                        SizedBox(width: 12),
-                        _MetricCard(
-                          value: '06:00',
-                          unit: 'min',
-                          label: 'Workout Time',
-                        ),
-                        SizedBox(width: 12),
-                        _MetricCard(
-                          value: '100',
-                          unit: 'bpm',
-                          label: 'Heart Rate',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    _buildSectionTitle('ANOTHER EXERCISES'),
-                    const SizedBox(height: 12),
-                    _buildHeroImage(),
-                    const SizedBox(height: 24),
-                  ],
-                ),
-              ),
-            ),
-          ],
+        child: FutureBuilder<ExerciseDetail>(
+          future: _detailFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return _buildLoading();
+            }
+            if (snapshot.hasError) {
+              return _buildError(snapshot.error.toString());
+            }
+            final detail = snapshot.data!;
+            return _buildContent(detail);
+          },
         ),
       ),
       bottomNavigationBar: _BottomNavBar(
@@ -136,7 +80,121 @@ class _WorkoutExerciseDetailScreenState
     );
   }
 
-  Widget _buildHeroImage() {
+  Widget _buildLoading() {
+    return Column(
+      children: [
+        _buildHeader(widget.exercise.name),
+        const Expanded(
+          child: Center(
+            child: CircularProgressIndicator(color: Color(0xFFDD0426)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildError(String message) {
+    return Column(
+      children: [
+        _buildHeader(widget.exercise.name),
+        Expanded(
+          child: Center(
+            child: Text(
+              message,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 14,
+                color: Colors.white70,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildContent(ExerciseDetail detail) {
+    final primaryImage = _pickImage(detail, 0);
+    final secondaryImage = _pickImage(detail, 1) ?? primaryImage;
+    return Column(
+      children: [
+        _buildHeader(detail.name),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeroImage(primaryImage),
+                const SizedBox(height: 24),
+                _buildSectionTitle('EXERCISE OVERVIEW'),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    _MetricCard(
+                      value: detail.level ?? 'N/A',
+                      unit: '',
+                      label: 'Level',
+                    ),
+                    const SizedBox(width: 12),
+                    _MetricCard(
+                      value: detail.category ?? 'N/A',
+                      unit: '',
+                      label: 'Category',
+                    ),
+                    const SizedBox(width: 12),
+                    _MetricCard(
+                      value: detail.equipment ?? 'N/A',
+                      unit: '',
+                      label: 'Equipment',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                _buildSectionTitle('MORE IMAGES'),
+                const SizedBox(height: 12),
+                _buildHeroImage(secondaryImage),
+                const SizedBox(height: 24),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHeader(String title) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: GestureDetector(
+              onTap: () => Navigator.pop(context),
+              child: const Icon(
+                Icons.arrow_back_ios_new,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          Text(
+            title.toUpperCase(),
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroImage(String? imageUrl) {
     return GestureDetector(
       onTap: _toggleControls,
       child: ClipRRect(
@@ -145,10 +203,19 @@ class _WorkoutExerciseDetailScreenState
           children: [
             AspectRatio(
               aspectRatio: 16 / 9,
-              child: Image.asset(
-                'assets/images/workout/workout.png',
-                fit: BoxFit.cover,
-              ),
+              child: imageUrl == null
+                  ? Image.asset(
+                      'assets/images/workout/workout.png',
+                      fit: BoxFit.cover,
+                    )
+                  : Image.network(
+                      imageUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Image.asset(
+                        'assets/images/workout/workout.png',
+                        fit: BoxFit.cover,
+                      ),
+                    ),
             ),
             Positioned.fill(
               child: Center(
@@ -215,12 +282,20 @@ class _WorkoutExerciseDetailScreenState
     return Text(
       text,
       style: const TextStyle(
-        fontFamily: 'BebasNeue',
+        fontFamily: 'Barlow',
         fontSize: 18,
+        fontWeight: FontWeight.w700,
         letterSpacing: 1.2,
         color: Colors.white,
       ),
     );
+  }
+
+  String? _pickImage(ExerciseDetail detail, int index) {
+    if (detail.images.length > index) {
+      return ApiService.resolveImageUrl(detail.images[index]);
+    }
+    return ApiService.resolveImageUrl(detail.imageUrl);
   }
 }
 
@@ -237,6 +312,7 @@ class _MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasUnit = unit.isNotEmpty;
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 16),
@@ -255,21 +331,22 @@ class _MetricCard extends StatelessWidget {
               text: TextSpan(
                 text: value,
                 style: const TextStyle(
-                  fontFamily: 'Inter',
+                  fontFamily: 'Barlow',
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
                 ),
                 children: [
-                  TextSpan(
-                    text: ' $unit',
-                    style: const TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.white70,
+                  if (hasUnit)
+                    TextSpan(
+                      text: ' $unit',
+                      style: const TextStyle(
+                        fontFamily: 'Barlow',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.white70,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -278,7 +355,7 @@ class _MetricCard extends StatelessWidget {
               label,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontFamily: 'Inter',
+                fontFamily: 'Barlow',
                 fontSize: 12,
                 color: Color(0xFF9EA4AA),
               ),
@@ -356,7 +433,7 @@ class _BottomNavBar extends StatelessWidget {
                   Text(
                     item.label,
                     style: TextStyle(
-                      fontFamily: 'Inter',
+                      fontFamily: 'Barlow',
                       fontSize: 12,
                       color: active ? const Color(0xFFDD0426) : Colors.white,
                     ),

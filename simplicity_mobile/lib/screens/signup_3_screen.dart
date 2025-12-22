@@ -75,44 +75,44 @@ class _Signup3ScreenState extends State<Signup3Screen> {
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFF4B0000),
-              Color(0xFF000000),
-            ],
-            stops: [0.0, 0.7],
-          ),
-        ),
+        decoration: const BoxDecoration(color: Color(0xFF121213)),
         child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 120),
-                _buildHeaderSection(),
-                const SizedBox(height: 24),
-                _buildProgressIndicator(),
-                const SizedBox(height: 24),
-                ...List.generate(
-                  _levels.length,
-                  (index) => Padding(
-                    padding: EdgeInsets.only(bottom: index == _levels.length - 1 ? 0 : 12),
-                    child: _buildActivityTile(
-                      level: _levels[index],
-                      isSelected: _selectedIndex == index,
-                      onTap: () => setState(() => _selectedIndex = index),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _buildTopRow(context),
+                        const SizedBox(height: 28),
+                        _buildHeaderSection(),
+                        const SizedBox(height: 20),
+                        ...List.generate(
+                          _levels.length,
+                          (index) => Padding(
+                            padding:
+                                EdgeInsets.only(bottom: index == _levels.length - 1 ? 0 : 12),
+                            child: _buildActivityTile(
+                              level: _levels[index],
+                              isSelected: _selectedIndex == index,
+                              onTap: () => setState(() => _selectedIndex = index),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 32),
+                        _buildActionButtons(),
+                        const SizedBox(height: 20),
+                      ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 32),
-                _buildActionButtons(),
-                const SizedBox(height: 20),
-              ],
-            ),
+              );
+            },
           ),
         ),
       ),
@@ -121,48 +121,35 @@ class _Signup3ScreenState extends State<Signup3Screen> {
 
   Widget _buildHeaderSection() {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: const [
         Text(
           'ACTIVITY LEVEL',
-          style: TextStyle(
-            fontFamily: 'BebasNeue',
-            fontSize: 24,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-          ),
+          style: _bigTitleStyle,
         ),
         SizedBox(height: 10),
         Text(
           'How often do you train? Let’s find your perfect level.',
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
-            color: Colors.white,
-            height: 1.5,
-          ),
+          style: _smallTextStyle,
+          textAlign: TextAlign.center,
         ),
       ],
     );
   }
 
-  Widget _buildProgressIndicator() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: const [
-        Text(
-          '3/3',
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
-            color: Colors.white,
-            height: 1.5,
-          ),
+  Widget _buildProgressIndicator() => const SizedBox.shrink();
+
+  Widget _buildTopRow(BuildContext context) {
+    return Row(
+      children: [
+        GestureDetector(
+          onTap: () => Navigator.pop(context),
+          child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
         ),
-        SizedBox(height: 8),
-        SignupProgressBar(progress: 1),
+        const Spacer(),
+        const SignupProgressBar(progress: 1),
+        const Spacer(),
+        const SizedBox(width: 22),
       ],
     );
   }
@@ -217,9 +204,9 @@ class _Signup3ScreenState extends State<Signup3Screen> {
                   Text(
                     level.title,
                     style: const TextStyle(
-                      fontFamily: 'Inter',
+                      fontFamily: 'Barlow',
                       fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                       color: Colors.white,
                     ),
                   ),
@@ -227,7 +214,7 @@ class _Signup3ScreenState extends State<Signup3Screen> {
                   Text(
                     level.description,
                     style: const TextStyle(
-                      fontFamily: 'Inter',
+                      fontFamily: 'Barlow',
                       fontSize: 14,
                       fontWeight: FontWeight.w400,
                       color: Colors.white70,
@@ -243,56 +230,38 @@ class _Signup3ScreenState extends State<Signup3Screen> {
   }
 
   Widget _buildActionButtons() {
-    return Row(
-      children: [
-        Expanded(
-          child: GestureDetector(
-            onTap: () => Navigator.pop(context),
-            child: Container(
-              height: 48,
-              decoration: BoxDecoration(
-                color: const Color(0xFF454C53),
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: const Center(
-                child: Text(
-                  'Back',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
+    return GestureDetector(
+      onTap: _handleNext,
+      child: Container(
+        height: 52,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [
+              Color(0xFFFF3366),
+              Color(0xFFDD0426),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFDD0426).withOpacity(0.35),
+              blurRadius: 12,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: const Center(
+          child: Text(
+            'Next',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
             ),
           ),
         ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: GestureDetector(
-            onTap: _handleNext,
-            child: Container(
-              height: 48,
-              decoration: BoxDecoration(
-                color: const Color(0xFFDD0426),
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: const Center(
-                child: Text(
-                  'Next',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -331,3 +300,22 @@ class _ActivityLevel {
     required this.gradientColors,
   });
 }
+
+// Typography helpers to match spec:
+const TextStyle _bigTitleStyle = TextStyle(
+  fontFamily: 'Barlow',
+  fontWeight: FontWeight.w900,
+  fontSize: 32,
+  height: 1.5,
+  letterSpacing: 0,
+  color: Colors.white,
+);
+
+const TextStyle _smallTextStyle = TextStyle(
+  fontFamily: 'FS PF BeauSans Pro',
+  fontWeight: FontWeight.w400,
+  fontSize: 16,
+  height: 1.5,
+  letterSpacing: 0,
+  color: Color(0xFFA5A5A5),
+);

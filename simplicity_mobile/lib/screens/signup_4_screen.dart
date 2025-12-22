@@ -56,7 +56,7 @@ class _Signup4ScreenState extends State<Signup4Screen> {
                 const Text(
                   "YOU'RE ALL SET!",
                   style: TextStyle(
-                    fontFamily: 'BebasNeue',
+                    fontFamily: 'Barlow',
                     fontSize: 28,
                     fontWeight: FontWeight.w900,
                     color: Colors.white,
@@ -66,7 +66,7 @@ class _Signup4ScreenState extends State<Signup4Screen> {
                 const Text(
                   'Your fitness journey starts now — stay consistent, stay strong, and let’s crush your goals together.',
                   style: TextStyle(
-                    fontFamily: 'Inter',
+                    fontFamily: 'Barlow',
                     fontSize: 14,
                     fontWeight: FontWeight.w400,
                     color: Colors.white,
@@ -105,7 +105,7 @@ class _Signup4ScreenState extends State<Signup4Screen> {
                           : const Text(
                               'Start Training',
                               style: TextStyle(
-                                fontFamily: 'Inter',
+                                fontFamily: 'Barlow',
                                 fontSize: 16,
                                 fontWeight: FontWeight.w500,
                                 color: Colors.white,

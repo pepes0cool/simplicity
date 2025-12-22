@@ -1,0 +1,21 @@
+meta {
+  name: logoutUser
+  type: http
+  seq: 21
+}
+
+post {
+  url: http://localhost:8080/api/login
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {"email":"john.doe2@abc.com",
+   "password":"supersecretpassword"}
+}
+
+tests {
+  const response = res.getBody()
+  bru.setEnvVar('accessToken', response.data.token)
+}

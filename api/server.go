@@ -20,6 +20,7 @@ type Server struct {
 	store      *db.SQLStore
 	tokenMaker token.Maker
 	router     *gin.Engine
+	meili      *MeiliClient
 }
 
 func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
@@ -27,10 +28,12 @@ func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("can not create a token maker: %w", err)
 	}
+	meili := NewMeiliClient(config.MeiliHost, config.MeiliAPIKey)
 	server := &Server{
 		config:     config,
 		store:      store,
 		tokenMaker: tokenMaker,
+		meili:      meili,
 	}
 	server.SetUpRouter()
 	return server, nil
@@ -75,7 +78,9 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/forum/:forum_id/posts", server.GetPostByForum)
 	authGroup.GET("/api/post/:post_id/comments", server.GetCommentByPost)
 	authGroup.GET("/api/exercises", server.ListExercise)
+	authGroup.GET("/api/exercises/search", server.SearchExercises)
 	authGroup.GET("/api/exercises/:id", server.GetExerciseInfo)
+	authGroup.GET("/api/exercises/:id/detail", server.GetExerciseDetail)
 	authGroup.GET("/api/exercises/:id/images", server.GetExerciseGif)
 	authGroup.POST("/api/workout/create", server.createWorkout)
 	server.router = router

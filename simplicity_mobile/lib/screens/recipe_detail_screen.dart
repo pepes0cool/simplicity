@@ -74,7 +74,7 @@ class RecipeDetailScreen extends StatelessWidget {
               Text(
                 recipe.name.toUpperCase(),
                 style: const TextStyle(
-                  fontFamily: 'Inter',
+                  fontFamily: 'Barlow',
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
@@ -171,7 +171,7 @@ class RecipeDetailScreen extends StatelessWidget {
               Text(
                 'Add to my day',
                 style: TextStyle(
-                  fontFamily: 'Inter',
+                  fontFamily: 'Barlow',
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
                   color: Colors.white,
@@ -193,9 +193,9 @@ class RecipeDetailScreen extends StatelessWidget {
           const Text(
             'Ingredients',
             style: TextStyle(
-              fontFamily: 'Inter',
+              fontFamily: 'Barlow',
               fontSize: 16,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
               color: Colors.white,
             ),
           ),
@@ -206,7 +206,7 @@ class RecipeDetailScreen extends StatelessWidget {
               child: Text(
                 '• $item',
                 style: const TextStyle(
-                  fontFamily: 'Inter',
+                  fontFamily: 'Barlow',
                   fontSize: 14,
                   color: Colors.white70,
                   height: 1.4,
@@ -251,7 +251,7 @@ class _MacroTile extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  fontFamily: 'Inter',
+                  fontFamily: 'Barlow',
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: color,
@@ -263,7 +263,7 @@ class _MacroTile extends StatelessWidget {
           Text(
             value,
             style: const TextStyle(
-              fontFamily: 'Inter',
+              fontFamily: 'Barlow',
               fontSize: 18,
               fontWeight: FontWeight.w700,
               color: Colors.white,
@@ -341,7 +341,7 @@ class _BottomNavBar extends StatelessWidget {
                   Text(
                     item.label,
                     style: TextStyle(
-                      fontFamily: 'Inter',
+                      fontFamily: 'Barlow',
                       fontSize: 12,
                       color: active ? const Color(0xFFDD0426) : Colors.white,
                     ),

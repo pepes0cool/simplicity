@@ -12,6 +12,22 @@ class SignupScreen extends StatefulWidget {
 }
 
 class _SignupScreenState extends State<SignupScreen> {
+  static const TextStyle _bigTitleStyle = TextStyle(
+    fontFamily: 'Barlow',
+    fontWeight: FontWeight.w900,
+    fontSize: 32,
+    height: 1.4,
+    color: Colors.white,
+  );
+
+  static const TextStyle _smallTextStyle = TextStyle(
+    fontFamily: 'FS PF BeauSans Pro',
+    fontWeight: FontWeight.w400,
+    fontSize: 16,
+    height: 1.5,
+    color: Color(0xFFA5A5A5),
+  );
+
   @override
   void initState() {
     super.initState();
@@ -30,96 +46,103 @@ class _SignupScreenState extends State<SignupScreen> {
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFF4B0000), // Darker red at the top
-              Color(0xFF000000), // Black at the bottom
-            ],
-            stops: [0.0, 0.7],
-          ),
-        ),
+        color: const Color(0xFF121213),
         child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                _buildHeader(context),
-                const SizedBox(height: 150), // Adjust spacing as needed
-                _buildJourneyText(),
-                const SizedBox(height: 30),
-                _buildGetStartedButton(),
-                const SizedBox(height: 24),
-                _buildDivider(),
-                const SizedBox(height: 12),
-                _buildSocialButtons(),
-                const SizedBox(height: 30),
-                _buildSignInPrompt(),
-                const SizedBox(height: 20),
-              ],
-            ),
+          child: Column(
+            children: [
+              // HEADER (luôn ở trên)
+              _buildHeader(context),
+
+              // BODY (center theo chiều cao còn lại)
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _buildJourneyText(),
+                                const SizedBox(height: 28),
+                                _buildGetStartedButton(),
+                                const SizedBox(height: 24),
+                                _buildDivider(),
+                                const SizedBox(height: 12),
+                                _buildSocialButtons(),
+                                const SizedBox(height: 28),
+                                _buildSignInPrompt(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
+  // ================= HEADER =================
+
   Widget _buildHeader(BuildContext context) {
-    return Row(
-      children: [
-        GestureDetector(
-          onTap: () => Navigator.pop(context),
-          child: SizedBox(
-            width: 36,
-            height: 36,
-            child: CustomPaint(
-              painter: _XIconPainter(),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => Navigator.pop(context),
+            child: SizedBox(
+              width: 36,
+              height: 36,
+              child: CustomPaint(
+                painter: _XIconPainter(),
+              ),
             ),
           ),
-        ),
-        const Spacer(),
-        const Text(
-          'CREATE AN ACCOUNT',
-          style: TextStyle(
-            fontFamily: 'BebasNeue',
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
+          const Spacer(),
+          const Text(
+            'CREATE AN ACCOUNT',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
           ),
-        ),
-        const Spacer(),
-        const SizedBox(width: 36), // To balance the row
-      ],
+          const Spacer(),
+          const SizedBox(width: 36),
+        ],
+      ),
     );
   }
 
+  // ================= BODY =================
+
   Widget _buildJourneyText() {
-    return const Column(
+    return Column(
       children: [
-        Text(
-          'Start Your Fitness Journey',
-          style: TextStyle(
-            fontFamily: 'BebasNeue',
-            fontSize: 24,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-          ),
+        const Text(
+          'START YOUR JOURNEY',
+          textAlign: TextAlign.center,
+          style: _bigTitleStyle,
         ),
-        SizedBox(height: 10),
+        const SizedBox(height: 12),
         Text(
           'Create your account to unlock AI workouts, smart nutrition, and a community that keeps you motivated every day.',
           textAlign: TextAlign.center,
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
-            color: Colors.white,
-            height: 1.5,
-          ),
+          style: _smallTextStyle,
         ),
       ],
     );
@@ -134,18 +157,30 @@ class _SignupScreenState extends State<SignupScreen> {
       },
       child: Container(
         width: double.infinity,
-        height: 48,
+        height: 52,
         decoration: BoxDecoration(
-          color: const Color(0xFFDD0426),
-          borderRadius: BorderRadius.circular(5),
+          gradient: const LinearGradient(
+            colors: [
+              Color(0xFFFF3366),
+              Color(0xFFDD0426),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFDD0426).withOpacity(0.35),
+              blurRadius: 12,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
         child: const Center(
           child: Text(
             'Get started',
             style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 14,
-              fontWeight: FontWeight.w400,
+              fontFamily: 'Barlow',
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
               color: Colors.white,
             ),
           ),
@@ -155,19 +190,14 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Widget _buildDivider() {
-    return const Row(
-      children: [
+    return Row(
+      children: const [
         Expanded(child: Divider(color: Color(0xFF454C53))),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: 12),
           child: Text(
             'Or with',
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 16,
-              fontWeight: FontWeight.w400,
-              color: Colors.white,
-            ),
+            style: _smallTextStyle,
           ),
         ),
         Expanded(child: Divider(color: Color(0xFF454C53))),
@@ -182,9 +212,7 @@ class _SignupScreenState extends State<SignupScreen> {
           child: _SocialButton(
             assetPath: 'assets/images/google.png',
             label: 'Google',
-            onTap: () {
-              // Handle Google sign in
-            },
+            onTap: () {},
           ),
         ),
         const SizedBox(width: 16),
@@ -192,9 +220,7 @@ class _SignupScreenState extends State<SignupScreen> {
           child: _SocialButton(
             assetPath: 'assets/images/apple.png',
             label: 'Apple',
-            onTap: () {
-              // Handle Apple sign in
-            },
+            onTap: () {},
           ),
         ),
       ],
@@ -205,14 +231,9 @@ class _SignupScreenState extends State<SignupScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const Text(
+        Text(
           'Already a member?',
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
-            color: Colors.white,
-          ),
+          style: _smallTextStyle,
         ),
         const SizedBox(width: 12),
         GestureDetector(
@@ -221,15 +242,12 @@ class _SignupScreenState extends State<SignupScreen> {
               softFadeSlideRoute(const SigninScreen()),
             );
           },
-          child: const Text(
+          child: Text(
             'Sign in',
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 14,
-              fontWeight: FontWeight.w400,
-              color: Color(0xFFDD0426),
+            style: _smallTextStyle.copyWith(
+              color: const Color(0xFFDD0426),
               decoration: TextDecoration.underline,
-              decorationColor: Color(0xFFDD0426),
+              decorationColor: const Color(0xFFDD0426),
             ),
           ),
         ),
@@ -237,6 +255,8 @@ class _SignupScreenState extends State<SignupScreen> {
     );
   }
 }
+
+// ================= SOCIAL BUTTON =================
 
 class _SocialButton extends StatelessWidget {
   final String assetPath;
@@ -262,27 +282,17 @@ class _SocialButton extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Image.asset(
-              assetPath,
-              width: 20,
-              height: 20,
-            ),
+            Image.asset(assetPath, width: 20, height: 20),
             const SizedBox(width: 12),
-            Text(
-              label,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 14,
-                fontWeight: FontWeight.w400,
-                color: Colors.white,
-              ),
-            ),
+            Text(label, style: _SignupScreenState._smallTextStyle),
           ],
         ),
       ),
     );
   }
 }
+
+// ================= X ICON =================
 
 class _XIconPainter extends CustomPainter {
   @override

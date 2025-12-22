@@ -6,12 +6,14 @@ class WorkoutScreen extends StatelessWidget {
   const WorkoutScreen({super.key});
 
   static const List<String> _categories = [
-    'Full Body',
-    'Upper Body',
-    'Lower Body',
-    'Core',
-    'Glutes',
-    'Mobility',
+    'Strength',
+    'Powerlifting',
+    'Olympic Weightlifting',
+    'Strongman',
+    'Cardio',
+    'Plyometrics',
+    'Stretching',
+    'Bodybuilding',
   ];
 
   @override
@@ -73,9 +75,9 @@ class _WorkoutCard extends StatelessWidget {
                     child: Text(
                       title,
                       style: const TextStyle(
-                        fontFamily: 'Inter',
+                        fontFamily: 'Barlow',
                         fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                         color: Colors.white,
                       ),
                       overflow: TextOverflow.ellipsis,
