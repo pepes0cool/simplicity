@@ -26,6 +26,7 @@ type CreateWorkoutRequest struct {
 	CreatedBy      int32           `json:"created_by"`
 	Published      bool            `json:"published"`
 	Exercises      []ExerciseInput `json:"exercises"`
+	ImageUrl       string          `json:"image_url"`
 }
 
 func (store *SQLStore) CreateWorkoutTx(ctx context.Context, arg CreateWorkoutRequest) (Workout, error) {
@@ -40,6 +41,7 @@ func (store *SQLStore) CreateWorkoutTx(ctx context.Context, arg CreateWorkoutReq
 			CaloriesBurned: arg.CaloriesBurned,
 			CreatedBy:      arg.CreatedBy,
 			Column8:        sql.NullBool{Bool: arg.Published, Valid: true},
+			ImageUrl:       arg.ImageUrl,
 		})
 		if err != nil {
 			return err

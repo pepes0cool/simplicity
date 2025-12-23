@@ -1,0 +1,267 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../models/exercise.dart';
+import '../models/signup_data.dart';
+import '../utils/api_config.dart';
+
+class ApiException implements Exception {
+  final int statusCode;
+  final String message;
+
+  const ApiException(this.statusCode, this.message);
+
+  @override
+  String toString() => 'ApiException($statusCode): $message';
+}
+
+class ApiService {
+  static final Map<String, String> _jsonHeaders = {
+    'Content-Type': 'application/json',
+  };
+  static String? _token;
+
+  static void setAuthToken(String token) {
+    _token = token;
+  }
+
+  static Map<String, String> _authHeaders() {
+    final headers = Map<String, String>.from(_jsonHeaders);
+    if (_token != null && _token!.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $_token';
+    }
+    return headers;
+  }
+
+  static Future<String> login({
+    required String email,
+    required String password,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/login');
+    final resp = await http.post(
+      uri,
+      headers: _jsonHeaders,
+      body: jsonEncode({
+        'email': email,
+        'password': password,
+      }),
+    );
+    _throwIfFailed(resp);
+    final json = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = json['data'] as Map<String, dynamic>?;
+    final token = data?['token'] as String?;
+    if (token == null || token.isEmpty) {
+      throw Exception('Token is not valid from server');
+    }
+    setAuthToken(token);
+    return token;
+  }
+
+  static Future<void> register(SignupData signup) async {
+    final uri = Uri.parse('$apiBaseUrl/register');
+    final resp = await http.post(
+      uri,
+      headers: _jsonHeaders,
+      body: jsonEncode(signup.toRegisterPayload()),
+    );
+    _throwIfFailed(resp);
+  }
+
+  static Future<List<ExerciseSummary>> searchExercises({
+    required String category,
+    String query = '',
+    int page = 1,
+    int limit = 20,
+  }) async {
+    final params = <String, String>{
+      'page': page.toString(),
+      'limit': limit.toString(),
+    };
+    if (query.isNotEmpty) {
+      params['q'] = query;
+    }
+    if (category.isNotEmpty) {
+      params['category'] = category;
+    }
+    final uri = Uri.parse('$apiBaseUrl/exercises/search')
+        .replace(queryParameters: params);
+    final resp = await http.get(uri, headers: _authHeaders());
+    _throwIfFailed(resp);
+    final json = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = json['data'] as Map<String, dynamic>?;
+    final list = data?['exercises'] as List<dynamic>? ?? const [];
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(ExerciseSummary.fromMap)
+        .toList();
+  }
+
+  static Future<ExerciseDetail> getExerciseDetail(String id) async {
+    final uri = Uri.parse('$apiBaseUrl/exercises/$id/detail');
+    final resp = await http.get(uri, headers: _authHeaders());
+    _throwIfFailed(resp);
+    final json = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = json['data'] as Map<String, dynamic>?;
+    final exercise =
+        data?['exercise'] as Map<String, dynamic>? ?? <String, dynamic>{};
+    return ExerciseDetail.fromMap(exercise);
+  }
+
+  static Future<void> createWorkout({
+    required String title,
+    required String description,
+    required String difficulty,
+    required String category,
+    required int durationMin,
+    required int caloriesBurned,
+    required List<Map<String, dynamic>> exercises,
+    bool published = false,
+    String? imageUrl,
+  }) async {
+    final fallbackImage =
+        'https://via.placeholder.com/800x600.png?text=Workout';
+    final uri = Uri.parse('$apiBaseUrl/workout/create');
+    final resp = await http.post(
+      uri,
+      headers: _authHeaders(),
+      body: jsonEncode({
+        'title': title,
+        'description': description,
+        'difficulty': difficulty,
+        'category': category,
+        'duration_min': durationMin,
+        'calories_burned': caloriesBurned,
+        'published': published,
+        'exercises': exercises,
+        'image_url': imageUrl?.isNotEmpty == true ? imageUrl : fallbackImage,
+      }),
+    );
+    _throwIfFailed(resp);
+  }
+
+  static String? resolveImageUrl(String? rawUrl) {
+    if (rawUrl == null || rawUrl.trim().isEmpty) return null;
+    final trimmed = rawUrl.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      final uri = Uri.parse(trimmed);
+      if (uri.host == '0.0.0.0' || uri.host == 'localhost') {
+        final hostUri = Uri.parse(apiHost);
+        return uri
+            .replace(
+              scheme: hostUri.scheme,
+              host: hostUri.host,
+              port: hostUri.port,
+            )
+            .toString();
+      }
+      return trimmed;
+    }
+    return '$apiHost/static/exercise/$trimmed';
+  }
+
+  static Future<SignupData?> fetchUserProfile() async {
+    final uri = Uri.parse('$apiBaseUrl/user_info');
+    final resp = await http.get(uri, headers: _authHeaders());
+    if (resp.statusCode == 401) return null;
+    _throwIfFailed(resp);
+    final decoded = jsonDecode(resp.body);
+    if (decoded is! Map<String, dynamic>) {
+      throw Exception('Invalid profile response');
+    }
+    final rawData = decoded['data'];
+    final data = rawData is Map<String, dynamic> ? rawData : decoded;
+
+    double? _d(String key) {
+      final v = data[key];
+      if (v == null) return null;
+      return double.tryParse(v.toString());
+    }
+
+    String? _stringOrNull(dynamic value) {
+      if (value == null) return null;
+      final text = value.toString();
+      return text.isEmpty ? null : text;
+    }
+
+    String? _location() {
+      final raw = data['location'];
+      if (raw is Map) {
+        final value = raw['String'] ?? raw['string'] ?? raw['value'];
+        return _stringOrNull(value);
+      }
+      return _stringOrNull(raw);
+    }
+
+    DateTime? _parseDate(dynamic raw) {
+      if (raw == null) return null;
+      if (raw is String) return DateTime.tryParse(raw);
+      if (raw is Map) {
+        final valid = raw['Valid'] ?? raw['valid'];
+        if (valid is bool && !valid) return null;
+        final value =
+            raw['Time'] ?? raw['time'] ?? raw['value'] ?? raw['String'] ?? raw['string'];
+        if (value is String) return DateTime.tryParse(value);
+      }
+      return null;
+    }
+
+    List<String> _goals() {
+      final raw = data['goals'];
+      if (raw is List) {
+        return raw.map((e) => e.toString()).toList();
+      }
+      return const [];
+    }
+
+    return SignupData(
+      email: data['email']?.toString() ?? '',
+      password: '',
+      firstName: data['first_name']?.toString(),
+      lastName: data['last_name']?.toString(),
+      gender: data['gender']?.toString(),
+      dateOfBirth: data['date_of_birth'] != null
+          ? DateTime.tryParse(data['date_of_birth'].toString())
+          : null,
+      heightCm: _d('height_cm'),
+      weightKg: _d('weight_kg'),
+      goals: _goals(),
+      activeType: data['active_type']?.toString(),
+      location: _location(),
+      createdAt: _parseDate(data['created_at']),
+      updatedAt: _parseDate(data['updated_at']),
+    );
+  }
+
+  static Future<List<ExerciseSummary>> fetchExercises({
+    int page = 1,
+    int limit = 10,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/exercises')
+        .replace(queryParameters: {'page': '$page', 'limit': '$limit'});
+    final resp = await http.get(uri, headers: _authHeaders());
+    _throwIfFailed(resp);
+    final json = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = json['data'] as Map<String, dynamic>?;
+    final list = data?['exercises'] as List<dynamic>? ?? const [];
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(ExerciseSummary.fromMap)
+        .toList();
+  }
+
+  static void _throwIfFailed(http.Response resp) {
+    if (resp.statusCode >= 200 && resp.statusCode < 300) return;
+    try {
+      final json = jsonDecode(resp.body) as Map<String, dynamic>;
+      final message = json['message'] ?? json['error'] ?? resp.reasonPhrase;
+      throw ApiException(resp.statusCode, '$message');
+    } catch (_) {
+      final fallbackBody = resp.body.isNotEmpty ? resp.body : '';
+      throw ApiException(
+        resp.statusCode,
+        resp.reasonPhrase ?? 'request failed $fallbackBody',
+      );
+    }
+  }
+}

@@ -1,0 +1,450 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/gen/assets.gen.dart';
+import 'package:simplicity_mobile/models/exercise.dart';
+import 'package:simplicity_mobile/screens/workout_exercise_detail_screen.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
+import 'package:simplicity_mobile/utils/status_bar_helper.dart';
+
+class WorkoutDetailScreen extends StatefulWidget {
+  final String category;
+
+  const WorkoutDetailScreen({
+    super.key,
+    required this.category,
+  });
+
+  @override
+  State<WorkoutDetailScreen> createState() => _WorkoutDetailScreenState();
+}
+
+class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
+  List<ExerciseSummary> _exercises = const [];
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    StatusBarHelper.show();
+    _fetchExercises();
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _fetchExercises({String query = ''}) async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final exercises = await ApiService.searchExercises(
+        category: widget.category.toLowerCase(),
+        query: query,
+      );
+      if (!mounted) return;
+      setState(() {
+        _exercises = exercises;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = error.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      _fetchExercises(query: value.trim());
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF111315),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildHeader(context),
+            const SizedBox(height: 20),
+            _buildControlRow(),
+            const SizedBox(height: 16),
+            Expanded(child: _buildBody()),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: Color(0xFFDD0426)),
+      );
+    }
+    if (_errorMessage != null) {
+      return Center(
+        child: Text(
+          _errorMessage!,
+          style: const TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: 14,
+            color: Colors.white70,
+          ),
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+    if (_exercises.isEmpty) {
+      return const Center(
+        child: Text(
+          'No exercises found',
+          style: TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: 14,
+            color: Colors.white70,
+          ),
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      physics: const BouncingScrollPhysics(),
+      itemCount: _exercises.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 16),
+      itemBuilder: (context, index) {
+        return _WorkoutCard(
+          exercise: _exercises[index],
+          onTap: () => _openExerciseDetail(_exercises[index]),
+        );
+      },
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 36,
+            height: 36,
+            child: GestureDetector(
+              onTap: () => Navigator.pop(context),
+              child: const Align(
+                alignment: Alignment.centerLeft,
+                child: Icon(
+                  Icons.arrow_back_ios_new,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${widget.category.toUpperCase()} WORKOUT',
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            height: 36,
+            width: 36,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              color: const Color(0xFF26282B),
+            ),
+            child: Center(
+              child: Assets.images.workout.detail.image(
+                width: 18,
+                height: 18,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildControlRow() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 3,
+            child: Container(
+              height: 48,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFF303437)),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  const Icon(Icons.search, color: Colors.white70),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _searchController,
+                      onChanged: _onSearchChanged,
+                      style: const TextStyle(
+                        fontFamily: 'Barlow',
+                        fontSize: 14,
+                        color: Colors.white,
+                      ),
+                      decoration: const InputDecoration(
+                        hintText: 'Search....',
+                        hintStyle: TextStyle(
+                          fontFamily: 'Barlow',
+                          fontSize: 14,
+                          color: Color(0xFF8C9198),
+                        ),
+                        border: InputBorder.none,
+                        isCollapsed: true,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          _buildSquareButton(
+            Image.asset(
+              'assets/images/workout/detail.png',
+              width: 18,
+              height: 18,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(width: 12),
+          _buildSquareButton(
+            const Icon(Icons.tune, color: Colors.white70),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSquareButton(Widget child) {
+    return Container(
+      height: 48,
+      width: 48,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF303437)),
+      ),
+      child: Center(child: child),
+    );
+  }
+
+  void _openExerciseDetail(ExerciseSummary exercise) {
+    Navigator.of(context).push(
+      softFadeSlideRoute(
+        WorkoutExerciseDetailScreen(exercise: exercise),
+      ),
+    );
+  }
+}
+
+class _WorkoutCard extends StatelessWidget {
+  final ExerciseSummary exercise;
+  final VoidCallback onTap;
+
+  const _WorkoutCard({required this.exercise, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final imageUrl = ApiService.resolveImageUrl(exercise.imageUrl);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          color: const Color(0xFF1B1D1F),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              children: [
+                AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(16),
+                      topRight: Radius.circular(16),
+                    ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (imageUrl != null)
+                          Image.network(
+                            imageUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) =>
+                                Assets.images.workout.workout
+                                    .svg(fit: BoxFit.cover),
+                          )
+                        else
+                          Assets.images.workout.workout
+                              .svg(fit: BoxFit.cover),
+                        Container(
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.bottomCenter,
+                              end: Alignment.topCenter,
+                              colors: [
+                                Colors.black54,
+                                Colors.transparent,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: Center(
+                    child: Container(
+                      width: 48,
+                      height: 48,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white70,
+                      ),
+                      child: Center(
+                        child: Assets.images.workout.play.image(
+                          width: 20,
+                          height: 20,
+                          color: const Color(0xFF111315),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: 8,
+                  top: 8,
+                  child: IconButton(
+                    onPressed: () {},
+                    icon: const Icon(
+                      Icons.more_horiz,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    exercise.name,
+                    style: const TextStyle(
+                      fontFamily: 'Barlow',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _InfoPill(
+                        asset: Assets.images.workout.duration,
+                        label: _displayValue(exercise.level, 'Level'),
+                      ),
+                      _InfoPill(
+                        asset: Assets.images.workout.human,
+                        label: _displayValue(exercise.category, 'Category'),
+                      ),
+                      _InfoPill(
+                        asset: Assets.images.workout.calories,
+                        label: _displayValue(exercise.equipment, 'Equipment'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _displayValue(String? value, String fallback) {
+    if (value == null || value.isEmpty) return fallback;
+    return value;
+  }
+}
+
+class _InfoPill extends StatelessWidget {
+  final SvgGenImage asset;
+  final String label;
+
+  const _InfoPill({
+    required this.asset,
+    required this.label,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        asset.svg(
+          width: 16,
+          height: 16,
+          colorFilter: const ColorFilter.mode(
+            Colors.white,
+            BlendMode.srcIn,
+          ),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: const TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: Color(0xFFCFD2D8),
+          ),
+        ),
+      ],
+    );
+  }
+}

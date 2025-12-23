@@ -1,0 +1,118 @@
+class SignupData {
+  final String email;
+  final String password;
+  final String? firstName;
+  final String? lastName;
+  final String? gender;
+  final DateTime? dateOfBirth;
+  final double? heightCm;
+  final double? weightKg;
+  final List<String> goals;
+  final String? activeType;
+  final String? location;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  const SignupData({
+    required this.email,
+    required this.password,
+    this.firstName,
+    this.lastName,
+    this.gender,
+    this.dateOfBirth,
+    this.heightCm,
+    this.weightKg,
+    this.goals = const [],
+    this.activeType,
+    this.location,
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  factory SignupData.initial() => const SignupData(
+        email: '',
+        password: '',
+      );
+
+  SignupData copyWith({
+    String? email,
+    String? password,
+    String? firstName,
+    String? lastName,
+    String? gender,
+    DateTime? dateOfBirth,
+    double? heightCm,
+    double? weightKg,
+    List<String>? goals,
+    String? activeType,
+    String? location,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) {
+    return SignupData(
+      email: email ?? this.email,
+      password: password ?? this.password,
+      firstName: firstName ?? this.firstName,
+      lastName: lastName ?? this.lastName,
+      gender: gender ?? this.gender,
+      dateOfBirth: dateOfBirth ?? this.dateOfBirth,
+      heightCm: heightCm ?? this.heightCm,
+      weightKg: weightKg ?? this.weightKg,
+      goals: goals ?? this.goals,
+      activeType: activeType ?? this.activeType,
+      location: location ?? this.location,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  Map<String, dynamic> toRegisterPayload() {
+    return {
+      'first_name': firstName,
+      'last_name': lastName,
+      'email': email,
+      'password': password,
+      'gender': gender,
+      // Backend expects RFC3339 with timezone; ensure Z is present.
+      'date_of_birth': dateOfBirth?.toUtc().toIso8601String(),
+      'height_cm': heightCm,
+      'weight_kg': weightKg,
+      'role': 'USER',
+      'goals': goals.map(_goalToApi).toList(),
+      'active_type': activeType,
+      'location': location ?? '',
+    };
+  }
+}
+
+String activeTypeFromIndex(int index) {
+  switch (index) {
+    case 0:
+      return 'VERY_ACTIVE';
+    case 1:
+      return 'MODERATELY ACTIVE';
+    case 2:
+      return 'LIGHTLY ACTIVE';
+    default:
+      return 'NOT VERY ACTIVE';
+  }
+}
+
+String _goalToApi(String goal) {
+  switch (goal.toLowerCase()) {
+    case 'weight loss':
+      return 'WEIGHT_LOSS';
+    case 'muscle gain':
+      return 'MUSCLE_GAIN';
+    case 'improve endurance':
+      return 'IMPROVE_ENDURANCE';
+    case 'increase flexibility':
+      return 'FLEXIBILITY';
+    case 'general fitness':
+      return 'GENERAL_FITNESS';
+    case 'sports performance':
+      return 'SPORTS_PERFORMANCE';
+    default:
+      return goal.toUpperCase().replaceAll(' ', '_');
+  }
+}

@@ -1,0 +1,20 @@
+meta {
+  name: GetKey
+  type: http
+  seq: 20
+}
+
+get {
+  url: http://localhost:7700/keys
+  body: none
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+tests {
+  const response = res.getBody()
+  bru.setEnvVar('accessToken', response.data.token)
+}

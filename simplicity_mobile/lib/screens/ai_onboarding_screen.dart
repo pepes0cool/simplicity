@@ -1,0 +1,339 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:simplicity_mobile/models/ai_plan.dart';
+import 'package:simplicity_mobile/screens/ai_analysis_screen.dart';
+import 'package:simplicity_mobile/services/ai_personalization_service.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
+
+class AiOnboardingScreen extends StatefulWidget {
+  const AiOnboardingScreen({super.key});
+
+  @override
+  State<AiOnboardingScreen> createState() => _AiOnboardingScreenState();
+}
+
+class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _heightController = TextEditingController();
+  final _weightController = TextEditingController();
+  final _sessionsPerWeek = ValueNotifier<int>(4);
+  String _goal = 'General fitness';
+  String _activity = 'Moderately active';
+  String _location = 'Gym';
+  String _experience = 'Beginner';
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _heightController.dispose();
+    _weightController.dispose();
+    _sessionsPerWeek.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0C0C0C),
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          title: const Text(
+            'Personalize with AI',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          iconTheme: const IconThemeData(color: Colors.white),
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeader(),
+                const SizedBox(height: 16),
+                _buildNumberField(
+                  label: 'Height (cm)',
+                  controller: _heightController,
+                  validator: (v) {
+                    final value = double.tryParse(v ?? '');
+                    if (value == null || value < 120) {
+                      return 'Enter a valid height';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                _buildNumberField(
+                  label: 'Weight (kg)',
+                  controller: _weightController,
+                  validator: (v) {
+                    final value = double.tryParse(v ?? '');
+                    if (value == null || value < 35) {
+                      return 'Enter a valid weight';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                _buildDropdown(
+                  label: 'Goal',
+                  value: _goal,
+                  items: const [
+                    'General fitness',
+                    'Weight loss',
+                    'Muscle gain',
+                    'Improve endurance',
+                  ],
+                  onChanged: (v) => setState(() => _goal = v ?? _goal),
+                ),
+                const SizedBox(height: 12),
+                _buildDropdown(
+                  label: 'Activity frequency (sessions/week)',
+                  value: _sessionsPerWeek.value.toString(),
+                  items: const ['3', '4', '5', '6'],
+                  onChanged: (v) {
+                    final parsed = int.tryParse(v ?? '');
+                    if (parsed != null) _sessionsPerWeek.value = parsed;
+                  },
+                ),
+                const SizedBox(height: 12),
+                _buildDropdown(
+                  label: 'Training location',
+                  value: _location,
+                  items: const ['Gym', 'Home', 'Outdoor'],
+                  onChanged: (v) => setState(() => _location = v ?? _location),
+                ),
+                const SizedBox(height: 12),
+                _buildDropdown(
+                  label: 'Experience level',
+                  value: _experience,
+                  items: const ['Beginner', 'Intermediate', 'Advanced'],
+                  onChanged: (v) => setState(() => _experience = v ?? _experience),
+                ),
+                const SizedBox(height: 12),
+                _buildDropdown(
+                  label: 'Activity baseline',
+                  value: _activity,
+                  items: const [
+                    'Lightly active',
+                    'Moderately active',
+                    'Very active',
+                  ],
+                  onChanged: (v) => setState(() => _activity = v ?? _activity),
+                ),
+                const SizedBox(height: 20),
+                ValueListenableBuilder<int>(
+                  valueListenable: _sessionsPerWeek,
+                  builder: (context, value, _) {
+                    return Row(
+                      children: [
+                        Text(
+                          'Sessions per week: $value',
+                          style: const TextStyle(
+                            fontFamily: 'Barlow',
+                            color: Colors.white70,
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          onPressed: value > 3
+                              ? () => _sessionsPerWeek.value = value - 1
+                              : null,
+                          icon: const Icon(Icons.remove, color: Colors.white70),
+                        ),
+                        IconButton(
+                          onPressed: value < 6
+                              ? () => _sessionsPerWeek.value = value + 1
+                              : null,
+                          icon: const Icon(Icons.add, color: Colors.white70),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFDD0426),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: _submitting ? null : _submit,
+                    child: _submitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Generate my plan',
+                            style: TextStyle(
+                              fontFamily: 'Barlow',
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: const [
+        Text(
+          'Tell us about you',
+          style: TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
+          ),
+        ),
+        SizedBox(height: 6),
+        Text(
+          'We will create an adaptive plan with AI that fits your schedule and recovery.',
+          style: TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: 14,
+            color: Colors.white70,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNumberField({
+    required String label,
+    required TextEditingController controller,
+    required String? Function(String?) validator,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: 14,
+            color: Colors.white70,
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: controller,
+          validator: validator,
+          keyboardType: TextInputType.number,
+          style: const TextStyle(color: Colors.white),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: const Color(0xFF1F2124),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide.none,
+            ),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDropdown({
+    required String label,
+    required String value,
+    required List<String> items,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: 14,
+            color: Colors.white70,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1F2124),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: DropdownButton<String>(
+            value: value,
+            isExpanded: true,
+            underline: const SizedBox.shrink(),
+            dropdownColor: const Color(0xFF1F2124),
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              color: Colors.white,
+            ),
+            icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white70),
+            items: items
+                .map(
+                  (item) => DropdownMenuItem<String>(
+                    value: item,
+                    child: Text(item),
+                  ),
+                )
+                .toList(),
+            onChanged: onChanged,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    final height = double.tryParse(_heightController.text) ?? 0;
+    final weight = double.tryParse(_weightController.text) ?? 0;
+    final profile = AiProfile(
+      heightCm: height,
+      weightKg: weight,
+      goal: _goal,
+      activityLevel: _activity,
+      trainingLocation: _location,
+      experience: _experience,
+      sessionsPerWeek: _sessionsPerWeek.value,
+    );
+    setState(() => _submitting = true);
+    await AiPersonalizationService.saveProfile(profile);
+    if (!mounted) return;
+    setState(() => _submitting = false);
+    Navigator.of(context).pushReplacement(
+      softFadeSlideRoute(
+        AiAnalysisScreen(profile: profile),
+      ),
+    );
+  }
+}

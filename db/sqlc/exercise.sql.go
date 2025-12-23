@@ -58,12 +58,12 @@ func (q *Queries) AddWorkoutExercise(ctx context.Context, arg AddWorkoutExercise
 
 const createWorkout = `-- name: CreateWorkout :one
 INSERT INTO workouts (
-    title, description, difficulty, category, duration_min, calories_burned, created_by, published
+    title, description, difficulty, category, duration_min, calories_burned, created_by, published, image_url
 )
 VALUES (
-           $1, $2, $3, $4, $5, $6, $7, COALESCE($8, false)
+           $1, $2, $3, $4, $5, $6, $7, COALESCE($8, false), $9
        )
-    RETURNING id, title, description, difficulty, category, duration_min, calories_burned, created_by, published, created_at
+    RETURNING id, title, description, difficulty, category, duration_min, calories_burned, created_by, published, image_url, created_at
 `
 
 type CreateWorkoutParams struct {
@@ -75,6 +75,7 @@ type CreateWorkoutParams struct {
 	CaloriesBurned int32           `json:"calories_burned"`
 	CreatedBy      int32           `json:"created_by"`
 	Column8        sql.NullBool    `json:"column_8"`
+	ImageUrl       string          `json:"image_url"`
 }
 
 type CreateWorkoutRow struct {
@@ -87,6 +88,7 @@ type CreateWorkoutRow struct {
 	CaloriesBurned int32           `json:"calories_burned"`
 	CreatedBy      int32           `json:"created_by"`
 	Published      bool            `json:"published"`
+	ImageUrl       string          `json:"image_url"`
 	CreatedAt      sql.NullTime    `json:"created_at"`
 }
 
@@ -100,6 +102,7 @@ func (q *Queries) CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (C
 		arg.CaloriesBurned,
 		arg.CreatedBy,
 		arg.Column8,
+		arg.ImageUrl,
 	)
 	var i CreateWorkoutRow
 	err := row.Scan(
@@ -112,6 +115,7 @@ func (q *Queries) CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (C
 		&i.CaloriesBurned,
 		&i.CreatedBy,
 		&i.Published,
+		&i.ImageUrl,
 		&i.CreatedAt,
 	)
 	return i, err

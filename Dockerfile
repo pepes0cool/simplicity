@@ -23,7 +23,9 @@ RUN pip3 install python-dotenv --break-system-packages requests meilisearch
 COPY seed_data.py .
 COPY MM-Food-100K.csv .
 
-RUN chmod +x start.sh
+RUN sed -i 's/\r$//' start.sh && \
+    chmod +x start.sh
+
 EXPOSE 8080
 CMD [ "/app/main" ]
 ENTRYPOINT [ "/app/start.sh" ]

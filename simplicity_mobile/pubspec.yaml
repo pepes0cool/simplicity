@@ -1,0 +1,215 @@
+name: simplicity_mobile
+description: "A new Flutter project."
+# The following line prevents the package from being accidentally published to
+# pub.dev using `flutter pub publish`. This is preferred for private packages.
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+
+# The following defines the version and build number for your application.
+# A version number is three numbers separated by dots, like 1.2.43
+# followed by an optional build number separated by a +.
+# Both the version and the builder number may be overridden in flutter
+# build by specifying --build-name and --build-number, respectively.
+# In Android, build-name is used as versionName while build-number used as versionCode.
+# Read more about Android versioning at https://developer.android.com/studio/publish/versioning
+# In iOS, build-name is used as CFBundleShortVersionString while build-number is used as CFBundleVersion.
+# Read more about iOS versioning at
+# https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
+# In Windows, build-name is used as the major, minor, and patch parts
+# of the product and file versions while build-number is used as the build suffix.
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.0
+
+# Dependencies specify other packages that your package needs in order to work.
+# To automatically upgrade your package dependencies to the latest versions
+# consider running `flutter pub upgrade --major-versions`. Alternatively,
+# dependencies can be manually updated by changing the version numbers below to
+# the latest version available on pub.dev. To see which dependencies have newer
+# versions available, run `flutter pub outdated`.
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # The following adds the Cupertino Icons font to your application.
+  # Use with the CupertinoIcons class for iOS style icons.
+  cupertino_icons: ^1.0.8
+  http: ^1.2.2
+  flutter_bloc: ^9.1.1
+  lottie: ^3.1.2
+  flutter_screenutil: ^5.9.3
+  flutter_svg: ^2.0.9
+  fl_chart: ^1.1.1
+  percent_indicator: ^4.2.3
+  salomon_bottom_bar: ^3.3.1
+  extended_image: ^10.0.1
+  octo_image: ^2.0.0
+  flutter_gen: ^5.5.0
+  phosphor_flutter: ^2.0.0
+  font_awesome_flutter: ^10.7.0
+  table_calendar: ^3.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  # The "flutter_lints" package below contains a set of recommended lints to
+  # encourage good coding practices. The lint set provided by the package is
+  # activated in the `analysis_options.yaml` file located at the root of your
+  # package. See that file for information about deactivating specific lint
+  # rules and activating additional ones.
+  flutter_lints: ^6.0.0
+  flutter_gen_runner: ^5.5.0
+  build_runner: ^2.4.11
+
+flutter_gen:
+  output: lib/gen/
+  integrations:
+    flutter_svg: true
+
+# For information on the generic Dart part of this file, see the
+# following page: https://dart.dev/tools/pub/pubspec
+
+# The following section is specific to Flutter packages.
+flutter:
+
+  # The following line ensures that the Material Icons font is
+  # included with your application, so that you can use the icons in
+  # the material Icons class.
+  uses-material-design: true
+
+  # To add assets to your application, add an assets section, like this:
+  assets:
+    - assets/images/logo.svg
+    - assets/images/1_onboarding_2.svg
+    - assets/images/2_onboarding_2.svg
+    - assets/images/3_onboarding_2.svg
+    - assets/images/workout_list.png
+    - assets/images/1_onboarding_2.png
+    - assets/images/2_onboarding_2.png
+    - assets/images/3_onboarding_2.png
+    - assets/images/google.svg
+    - assets/images/google.png
+    - assets/images/apple.svg
+    - assets/images/apple.png
+    - assets/images/1_signup_3.svg
+    - assets/images/2_signup_3.svg
+    - assets/images/3_signup_3.svg
+    - assets/images/4_signup_3.svg
+    - assets/images/1_signup_4.png
+    - assets/images/2_signup_4.gif
+    - assets/images/4_signup_4.gif
+    - assets/images/community/red.svg
+    - assets/images/community/white.svg
+    - assets/images/home/red.svg
+    - assets/images/home/white.svg
+    - assets/images/profile/red.svg
+    - assets/images/profile/white.svg
+    - assets/images/meal/red.svg
+    - assets/images/meal/white.svg
+    - assets/images/meal/arrow.svg
+    - assets/images/meal/avocado_egg_toast.png
+    - assets/images/meal/banana_smoothie.png
+    - assets/images/meal/chicken_green_bean_rice.png
+    - assets/images/meal/chickpea_fresh_salad.png
+    - assets/images/meal/fruit_mixed_salad.png
+    - assets/images/meal/garlic_shrimp_rice.png
+    - assets/images/meal/greek_yogurt_cup.png
+    - assets/images/meal/grill_chicken_salad.png
+    - assets/images/meal/mushroom_light _salad.png
+    - assets/images/meal/protein_oat_bowl.png
+    - assets/images/meal/strawberry_detox.png
+    - assets/images/meal/tuna_brown_rice.png
+    - assets/images/meal/turkey_quinn.png
+    - assets/images/meal/breakfast.svg
+    - assets/images/meal/lunch.svg
+    - assets/images/meal/snack.svg
+    - assets/images/meal/dinner.svg
+    - assets/images/meal/avocado_egg_toast.svg
+    - assets/images/meal/banana_smoothie.svg
+    - assets/images/meal/grill_chicken_salad.svg
+    - assets/images/meal/greek_yogurt_cup.svg
+    - assets/images/meal/garlic_shrimp_rice.svg
+    - assets/images/meal/chickpea_fresh_salad.svg
+    - assets/images/meal/protein_oat_bowl.svg
+    - assets/images/meal/fruit_mixed_salad.svg
+    - assets/images/meal/tuna_brown_rice.svg
+    - assets/images/meal/strawberry_detox.svg
+    - assets/images/meal/chicken_green_bean_rice.svg
+    - assets/images/meal/mushroom_light _salad.svg
+    - assets/images/meal/turkey_quinn.svg
+    - assets/images/meal/calories_red.svg
+    - assets/images/meal/calories_green.svg
+    - assets/images/meal/Protein.svg
+    - assets/images/meal/Fat.svg
+    - assets/images/meal/calories_food.svg
+    - assets/images/workout/red.svg
+    - assets/images/workout/white.svg
+    - assets/images/workout_list.svg
+    - assets/images/workout/duration.svg
+    - assets/images/workout/human.svg
+    - assets/images/workout/calories.svg
+    - assets/images/workout/workout.svg
+    - assets/images/workout/play.png
+    - assets/images/workout/detail.png
+    - assets/images/meal/avocado_egg_toast.svg
+    - assets/images/meal/banana_smoothie.svg
+    - assets/images/meal/arrow.svg
+    - assets/images/meal/breakfast.svg
+    - assets/images/meal/calories_food.svg
+    - assets/images/meal/calories_green.svg
+    - assets/images/meal/calories_red.svg
+    - assets/images/meal/chicken_green_bean_rice.svg
+    - assets/images/meal/chickpea_fresh_salad.svg
+    - assets/images/meal/dinner.svg
+    - assets/images/meal/Fat.svg
+    - assets/images/meal/fruit_mixed_salad.svg
+    - assets/images/meal/garlic_shrimp_rice.svg
+    - assets/images/meal/greek_yogurt_cup.svg
+    - assets/images/meal/grill_chicken_salad.svg
+    - assets/images/meal/lunch.svg
+    - assets/images/meal/mushroom_light _salad.svg
+    - assets/images/meal/Protein.svg
+    - assets/images/meal/protein_oat_bowl.svg
+    - assets/images/meal/snack.svg
+    - assets/images/meal/strawberry_detox.svg
+    - assets/images/meal/tuna_brown_rice.svg
+    - assets/images/meal/turkey_quinn.svg
+    - assets/images/avatar.png
+    - assets/figma/profile.jpg
+  fonts:
+    - family: Barlow
+      fonts:
+        - asset: assets/fonts/Barlow-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Barlow-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Barlow-Bold.ttf
+          weight: 700
+
+
+  # An image asset can refer to one or more resolution-specific "variants", see
+  # https://flutter.dev/to/resolution-aware-images
+
+  # For details regarding adding assets from package dependencies, see
+  # https://flutter.dev/to/asset-from-package
+
+  # To add custom fonts to your application, add a fonts section here,
+  # in this "flutter" section. Each entry in this list should have a
+  # "family" key with the font family name, and a "fonts" key with a
+  # list giving the asset and other descriptors for the font. For
+  # example:
+  # fonts:
+  #   - family: Schyler
+  #     fonts:
+  #       - asset: fonts/Schyler-Regular.ttf
+  #       - asset: fonts/Schyler-Italic.ttf
+  #         style: italic
+  #   - family: Trajan Pro
+  #     fonts:
+  #       - asset: fonts/TrajanPro.ttf
+  #       - asset: fonts/TrajanPro_Bold.ttf
+  #         weight: 700
+  #
+  # For details regarding fonts from package dependencies,
+  # see https://flutter.dev/to/font-from-package

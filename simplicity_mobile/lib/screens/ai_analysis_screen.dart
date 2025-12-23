@@ -1,0 +1,211 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:percent_indicator/linear_percent_indicator.dart';
+import 'package:simplicity_mobile/models/ai_plan.dart';
+import 'package:simplicity_mobile/screens/ai_plan_screen.dart';
+import 'package:simplicity_mobile/services/ai_personalization_service.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
+
+class AiAnalysisScreen extends StatefulWidget {
+  final AiProfile profile;
+
+  const AiAnalysisScreen({super.key, required this.profile});
+
+  @override
+  State<AiAnalysisScreen> createState() => _AiAnalysisScreenState();
+}
+
+class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
+  double _progress = 0.0;
+  String _currentStep = 'Reading your profile';
+  Timer? _timer;
+
+  final _steps = const [
+    'Reading your profile',
+    'Calculating energy needs',
+    'Building weekly blocks',
+    'Balancing recovery',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _startTimeline();
+    _runGeneration();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _startTimeline() {
+    int stepIndex = 0;
+    _timer = Timer.periodic(const Duration(milliseconds: 650), (timer) {
+      setState(() {
+        _progress = (_progress + 0.18).clamp(0.0, 1.0);
+        _currentStep = _steps[stepIndex];
+      });
+      stepIndex = (stepIndex + 1) % _steps.length;
+    });
+  }
+
+  Future<void> _runGeneration() async {
+    final plan = await AiPersonalizationService.generatePlan();
+    if (!mounted) return;
+    _timer?.cancel();
+    _progress = 1.0;
+    Future.delayed(const Duration(milliseconds: 400), () {
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        softFadeSlideRoute(AiPlanScreen(plan: plan)),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0C0C0C),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 32, 20, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'AI is crafting your plan',
+                style: TextStyle(
+                  fontFamily: 'Barlow',
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'We blend your goal, weekly cadence, and training location to balance stress & recovery.',
+                style: TextStyle(
+                  fontFamily: 'Barlow',
+                  color: Colors.white70,
+                ),
+              ),
+              const SizedBox(height: 24),
+              LinearPercentIndicator(
+                padding: EdgeInsets.zero,
+                percent: _progress.clamp(0.0, 1.0),
+                barRadius: const Radius.circular(12),
+                lineHeight: 10,
+                backgroundColor: Colors.white12,
+                progressColor: const Color(0xFFDD0426),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _currentStep,
+                style: const TextStyle(
+                  fontFamily: 'Barlow',
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 24),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: _steps.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final active = index == 0;
+                    return _buildSkeletonRow(
+                      title: _steps[index],
+                      active: active,
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSkeletonRow({required String title, required bool active}) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF171314),
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.22),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: active ? const Color(0xFFDD0426) : Colors.white12,
+            ),
+            child: active
+                ? const Center(
+                    child: SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    ),
+                  )
+                : const Icon(Icons.check, size: 16, color: Colors.white60),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontFamily: 'Barlow',
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _shimmerBar(width: 0.85),
+                const SizedBox(height: 6),
+                _shimmerBar(width: 0.55),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _shimmerBar({required double width}) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 700),
+          curve: Curves.easeInOut,
+          width: constraints.maxWidth * width,
+          height: 10,
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.08),
+            borderRadius: BorderRadius.circular(8),
+          ),
+        );
+      },
+    );
+  }
+}
