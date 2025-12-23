@@ -484,6 +484,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
       'Sports Performance',
     ];
 
+    final parentCubit = context.read<SignupCubit>();
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF1B1D1F),
@@ -533,7 +534,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                             _selectedGoals.remove(goal);
                           }
                           if (_selectedGoals.isNotEmpty) {
-                            context.read<SignupCubit>().clearBodyErrors();
+                            parentCubit.clearBodyErrors();
                           }
                           _goalsController.text = _selectedGoals.join(', ');
                         });

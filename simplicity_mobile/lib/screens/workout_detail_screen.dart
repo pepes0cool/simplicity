@@ -140,44 +140,51 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
   Widget _buildHeader(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Stack(
-        alignment: Alignment.center,
+      child: Row(
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
+          SizedBox(
+            width: 36,
+            height: 36,
             child: GestureDetector(
               onTap: () => Navigator.pop(context),
-              child: const Icon(
-                Icons.arrow_back_ios_new,
-                color: Colors.white,
-                size: 22,
-              ),
-            ),
-          ),
-          Text(
-            '${widget.category.toUpperCase()} WORKOUT',
-            style: const TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Container(
-              height: 36,
-              width: 36,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                color: const Color(0xFF26282B),
-              ),
-              child: Center(
-                child: Assets.images.workout.detail.image(
-                  width: 18,
-                  height: 18,
+              child: const Align(
+                alignment: Alignment.centerLeft,
+                child: Icon(
+                  Icons.arrow_back_ios_new,
                   color: Colors.white,
+                  size: 22,
                 ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${widget.category.toUpperCase()} WORKOUT',
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            height: 36,
+            width: 36,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              color: const Color(0xFF26282B),
+            ),
+            child: Center(
+              child: Assets.images.workout.detail.image(
+                width: 18,
+                height: 18,
+                color: Colors.white,
               ),
             ),
           ),

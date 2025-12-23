@@ -10,6 +10,8 @@ class SignupData {
   final List<String> goals;
   final String? activeType;
   final String? location;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
 
   const SignupData({
     required this.email,
@@ -23,6 +25,8 @@ class SignupData {
     this.goals = const [],
     this.activeType,
     this.location,
+    this.createdAt,
+    this.updatedAt,
   });
 
   factory SignupData.initial() => const SignupData(
@@ -42,6 +46,8 @@ class SignupData {
     List<String>? goals,
     String? activeType,
     String? location,
+    DateTime? createdAt,
+    DateTime? updatedAt,
   }) {
     return SignupData(
       email: email ?? this.email,
@@ -55,6 +61,8 @@ class SignupData {
       goals: goals ?? this.goals,
       activeType: activeType ?? this.activeType,
       location: location ?? this.location,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 

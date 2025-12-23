@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/utils/error_popup.dart';
 
 enum SigninStatus { initial, loading, success, failure }
@@ -76,6 +77,10 @@ class SigninCubit extends Cubit<SigninState> {
 
     try {
       await ApiService.login(email: email, password: password);
+      final profile = await ApiService.fetchUserProfile();
+      if (profile != null) {
+        AiPersonalizationService.hydrateFromSignup(profile);
+      }
       emit(state.copyWith(status: SigninStatus.success));
     } catch (error) {
       emit(state.copyWith(

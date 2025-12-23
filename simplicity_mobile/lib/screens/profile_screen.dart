@@ -1,11 +1,50 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
+import 'package:simplicity_mobile/models/signup_data.dart';
+import 'package:simplicity_mobile/services/ai_personalization_service.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
   static const String _fontFamily = 'Barlow';
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  bool _loading = true;
+  SignupData? _profile;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final profile = await ApiService.fetchUserProfile();
+      if (!mounted) return;
+      setState(() {
+        _profile = profile;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -31,22 +70,30 @@ class ProfileScreen extends StatelessWidget {
               children: [
                 _buildHeader(),
                 const SizedBox(height: 20),
-                _buildAvatar(avatarSize),
+                _buildAvatar(context, avatarSize),
                 const SizedBox(height: 12),
-                const Text(
-                  'Username',
-                  style: TextStyle(
-                    fontFamily: _fontFamily,
+                Text(
+                  _displayName(_profile),
+                  style: const TextStyle(
+                    fontFamily: ProfileScreen._fontFamily,
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
                   ),
+                  textAlign: TextAlign.center,
                 ),
                 SizedBox(height: sectionSpacing),
                 _ProfileSection(
-                  items: const [
-                    _ProfileItemData(icon: Icons.person_outline, label: 'My profile'),
-                    _ProfileItemData(icon: Icons.favorite_border, label: 'My favorite'),
+                  items: [
+                    _ProfileItemData(
+                      icon: Icons.person_outline,
+                      label: 'My profile',
+                      onTap: _openMyProfile,
+                    ),
+                    const _ProfileItemData(
+                      icon: Icons.favorite_border,
+                      label: 'My favorite',
+                    ),
                   ],
                 ),
                 SizedBox(height: sectionSpacing - 2),
@@ -76,7 +123,7 @@ class ProfileScreen extends StatelessWidget {
             child: Text(
               'PROFILE',
               style: TextStyle(
-                fontFamily: _fontFamily,
+                fontFamily: ProfileScreen._fontFamily,
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
                 color: Colors.white,
@@ -94,7 +141,105 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildAvatar(double size) {
+  void _onChangeAvatar() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Avatar update coming soon.')),
+    );
+  }
+
+  Future<void> _openMyProfile() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF1B1D1F),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (context) {
+        final maxHeight = MediaQuery.of(context).size.height * 0.85;
+        final avatarSize =
+            (MediaQuery.of(context).size.width * 0.28).clamp(80.0, 110.0).toDouble();
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                16,
+                20,
+                24 + MediaQuery.of(context).viewInsets.bottom,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'My profile',
+                          style: TextStyle(
+                            fontFamily: ProfileScreen._fontFamily,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close, color: Colors.white70),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _buildAvatar(context, avatarSize),
+                  const SizedBox(height: 12),
+                  Text(
+                    _displayName(_profile),
+                    style: const TextStyle(
+                      fontFamily: ProfileScreen._fontFamily,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 6),
+                  if (_profile?.email.isNotEmpty == true)
+                    Text(
+                      _profile!.email,
+                      style: const TextStyle(
+                        fontFamily: ProfileScreen._fontFamily,
+                        fontSize: 13,
+                        color: Colors.white54,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  const SizedBox(height: 10),
+                  TextButton.icon(
+                    onPressed: _onChangeAvatar,
+                    icon: const Icon(Icons.edit, color: Colors.white, size: 18),
+                    label: const Text(
+                      'Change avatar',
+                      style: TextStyle(
+                        fontFamily: ProfileScreen._fontFamily,
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  _buildProfileInfoCard(),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildAvatar(BuildContext context, double size) {
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -113,6 +258,198 @@ class ProfileScreen extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  Widget _buildProfileInfoCard() {
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: SizedBox(
+          height: 20,
+          width: 20,
+          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+        ),
+      );
+    }
+
+    if (_error != null) {
+      return Column(
+        children: [
+          const Text(
+            'Unable to load profile.',
+            style: TextStyle(
+              fontFamily: ProfileScreen._fontFamily,
+              fontSize: 13,
+              color: Colors.white54,
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextButton(
+            onPressed: _loadProfile,
+            child: const Text(
+              'Retry',
+              style: TextStyle(
+                fontFamily: ProfileScreen._fontFamily,
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (_profile == null) {
+      return const Text(
+        'Sign in to see your details.',
+        style: TextStyle(
+          fontFamily: ProfileScreen._fontFamily,
+          fontSize: 13,
+          color: Colors.white54,
+        ),
+      );
+    }
+
+    final items = _profileInfoItems(_profile!);
+    if (items.isEmpty) {
+      return const Text(
+        'No profile data yet.',
+        style: TextStyle(
+          fontFamily: ProfileScreen._fontFamily,
+          fontSize: 13,
+          color: Colors.white54,
+        ),
+      );
+    }
+
+    return _ProfileInfoCard(items: items);
+  }
+
+  List<_ProfileInfoItem> _profileInfoItems(SignupData profile) {
+    final items = <_ProfileInfoItem>[];
+    final gender = _titleCase(profile.gender);
+    final activeType = _formatActiveType(profile.activeType);
+    final goals = _formatGoals(profile.goals);
+    final memberSince = _formatDate(profile.createdAt);
+    final sessions = _sessionCount();
+    final calories = _calorieSummary();
+
+    if (profile.email.isNotEmpty) {
+      items.add(_ProfileInfoItem(label: 'Email', value: profile.email));
+    }
+    if (gender != null) {
+      items.add(_ProfileInfoItem(label: 'Gender', value: gender));
+    }
+    if (profile.heightCm != null) {
+      items.add(_ProfileInfoItem(
+        label: 'Height',
+        value: '${profile.heightCm!.toStringAsFixed(0)} cm',
+      ));
+    }
+    if (profile.weightKg != null) {
+      items.add(_ProfileInfoItem(
+        label: 'Weight',
+        value: '${profile.weightKg!.toStringAsFixed(0)} kg',
+      ));
+    }
+    if (activeType != null) {
+      items.add(_ProfileInfoItem(label: 'Activity', value: activeType));
+    }
+    if (goals != null) {
+      items.add(_ProfileInfoItem(label: 'Goals', value: goals));
+    }
+    if (profile.location != null && profile.location!.isNotEmpty) {
+      items.add(_ProfileInfoItem(label: 'Location', value: profile.location!));
+    }
+    items.add(
+      _ProfileInfoItem(
+        label: 'Member since',
+        value: memberSince ?? '—',
+      ),
+    );
+    items.add(
+      _ProfileInfoItem(
+        label: 'Sessions/week',
+        value: sessions ?? '—',
+      ),
+    );
+    items.add(
+      _ProfileInfoItem(
+        label: 'Calories/day',
+        value: calories ?? '—',
+      ),
+    );
+    return items;
+  }
+
+  String _displayName(SignupData? profile) {
+    final first = profile?.firstName?.trim() ?? '';
+    final last = profile?.lastName?.trim() ?? '';
+    final name = '$first $last'.trim();
+    if (name.isNotEmpty) return name;
+    final email = profile?.email.trim() ?? '';
+    if (email.isNotEmpty) return email;
+    return 'Username';
+  }
+
+  String? _formatGoals(List<String> goals) {
+    if (goals.isEmpty) return null;
+    return goals
+        .map((goal) => _titleCase(goal.replaceAll('_', ' ')))
+        .whereType<String>()
+        .join(', ');
+  }
+
+  String? _formatActiveType(String? activeType) {
+    if (activeType == null || activeType.isEmpty) return null;
+    return _titleCase(activeType.replaceAll('_', ' '));
+  }
+
+  String? _formatDate(DateTime? date) {
+    if (date == null) return null;
+    final local = date.toLocal();
+    final month = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    return '${local.year}-$month-$day';
+  }
+
+  String? _sessionCount() {
+    final plan = AiPersonalizationService.cachedPlan;
+    if (plan != null && plan.weeklyPlan.isNotEmpty) {
+      return plan.weeklyPlan.length.toString();
+    }
+    final profile = AiPersonalizationService.cachedProfile;
+    if (profile != null) {
+      return profile.sessionsPerWeek.toString();
+    }
+    return null;
+  }
+
+  String? _calorieSummary() {
+    final meals = AiPersonalizationService.cachedMeals;
+    if (meals != null && meals.isNotEmpty) {
+      final total = meals.fold<int>(0, (sum, item) => sum + item.totalKcal);
+      return '$total kcal';
+    }
+    final plan = AiPersonalizationService.cachedPlan;
+    if (plan != null) {
+      return '${plan.targets.calories} kcal';
+    }
+    return null;
+  }
+
+  String? _titleCase(String? value) {
+    if (value == null) return null;
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return null;
+    return trimmed
+        .split(' ')
+        .map((word) {
+          if (word.isEmpty) return '';
+          final lower = word.toLowerCase();
+          return lower[0].toUpperCase() + lower.substring(1);
+        })
+        .join(' ');
   }
 }
 
@@ -142,13 +479,83 @@ class _ProfileSection extends StatelessWidget {
   }
 }
 
+class _ProfileInfoItem {
+  final String label;
+  final String value;
+
+  const _ProfileInfoItem({
+    required this.label,
+    required this.value,
+  });
+}
+
+class _ProfileInfoCard extends StatelessWidget {
+  final List<_ProfileInfoItem> items;
+
+  const _ProfileInfoCard({required this.items});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: const Color(0xFF161718),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        children: [
+          for (int i = 0; i < items.length; i++) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      items[i].label,
+                      style: const TextStyle(
+                        fontFamily: ProfileScreen._fontFamily,
+                        fontSize: 13,
+                        color: Colors.white54,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      items[i].value,
+                      textAlign: TextAlign.right,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: ProfileScreen._fontFamily,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (i != items.length - 1)
+              const Divider(color: Colors.white12, height: 1),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _ProfileItemData {
   final IconData icon;
   final String label;
+  final VoidCallback? onTap;
 
   const _ProfileItemData({
     required this.icon,
     required this.label,
+    this.onTap,
   });
 }
 
@@ -159,25 +566,28 @@ class _ProfileItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-      child: Row(
-        children: [
-          Icon(item.icon, color: Colors.white70, size: 22),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              item.label,
-              style: const TextStyle(
-                fontFamily: ProfileScreen._fontFamily,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
+    return InkWell(
+      onTap: item.onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        child: Row(
+          children: [
+            Icon(item.icon, color: Colors.white70, size: 22),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                item.label,
+                style: const TextStyle(
+                  fontFamily: ProfileScreen._fontFamily,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
               ),
             ),
-          ),
-          const Icon(Icons.chevron_right, color: Colors.white54, size: 22),
-        ],
+            const Icon(Icons.chevron_right, color: Colors.white54, size: 22),
+          ],
+        ),
       ),
     );
   }

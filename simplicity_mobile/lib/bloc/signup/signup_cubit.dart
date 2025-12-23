@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/utils/error_popup.dart';
 
 enum SignupStatus { idle, submitting, success, failure }
@@ -351,6 +352,8 @@ class SignupCubit extends Cubit<SignupState> {
 
     try {
       await ApiService.register(state.data);
+      // Hydrate AI profile from signup details (height/weight/goal/activity).
+      AiPersonalizationService.hydrateFromSignup(state.data);
       await ApiService.login(
         email: state.data.email,
         password: state.data.password,

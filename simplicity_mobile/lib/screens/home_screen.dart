@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:simplicity_mobile/widgets/home/home_greeting_card.dart';
 import 'package:simplicity_mobile/widgets/home/home_program_card.dart';
 import 'package:simplicity_mobile/widgets/home/home_summary_card.dart';
+import 'package:simplicity_mobile/widgets/home/home_ai_summary_card.dart';
 import 'package:simplicity_mobile/widgets/home/home_weekly_activity_card.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -46,9 +47,10 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: const [
-                  _StatusRow(),
-                  SizedBox(height: 14),
+                  SizedBox(height: 6),
                   HomeGreetingCard(),
+                  SizedBox(height: 14),
+                  HomeAiSummaryCard(cardColor: _cardColorDark),
                   SizedBox(height: 14),
                   HomeProgramCard(cardColor: _cardColorDark),
                   SizedBox(height: 14),
@@ -62,37 +64,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _StatusRow extends StatelessWidget {
-  const _StatusRow();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        const Text(
-          '9:41',
-          style: TextStyle(
-            fontFamily: 'Barlow',
-            fontWeight: FontWeight.w700,
-            fontSize: 16,
-            color: Colors.white,
-          ),
-        ),
-        Row(
-          children: const [
-            Icon(Icons.signal_cellular_4_bar, color: Colors.white, size: 18),
-            SizedBox(width: 8),
-            Icon(Icons.wifi, color: Colors.white, size: 18),
-            SizedBox(width: 8),
-            Icon(Icons.battery_full, color: Colors.white, size: 20),
-          ],
-        ),
-      ],
     );
   }
 }

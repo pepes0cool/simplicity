@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
+import 'package:simplicity_mobile/models/ai_plan.dart';
 import 'package:simplicity_mobile/screens/recipe_screen.dart';
+import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 class MealScreen extends StatefulWidget {
   const MealScreen({super.key});
@@ -11,85 +14,28 @@ class MealScreen extends StatefulWidget {
 }
 
 class _MealScreenState extends State<MealScreen> {
-  late final List<_MealCategory> _categories;
+  List<MealPlanDay>? _categories;
+  bool _loading = false;
 
   @override
   void initState() {
     super.initState();
-    _categories = [
-      _MealCategory(
-        title: 'Breakfast',
-        totalKcal: '530 kcal',
-        icon: Assets.images.meal.breakfast,
-        meals: [
-          _MealItem(
-            name: 'Avocado Egg Toast',
-            calories: '320kcal',
-            protein: '42g',
-            carbs: '24g',
-            fat: '9g',
-            image: Assets.images.meal.avocadoEggToastPng,
-          ),
-          _MealItem(
-            name: 'Banana Smoothie',
-            calories: '210kcal',
-            protein: '26g',
-            carbs: '18g',
-            fat: '4g',
-            image: Assets.images.meal.bananaSmoothiePng,
-          ),
-        ],
-      ),
-      _MealCategory(
-        title: 'Lunch',
-        totalKcal: '530 kcal',
-        icon: Assets.images.meal.lunch,
-        meals: [
-          _MealItem(
-            name: 'Grill Chicken Salad',
-            calories: '560kcal',
-            protein: '62g',
-            carbs: '44g',
-            fat: '14g',
-            image: Assets.images.meal.grillChickenSaladPng,
-          ),
-        ],
-      ),
-      _MealCategory(
-        title: 'Snack',
-        totalKcal: '530 kcal',
-        icon: Assets.images.meal.snack,
-        meals: [
-          _MealItem(
-            name: 'Greek Yogurt Cup',
-            calories: '180kcal',
-            protein: '22g',
-            carbs: '14g',
-            fat: '4g',
-            image: Assets.images.meal.greekYogurtCupPng,
-          ),
-        ],
-      ),
-      _MealCategory(
-        title: 'Dinner',
-        totalKcal: '530 kcal',
-        icon: Assets.images.meal.dinner,
-        meals: [
-          _MealItem(
-            name: 'Garlic Shrimp Rice',
-            calories: '560kcal',
-            protein: '62g',
-            carbs: '44g',
-            fat: '14g',
-            image: Assets.images.meal.garlicShrimpRicePng,
-          ),
-        ],
-      ),
-    ];
+    _loadMeals();
+  }
+
+  Future<void> _loadMeals() async {
+    setState(() => _loading = true);
+    final seeded = await AiPersonalizationService.seedMeals();
+    if (!mounted) return;
+    setState(() {
+      _categories = seeded;
+      _loading = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final meals = _categories;
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
@@ -102,20 +48,17 @@ class _MealScreenState extends State<MealScreen> {
             children: [
               Expanded(
                 child: GestureDetector(
-                  onTap: () {
-                    Navigator.of(context)
-                        .push(softFadeSlideRoute(const RecipeScreen()));
-                  },
+                  onTap: _loading ? null : _loadMeals,
                   child: Container(
                     height: 48,
                     decoration: BoxDecoration(
                       color: const Color(0xFFDD0426),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Center(
+                    child: Center(
                       child: Text(
-                        'Generate my day',
-                        style: TextStyle(
+                        _loading ? 'Generating...' : 'Generate my day',
+                        style: const TextStyle(
                           fontFamily: 'Barlow',
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -129,7 +72,10 @@ class _MealScreenState extends State<MealScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: GestureDetector(
-                  onTap: () {},
+                  onTap: () {
+                    Navigator.of(context)
+                        .push(softFadeSlideRoute(const RecipeScreen()));
+                  },
                   child: Container(
                     height: 48,
                     decoration: BoxDecoration(
@@ -175,20 +121,21 @@ class _MealScreenState extends State<MealScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          ...List.generate(_categories.length, (index) {
-            final category = _categories[index];
-            return Padding(
-              padding: EdgeInsets.only(bottom: index == _categories.length - 1 ? 0 : 14),
-              child: _MealCategoryCard(
-                category: category,
-                onToggle: () {
-                  setState(() {
-                    category.isExpanded = !category.isExpanded;
-                  });
-                },
-              ),
-            );
-          }),
+          if (_loading || meals == null)
+            ...List.generate(
+              3,
+              (index) => _SkeletonMealCard(isLast: index == 2),
+            )
+          else
+            ...List.generate(meals.length, (index) {
+              final category = meals[index];
+              return Padding(
+                padding: EdgeInsets.only(
+                  bottom: index == meals.length - 1 ? 0 : 14,
+                ),
+                child: _MealCategoryCard(category: category),
+              );
+            }),
           const SizedBox(height: 16),
         ],
       ),
@@ -196,6 +143,13 @@ class _MealScreenState extends State<MealScreen> {
   }
 
   Widget _buildSummaryCard() {
+    final plan = AiPersonalizationService.cachedPlan;
+    final targets = plan?.targets;
+    final caloriesLeft = targets != null ? '${targets.calories - 93} ' : '1,708 ';
+    final protein = targets?.protein ?? 150;
+    final carbs = targets?.carbs ?? 200;
+    final fat = targets?.fat ?? 60;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -234,8 +188,8 @@ class _MealScreenState extends State<MealScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              const Text(
-                '1,708 ',
+              Text(
+                caloriesLeft,
                 style: TextStyle(
                   fontFamily: 'Barlow',
                   fontSize: 32,
@@ -328,30 +282,30 @@ class _MealScreenState extends State<MealScreen> {
             children: [
               Expanded(
                 child: _MacroColumn(
-                  icon: Assets.images.meal.caloriesGreen,
+                  icon: 'assets/images/meal/calories_green.svg',
                   label: 'Carbs',
-                  value: '60/200g',
-                  color: Color(0xFF66D167),
+                  value: '60/${carbs}g',
+                  color: const Color(0xFF66D167),
                   progress: 0.3,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _MacroColumn(
-                  icon: Assets.images.meal.protein,
+                  icon: 'assets/images/meal/Protein.svg',
                   label: 'Protein',
-                  value: '13/150g',
-                  color: Color(0xFFF9C74F),
+                  value: '13/${protein}g',
+                  color: const Color(0xFFF9C74F),
                   progress: 0.4,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _MacroColumn(
-                  icon: Assets.images.meal.fat,
+                  icon: 'assets/images/meal/Fat.svg',
                   label: 'Fat',
-                  value: '20/60g',
-                  color: Color(0xFF4DA1FF),
+                  value: '20/${fat}g',
+                  color: const Color(0xFF4DA1FF),
                   progress: 0.5,
                 ),
               ),
@@ -364,7 +318,7 @@ class _MealScreenState extends State<MealScreen> {
 }
 
 class _MacroColumn extends StatelessWidget {
-  final SvgGenImage icon;
+  final String icon;
   final String label;
   final String value;
   final double progress;
@@ -385,7 +339,7 @@ class _MacroColumn extends StatelessWidget {
       children: [
         Row(
           children: [
-            icon.svg(width: 18, height: 18),
+            _SvgIcon(asset: icon, size: 18),
             const SizedBox(width: 6),
             Text(
               label,
@@ -398,25 +352,36 @@ class _MacroColumn extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Text(
           value,
           style: const TextStyle(
             fontFamily: 'Barlow',
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
+            fontSize: 13,
             color: Colors.white,
           ),
         ),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: progress,
-            minHeight: 6,
-            color: color,
-            backgroundColor: const Color(0xFF2D3034),
-          ),
+        const SizedBox(height: 8),
+        Stack(
+          children: [
+            Container(
+              height: 8,
+              decoration: BoxDecoration(
+                color: Colors.white12,
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            FractionallySizedBox(
+              widthFactor: progress.clamp(0.0, 1.0),
+              child: Container(
+                height: 8,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -424,209 +389,211 @@ class _MacroColumn extends StatelessWidget {
 }
 
 class _MealCategoryCard extends StatelessWidget {
-  final _MealCategory category;
-  final VoidCallback onToggle;
+  final MealPlanDay category;
 
-  const _MealCategoryCard({
-    required this.category,
-    required this.onToggle,
-  });
+  const _MealCategoryCard({required this.category});
 
   @override
   Widget build(BuildContext context) {
     return Container(
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          GestureDetector(
-            onTap: onToggle,
-            behavior: HitTestBehavior.opaque,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                children: [
-                  category.icon.svg(
-                    width: 28,
-                    height: 28,
-                    colorFilter: const ColorFilter.mode(
-                      Colors.white,
-                      BlendMode.srcIn,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          category.title,
-                          style: const TextStyle(
-                            fontFamily: 'Barlow',
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                        Text(
-                          'Total intake ${category.totalKcal}',
-                          style: const TextStyle(
-                            fontFamily: 'Barlow',
-                            fontSize: 12,
-                            color: Color(0xFFDD0426),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  AnimatedRotation(
-                    turns: category.isExpanded ? 0.0 : 0.5,
-                    duration: const Duration(milliseconds: 200),
-                    child: Assets.images.meal.arrow.svg(
-                      width: 18,
-                      height: 18,
-                      colorFilter: const ColorFilter.mode(
-                        Colors.white,
-                        BlendMode.srcIn,
-                      ),
-                    ),
-                  ),
-                ],
+          Row(
+            children: [
+              Text(
+                category.title,
+                style: const TextStyle(
+                  fontFamily: 'Barlow',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
               ),
-            ),
+              const Spacer(),
+              Text(
+                '${category.totalKcal} kcal',
+                style: const TextStyle(
+                  fontFamily: 'Barlow',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white70,
+                ),
+              ),
+            ],
           ),
-          if (category.isExpanded)
-            Column(
-              children: category.meals.map((meal) {
-                final isLast =
-                    category.meals.indexOf(meal) == category.meals.length - 1;
-                return Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    border: isLast
-                        ? null
-                        : const Border(
-                            bottom: BorderSide(color: Color(0xFF2D3034)),
-                          ),
+          const SizedBox(height: 12),
+          Column(
+            children: category.meals
+                .map(
+                  (meal) => Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _MealRow(meal: meal),
                   ),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(28),
-                        child: meal.image.image(
-                          width: 56,
-                          height: 56,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              meal.name,
-                              style: const TextStyle(
-                                fontFamily: 'Barlow',
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                _MealStat(
-                                  icon: Assets.images.meal.caloriesRed,
-                                  value: meal.calories,
-                                ),
-                                _MealStat(
-                                  icon: Assets.images.meal.protein,
-                                  value: meal.protein,
-                                ),
-                                _MealStat(
-                                  icon: Assets.images.meal.caloriesGreen,
-                                  value: meal.carbs,
-                                ),
-                                _MealStat(
-                                  icon: Assets.images.meal.fat,
-                                  value: meal.fat,
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
+                )
+                .toList(),
+          ),
         ],
       ),
     );
   }
 }
 
-class _MealStat extends StatelessWidget {
-  final SvgGenImage icon;
-  final String value;
+class _MealRow extends StatelessWidget {
+  final MealItem meal;
 
-  const _MealStat({required this.icon, required this.value});
+  const _MealRow({required this.meal});
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        icon.svg(width: 16, height: 16),
-        const SizedBox(width: 4),
-        Text(
-          value,
-          style: const TextStyle(
-            fontFamily: 'Barlow',
-            fontSize: 12,
-            color: Colors.white,
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.asset(
+            meal.image,
+            width: 68,
+            height: 68,
+            fit: BoxFit.cover,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                meal.name,
+                style: const TextStyle(
+                  fontFamily: 'Barlow',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                meal.calories,
+                style: const TextStyle(
+                  fontFamily: 'Barlow',
+                  fontSize: 12,
+                  color: Colors.white70,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  _tag('P', meal.protein),
+                  const SizedBox(width: 6),
+                  _tag('C', meal.carbs),
+                  const SizedBox(width: 6),
+                  _tag('F', meal.fat),
+                ],
+              ),
+            ],
           ),
         ),
       ],
     );
   }
+
+  Widget _tag(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        '$label $value',
+        style: const TextStyle(
+          fontFamily: 'Barlow',
+          fontSize: 11,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
 }
 
-class _MealCategory {
-  final String title;
-  final String totalKcal;
-  final SvgGenImage icon;
-  final List<_MealItem> meals;
-  bool isExpanded;
+class _SkeletonMealCard extends StatelessWidget {
+  final bool isLast;
 
-  _MealCategory({
-    required this.title,
-    required this.totalKcal,
-    required this.icon,
-    required this.meals,
-    this.isExpanded = true,
-  });
+  const _SkeletonMealCard({required this.isLast});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: isLast ? 0 : 14),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1B1D1F),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                _shimmer(width: 120, height: 16),
+                const Spacer(),
+                _shimmer(width: 60, height: 14),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                _shimmer(width: 68, height: 68, radius: 12),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _shimmer(width: 140, height: 12),
+                      const SizedBox(height: 6),
+                      _shimmer(width: 120, height: 10),
+                      const SizedBox(height: 6),
+                      _shimmer(width: 100, height: 10),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _shimmer({required double width, required double height, double radius = 8}) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(radius),
+      ),
+    );
+  }
 }
 
-class _MealItem {
-  final String name;
-  final String calories;
-  final String protein;
-  final String carbs;
-  final String fat;
-  final AssetGenImage image;
+class _SvgIcon extends StatelessWidget {
+  final String asset;
+  final double size;
 
-  const _MealItem({
-    required this.name,
-    required this.calories,
-    required this.protein,
-    required this.carbs,
-    required this.fat,
-    required this.image,
-  });
+  const _SvgIcon({required this.asset, required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return SvgPicture.asset(asset,
+        width: size,
+        height: size,
+        colorFilter:
+            const ColorFilter.mode(Colors.white, BlendMode.srcIn));
+  }
 }

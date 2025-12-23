@@ -28,6 +28,7 @@ type createWorkoutRequest struct {
 	CaloriesBurned int32           `json:"calories_burned" binding:"required,min=0"`
 	Published      bool            `json:"published"`
 	Exercises      []exerciseInput `json:"exercises" binding:"required,min=1,dive"`
+	ImageUrl       string          `json:"image_url"`
 }
 type workoutResponse struct {
 	ID             int32                    `json:"id"`
@@ -39,6 +40,7 @@ type workoutResponse struct {
 	CaloriesBurned int32                    `json:"calories_burned"`
 	CreatedBy      int32                    `json:"created_by"`
 	Published      bool                     `json:"published"`
+	ImageUrl       string                   `json:"image_url"`
 	CreatedAt      time.Time                `json:"created_at"`
 	Exercises      []workoutExerciseDetails `json:"exercises,omitempty"`
 }
@@ -80,6 +82,12 @@ func (server *Server) createWorkout(ctx *gin.Context) {
 		}
 	}
 
+	// Fallback image to avoid NOT NULL constraint issues.
+	imageURL := req.ImageUrl
+	if imageURL == "" {
+		imageURL = "https://via.placeholder.com/800x600.png?text=Workout"
+	}
+
 	exercises := make([]db.ExerciseInput, len(req.Exercises))
 	for i, ex := range req.Exercises {
 		exercises[i] = db.ExerciseInput{
@@ -105,6 +113,7 @@ func (server *Server) createWorkout(ctx *gin.Context) {
 		CreatedBy:      userID,
 		Published:      req.Published,
 		Exercises:      exercises,
+		ImageUrl:       imageURL,
 	}
 
 	workout, err := server.store.CreateWorkoutTx(ctx, arg)
@@ -122,6 +131,7 @@ func (server *Server) createWorkout(ctx *gin.Context) {
 		CaloriesBurned: workout.CaloriesBurned,
 		CreatedBy:      workout.CreatedBy,
 		Published:      workout.Published,
+		ImageUrl:       workout.ImageUrl,
 		CreatedAt:      time.Now(),
 	}
 
