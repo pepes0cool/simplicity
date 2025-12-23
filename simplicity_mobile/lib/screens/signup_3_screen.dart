@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:simplicity_mobile/gen/assets.gen.dart';
+import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/signup_4_screen.dart';
 import 'package:simplicity_mobile/widgets/signup_progress_bar.dart';
@@ -6,20 +9,18 @@ import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class Signup3Screen extends StatefulWidget {
-  final SignupData signupData;
-
-  const Signup3Screen({super.key, required this.signupData});
+  const Signup3Screen({super.key});
 
   @override
   State<Signup3Screen> createState() => _Signup3ScreenState();
 }
 
 class _Signup3ScreenState extends State<Signup3Screen> {
-  final List<_ActivityLevel> _levels = const [
+  final List<_ActivityLevel> _levels = [
     _ActivityLevel(
       title: 'Elite active',
       description: 'Intense daily training or athletics',
-      assetPath: 'assets/images/1_signup_3.png',
+      asset: Assets.images.a1Signup3,
       gradientColors: [
         Color(0xFFFF4E50),
         Color(0xFF240000),
@@ -28,7 +29,7 @@ class _Signup3ScreenState extends State<Signup3Screen> {
     _ActivityLevel(
       title: 'Very active',
       description: 'Frequent physical activity',
-      assetPath: 'assets/images/2_signup_3.png',
+      asset: Assets.images.a2Signup3,
       gradientColors: [
         Color(0xFFFF7038),
         Color(0xFF1E0A0A),
@@ -37,7 +38,7 @@ class _Signup3ScreenState extends State<Signup3Screen> {
     _ActivityLevel(
       title: 'Moderately active',
       description: 'Regular workouts with desk time',
-      assetPath: 'assets/images/3_signup_3.png',
+      asset: Assets.images.a3Signup3,
       gradientColors: [
         Color(0xFFFFA533),
         Color(0xFF1A0C05),
@@ -46,7 +47,7 @@ class _Signup3ScreenState extends State<Signup3Screen> {
     _ActivityLevel(
       title: 'Taking it easy',
       description: 'Light movement or recovery days',
-      assetPath: 'assets/images/4_signup_3.png',
+      asset: Assets.images.a4Signup3,
       gradientColors: [
         Color(0xFFFFC857),
         Color(0xFF1A1003),
@@ -60,7 +61,8 @@ class _Signup3ScreenState extends State<Signup3Screen> {
   void initState() {
     super.initState();
     StatusBarHelper.showTransparentForDuration();
-    _selectedIndex = _indexFromActiveType(widget.signupData.activeType);
+    _selectedIndex =
+        _indexFromActiveType(context.read<SignupCubit>().state.data.activeType);
   }
 
   @override
@@ -188,11 +190,13 @@ class _Signup3ScreenState extends State<Signup3Screen> {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Center(
-                child: Image.asset(
-                  level.assetPath,
+                child: level.asset.svg(
                   width: 40,
                   height: 40,
-                  color: Colors.white,
+                  colorFilter: const ColorFilter.mode(
+                    Colors.white,
+                    BlendMode.srcIn,
+                  ),
                 ),
               ),
             ),
@@ -266,10 +270,16 @@ class _Signup3ScreenState extends State<Signup3Screen> {
   }
 
   void _handleNext() {
-    final updated = widget.signupData
-        .copyWith(activeType: activeTypeFromIndex(_selectedIndex));
-    Navigator.of(context)
-        .push(softFadeSlideRoute(Signup4Screen(signupData: updated)));
+    final cubit = context.read<SignupCubit>();
+    cubit.setActiveType(activeTypeFromIndex(_selectedIndex));
+    Navigator.of(context).push(
+      softFadeSlideRoute(
+        BlocProvider.value(
+          value: cubit,
+          child: const Signup4Screen(),
+        ),
+      ),
+    );
   }
 
   int _indexFromActiveType(String? activeType) {
@@ -290,13 +300,13 @@ class _Signup3ScreenState extends State<Signup3Screen> {
 class _ActivityLevel {
   final String title;
   final String description;
-  final String assetPath;
+  final SvgGenImage asset;
   final List<Color> gradientColors;
 
   const _ActivityLevel({
     required this.title,
     required this.description,
-    required this.assetPath,
+    required this.asset,
     required this.gradientColors,
   });
 }

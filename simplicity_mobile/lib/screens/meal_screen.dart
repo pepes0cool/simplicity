@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/screens/recipe_screen.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 
@@ -19,7 +20,7 @@ class _MealScreenState extends State<MealScreen> {
       _MealCategory(
         title: 'Breakfast',
         totalKcal: '530 kcal',
-        icon: 'assets/images/meal/breakfast.png',
+        icon: Assets.images.meal.breakfast,
         meals: [
           _MealItem(
             name: 'Avocado Egg Toast',
@@ -27,7 +28,7 @@ class _MealScreenState extends State<MealScreen> {
             protein: '42g',
             carbs: '24g',
             fat: '9g',
-            image: 'assets/images/meal/avocado_egg_toast.png',
+            image: Assets.images.meal.avocadoEggToastPng,
           ),
           _MealItem(
             name: 'Banana Smoothie',
@@ -35,14 +36,14 @@ class _MealScreenState extends State<MealScreen> {
             protein: '26g',
             carbs: '18g',
             fat: '4g',
-            image: 'assets/images/meal/banana_smoothie.png',
+            image: Assets.images.meal.bananaSmoothiePng,
           ),
         ],
       ),
       _MealCategory(
         title: 'Lunch',
         totalKcal: '530 kcal',
-        icon: 'assets/images/meal/lunch.png',
+        icon: Assets.images.meal.lunch,
         meals: [
           _MealItem(
             name: 'Grill Chicken Salad',
@@ -50,14 +51,14 @@ class _MealScreenState extends State<MealScreen> {
             protein: '62g',
             carbs: '44g',
             fat: '14g',
-            image: 'assets/images/meal/grill_chicken_salad.png',
+            image: Assets.images.meal.grillChickenSaladPng,
           ),
         ],
       ),
       _MealCategory(
         title: 'Snack',
         totalKcal: '530 kcal',
-        icon: 'assets/images/meal/snack.png',
+        icon: Assets.images.meal.snack,
         meals: [
           _MealItem(
             name: 'Greek Yogurt Cup',
@@ -65,14 +66,14 @@ class _MealScreenState extends State<MealScreen> {
             protein: '22g',
             carbs: '14g',
             fat: '4g',
-            image: 'assets/images/meal/greek_yogurt_cup.png',
+            image: Assets.images.meal.greekYogurtCupPng,
           ),
         ],
       ),
       _MealCategory(
         title: 'Dinner',
         totalKcal: '530 kcal',
-        icon: 'assets/images/meal/dinner.png',
+        icon: Assets.images.meal.dinner,
         meals: [
           _MealItem(
             name: 'Garlic Shrimp Rice',
@@ -80,7 +81,7 @@ class _MealScreenState extends State<MealScreen> {
             protein: '62g',
             carbs: '44g',
             fat: '14g',
-            image: 'assets/images/meal/garlic_shrimp_rice.png',
+            image: Assets.images.meal.garlicShrimpRicePng,
           ),
         ],
       ),
@@ -138,11 +139,13 @@ class _MealScreenState extends State<MealScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Image.asset(
-                          'assets/images/meal/calories_food.png',
+                        Assets.images.meal.caloriesFood.svg(
                           width: 20,
                           height: 20,
-                          color: Colors.white,
+                          colorFilter: const ColorFilter.mode(
+                            Colors.white,
+                            BlendMode.srcIn,
+                          ),
                         ),
                         const SizedBox(width: 8),
                         const Text(
@@ -214,11 +217,7 @@ class _MealScreenState extends State<MealScreen> {
           const SizedBox(height: 16),
           Row(
             children: [
-              Image.asset(
-                'assets/images/meal/calories_red.png',
-                width: 18,
-                height: 18,
-              ),
+              Assets.images.meal.caloriesRed.svg(width: 18, height: 18),
               const SizedBox(width: 6),
               const Text(
                 'Calories',
@@ -326,30 +325,30 @@ class _MealScreenState extends State<MealScreen> {
           ),
           const SizedBox(height: 16),
           Row(
-            children: const [
+            children: [
               Expanded(
                 child: _MacroColumn(
-                  icon: 'assets/images/meal/calories_green.png',
+                  icon: Assets.images.meal.caloriesGreen,
                   label: 'Carbs',
                   value: '60/200g',
                   color: Color(0xFF66D167),
                   progress: 0.3,
                 ),
               ),
-              SizedBox(width: 12),
+              const SizedBox(width: 12),
               Expanded(
                 child: _MacroColumn(
-                  icon: 'assets/images/meal/Protein.png',
+                  icon: Assets.images.meal.protein,
                   label: 'Protein',
                   value: '13/150g',
                   color: Color(0xFFF9C74F),
                   progress: 0.4,
                 ),
               ),
-              SizedBox(width: 12),
+              const SizedBox(width: 12),
               Expanded(
                 child: _MacroColumn(
-                  icon: 'assets/images/meal/Fat.png',
+                  icon: Assets.images.meal.fat,
                   label: 'Fat',
                   value: '20/60g',
                   color: Color(0xFF4DA1FF),
@@ -365,7 +364,7 @@ class _MealScreenState extends State<MealScreen> {
 }
 
 class _MacroColumn extends StatelessWidget {
-  final String icon;
+  final SvgGenImage icon;
   final String label;
   final String value;
   final double progress;
@@ -386,7 +385,7 @@ class _MacroColumn extends StatelessWidget {
       children: [
         Row(
           children: [
-            Image.asset(icon, width: 18, height: 18),
+            icon.svg(width: 18, height: 18),
             const SizedBox(width: 6),
             Text(
               label,
@@ -449,11 +448,13 @@ class _MealCategoryCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 children: [
-                  Image.asset(
-                    category.icon,
+                  category.icon.svg(
                     width: 28,
                     height: 28,
-                    color: Colors.white,
+                    colorFilter: const ColorFilter.mode(
+                      Colors.white,
+                      BlendMode.srcIn,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -483,11 +484,13 @@ class _MealCategoryCard extends StatelessWidget {
                   AnimatedRotation(
                     turns: category.isExpanded ? 0.0 : 0.5,
                     duration: const Duration(milliseconds: 200),
-                    child: Image.asset(
-                      'assets/images/meal/arrow.png',
+                    child: Assets.images.meal.arrow.svg(
                       width: 18,
                       height: 18,
-                      color: Colors.white,
+                      colorFilter: const ColorFilter.mode(
+                        Colors.white,
+                        BlendMode.srcIn,
+                      ),
                     ),
                   ),
                 ],
@@ -513,8 +516,7 @@ class _MealCategoryCard extends StatelessWidget {
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(28),
-                        child: Image.asset(
-                          meal.image,
+                        child: meal.image.image(
                           width: 56,
                           height: 56,
                           fit: BoxFit.cover,
@@ -539,19 +541,19 @@ class _MealCategoryCard extends StatelessWidget {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 _MealStat(
-                                  icon: 'assets/images/meal/calories_red.png',
+                                  icon: Assets.images.meal.caloriesRed,
                                   value: meal.calories,
                                 ),
                                 _MealStat(
-                                  icon: 'assets/images/meal/Protein.png',
+                                  icon: Assets.images.meal.protein,
                                   value: meal.protein,
                                 ),
                                 _MealStat(
-                                  icon: 'assets/images/meal/calories_green.png',
+                                  icon: Assets.images.meal.caloriesGreen,
                                   value: meal.carbs,
                                 ),
                                 _MealStat(
-                                  icon: 'assets/images/meal/Fat.png',
+                                  icon: Assets.images.meal.fat,
                                   value: meal.fat,
                                 ),
                               ],
@@ -571,7 +573,7 @@ class _MealCategoryCard extends StatelessWidget {
 }
 
 class _MealStat extends StatelessWidget {
-  final String icon;
+  final SvgGenImage icon;
   final String value;
 
   const _MealStat({required this.icon, required this.value});
@@ -580,7 +582,7 @@ class _MealStat extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Image.asset(icon, width: 16, height: 16),
+        icon.svg(width: 16, height: 16),
         const SizedBox(width: 4),
         Text(
           value,
@@ -598,7 +600,7 @@ class _MealStat extends StatelessWidget {
 class _MealCategory {
   final String title;
   final String totalKcal;
-  final String icon;
+  final SvgGenImage icon;
   final List<_MealItem> meals;
   bool isExpanded;
 
@@ -617,7 +619,7 @@ class _MealItem {
   final String protein;
   final String carbs;
   final String fat;
-  final String image;
+  final AssetGenImage image;
 
   const _MealItem({
     required this.name,

@@ -1,7 +1,9 @@
+import 'package:simplicity_mobile/gen/assets.gen.dart';
+
 class RecipeItem {
   final String name;
   final String category;
-  final String image;
+  final AssetGenImage image;
   final String calories;
   final String protein;
   final String carbs;

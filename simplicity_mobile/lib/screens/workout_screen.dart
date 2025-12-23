@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 
@@ -54,16 +55,16 @@ class _WorkoutCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: Image.asset(
-                'assets/images/workout_list.png',
-                fit: BoxFit.cover,
-              ),
-            ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Image.asset(
+                    'assets/images/workout_list.png',
+                    fit: BoxFit.cover,
+                  ),
+                ),
             Positioned(
               left: 12,
               right: 12,

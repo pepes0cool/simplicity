@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/screens/onboarding2_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -17,12 +19,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   Timer? _navigationTimer;
   late final AnimationController _controller;
   late final Animation<double> _animation;
-  final List<String> _onboardingAssets = const [
-    'assets/images/1_onboarding_2.png',
-    'assets/images/2_onboarding_2.png',
-    'assets/images/3_onboarding_2.png',
-  ];
-  bool _imagesPrecached = false;
 
   @override
   void initState() {
@@ -62,16 +58,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         );
       });
     });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_imagesPrecached) return;
-    for (final path in _onboardingAssets) {
-      precacheImage(AssetImage(path), context);
-    }
-    _imagesPrecached = true;
   }
 
   void _handleTap(TapDownDetails details) {
@@ -135,17 +121,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Image.asset(
-                  'assets/images/logo.png',
+                Assets.images.logo.svg(
                   width: 36,
                   height: 36,
-                  errorBuilder: (context, error, stackTrace) {
-                    return const Icon(
-                      Icons.fitness_center,
-                      size: 36,
-                      color: Colors.white,
-                    );
-                  },
+                  colorFilter: const ColorFilter.mode(
+                    Colors.white,
+                    BlendMode.srcIn,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 const Text(

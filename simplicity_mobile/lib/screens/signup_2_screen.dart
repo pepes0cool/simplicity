@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/signup_3_screen.dart';
 import 'package:simplicity_mobile/widgets/signup_progress_bar.dart';
-import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/widgets/animated_input_field.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class Signup2Screen extends StatefulWidget {
-  final SignupData signupData;
-
-  const Signup2Screen({super.key, required this.signupData});
+  const Signup2Screen({super.key});
 
   @override
   State<Signup2Screen> createState() => _Signup2ScreenState();
@@ -24,18 +23,9 @@ class _Signup2ScreenState extends State<Signup2Screen> {
   final TextEditingController _heightController = TextEditingController();
   final TextEditingController _genderController = TextEditingController();
   final TextEditingController _goalsController = TextEditingController();
-  final RegExp _nameRegex = RegExp(r'^[A-Za-z]+$');
   String? _selectedGender;
   List<String> _selectedGoals = [];
   DateTime? _selectedBirthday;
-
-  String? _firstNameError;
-  String? _lastNameError;
-  String? _genderError;
-  String? _birthdayError;
-  String? _weightError;
-  String? _heightError;
-  String? _goalError;
 
   static const TextStyle _bigTitleStyle = TextStyle(
     fontFamily: 'Barlow',
@@ -59,66 +49,50 @@ class _Signup2ScreenState extends State<Signup2Screen> {
   void initState() {
     super.initState();
     StatusBarHelper.showTransparentForDuration();
-    _firstNameController.text = widget.signupData.firstName ?? '';
-    _lastNameController.text = widget.signupData.lastName ?? '';
+    final data = context.read<SignupCubit>().state.data;
+    _firstNameController.text = data.firstName ?? '';
+    _lastNameController.text = data.lastName ?? '';
+    _selectedGender = data.gender;
+    if (_selectedGender != null) {
+      _genderController.text = _selectedGender!;
+    }
+    _selectedBirthday = data.dateOfBirth;
+    if (_selectedBirthday != null) {
+      _birthdayController.text =
+          '${_selectedBirthday!.day.toString().padLeft(2, '0')}/${_selectedBirthday!.month.toString().padLeft(2, '0')}/${_selectedBirthday!.year}';
+    }
+    if (data.weightKg != null) {
+      _weightController.text = data.weightKg!.toString();
+    }
+    if (data.heightCm != null) {
+      _heightController.text = data.heightCm!.toString();
+    }
+    _selectedGoals = List<String>.from(data.goals);
+    _goalsController.text = _selectedGoals.join(', ');
   }
 
   void _handleNext() {
-    final firstName = _firstNameController.text.trim();
-    final lastName = _lastNameController.text.trim();
-    final weight = double.tryParse(_weightController.text.trim());
-    final height = double.tryParse(_heightController.text.trim());
-
-    setState(() {
-      _firstNameError = firstName.isEmpty
-          ? 'First name is required'
-          : (_nameRegex.hasMatch(firstName)
-              ? null
-              : 'Use letters only, no spaces or symbols.');
-      _lastNameError = lastName.isEmpty
-          ? 'Last name is required'
-          : (_nameRegex.hasMatch(lastName)
-              ? null
-              : 'Use letters only, no spaces or symbols.');
-      _genderError = _selectedGender == null ? 'Please choose gender' : null;
-      _birthdayError =
-          _selectedBirthday == null ? 'Please pick your birthday' : null;
-      _weightError = weight == null
-          ? 'Weight is required'
-          : (weight < 30 || weight > 300
-              ? 'Enter weight between 30-300 kg'
-              : null);
-      _heightError = height == null
-          ? 'Height is required'
-          : (height < 120 || height > 250
-              ? 'Enter height between 120-250 cm'
-              : null);
-      _goalError =
-          _selectedGoals.isEmpty ? 'Please choose at least one goal' : null;
-    });
-
-    if (_firstNameError != null ||
-        _lastNameError != null ||
-        _genderError != null ||
-        _birthdayError != null ||
-        _weightError != null ||
-        _heightError != null ||
-        _goalError != null) {
-      return;
-    }
-
-    final updated = widget.signupData.copyWith(
-      firstName: firstName,
-      lastName: lastName,
+    final cubit = context.read<SignupCubit>();
+    final isValid = cubit.saveBodyProfile(
+      firstName: _firstNameController.text,
+      lastName: _lastNameController.text,
       gender: _selectedGender,
-      dateOfBirth: _selectedBirthday,
-      weightKg: weight,
-      heightCm: height,
+      birthday: _selectedBirthday,
+      weightText: _weightController.text,
+      heightText: _heightController.text,
       goals: _selectedGoals,
     );
 
-    Navigator.of(context)
-        .push(softFadeSlideRoute(Signup3Screen(signupData: updated)));
+    if (!isValid) return;
+
+    Navigator.of(context).push(
+      softFadeSlideRoute(
+        BlocProvider.value(
+          value: cubit,
+          child: const Signup3Screen(),
+        ),
+      ),
+    );
   }
 
   @override
@@ -219,121 +193,160 @@ class _Signup2ScreenState extends State<Signup2Screen> {
   Widget _buildProgressIndicator() => const SizedBox.shrink();
 
   Widget _buildNameFields() {
-    return Row(
-      children: [
-        Expanded(
-          child: AnimatedInputField(
-            controller: _firstNameController,
-            label: 'First Name',
-            keyboardType: TextInputType.name,
-            textInputAction: TextInputAction.next,
-            errorText: _firstNameError,
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))],
-            onChanged: (_) {
-              if (_firstNameError != null) {
-                setState(() => _firstNameError = null);
-              }
-            },
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: AnimatedInputField(
-            controller: _lastNameController,
-            label: 'Last Name',
-            keyboardType: TextInputType.name,
-            textInputAction: TextInputAction.next,
-            errorText: _lastNameError,
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))],
-            onChanged: (_) {
-              if (_lastNameError != null) {
-                setState(() => _lastNameError = null);
-              }
-            },
-          ),
-        ),
-      ],
+    return BlocBuilder<SignupCubit, SignupState>(
+      buildWhen: (previous, current) =>
+          previous.firstNameError != current.firstNameError ||
+          previous.lastNameError != current.lastNameError,
+      builder: (context, state) {
+        return Row(
+          children: [
+            Expanded(
+              child: AnimatedInputField(
+                controller: _firstNameController,
+                label: 'First Name',
+                keyboardType: TextInputType.name,
+                textInputAction: TextInputAction.next,
+                errorText: state.firstNameError,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))
+                ],
+                onChanged: (_) {
+                  if (state.firstNameError != null) {
+                    context.read<SignupCubit>().clearBodyErrors();
+                  }
+                },
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: AnimatedInputField(
+                controller: _lastNameController,
+                label: 'Last Name',
+                keyboardType: TextInputType.name,
+                textInputAction: TextInputAction.next,
+                errorText: state.lastNameError,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))
+                ],
+                onChanged: (_) {
+                  if (state.lastNameError != null) {
+                    context.read<SignupCubit>().clearBodyErrors();
+                  }
+                },
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
   Widget _buildGenderField() {
-    return AnimatedInputField(
-      controller: _genderController,
-      label: 'Gender',
-      readOnly: true,
-      errorText: _genderError,
-      onTap: () => _showGenderPicker(),
-      suffix: const Icon(
-        Icons.keyboard_arrow_down,
-        color: Colors.white,
-        size: 22,
-      ),
+    return BlocBuilder<SignupCubit, SignupState>(
+      buildWhen: (previous, current) => previous.genderError != current.genderError,
+      builder: (context, state) {
+        return AnimatedInputField(
+          controller: _genderController,
+          label: 'Gender',
+          readOnly: true,
+          errorText: state.genderError,
+          onTap: () => _showGenderPicker(),
+          suffix: const Icon(
+            Icons.keyboard_arrow_down,
+            color: Colors.white,
+            size: 22,
+          ),
+        );
+      },
     );
   }
 
   Widget _buildBirthdayField() {
-    return AnimatedInputField(
-      controller: _birthdayController,
-      label: 'Birthday',
-      readOnly: true,
-      errorText: _birthdayError,
-      onTap: () => _selectBirthday(),
-      suffix: const Icon(
-        Icons.calendar_month,
-        color: Colors.white,
-        size: 20,
-      ),
+    return BlocBuilder<SignupCubit, SignupState>(
+      buildWhen: (previous, current) =>
+          previous.birthdayError != current.birthdayError,
+      builder: (context, state) {
+        return AnimatedInputField(
+          controller: _birthdayController,
+          label: 'Birthday',
+          readOnly: true,
+          errorText: state.birthdayError,
+          onTap: () => _selectBirthday(),
+          suffix: const Icon(
+            Icons.calendar_month,
+            color: Colors.white,
+            size: 20,
+          ),
+        );
+      },
     );
   }
 
   Widget _buildWeightField() {
-    return AnimatedInputField(
-      controller: _weightController,
-      label: 'Weight',
-      keyboardType: TextInputType.number,
-      errorText: _weightError,
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-      ],
-      onChanged: (_) {
-        if (_weightError != null) {
-          setState(() => _weightError = null);
-        }
+    return BlocBuilder<SignupCubit, SignupState>(
+      buildWhen: (previous, current) =>
+          previous.weightError != current.weightError,
+      builder: (context, state) {
+        return AnimatedInputField(
+          controller: _weightController,
+          label: 'Weight',
+          keyboardType: TextInputType.number,
+          errorText: state.weightError,
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+          ],
+          onChanged: (_) {
+            if (state.weightError != null) {
+              context.read<SignupCubit>().clearBodyErrors();
+            }
+          },
+          trailingText: 'Kg',
+        );
       },
-      trailingText: 'Kg',
     );
   }
 
   Widget _buildHeightField() {
-    return AnimatedInputField(
-      controller: _heightController,
-      label: 'Height',
-      keyboardType: TextInputType.number,
-      errorText: _heightError,
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-      ],
-      onChanged: (_) {
-        if (_heightError != null) {
-          setState(() => _heightError = null);
-        }
+    return BlocBuilder<SignupCubit, SignupState>(
+      buildWhen: (previous, current) =>
+          previous.heightError != current.heightError,
+      builder: (context, state) {
+        return AnimatedInputField(
+          controller: _heightController,
+          label: 'Height',
+          keyboardType: TextInputType.number,
+          errorText: state.heightError,
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+          ],
+          onChanged: (_) {
+            if (state.heightError != null) {
+              context.read<SignupCubit>().clearBodyErrors();
+            }
+          },
+          trailingText: 'Cm',
+        );
       },
-      trailingText: 'Cm',
     );
   }
 
   Widget _buildGoalsField() {
-    return AnimatedInputField(
-      controller: _goalsController,
-      label: 'Choose your goals (up to 2)',
-      readOnly: true,
-      errorText: _goalError,
-      onTap: () => _showGoalsPicker(),
-      suffix: const Icon(
-        Icons.keyboard_arrow_down,
-        color: Colors.white,
-        size: 22,
-      ),
+    return BlocBuilder<SignupCubit, SignupState>(
+      buildWhen: (previous, current) => previous.goalError != current.goalError,
+      builder: (context, state) {
+        return AnimatedInputField(
+          controller: _goalsController,
+          label: 'Choose your goals (up to 2)',
+          readOnly: true,
+          errorText: state.goalError,
+          onTap: () => _showGoalsPicker(),
+          suffix: const Icon(
+            Icons.keyboard_arrow_down,
+            color: Colors.white,
+            size: 22,
+          ),
+        );
+      },
     );
   }
 
@@ -422,9 +435,9 @@ class _Signup2ScreenState extends State<Signup2Screen> {
       onTap: () {
         setState(() {
           _selectedGender = gender;
-          _genderError = null;
           _genderController.text = gender;
         });
+        context.read<SignupCubit>().clearBodyErrors();
         Navigator.pop(context);
       },
     );
@@ -454,10 +467,10 @@ class _Signup2ScreenState extends State<Signup2Screen> {
     if (picked != null) {
       setState(() {
         _selectedBirthday = picked;
-        _birthdayError = null;
         _birthdayController.text =
             '${picked.day.toString().padLeft(2, '0')}/${picked.month.toString().padLeft(2, '0')}/${picked.year}';
       });
+      context.read<SignupCubit>().clearBodyErrors();
     }
   }
 
@@ -520,7 +533,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                             _selectedGoals.remove(goal);
                           }
                           if (_selectedGoals.isNotEmpty) {
-                            _goalError = null;
+                            context.read<SignupCubit>().clearBodyErrors();
                           }
                           _goalsController.text = _selectedGoals.join(', ');
                         });

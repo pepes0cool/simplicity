@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/recipe_item.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
+import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
 
 class RecipeDetailScreen extends StatelessWidget {
   final RecipeItem recipe;
@@ -19,8 +21,7 @@ class RecipeDetailScreen extends StatelessWidget {
             Expanded(
               child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -36,9 +37,9 @@ class RecipeDetailScreen extends StatelessWidget {
           ],
         ),
       ),
-      bottomNavigationBar: _BottomNavBar(
+      bottomNavigationBar: AppBottomNav(
         currentIndex: 2,
-        onItemSelected: (index) {
+        onChanged: (index) {
           Navigator.of(context).pushAndRemoveUntil(
             softFadeSlideRoute(DashboardScreen(initialIndex: index)),
             (route) => false,
@@ -67,8 +68,7 @@ class RecipeDetailScreen extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: GestureDetector(
                   onTap: () => Navigator.pop(context),
-                  child:
-                      const Icon(Icons.arrow_back_ios_new, color: Colors.white),
+                  child: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
                 ),
               ),
               Text(
@@ -93,10 +93,7 @@ class RecipeDetailScreen extends StatelessWidget {
                 border: Border.all(color: Colors.white12, width: 2),
               ),
               child: ClipOval(
-                child: Image.asset(
-                  recipe.image,
-                  fit: BoxFit.cover,
-                ),
+                child: recipe.image.image(fit: BoxFit.cover),
               ),
             ),
           ),
@@ -108,25 +105,25 @@ class RecipeDetailScreen extends StatelessWidget {
   Widget _buildMacroRow() {
     final tiles = [
       _MacroTile(
-        icon: 'assets/images/meal/calories_red.png',
+        icon: Assets.images.meal.caloriesRed,
         label: 'Calories',
         value: recipe.calories,
         color: const Color(0xFFDD0426),
       ),
       _MacroTile(
-        icon: 'assets/images/meal/calories_green.png',
+        icon: Assets.images.meal.caloriesGreen,
         label: 'Carbs',
         value: recipe.carbs,
         color: const Color(0xFF66D167),
       ),
       _MacroTile(
-        icon: 'assets/images/meal/Protein.png',
+        icon: Assets.images.meal.protein,
         label: 'Protein',
         value: recipe.protein,
         color: const Color(0xFFF9C74F),
       ),
       _MacroTile(
-        icon: 'assets/images/meal/Fat.png',
+        icon: Assets.images.meal.fat,
         label: 'Fat',
         value: recipe.fat,
         color: const Color(0xFF4DA1FF),
@@ -140,12 +137,7 @@ class RecipeDetailScreen extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: tiles
-              .map(
-                (tile) => SizedBox(
-                  width: itemWidth,
-                  child: tile,
-                ),
-              )
+              .map((tile) => SizedBox(width: itemWidth, child: tile))
               .toList(),
         );
       },
@@ -221,7 +213,7 @@ class RecipeDetailScreen extends StatelessWidget {
 }
 
 class _MacroTile extends StatelessWidget {
-  final String icon;
+  final SvgGenImage icon;
   final String label;
   final String value;
   final Color color;
@@ -246,7 +238,7 @@ class _MacroTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              Image.asset(icon, width: 16, height: 16),
+              icon.svg(width: 16, height: 16),
               const SizedBox(width: 6),
               Text(
                 label,
@@ -273,97 +265,4 @@ class _MacroTile extends StatelessWidget {
       ),
     );
   }
-}
-
-class _BottomNavBar extends StatelessWidget {
-  final int currentIndex;
-  final ValueChanged<int> onItemSelected;
-
-  const _BottomNavBar({
-    required this.currentIndex,
-    required this.onItemSelected,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final items = [
-      _BottomItem(
-        label: 'Home',
-        activeAsset: 'assets/images/home/red.png',
-        inactiveAsset: 'assets/images/home/white.png',
-      ),
-      _BottomItem(
-        label: 'Workouts',
-        activeAsset: 'assets/images/workout/red.png',
-        inactiveAsset: 'assets/images/workout/white.png',
-      ),
-      _BottomItem(
-        label: 'Meal plans',
-        activeAsset: 'assets/images/meal/red.png',
-        inactiveAsset: 'assets/images/meal/white.png',
-      ),
-      _BottomItem(
-        label: 'Community',
-        activeAsset: 'assets/images/community/red.png',
-        inactiveAsset: 'assets/images/community/white.png',
-      ),
-      _BottomItem(
-        label: 'Profile',
-        activeAsset: 'assets/images/profile/red.png',
-        inactiveAsset: 'assets/images/profile/white.png',
-      ),
-    ];
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF141619),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Row(
-        children: List.generate(items.length, (index) {
-          final item = items[index];
-          final active = index == currentIndex;
-          return Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onItemSelected(index),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Image.asset(
-                    active ? item.activeAsset : item.inactiveAsset,
-                    width: 24,
-                    height: 24,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    item.label,
-                    style: TextStyle(
-                      fontFamily: 'Barlow',
-                      fontSize: 12,
-                      color: active ? const Color(0xFFDD0426) : Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
-      ),
-    );
-  }
-}
-
-class _BottomItem {
-  final String label;
-  final String activeAsset;
-  final String inactiveAsset;
-
-  const _BottomItem({
-    required this.label,
-    required this.activeAsset,
-    required this.inactiveAsset,
-  });
 }

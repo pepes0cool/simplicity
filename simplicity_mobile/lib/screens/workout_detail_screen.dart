@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
 import 'package:simplicity_mobile/screens/workout_exercise_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
@@ -172,8 +173,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                 color: const Color(0xFF26282B),
               ),
               child: Center(
-                child: Image.asset(
-                  'assets/images/workout/detail.png',
+                child: Assets.images.workout.detail.image(
                   width: 18,
                   height: 18,
                   color: Colors.white,
@@ -304,16 +304,13 @@ class _WorkoutCard extends StatelessWidget {
                           Image.network(
                             imageUrl,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Image.asset(
-                              'assets/images/workout/workout.png',
-                              fit: BoxFit.cover,
-                            ),
+                            errorBuilder: (_, __, ___) =>
+                                Assets.images.workout.workout
+                                    .svg(fit: BoxFit.cover),
                           )
                         else
-                          Image.asset(
-                            'assets/images/workout/workout.png',
-                            fit: BoxFit.cover,
-                          ),
+                          Assets.images.workout.workout
+                              .svg(fit: BoxFit.cover),
                         Container(
                           decoration: const BoxDecoration(
                             gradient: LinearGradient(
@@ -340,8 +337,7 @@ class _WorkoutCard extends StatelessWidget {
                         color: Colors.white70,
                       ),
                       child: Center(
-                        child: Image.asset(
-                          'assets/images/workout/play.png',
+                        child: Assets.images.workout.play.image(
                           width: 20,
                           height: 20,
                           color: const Color(0xFF111315),
@@ -382,15 +378,15 @@ class _WorkoutCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       _InfoPill(
-                        asset: 'assets/images/workout/duration.png',
+                        asset: Assets.images.workout.duration,
                         label: _displayValue(exercise.level, 'Level'),
                       ),
                       _InfoPill(
-                        asset: 'assets/images/workout/human.png',
+                        asset: Assets.images.workout.human,
                         label: _displayValue(exercise.category, 'Category'),
                       ),
                       _InfoPill(
-                        asset: 'assets/images/workout/calories.png',
+                        asset: Assets.images.workout.calories,
                         label: _displayValue(exercise.equipment, 'Equipment'),
                       ),
                     ],
@@ -411,7 +407,7 @@ class _WorkoutCard extends StatelessWidget {
 }
 
 class _InfoPill extends StatelessWidget {
-  final String asset;
+  final SvgGenImage asset;
   final String label;
 
   const _InfoPill({
@@ -423,11 +419,13 @@ class _InfoPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Image.asset(
-          asset,
+        asset.svg(
           width: 16,
           height: 16,
-          color: Colors.white,
+          colorFilter: const ColorFilter.mode(
+            Colors.white,
+            BlendMode.srcIn,
+          ),
         ),
         const SizedBox(width: 4),
         Text(

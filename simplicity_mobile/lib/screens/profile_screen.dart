@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:simplicity_mobile/gen/assets.gen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -107,7 +108,7 @@ class ProfileScreen extends StatelessWidget {
         ),
         CircleAvatar(
           radius: size / 2,
-          backgroundImage: const AssetImage('assets/images/avatar.png'),
+          backgroundImage: AssetImage(Assets.images.avatar.path),
           backgroundColor: const Color(0xFF2C2C2C),
         ),
       ],

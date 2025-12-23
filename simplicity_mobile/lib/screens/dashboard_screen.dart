@@ -4,6 +4,7 @@ import 'package:simplicity_mobile/screens/meal_screen.dart';
 import 'package:simplicity_mobile/screens/home_screen.dart';
 import 'package:simplicity_mobile/screens/profile_screen.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
+import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
 
 class DashboardScreen extends StatefulWidget {
   final int initialIndex;
@@ -19,37 +20,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _NavDestination(
       label: 'Home',
       headerTitle: 'DASHBOARD',
-      activeAsset: 'assets/images/home/red.png',
-      inactiveAsset: 'assets/images/home/white.png',
       builder: (context) => const HomeScreen(),
       showHeader: false,
     ),
     _NavDestination(
       label: 'Workouts',
       headerTitle: 'WORKOUT LIST',
-      activeAsset: 'assets/images/workout/red.png',
-      inactiveAsset: 'assets/images/workout/white.png',
       builder: (context) => const WorkoutScreen(),
     ),
     _NavDestination(
       label: 'Meal plans',
       headerTitle: 'MEAL PLANS',
-      activeAsset: 'assets/images/meal/red.png',
-      inactiveAsset: 'assets/images/meal/white.png',
       builder: (context) => const MealScreen(),
     ),
     _NavDestination(
       label: 'Community',
       headerTitle: 'COMMUNITY',
-      activeAsset: 'assets/images/community/red.png',
-      inactiveAsset: 'assets/images/community/white.png',
       builder: (context) => const _PlaceholderTab(label: 'Community'),
     ),
     _NavDestination(
       label: 'Profile',
       headerTitle: 'PROFILE',
-      activeAsset: 'assets/images/profile/red.png',
-      inactiveAsset: 'assets/images/profile/white.png',
       builder: (context) => const ProfileScreen(),
       showHeader: false,
     ),
@@ -95,47 +86,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             )
           : current.builder(context),
-      bottomNavigationBar: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: const Color(0xFF141619),
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Row(
-            children: List.generate(_destinations.length, (index) {
-              final destination = _destinations[index];
-              final isActive = index == _currentIndex;
-              return Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() => _currentIndex = index),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Image.asset(
-                        isActive ? destination.activeAsset : destination.inactiveAsset,
-                        width: 26,
-                        height: 26,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        destination.label,
-                        style: TextStyle(
-                          fontFamily: 'Barlow',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: isActive ? const Color(0xFFDD0426) : Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-          ),
-        ),
+      bottomNavigationBar: AppBottomNav(
+        currentIndex: _currentIndex,
+        onChanged: (index) => setState(() => _currentIndex = index),
       ),
     );
   }
@@ -144,16 +97,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
 class _NavDestination {
   final String label;
   final String headerTitle;
-  final String activeAsset;
-  final String inactiveAsset;
   final WidgetBuilder builder;
   final bool showHeader;
 
   const _NavDestination({
     required this.label,
     required this.headerTitle,
-    required this.activeAsset,
-    required this.inactiveAsset,
     required this.builder,
     this.showHeader = true,
   });

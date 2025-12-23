@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/recipe_item.dart';
 import 'package:simplicity_mobile/screens/recipe_detail_screen.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
@@ -24,7 +25,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
       RecipeItem(
         name: 'Avocado Egg Toast',
         category: 'Breakfast',
-        image: 'assets/images/meal/avocado_egg_toast.png',
+        image: Assets.images.meal.avocadoEggToastPng,
         ingredients: const [
           '1 slice whole-grain bread',
           '1/2 avocado',
@@ -35,7 +36,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
       RecipeItem(
         name: 'Mushroom Light Salad',
         category: 'Lunch',
-        image: 'assets/images/meal/mushroom_light _salad.png',
+        image: Assets.images.meal.mushroomLightSaladPng,
         ingredients: const [
           'Sautéed mushrooms',
           'Fresh greens',
@@ -46,7 +47,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
       RecipeItem(
         name: 'Fruit Mixed Salad',
         category: 'Snack',
-        image: 'assets/images/meal/fruit_mixed_salad.png',
+        image: Assets.images.meal.fruitMixedSaladPng,
         ingredients: const [
           'Mixed berries',
           'Kiwi slices',
@@ -56,7 +57,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
       RecipeItem(
         name: 'Strawberry Detox Smoothie',
         category: 'Breakfast',
-        image: 'assets/images/meal/strawberry_detox.png',
+        image: Assets.images.meal.strawberryDetoxPng,
         ingredients: const [
           'Strawberries',
           'Banana',
@@ -67,37 +68,37 @@ class _RecipeScreenState extends State<RecipeScreen> {
       RecipeItem(
         name: 'Protein Oat Bowl',
         category: 'Breakfast',
-        image: 'assets/images/meal/protein_oat_bowl.png',
+        image: Assets.images.meal.proteinOatBowlPng,
       ),
       RecipeItem(
         name: 'Chickpea Green Bean Rice',
         category: 'Lunch',
-        image: 'assets/images/meal/chickpea_fresh_salad.png',
+        image: Assets.images.meal.chickpeaFreshSaladPng,
       ),
       RecipeItem(
         name: 'Turkey Quinoa Salad',
         category: 'Dinner',
-        image: 'assets/images/meal/turkey_quinn.png',
+        image: Assets.images.meal.turkeyQuinnPng,
       ),
       RecipeItem(
         name: 'Tuna Brown Rice',
         category: 'Dinner',
-        image: 'assets/images/meal/tuna_brown_rice.png',
+        image: Assets.images.meal.tunaBrownRicePng,
       ),
       RecipeItem(
         name: 'Chickpea Fresh Salad',
         category: 'Lunch',
-        image: 'assets/images/meal/chickpea_fresh_salad.png',
+        image: Assets.images.meal.chickpeaFreshSaladPng,
       ),
       RecipeItem(
         name: 'Greek Yogurt Cup',
         category: 'Snack',
-        image: 'assets/images/meal/greek_yogurt_cup.png',
+        image: Assets.images.meal.greekYogurtCupPng,
       ),
       RecipeItem(
         name: 'Garlic Shrimp Rice',
         category: 'Dinner',
-        image: 'assets/images/meal/garlic_shrimp_rice.png',
+        image: Assets.images.meal.garlicShrimpRicePng,
       ),
     ];
   }
@@ -300,17 +301,16 @@ class _RecipeCard extends StatelessWidget {
         color: const Color(0xFF1B1D1F),
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(32),
-            child: Image.asset(
-              recipe.image,
-              width: 64,
-              height: 64,
-              fit: BoxFit.cover,
-            ),
-          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(32),
+                child: recipe.image.image(
+                  width: 64,
+                  height: 64,
+                  fit: BoxFit.cover,
+                ),
+              ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -330,19 +330,19 @@ class _RecipeCard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     _RecipeStat(
-                      icon: 'assets/images/meal/calories_red.png',
+                      icon: Assets.images.meal.caloriesRed,
                       label: recipe.calories,
                     ),
                     _RecipeStat(
-                      icon: 'assets/images/meal/Protein.png',
+                      icon: Assets.images.meal.protein,
                       label: recipe.protein,
                     ),
                     _RecipeStat(
-                      icon: 'assets/images/meal/calories_green.png',
+                      icon: Assets.images.meal.caloriesGreen,
                       label: recipe.carbs,
                     ),
                     _RecipeStat(
-                      icon: 'assets/images/meal/Fat.png',
+                      icon: Assets.images.meal.fat,
                       label: recipe.fat,
                     ),
                   ],
@@ -357,7 +357,7 @@ class _RecipeCard extends StatelessWidget {
 }
 
 class _RecipeStat extends StatelessWidget {
-  final String icon;
+  final SvgGenImage icon;
   final String label;
 
   const _RecipeStat({required this.icon, required this.label});
@@ -366,7 +366,7 @@ class _RecipeStat extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Image.asset(icon, width: 16, height: 16),
+        icon.svg(width: 16, height: 16),
         const SizedBox(width: 4),
         Text(
           label,

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/signup_2_screen.dart';
 import 'package:simplicity_mobile/widgets/signup_progress_bar.dart';
-import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/animated_input_field.dart';
 
@@ -22,19 +23,6 @@ class _Signup1ScreenState extends State<Signup1Screen> {
   final TextEditingController _confirmPasswordController = TextEditingController();
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
-  final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-  final RegExp _nameRegex = RegExp(r'^[A-Za-z]+$');
-  final RegExp _letters = RegExp(r'[A-Za-z]');
-  final RegExp _numbers = RegExp(r'[0-9]');
-  final RegExp _special = RegExp(r'[!@#\$%^&*(),.?":{}|<>]');
-  String? _firstNameError;
-  String? _lastNameError;
-  String? _emailError;
-  String? _passwordError;
-  String? _confirmError;
-  bool _hasLetter = false;
-  bool _hasNumber = false;
-  bool _hasSpecial = false;
 
   static const TextStyle _bigTitleStyle = TextStyle(
     fontFamily: 'Barlow',
@@ -57,6 +45,11 @@ class _Signup1ScreenState extends State<Signup1Screen> {
   void initState() {
     super.initState();
     StatusBarHelper.showTransparentForDuration();
+    final data = context.read<SignupCubit>().state.data;
+    _firstNameController.text = data.firstName ?? '';
+    _lastNameController.text = data.lastName ?? '';
+    _emailController.text = data.email;
+    _passwordController.text = data.password;
   }
 
   @override
@@ -149,114 +142,157 @@ class _Signup1ScreenState extends State<Signup1Screen> {
   }
 
   Widget _buildNameFields() {
-    return Row(
-      children: [
-        Expanded(
-          child: AnimatedInputField(
-            controller: _firstNameController,
-            label: 'First name',
-            keyboardType: TextInputType.name,
-            textInputAction: TextInputAction.next,
-            errorText: _firstNameError,
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))],
-            onChanged: (_) {
-              if (_firstNameError != null) setState(() => _firstNameError = null);
-            },
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: AnimatedInputField(
-            controller: _lastNameController,
-            label: 'Last name',
-            keyboardType: TextInputType.name,
-            textInputAction: TextInputAction.next,
-            errorText: _lastNameError,
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))],
-            onChanged: (_) {
-              if (_lastNameError != null) setState(() => _lastNameError = null);
-            },
-          ),
-        ),
-      ],
+    return BlocBuilder<SignupCubit, SignupState>(
+      buildWhen: (previous, current) =>
+          previous.firstNameError != current.firstNameError ||
+          previous.lastNameError != current.lastNameError,
+      builder: (context, state) {
+        return Row(
+          children: [
+            Expanded(
+              child: AnimatedInputField(
+                controller: _firstNameController,
+                label: 'First name',
+                keyboardType: TextInputType.name,
+                textInputAction: TextInputAction.next,
+                errorText: state.firstNameError,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))
+                ],
+                onChanged: (_) {
+                  if (state.firstNameError != null) {
+                    context.read<SignupCubit>().clearAccountErrors();
+                  }
+                },
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: AnimatedInputField(
+                controller: _lastNameController,
+                label: 'Last name',
+                keyboardType: TextInputType.name,
+                textInputAction: TextInputAction.next,
+                errorText: state.lastNameError,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))
+                ],
+                onChanged: (_) {
+                  if (state.lastNameError != null) {
+                    context.read<SignupCubit>().clearAccountErrors();
+                  }
+                },
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
   Widget _buildProgressIndicator() => const SizedBox.shrink();
 
   Widget _buildEmailField() {
-    return AnimatedInputField(
-      controller: _emailController,
-      label: 'Email',
-      keyboardType: TextInputType.emailAddress,
-      errorText: _emailError,
-      inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
-      onChanged: (_) {
-        if (_emailError != null) {
-          setState(() => _emailError = null);
-        }
+    return BlocBuilder<SignupCubit, SignupState>(
+      buildWhen: (previous, current) => previous.emailError != current.emailError,
+      builder: (context, state) {
+        return AnimatedInputField(
+          controller: _emailController,
+          label: 'Email',
+          keyboardType: TextInputType.emailAddress,
+          errorText: state.emailError,
+          inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+          onChanged: (value) {
+            context.read<SignupCubit>().onEmailChanged(value);
+          },
+        );
       },
     );
   }
 
   Widget _buildPasswordField() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        AnimatedInputField(
-          controller: _passwordController,
-          label: 'Password',
-          obscureText: !_isPasswordVisible,
-          errorText: _passwordError,
-          inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
-          onChanged: _updatePasswordCriteria,
-          suffix: GestureDetector(
-            onTap: () {
-              setState(() {
-                _isPasswordVisible = !_isPasswordVisible;
-              });
-            },
-            child: Icon(
-              _isPasswordVisible ? Icons.visibility : Icons.visibility_off,
-              color: const Color(0xFF9EA4AA),
-              size: 22,
+    return BlocBuilder<SignupCubit, SignupState>(
+      buildWhen: (previous, current) =>
+          previous.passwordError != current.passwordError ||
+          previous.passwordCriteria != current.passwordCriteria ||
+          previous.data.password != current.data.password,
+      builder: (context, state) {
+        final criteria = state.passwordCriteria;
+        final showCriteria =
+            state.data.password.isNotEmpty && !criteria.isValid;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AnimatedInputField(
+              controller: _passwordController,
+              label: 'Password',
+              obscureText: !_isPasswordVisible,
+              errorText: state.passwordError,
+              inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+              onChanged: (value) =>
+                  context.read<SignupCubit>().onPasswordChanged(value),
+              suffix: GestureDetector(
+                onTap: () {
+                  setState(() {
+                    _isPasswordVisible = !_isPasswordVisible;
+                  });
+                },
+                child: Icon(
+                  _isPasswordVisible ? Icons.visibility : Icons.visibility_off,
+                  color: const Color(0xFF9EA4AA),
+                  size: 22,
+                ),
+              ),
             ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        if (_passwordController.text.isNotEmpty && !_isPasswordValid) ...[
-          _buildCriteriaRow('Contains a letter', _hasLetter),
-          _buildCriteriaRow('Contains a number', _hasNumber),
-          _buildCriteriaRow('Contains a special character', _hasSpecial),
-        ],
-      ],
+            const SizedBox(height: 8),
+            if (showCriteria) ...[
+              _buildCriteriaRow(
+                'At least ${SignupCubit.minPasswordLength} characters',
+                criteria.hasMinLength,
+              ),
+              _buildCriteriaRow('Contains a letter', criteria.hasLetter),
+              _buildCriteriaRow('Contains a number', criteria.hasNumber),
+              _buildCriteriaRow(
+                  'Contains a special character', criteria.hasSpecial),
+            ],
+          ],
+        );
+      },
     );
   }
 
   Widget _buildConfirmPasswordField() {
-    return AnimatedInputField(
-      controller: _confirmPasswordController,
-      label: 'Confirm Password',
-      obscureText: !_isConfirmPasswordVisible,
-      errorText: _confirmError,
-      inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
-      onChanged: (_) {
-        if (_confirmError != null) {
-          setState(() => _confirmError = null);
-        }
+    return BlocBuilder<SignupCubit, SignupState>(
+      buildWhen: (previous, current) =>
+          previous.confirmError != current.confirmError,
+      builder: (context, state) {
+        return AnimatedInputField(
+          controller: _confirmPasswordController,
+          label: 'Confirm Password',
+          obscureText: !_isConfirmPasswordVisible,
+          errorText: state.confirmError,
+          inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+          onChanged: (_) {
+            if (state.confirmError != null) {
+              context.read<SignupCubit>().clearAccountErrors();
+            }
+          },
+          suffix: GestureDetector(
+            onTap: () {
+              setState(() {
+                _isConfirmPasswordVisible = !_isConfirmPasswordVisible;
+              });
+            },
+            child: Icon(
+              _isConfirmPasswordVisible
+                  ? Icons.visibility
+                  : Icons.visibility_off,
+              color: const Color(0xFF9EA4AA),
+              size: 22,
+            ),
+          ),
+        );
       },
-      suffix: GestureDetector(
-        onTap: () {
-          setState(() {
-            _isConfirmPasswordVisible = !_isConfirmPasswordVisible;
-          });
-        },
-        child: Icon(
-          _isConfirmPasswordVisible ? Icons.visibility : Icons.visibility_off,
-          color: const Color(0xFF9EA4AA),
-          size: 22,
-        ),
-      ),
     );
   }
 
@@ -296,19 +332,6 @@ class _Signup1ScreenState extends State<Signup1Screen> {
     );
   }
 
-  bool get _isPasswordValid => _hasLetter && _hasNumber && _hasSpecial;
-
-  void _updatePasswordCriteria(String value) {
-    setState(() {
-      _hasLetter = _letters.hasMatch(value);
-      _hasNumber = _numbers.hasMatch(value);
-      _hasSpecial = _special.hasMatch(value);
-      if (_passwordError != null) {
-        _passwordError = null;
-      }
-    });
-  }
-
   Widget _buildCriteriaRow(String text, bool met) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -334,51 +357,24 @@ class _Signup1ScreenState extends State<Signup1Screen> {
   }
 
   void _handleNext() {
-    final firstName = _firstNameController.text.trim();
-    final lastName = _lastNameController.text.trim();
-    final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
-    final confirm = _confirmPasswordController.text.trim();
-
-    setState(() {
-      _firstNameError = firstName.isEmpty
-          ? 'First name is required'
-          : (_nameRegex.hasMatch(firstName)
-              ? null
-              : 'Use letters only, no spaces or symbols.');
-      _lastNameError = lastName.isEmpty
-          ? 'Last name is required'
-          : (_nameRegex.hasMatch(lastName)
-              ? null
-              : 'Use letters only, no spaces or symbols.');
-      _emailError = email.contains(' ')
-          ? 'Email cannot contain spaces.'
-          : (_emailRegex.hasMatch(email) ? null : 'Please enter a valid email.');
-      _passwordError = password.contains(' ')
-          ? 'Password cannot contain spaces.'
-          : (_isPasswordValid ? null : 'Password must meet all requirements.');
-      _confirmError = confirm.contains(' ')
-          ? 'Password cannot contain spaces.'
-          : (password == confirm && confirm.isNotEmpty
-              ? null
-              : 'Passwords do not match.');
-    });
-
-    if (_firstNameError != null ||
-        _lastNameError != null ||
-        _emailError != null ||
-        _passwordError != null ||
-        _confirmError != null) {
-      return;
-    }
-
-    final signupData = SignupData(
-      email: email,
-      password: password,
-      firstName: firstName,
-      lastName: lastName,
+    final cubit = context.read<SignupCubit>();
+    final isValid = cubit.saveAccountInfo(
+      firstName: _firstNameController.text,
+      lastName: _lastNameController.text,
+      email: _emailController.text,
+      password: _passwordController.text,
+      confirmPassword: _confirmPasswordController.text,
     );
-    Navigator.of(context)
-        .push(softFadeSlideRoute(Signup2Screen(signupData: signupData)));
+
+    if (!isValid) return;
+
+    Navigator.of(context).push(
+      softFadeSlideRoute(
+        BlocProvider.value(
+          value: cubit,
+          child: const Signup2Screen(),
+        ),
+      ),
+    );
   }
 }

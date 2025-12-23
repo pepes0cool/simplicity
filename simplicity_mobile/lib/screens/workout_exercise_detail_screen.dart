@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
+import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
 
 class WorkoutExerciseDetailScreen extends StatefulWidget {
   final ExerciseSummary exercise;
@@ -68,9 +70,9 @@ class _WorkoutExerciseDetailScreenState
           },
         ),
       ),
-      bottomNavigationBar: _BottomNavBar(
+      bottomNavigationBar: AppBottomNav(
         currentIndex: 1,
-        onItemSelected: (index) {
+        onChanged: (index) {
           Navigator.of(context).pushAndRemoveUntil(
             softFadeSlideRoute(DashboardScreen(initialIndex: index)),
             (route) => false,
@@ -204,15 +206,12 @@ class _WorkoutExerciseDetailScreenState
             AspectRatio(
               aspectRatio: 16 / 9,
               child: imageUrl == null
-                  ? Image.asset(
-                      'assets/images/workout/workout.png',
-                      fit: BoxFit.cover,
-                    )
+                  ? Assets.images.workout.workout.svg(fit: BoxFit.cover)
                   : Image.network(
                       imageUrl,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Image.asset(
-                        'assets/images/workout/workout.png',
+                      errorBuilder: (_, __, ___) =>
+                          Assets.images.workout.workout.svg(
                         fit: BoxFit.cover,
                       ),
                     ),
@@ -246,8 +245,7 @@ class _WorkoutExerciseDetailScreenState
                           shape: BoxShape.circle,
                         ),
                         child: Center(
-                          child: Image.asset(
-                            'assets/images/workout/play.png',
+                          child: Assets.images.workout.play.image(
                             width: 20,
                             height: 20,
                             color: const Color(0xFF111315),
@@ -365,97 +363,4 @@ class _MetricCard extends StatelessWidget {
       ),
     );
   }
-}
-
-class _BottomNavBar extends StatelessWidget {
-  final int currentIndex;
-  final ValueChanged<int> onItemSelected;
-
-  const _BottomNavBar({
-    required this.currentIndex,
-    required this.onItemSelected,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final items = [
-      _BottomItem(
-        label: 'Home',
-        activeAsset: 'assets/images/home/red.png',
-        inactiveAsset: 'assets/images/home/white.png',
-      ),
-      _BottomItem(
-        label: 'Workouts',
-        activeAsset: 'assets/images/workout/red.png',
-        inactiveAsset: 'assets/images/workout/white.png',
-      ),
-      _BottomItem(
-        label: 'Meal plans',
-        activeAsset: 'assets/images/meal/red.png',
-        inactiveAsset: 'assets/images/meal/white.png',
-      ),
-      _BottomItem(
-        label: 'Community',
-        activeAsset: 'assets/images/community/red.png',
-        inactiveAsset: 'assets/images/community/white.png',
-      ),
-      _BottomItem(
-        label: 'Profile',
-        activeAsset: 'assets/images/profile/red.png',
-        inactiveAsset: 'assets/images/profile/white.png',
-      ),
-    ];
-
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF141619),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      child: Row(
-        children: List.generate(items.length, (index) {
-          final item = items[index];
-          final active = index == currentIndex;
-          return Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onItemSelected(index),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Image.asset(
-                    active ? item.activeAsset : item.inactiveAsset,
-                    width: 24,
-                    height: 24,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    item.label,
-                    style: TextStyle(
-                      fontFamily: 'Barlow',
-                      fontSize: 12,
-                      color: active ? const Color(0xFFDD0426) : Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
-      ),
-    );
-  }
-}
-
-class _BottomItem {
-  final String label;
-  final String activeAsset;
-  final String inactiveAsset;
-
-  const _BottomItem({
-    required this.label,
-    required this.activeAsset,
-    required this.inactiveAsset,
-  });
 }

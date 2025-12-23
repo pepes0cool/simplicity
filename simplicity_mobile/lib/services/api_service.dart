@@ -6,6 +6,16 @@ import '../models/exercise.dart';
 import '../models/signup_data.dart';
 import '../utils/api_config.dart';
 
+class ApiException implements Exception {
+  final int statusCode;
+  final String message;
+
+  const ApiException(this.statusCode, this.message);
+
+  @override
+  String toString() => 'ApiException($statusCode): $message';
+}
+
 class ApiService {
   static final Map<String, String> _jsonHeaders = {
     'Content-Type': 'application/json',
@@ -122,12 +132,14 @@ class ApiService {
     if (resp.statusCode >= 200 && resp.statusCode < 300) return;
     try {
       final json = jsonDecode(resp.body) as Map<String, dynamic>;
-      final message = json['message'] ?? json['error'];
-      throw Exception('Error ${resp.statusCode}: $message');
+      final message = json['message'] ?? json['error'] ?? resp.reasonPhrase;
+      throw ApiException(resp.statusCode, '$message');
     } catch (_) {
       final fallbackBody = resp.body.isNotEmpty ? resp.body : '';
-      throw Exception(
-          'Error ${resp.statusCode}: ${resp.reasonPhrase ?? 'request failed'} $fallbackBody');
+      throw ApiException(
+        resp.statusCode,
+        resp.reasonPhrase ?? 'request failed $fallbackBody',
+      );
     }
   }
 }

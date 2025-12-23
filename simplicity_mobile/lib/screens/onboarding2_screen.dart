@@ -39,22 +39,22 @@ class Onboarding2Screen extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           _OnboardingImage(
-                            path: 'assets/images/1_onboarding_2.png',
+                            assetPath: 'assets/images/1_onboarding_2.png',
                             width: narrowWidth,
                             height: 110,
                           ),
                           const SizedBox(height: 14),
                           _OnboardingImage(
-                            path: 'assets/images/2_onboarding_2.png',
+                            assetPath: 'assets/images/2_onboarding_2.png',
                             width: wideWidth,
                             height: 130,
                           ),
                           const SizedBox(height: 14),
-                  _OnboardingImage(
-                    path: 'assets/images/3_onboarding_2.png',
-                    width: narrowWidth,
-                    height: 110,
-                  ),
+                          _OnboardingImage(
+                            assetPath: 'assets/images/3_onboarding_2.png',
+                            width: narrowWidth,
+                            height: 110,
+                          ),
                   const SizedBox(height: 26),
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 12),
@@ -143,12 +143,12 @@ class Onboarding2Screen extends StatelessWidget {
 }
 
 class _OnboardingImage extends StatelessWidget {
-  final String path;
+  final String assetPath;
   final double width;
   final double height;
 
   const _OnboardingImage({
-    required this.path,
+    required this.assetPath,
     required this.width,
     required this.height,
   });
@@ -172,13 +172,10 @@ class _OnboardingImage extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(10),
           child: Image.asset(
-            path,
+            assetPath,
             fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return Container(
-                color: Colors.grey[300],
-              );
-            },
+            alignment: Alignment.center,
+            errorBuilder: (_, __, ___) => Container(color: Colors.grey[300]),
           ),
         ),
       ),

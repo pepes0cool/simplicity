@@ -39,6 +39,9 @@ dependencies:
   lottie: ^3.1.2
   flutter_screenutil: ^5.9.3
   flutter_svg: ^2.0.9
+  fl_chart: ^1.1.1
+  percent_indicator: ^4.2.3
+  salomon_bottom_bar: ^3.3.1
   extended_image: ^10.0.1
   octo_image: ^2.0.0
   flutter_gen: ^5.5.0
@@ -58,6 +61,11 @@ dev_dependencies:
   flutter_gen_runner: ^5.5.0
   build_runner: ^2.4.11
 
+flutter_gen:
+  output: lib/gen/
+  integrations:
+    flutter_svg: true
+
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
@@ -75,8 +83,14 @@ flutter:
     - assets/images/1_onboarding_2.svg
     - assets/images/2_onboarding_2.svg
     - assets/images/3_onboarding_2.svg
+    - assets/images/workout_list.png
+    - assets/images/1_onboarding_2.png
+    - assets/images/2_onboarding_2.png
+    - assets/images/3_onboarding_2.png
     - assets/images/google.svg
+    - assets/images/google.png
     - assets/images/apple.svg
+    - assets/images/apple.png
     - assets/images/1_signup_3.svg
     - assets/images/2_signup_3.svg
     - assets/images/3_signup_3.svg
@@ -93,6 +107,19 @@ flutter:
     - assets/images/meal/red.svg
     - assets/images/meal/white.svg
     - assets/images/meal/arrow.svg
+    - assets/images/meal/avocado_egg_toast.png
+    - assets/images/meal/banana_smoothie.png
+    - assets/images/meal/chicken_green_bean_rice.png
+    - assets/images/meal/chickpea_fresh_salad.png
+    - assets/images/meal/fruit_mixed_salad.png
+    - assets/images/meal/garlic_shrimp_rice.png
+    - assets/images/meal/greek_yogurt_cup.png
+    - assets/images/meal/grill_chicken_salad.png
+    - assets/images/meal/mushroom_light _salad.png
+    - assets/images/meal/protein_oat_bowl.png
+    - assets/images/meal/strawberry_detox.png
+    - assets/images/meal/tuna_brown_rice.png
+    - assets/images/meal/turkey_quinn.png
     - assets/images/meal/breakfast.svg
     - assets/images/meal/lunch.svg
     - assets/images/meal/snack.svg

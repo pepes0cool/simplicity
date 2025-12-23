@@ -25,6 +25,11 @@ class SignupData {
     this.location,
   });
 
+  factory SignupData.initial() => const SignupData(
+        email: '',
+        password: '',
+      );
+
   SignupData copyWith({
     String? email,
     String? password,

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
+import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/signin_screen.dart';
 import 'package:simplicity_mobile/screens/signup_1_screen.dart';
@@ -152,7 +155,12 @@ class _SignupScreenState extends State<SignupScreen> {
     return GestureDetector(
       onTap: () {
         Navigator.of(context).push(
-          softFadeSlideRoute(const Signup1Screen()),
+          softFadeSlideRoute(
+            BlocProvider(
+              create: (_) => SignupCubit(),
+              child: const Signup1Screen(),
+            ),
+          ),
         );
       },
       child: Container(
@@ -210,7 +218,7 @@ class _SignupScreenState extends State<SignupScreen> {
       children: [
         Expanded(
           child: _SocialButton(
-            assetPath: 'assets/images/google.png',
+            asset: const AssetGenImage('assets/images/google.png'),
             label: 'Google',
             onTap: () {},
           ),
@@ -218,7 +226,7 @@ class _SignupScreenState extends State<SignupScreen> {
         const SizedBox(width: 16),
         Expanded(
           child: _SocialButton(
-            assetPath: 'assets/images/apple.png',
+            asset: const AssetGenImage('assets/images/apple.png'),
             label: 'Apple',
             onTap: () {},
           ),
@@ -259,12 +267,12 @@ class _SignupScreenState extends State<SignupScreen> {
 // ================= SOCIAL BUTTON =================
 
 class _SocialButton extends StatelessWidget {
-  final String assetPath;
+  final AssetGenImage asset;
   final String label;
   final VoidCallback onTap;
 
   const _SocialButton({
-    required this.assetPath,
+    required this.asset,
     required this.label,
     required this.onTap,
   });
@@ -282,8 +290,12 @@ class _SocialButton extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Image.asset(assetPath, width: 20, height: 20),
-            const SizedBox(width: 12),
+            asset.image(
+              width: 24,
+              height: 24,
+              fit: BoxFit.contain,
+            ),
+            const SizedBox(width: 10),
             Text(label, style: _SignupScreenState._smallTextStyle),
           ],
         ),

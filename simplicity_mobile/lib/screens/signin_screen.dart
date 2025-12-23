@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/bloc/signin/signin_cubit.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
 import 'package:simplicity_mobile/utils/error_popup.dart';
@@ -275,17 +276,17 @@ class _SigninScreenState extends State<SigninScreen> {
 
   Widget _buildSocialButtons() {
     return Row(
-      children: const [
+      children: [
         Expanded(
           child: _SocialButton(
-            asset: 'assets/images/google.png',
+            asset: const AssetGenImage('assets/images/google.png'),
             label: 'Google',
           ),
         ),
-        SizedBox(width: 16),
+        const SizedBox(width: 16),
         Expanded(
           child: _SocialButton(
-            asset: 'assets/images/apple.png',
+            asset: const AssetGenImage('assets/images/apple.png'),
             label: 'Apple',
           ),
         ),
@@ -334,7 +335,7 @@ class _SigninScreenState extends State<SigninScreen> {
 }
 
 class _SocialButton extends StatelessWidget {
-  final String asset;
+  final AssetGenImage asset;
   final String label;
 
   const _SocialButton({
@@ -350,13 +351,17 @@ class _SocialButton extends StatelessWidget {
         border: Border.all(color: const Color(0xFF454C53)),
         borderRadius: BorderRadius.circular(6),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Image.asset(asset, width: 20, height: 20),
-          const SizedBox(width: 10),
-          Text(
-            label,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            asset.image(
+              width: 24,
+              height: 24,
+              fit: BoxFit.contain,
+            ),
+            const SizedBox(width: 10),
+            Text(
+              label,
             style: const TextStyle(color: Colors.white),
           ),
         ],
