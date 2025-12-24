@@ -65,6 +65,7 @@ func (server *Server) SetUpRouter() {
 	router.Static("static/exercise", "./static/exercises")
 	router.POST("/api/register", server.RegisterUser)
 	router.POST("/api/login", server.LoginUser)
+	router.POST("/api/refresh", server.RefreshToken)
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	authGroup.GET("/api/user_info", server.ViewUserInformation)
 	authGroup.POST("/api/user/update/:id", server.UpdateUser)

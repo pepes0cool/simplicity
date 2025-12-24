@@ -178,11 +178,25 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create token"})
 		return
 	}
+	refreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.config.RefreshTokenDuration, user.ID)
+	// _ la refreshPayload
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create refresh token"})
+		return
+	}
+	//ctx.SetCookie("refresh_token",
+	//	refreshToken,
+	//	int(server.config.RefreshTokenDuration.Seconds()),
+	//	"/",
+	//	"",
+	//	true, true)
+	fmt.Println(server.config.RefreshTokenDuration.Seconds())
 	ctx.JSON(http.StatusOK, ResponseAPI{
 		Success: true,
 		Message: "Logged in successfully",
 		Data: map[string]interface{}{
-			"token": token,
+			"token":         token,
+			"refresh_token": refreshToken,
 		},
 	})
 }
@@ -299,6 +313,62 @@ func (server *Server) DeleteUser(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "Delete user successfully!"})
 }
 
+type RefreshTokenRequest struct {
+	RefreshToken string `json:"refresh_token" binding:"required"`
+}
+
+type RefreshTokenResponse struct {
+	AccessToken  string `json:"access_token"`
+	ExpiresIn    int64  `json:"expires_in"`
+	RefreshToken string `json:"refresh_token,omitempty"`
+}
+
+func (server *Server) RefreshToken(ctx *gin.Context) {
+	var req RefreshTokenRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.tokenMaker.VerifyRefreshToken(req.RefreshToken)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired refresh token"})
+		return
+	}
+	user, err := server.store.GetUserById(ctx, payload.UserID)
+	if err == sql.ErrNoRows {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "User not found"})
+		return
+	}
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Server error"})
+		return
+	}
+
+	newAccessToken, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.config.AccessTokenDuration)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create new access token"})
+		return
+	}
+
+	newRefreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.config.RefreshTokenDuration, user.ID)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create new refresh token"})
+		return
+	}
+
+	expiresIn := time.Now().Add(server.config.AccessTokenDuration)
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Token refreshed successfully",
+		Data: map[string]interface{}{
+			"access_token":  newAccessToken,
+			"refresh_token": newRefreshToken,
+			"expires_time":  expiresIn,
+		},
+	})
+}
 func (server *Server) VerifyPermission(ctx *gin.Context, VerifyRoles ...db.UserRole) (*token2.Payload, int) {
 	userId := ctx.Param("id")
 	userPayload, err := server.GetPayload(ctx)

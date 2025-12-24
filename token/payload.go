@@ -15,6 +15,7 @@ type Payload struct {
 	User      UserPayload `json:"user"`
 	IssuedAt  time.Time   `json:"issued_at"`
 	ExpiredAt time.Time   `json:"expired_at"`
+	Jti       string      `json:"jti"`
 }
 
 func newPayload(user UserPayload, duration time.Duration) (*Payload, error) {
@@ -36,4 +37,20 @@ func (payload *Payload) Valid() error {
 		return ErrExpiredToken
 	}
 	return nil
+}
+
+type RefreshPayload struct {
+	JTI       uuid.UUID `json:"jti"`
+	IssuedAt  time.Time `json:"iat"`
+	ExpiredAt time.Time `json:"exp"`
+	UserID    int32     `json:"user_id"`
+}
+
+func NewRefreshPayload(duration time.Duration, userID int32) *RefreshPayload {
+	return &RefreshPayload{
+		JTI:       uuid.New(),
+		IssuedAt:  time.Now(),
+		ExpiredAt: time.Now().Add(duration),
+		UserID:    userID,
+	}
 }

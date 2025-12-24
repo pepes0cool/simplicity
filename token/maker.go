@@ -45,4 +45,6 @@ func NewUserPayload(user db.User) UserPayload {
 type Maker interface {
 	CreateToken(user UserPayload, duration time.Duration) (string, error)
 	VerifyToken(token string) (*Payload, error)
+	CreateRefreshToken(duration time.Duration, userID int32) (string, *RefreshPayload, error)
+	VerifyRefreshToken(token string) (*RefreshPayload, error)
 }
