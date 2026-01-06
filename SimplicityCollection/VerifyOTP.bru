@@ -1,0 +1,18 @@
+meta {
+  name: VerifyOTP
+  type: http
+  seq: 24
+}
+
+post {
+  url: http://localhost:8080/api/register
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+      "email":"kaizx8@gmail.com",
+    "otp":"899207"
+    }
+}

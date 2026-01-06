@@ -15,6 +15,12 @@ type Config struct {
 	MeiliAPIKey          string        `mapstructure:"MEILI_MASTER_KEY"`
 	RefreshTokenDuration time.Duration `mapstructure:"REFRESH_TOKEN_DURATION"`
 	RedisUrl             string        `mapstructure:"REDIS_URL"`
+	EmailSenderName      string        `mapstructure:"EMAIL_SENDER_NAME"`
+	EmailSenderAddress   string        `mapstructure:"EMAIL_SENDER_ADDRESS"`
+	EmailSenderUsername  string        `mapstructure:"EMAIL_SENDER_USERNAME"`
+	EmailSenderPassword  string        `mapstructure:"EMAIL_SENDER_PASSWORD"`
+	EmailSenderHost      string        `mapstructure:"EMAIL_SENDER_HOST"`
+	EmailSenderPort      int           `mapstructure:"EMAIL_SENDER_PORT"`
 }
 
 // LoadConfig reads configuration from file or environment variables.

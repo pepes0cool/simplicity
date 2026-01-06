@@ -26,6 +26,7 @@ type Server struct {
 	meili      *MeiliClient
 	redis      *redis.Client
 	limiter    *redis_rate.Limiter
+	mailer     util.EmailSender
 }
 
 func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
@@ -40,6 +41,8 @@ func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 	}
 	redisClient := redis.NewClient(opt)
 	limiter := redis_rate.NewLimiter(redisClient)
+	mailer := util.NewSmtpSender(config.EmailSenderName, config.EmailSenderAddress,
+		config.EmailSenderUsername, config.EmailSenderPassword, config.EmailSenderHost, config.EmailSenderPort)
 	server := &Server{
 		config:     config,
 		store:      store,
@@ -47,6 +50,7 @@ func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 		meili:      meili,
 		redis:      redisClient,
 		limiter:    limiter,
+		mailer:     mailer,
 	}
 	server.SetUpRouter()
 	return server, nil
@@ -78,7 +82,12 @@ func (server *Server) SetUpRouter() {
 		}
 	}
 	router.Static("static/exercise", "./static/exercises")
-	router.POST("/api/register", publicLimiter, server.RegisterUser)
+	//router.POST("/api/register", publicLimiter, server.RegisterUser)
+	otpRequestLimiter := RateLimitMiddleware(server, 10, time.Minute)
+	otpVerifyLimiter := RateLimitMiddleware(server, 3, time.Minute)
+	router.POST("/api/signup/otp", otpRequestLimiter, server.RequestOTP)
+	router.POST("/api/signup/verify", otpVerifyLimiter, server.VerifyOTP)
+	router.POST("/api/checkemail", authLimiter, server.CheckEmailAvailability)
 	router.POST("/api/login", publicLimiter, server.LoginUser)
 	router.POST("/api/refresh", publicLimiter, server.RefreshToken)
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))

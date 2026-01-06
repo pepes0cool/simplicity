@@ -7,6 +7,7 @@ import (
 	"time"
 )
 
+const digits = "0123456789"
 const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 func init() {
@@ -25,6 +26,18 @@ func RandomString(n int) string {
 		c := alphabet[rand.Intn(k)]
 		sb.WriteByte(c)
 	}
+	return sb.String()
+}
+
+func RandomOTP() string {
+	var sb strings.Builder
+	k := len(digits)
+
+	for i := 0; i < 6; i++ {
+		c := digits[rand.Intn(k)]
+		sb.WriteByte(c)
+	}
+
 	return sb.String()
 }
 
