@@ -1,9 +1,12 @@
 package api
 
 import (
+	"errors"
+	"fmt"
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	token2 "github.com/pepes0cool/simplicity/token"
+	"github.com/redis/go-redis/v9"
 	"net/http"
 	"strings"
 )
@@ -36,6 +39,18 @@ func AuthMiddleware(server *Server) gin.HandlerFunc {
 		payload, err := tokenMaker.VerifyToken(accessToken)
 		if err != nil {
 			c.JSON(http.StatusUnauthorized, gin.H{"error verify token": err.Error()})
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
+		accessKey := fmt.Sprintf("blacklist:access:%s", payload.ID)
+		val, err := server.redis.Get(c, accessKey).Result()
+		if err != nil && !errors.Is(err, redis.Nil) {
+			c.JSON(http.StatusInternalServerError, gin.H{"error get access key on redis": err.Error()})
+			c.AbortWithStatus(http.StatusInternalServerError)
+			return
+		}
+		if val != "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Token is invalidated"})
 			c.AbortWithStatus(http.StatusUnauthorized)
 			return
 		}

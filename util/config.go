@@ -14,6 +14,7 @@ type Config struct {
 	MeiliHost            string        `mapstructure:"MEILI_HOST"`
 	MeiliAPIKey          string        `mapstructure:"MEILI_MASTER_KEY"`
 	RefreshTokenDuration time.Duration `mapstructure:"REFRESH_TOKEN_DURATION"`
+	RedisUrl             string        `mapstructure:"REDIS_URL"`
 }
 
 // LoadConfig reads configuration from file or environment variables.

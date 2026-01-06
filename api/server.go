@@ -11,6 +11,7 @@ import (
 	"github.com/pepes0cool/simplicity/token"
 	"github.com/pepes0cool/simplicity/util"
 	validator2 "github.com/pepes0cool/simplicity/validator"
+	"github.com/redis/go-redis/v9"
 	"github.com/swaggo/files"
 	"github.com/swaggo/gin-swagger"
 )
@@ -21,6 +22,7 @@ type Server struct {
 	tokenMaker token.Maker
 	router     *gin.Engine
 	meili      *MeiliClient
+	redis      *redis.Client
 }
 
 func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
@@ -29,11 +31,17 @@ func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 		return nil, fmt.Errorf("can not create a token maker: %w", err)
 	}
 	meili := NewMeiliClient(config.MeiliHost, config.MeiliAPIKey)
+	opt, err := redis.ParseURL(config.RedisUrl)
+	if err != nil {
+		return nil, fmt.Errorf("can not parse redis url: %w", err)
+	}
+	redisClient := redis.NewClient(opt)
 	server := &Server{
 		config:     config,
 		store:      store,
 		tokenMaker: tokenMaker,
 		meili:      meili,
+		redis:      redisClient,
 	}
 	server.SetUpRouter()
 	return server, nil
@@ -84,6 +92,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/exercises/:id/detail", server.GetExerciseDetail)
 	authGroup.GET("/api/exercises/:id/images", server.GetExerciseGif)
 	authGroup.POST("/api/workout/create", server.createWorkout)
+	authGroup.POST("/api/logout", server.Logout)
 	server.router = router
 }
 

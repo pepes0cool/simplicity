@@ -5,17 +5,15 @@ meta {
 }
 
 post {
-  url: http://localhost:8080/api/login
+  url: http://localhost:8080/api/logout
   body: json
   auth: inherit
 }
 
-body:json {
-  {"email":"john.doe2@abc.com",
-   "password":"supersecretpassword"}
+headers {
+  Authorization: Bearer {{accessToken}}
 }
 
-tests {
-  const response = res.getBody()
-  bru.setEnvVar('accessToken', response.data.token)
+body:json {
+  {"refresh_token":"v2.local.Ht20j2Vyuk9X6_Me9WyfZ2iXqLdas5dd63uD6eJFtZoVazIjbJlI-m7h592eR_jfoiXHJ3E7sR8Mu6m6U-WLBULHVWssuVF1VddL38QCQkcWi2UgvLOzP_3GQ_s1ZbTPk5QiVIpX8Z_tmYQ1zWjUNcBTHhD5dSxnfzG2eIhELblysczon2Movn86FDYU1CpyeSvkKSifoUhhRSlBoRJ9j_YN4hkPUCQLt3Song6Wi1CK2HDF5SU.bnVsbA"}
 }

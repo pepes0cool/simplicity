@@ -335,6 +335,12 @@ func (server *Server) RefreshToken(ctx *gin.Context) {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired refresh token"})
 		return
 	}
+	refreshKey := fmt.Sprintf("blacklist:refresh:%s", payload.JTI)
+	val, err := server.redis.Get(ctx, refreshKey).Result()
+	if err == nil && val != "" {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Token has been revoked"})
+		return
+	}
 	user, err := server.store.GetUserById(ctx, payload.UserID)
 	if err == sql.ErrNoRows {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "User not found"})
@@ -369,6 +375,46 @@ func (server *Server) RefreshToken(ctx *gin.Context) {
 		},
 	})
 }
+
+type LogoutRequest struct {
+	RefreshToken string `json:"refresh_token" binding:"required"`
+}
+
+func (server *Server) Logout(ctx *gin.Context) {
+	var req LogoutRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
+	accessKey := fmt.Sprintf("blacklist:access:%s", payload.ID)
+	accessRemaining := time.Until(payload.ExpiredAt)
+	pipe := server.redis.Pipeline()
+	pipe.Set(ctx, accessKey, "revoked", accessRemaining)
+	refreshPayload, err := server.tokenMaker.VerifyRefreshToken(req.RefreshToken)
+	if err != nil {
+		// Cu tiep tuc blacklist ke me co hop le hay ko
+	} else {
+		refreshKey := fmt.Sprintf("blacklist:refresh:%s", refreshPayload.JTI)
+		refreshRemaining := time.Until(refreshPayload.ExpiredAt)
+		pipe.Set(ctx, refreshKey, "revoked", refreshRemaining)
+	}
+	_, err = pipe.Exec(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Logged out successfully",
+	})
+}
+
 func (server *Server) VerifyPermission(ctx *gin.Context, VerifyRoles ...db.UserRole) (*token2.Payload, int) {
 	userId := ctx.Param("id")
 	userPayload, err := server.GetPayload(ctx)
