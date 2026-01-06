@@ -1,0 +1,21 @@
+meta {
+  name: refreshToken
+  type: http
+  seq: 22
+}
+
+post {
+  url: http://localhost:8080/api/refresh
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {"refresh_token": "v2.local.sJqt-m5v2x0vuRIJyCf915Kq7CCCxh40pvnnvlMB66czFJhpMD6iJfkrGrDVUHZdYJCJmk_YCzN60pifTByoi9xEP2koD5HOjdmDuyd7QVNBV6wr5g3No_k5E-TAB_iKWucUSwRFM6o5Eh0uGoSse1d4CcZ1bN5YYOnOWUdNOT2vlLKlj4ZItf8M6u-JYZdC_FLtTRQOLBI2sCHCnqWnpevcFLI6WgbKdCp5f4baPbyRKQ8h.bnVsbA"}
+}
+
+tests {
+  const response = res.getBody()
+  bru.setEnvVar('accessToken', response.data.token)
+  
+}

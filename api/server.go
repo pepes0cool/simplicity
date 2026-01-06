@@ -6,13 +6,16 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
+	"github.com/go-redis/redis_rate/v10"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	_ "github.com/pepes0cool/simplicity/docs"
 	"github.com/pepes0cool/simplicity/token"
 	"github.com/pepes0cool/simplicity/util"
 	validator2 "github.com/pepes0cool/simplicity/validator"
+	"github.com/redis/go-redis/v9"
 	"github.com/swaggo/files"
 	"github.com/swaggo/gin-swagger"
+	"time"
 )
 
 type Server struct {
@@ -21,6 +24,9 @@ type Server struct {
 	tokenMaker token.Maker
 	router     *gin.Engine
 	meili      *MeiliClient
+	redis      *redis.Client
+	limiter    *redis_rate.Limiter
+	mailer     util.EmailSender
 }
 
 func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
@@ -29,11 +35,22 @@ func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 		return nil, fmt.Errorf("can not create a token maker: %w", err)
 	}
 	meili := NewMeiliClient(config.MeiliHost, config.MeiliAPIKey)
+	opt, err := redis.ParseURL(config.RedisUrl)
+	if err != nil {
+		return nil, fmt.Errorf("can not parse redis url: %w", err)
+	}
+	redisClient := redis.NewClient(opt)
+	limiter := redis_rate.NewLimiter(redisClient)
+	mailer := util.NewSmtpSender(config.EmailSenderName, config.EmailSenderAddress,
+		config.EmailSenderUsername, config.EmailSenderPassword, config.EmailSenderHost, config.EmailSenderPort)
 	server := &Server{
 		config:     config,
 		store:      store,
 		tokenMaker: tokenMaker,
 		meili:      meili,
+		redis:      redisClient,
+		limiter:    limiter,
+		mailer:     mailer,
 	}
 	server.SetUpRouter()
 	return server, nil
@@ -52,8 +69,10 @@ func (server *Server) SetUpRouter() {
 		ExposeHeaders:    []string{"Content-Length"},
 		AllowCredentials: true,
 	}))
-	authGroup := router.Group("/", AuthMiddleware(server))
+	authLimiter := RateLimitMiddleware(server, 60, time.Minute)
+	authGroup := router.Group("/", AuthMiddleware(server), authLimiter)
 	adminGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleADMIN))
+	publicLimiter := RateLimitMiddleware(server, 5, time.Minute*5)
 	//trainerGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleTRAINER))
 	validate, ok := binding.Validator.Engine().(*validator.Validate)
 	if ok {
@@ -63,9 +82,16 @@ func (server *Server) SetUpRouter() {
 		}
 	}
 	router.Static("static/exercise", "./static/exercises")
-	router.POST("/api/register", server.RegisterUser)
-	router.POST("/api/login", server.LoginUser)
+	//router.POST("/api/register", publicLimiter, server.RegisterUser)
+	otpRequestLimiter := RateLimitMiddleware(server, 10, time.Minute)
+	otpVerifyLimiter := RateLimitMiddleware(server, 3, time.Minute)
+	router.POST("/api/signup/otp", otpRequestLimiter, server.RequestOTP)
+	router.POST("/api/signup/verify", otpVerifyLimiter, server.VerifyOTP)
+	router.POST("/api/checkemail", authLimiter, server.CheckEmailAvailability)
+	router.POST("/api/login", publicLimiter, server.LoginUser)
+	router.POST("/api/refresh", publicLimiter, server.RefreshToken)
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+
 	authGroup.GET("/api/user_info", server.ViewUserInformation)
 	authGroup.POST("/api/user/update/:id", server.UpdateUser)
 	authGroup.DELETE("/api/user/:id", server.DeleteUser)
@@ -83,6 +109,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/exercises/:id/detail", server.GetExerciseDetail)
 	authGroup.GET("/api/exercises/:id/images", server.GetExerciseGif)
 	authGroup.POST("/api/workout/create", server.createWorkout)
+	authGroup.POST("/api/logout", server.Logout)
 	server.router = router
 }
 

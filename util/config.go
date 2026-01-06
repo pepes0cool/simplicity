@@ -6,13 +6,21 @@ import (
 )
 
 type Config struct {
-	DBDriver            string        `mapstructure:"DB_DRIVER"`
-	DBSource            string        `mapstructure:"DB_SOURCE"`
-	ServerAddress       string        `mapstructure:"SERVER_ADDRESS"`
-	TokenSymmetricKey   string        `mapstructure:"TOKEN_SYMMETRIC_KEY"`
-	AccessTokenDuration time.Duration `mapstructure:"ACCESS_TOKEN_DURATION"`
-	MeiliHost           string        `mapstructure:"MEILI_HOST"`
-	MeiliAPIKey         string        `mapstructure:"MEILI_MASTER_KEY"`
+	DBDriver             string        `mapstructure:"DB_DRIVER"`
+	DBSource             string        `mapstructure:"DB_SOURCE"`
+	ServerAddress        string        `mapstructure:"SERVER_ADDRESS"`
+	TokenSymmetricKey    string        `mapstructure:"TOKEN_SYMMETRIC_KEY"`
+	AccessTokenDuration  time.Duration `mapstructure:"ACCESS_TOKEN_DURATION"`
+	MeiliHost            string        `mapstructure:"MEILI_HOST"`
+	MeiliAPIKey          string        `mapstructure:"MEILI_MASTER_KEY"`
+	RefreshTokenDuration time.Duration `mapstructure:"REFRESH_TOKEN_DURATION"`
+	RedisUrl             string        `mapstructure:"REDIS_URL"`
+	EmailSenderName      string        `mapstructure:"EMAIL_SENDER_NAME"`
+	EmailSenderAddress   string        `mapstructure:"EMAIL_SENDER_ADDRESS"`
+	EmailSenderUsername  string        `mapstructure:"EMAIL_SENDER_USERNAME"`
+	EmailSenderPassword  string        `mapstructure:"EMAIL_SENDER_PASSWORD"`
+	EmailSenderHost      string        `mapstructure:"EMAIL_SENDER_HOST"`
+	EmailSenderPort      int           `mapstructure:"EMAIL_SENDER_PORT"`
 }
 
 // LoadConfig reads configuration from file or environment variables.

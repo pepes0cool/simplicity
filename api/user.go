@@ -2,12 +2,14 @@ package api
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	token2 "github.com/pepes0cool/simplicity/token"
 	"github.com/pepes0cool/simplicity/util"
+	"github.com/redis/go-redis/v9"
 	"net/http"
 	"strconv"
 	"time"
@@ -18,6 +20,31 @@ type ResponseAPI struct {
 	Message string                 `json:"message,omitempty"`
 	Data    map[string]interface{} `json:"data"`
 }
+type CheckEmailRequest struct {
+	Email string `json:"email" binding:"required,email"`
+}
+
+func (server *Server) CheckEmailAvailability(ctx *gin.Context) {
+	var req CheckEmailRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+	_, err := server.store.GetUserByMail(ctx, req.Email)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	} else if err == nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"message": "email already registered"})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "Email is available",
+	})
+}
+
 type CreateUserRequest struct {
 	FirstName   string        `json:"first_name" binding:"required" example:"John"`
 	LastName    string        `json:"last_name" binding:"required" example:"Doe"`
@@ -31,6 +58,151 @@ type CreateUserRequest struct {
 	Goals       []db.UserGoal `json:"goals" binding:"required" example:"[\"WEIGHT_LOSS\", \"MUSCLE_GAIN\"]"`
 	ActiveType  db.ActiveType `json:"active_type" binding:"required" example:"VERY_ACTIVE"`
 	Location    string        `json:"location" example:"New York"`
+}
+
+type RegistrationCache struct {
+	OTP      string            `json:"otp"`
+	UserData CreateUserRequest `json:"user_data"`
+}
+
+func (server *Server) RequestOTP(ctx *gin.Context) {
+	var req CreateUserRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	_, err := server.store.GetUserByMail(ctx, req.Email)
+	if err == nil {
+		ctx.JSON(http.StatusConflict, gin.H{"error": "user with this email already exists"})
+		return
+	}
+
+	normalizeActiveType, err := util.NormalizeActiveType(req.ActiveType)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+	normalizeGoals, err := util.NormalizeGoals(req.Goals)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+	req.ActiveType = normalizeActiveType
+	req.Goals = normalizeGoals
+
+	hashedPassword, err := util.HashPassword(req.Password)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "error hashing password"})
+		return
+	}
+	req.Password = hashedPassword
+
+	otp := util.RandomOTP()
+
+	cacheData := RegistrationCache{
+		OTP:      otp,
+		UserData: req,
+	}
+	jsonData, err := json.Marshal(cacheData)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	redisKey := fmt.Sprintf("signup_otp:%s", req.Email)
+	err = server.redis.Set(ctx, redisKey, jsonData, 10*time.Minute).Err()
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to cache registration data"})
+		return
+	}
+
+	subject := "Welcome to Simplicity - Verify your email"
+	content := fmt.Sprintf(`
+    <div style="font-family: Arial, sans-serif; padding: 20px;">
+        <h2>Verify your email</h2>
+        <p>Hello %s,</p>
+        <p>Your verification code is:</p>
+        <h1 style="color: #4CAF50; letter-spacing: 5px;">%s</h1>
+        <p>This code will expire in 10 minutes.</p>
+        <p>If you didn't request this, please ignore this email.</p>
+    </div>
+    `, req.FirstName, otp)
+
+	go func() {
+		err := server.mailer.SendEmail(subject, content, []string{req.Email}, nil, nil, nil)
+		if err != nil {
+			fmt.Printf("Failed to send email to %s: %v\n", req.Email, err)
+		}
+	}()
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "OTP sent to your email. Please verify to complete registration.",
+	})
+}
+
+type VerifyOTPRequest struct {
+	Email string `json:"email" binding:"required,email"`
+	OTP   string `json:"otp" binding:"required,len=6"`
+}
+
+func (server *Server) VerifyOTP(ctx *gin.Context) {
+	var req VerifyOTPRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+	redisKey := fmt.Sprintf("signup_otp:%s", req.Email)
+	val, err := server.redis.Get(ctx, redisKey).Result()
+	if errors.Is(err, redis.Nil) {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "OTP expired or invalid email. Please sign up again."})
+		return
+	} else if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	var cachedData RegistrationCache
+	if err := json.Unmarshal([]byte(val), &cachedData); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to process cached data"})
+		return
+	}
+	if cachedData.OTP != req.OTP {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid OTP code"})
+		return
+	}
+
+	userData := cachedData.UserData
+	user, err := server.store.CreateUser(ctx, db.CreateUserParams{
+		FirstName:    userData.FirstName,
+		LastName:     userData.LastName,
+		Email:        userData.Email,
+		PasswordHash: userData.Password,
+		Gender:       userData.Gender,
+		DateOfBirth:  userData.DateOfBirth,
+		HeightCm:     userData.HeightCm,
+		WeightKg:     userData.WeightKg,
+		Role:         db.UserRoleUSER,
+		Goals:        userData.Goals,
+		ActiveType:   userData.ActiveType,
+		Location:     sql.NullString{String: userData.Location, Valid: true},
+	})
+
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create user in database"})
+		return
+	}
+
+	server.redis.Del(ctx, redisKey)
+
+	ctx.JSON(http.StatusCreated, ResponseAPI{
+		Success: true,
+		Message: "User created successfully",
+		Data: map[string]interface{}{
+			"user": NewUserResponse(user),
+		},
+	})
 }
 
 type UserResponse struct {
@@ -63,77 +235,78 @@ func NewUserResponse(user db.User) UserResponse {
 	}
 }
 
-// RegisterUser Register godoc
-// @Summary      Register a new user
-// @Description  Register a new user by providing the necessary details
-// @Tags         Accounts
-// @Accept       json
-// @Produce      json
-// @Param        user  body      CreateUserRequest   true  "User registration details"
-// @Success      201   {object}  documentModel.RegisterResponse "Successful registration response"
-// @Failure      400   {object}  documentModel.ErrorBadRequest      "Bad Request - validation error"
-// @Failure      400   {object}  documentModel.ErrorActiveType      "Bad Request - invalid active type"
-// @Failure      400   {object}  documentModel.ErrorUserGoal      "Bad Request - invalid goals"
-// @Failure      400   {object}  documentModel.ErrorEmailExist      "Conflict - user already exists"
-// @Failure      500   {object}  documentModel.ErrorServer        "Server error"
-// @Router       /api/register [post]
-func (server *Server) RegisterUser(ctx *gin.Context) {
-	var createUserReq CreateUserRequest
-	err := ctx.ShouldBindJSON(&createUserReq)
-	if err != nil {
-		ctx.JSON(http.StatusBadRequest, errorResponse(err))
-		return
-	}
-	_, err = server.store.GetUserByMail(ctx, createUserReq.Email)
-	if err == nil && !errors.Is(err, sql.ErrNoRows) {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "user with this email already exists"})
-		return
-	}
-	//if !util.IsValidActiveType(createUserReq.ActiveType) {
-	//	ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid active type"})
-	//	return
-	//}
-	normalizeActiveType, err := util.NormalizeActiveType(createUserReq.ActiveType)
-	if err != nil {
-		ctx.JSON(http.StatusBadRequest, errorResponse(err))
-		return
-	}
-	normalizeGoals, err := util.NormalizeGoals(createUserReq.Goals)
-	if err != nil {
-		ctx.JSON(http.StatusBadRequest, errorResponse(err))
-		return
-	}
-	password, err := util.HashPassword(createUserReq.Password)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "error hashing password"})
-		return
-	}
-	user, err := server.store.CreateUser(ctx, db.CreateUserParams{
-		FirstName:    createUserReq.FirstName,
-		LastName:     createUserReq.LastName,
-		Email:        createUserReq.Email,
-		PasswordHash: password,
-		Gender:       createUserReq.Gender,
-		DateOfBirth:  createUserReq.DateOfBirth,
-		HeightCm:     createUserReq.HeightCm,
-		WeightKg:     createUserReq.WeightKg,
-		Role:         db.UserRoleUSER,
-		Goals:        normalizeGoals,
-		ActiveType:   normalizeActiveType,
-		Location:     sql.NullString{String: createUserReq.Location, Valid: true},
-	})
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create user"})
-		return
-	}
-	ctx.JSON(http.StatusCreated, ResponseAPI{
-		Success: true,
-		Message: "User created",
-		Data: map[string]interface{}{
-			"user": NewUserResponse(user),
-		},
-	})
-}
+//
+//// RegisterUser Register godoc
+//// @Summary      Register a new user
+//// @Description  Register a new user by providing the necessary details
+//// @Tags         Accounts
+//// @Accept       json
+//// @Produce      json
+//// @Param        user  body      CreateUserRequest   true  "User registration details"
+//// @Success      201   {object}  documentModel.RegisterResponse "Successful registration response"
+//// @Failure      400   {object}  documentModel.ErrorBadRequest      "Bad Request - validation error"
+//// @Failure      400   {object}  documentModel.ErrorActiveType      "Bad Request - invalid active type"
+//// @Failure      400   {object}  documentModel.ErrorUserGoal      "Bad Request - invalid goals"
+//// @Failure      400   {object}  documentModel.ErrorEmailExist      "Conflict - user already exists"
+//// @Failure      500   {object}  documentModel.ErrorServer        "Server error"
+//// @Router       /api/register [post]
+//func (server *Server) RegisterUser(ctx *gin.Context) {
+//	var createUserReq CreateUserRequest
+//	err := ctx.ShouldBindJSON(&createUserReq)
+//	if err != nil {
+//		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+//		return
+//	}
+//	_, err = server.store.GetUserByMail(ctx, createUserReq.Email)
+//	if err == nil && !errors.Is(err, sql.ErrNoRows) {
+//		ctx.JSON(http.StatusBadRequest, gin.H{"error": "user with this email already exists"})
+//		return
+//	}
+//	//if !util.IsValidActiveType(createUserReq.ActiveType) {
+//	//	ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid active type"})
+//	//	return
+//	//}
+//	normalizeActiveType, err := util.NormalizeActiveType(createUserReq.ActiveType)
+//	if err != nil {
+//		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+//		return
+//	}
+//	normalizeGoals, err := util.NormalizeGoals(createUserReq.Goals)
+//	if err != nil {
+//		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+//		return
+//	}
+//	password, err := util.HashPassword(createUserReq.Password)
+//	if err != nil {
+//		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "error hashing password"})
+//		return
+//	}
+//	user, err := server.store.CreateUser(ctx, db.CreateUserParams{
+//		FirstName:    createUserReq.FirstName,
+//		LastName:     createUserReq.LastName,
+//		Email:        createUserReq.Email,
+//		PasswordHash: password,
+//		Gender:       createUserReq.Gender,
+//		DateOfBirth:  createUserReq.DateOfBirth,
+//		HeightCm:     createUserReq.HeightCm,
+//		WeightKg:     createUserReq.WeightKg,
+//		Role:         db.UserRoleUSER,
+//		Goals:        normalizeGoals,
+//		ActiveType:   normalizeActiveType,
+//		Location:     sql.NullString{String: createUserReq.Location, Valid: true},
+//	})
+//	if err != nil {
+//		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create user"})
+//		return
+//	}
+//	ctx.JSON(http.StatusCreated, ResponseAPI{
+//		Success: true,
+//		Message: "User created",
+//		Data: map[string]interface{}{
+//			"user": NewUserResponse(user),
+//		},
+//	})
+//}
 
 type UserLoginRequest struct {
 	Email    string `json:"email" binding:"required,email"`
@@ -178,11 +351,25 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create token"})
 		return
 	}
+	refreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.config.RefreshTokenDuration, user.ID)
+	// _ la refreshPayload
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create refresh token"})
+		return
+	}
+	//ctx.SetCookie("refresh_token",
+	//	refreshToken,
+	//	int(server.config.RefreshTokenDuration.Seconds()),
+	//	"/",
+	//	"",
+	//	true, true)
+	fmt.Println(server.config.RefreshTokenDuration.Seconds())
 	ctx.JSON(http.StatusOK, ResponseAPI{
 		Success: true,
 		Message: "Logged in successfully",
 		Data: map[string]interface{}{
-			"token": token,
+			"token":         token,
+			"refresh_token": refreshToken,
 		},
 	})
 }
@@ -297,6 +484,108 @@ func (server *Server) DeleteUser(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot delete user", "details": err.Error()})
 	}
 	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "Delete user successfully!"})
+}
+
+type RefreshTokenRequest struct {
+	RefreshToken string `json:"refresh_token" binding:"required"`
+}
+
+type RefreshTokenResponse struct {
+	AccessToken  string `json:"access_token"`
+	ExpiresIn    int64  `json:"expires_in"`
+	RefreshToken string `json:"refresh_token,omitempty"`
+}
+
+func (server *Server) RefreshToken(ctx *gin.Context) {
+	var req RefreshTokenRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.tokenMaker.VerifyRefreshToken(req.RefreshToken)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired refresh token"})
+		return
+	}
+	refreshKey := fmt.Sprintf("blacklist:refresh:%s", payload.JTI)
+	val, err := server.redis.Get(ctx, refreshKey).Result()
+	if err == nil && val != "" {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Token has been revoked"})
+		return
+	}
+	user, err := server.store.GetUserById(ctx, payload.UserID)
+	if err == sql.ErrNoRows {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "User not found"})
+		return
+	}
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Server error"})
+		return
+	}
+
+	newAccessToken, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.config.AccessTokenDuration)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create new access token"})
+		return
+	}
+
+	newRefreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.config.RefreshTokenDuration, user.ID)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create new refresh token"})
+		return
+	}
+
+	expiresIn := time.Now().Add(server.config.AccessTokenDuration)
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Token refreshed successfully",
+		Data: map[string]interface{}{
+			"access_token":  newAccessToken,
+			"refresh_token": newRefreshToken,
+			"expires_time":  expiresIn,
+		},
+	})
+}
+
+type LogoutRequest struct {
+	RefreshToken string `json:"refresh_token" binding:"required"`
+}
+
+func (server *Server) Logout(ctx *gin.Context) {
+	var req LogoutRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
+	accessKey := fmt.Sprintf("blacklist:access:%s", payload.ID)
+	accessRemaining := time.Until(payload.ExpiredAt)
+	pipe := server.redis.Pipeline()
+	pipe.Set(ctx, accessKey, "revoked", accessRemaining)
+	refreshPayload, err := server.tokenMaker.VerifyRefreshToken(req.RefreshToken)
+	if err != nil {
+		// Cu tiep tuc blacklist ke me co hop le hay ko
+	} else {
+		refreshKey := fmt.Sprintf("blacklist:refresh:%s", refreshPayload.JTI)
+		refreshRemaining := time.Until(refreshPayload.ExpiredAt)
+		pipe.Set(ctx, refreshKey, "revoked", refreshRemaining)
+	}
+	_, err = pipe.Exec(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Logged out successfully",
+	})
 }
 
 func (server *Server) VerifyPermission(ctx *gin.Context, VerifyRoles ...db.UserRole) (*token2.Payload, int) {
