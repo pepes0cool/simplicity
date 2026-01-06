@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redis_rate/v10"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	token2 "github.com/pepes0cool/simplicity/token"
 	"github.com/redis/go-redis/v9"
 	"net/http"
 	"strings"
+	"time"
 )
 
 const (
@@ -81,5 +83,29 @@ func RoleMiddleware(roles ...db.UserRole) gin.HandlerFunc {
 		}
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "access denied"})
 		return
+	}
+}
+
+func RateLimitMiddleware(server *Server, limit int, window time.Duration) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		key := fmt.Sprintf("ratelimit:%s", ctx.ClientIP())
+		res, err := server.limiter.Allow(ctx, key, redis_rate.Limit{
+			Rate:   limit,
+			Burst:  limit,
+			Period: window,
+		})
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error rate limiting"})
+			ctx.AbortWithStatus(http.StatusInternalServerError)
+		}
+		if res.Allowed == 0 {
+			ctx.Header("Retry-After", fmt.Sprintf("%.0f", res.RetryAfter.Seconds()))
+			ctx.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
+				"error": "Too many requests. Please try again later.",
+				"time":  fmt.Sprintf("%.0f seconds", res.RetryAfter.Seconds()),
+			})
+			return
+		}
+		ctx.Next()
 	}
 }

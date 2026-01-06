@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
+	"github.com/go-redis/redis_rate/v10"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	_ "github.com/pepes0cool/simplicity/docs"
 	"github.com/pepes0cool/simplicity/token"
@@ -14,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/swaggo/files"
 	"github.com/swaggo/gin-swagger"
+	"time"
 )
 
 type Server struct {
@@ -23,6 +25,7 @@ type Server struct {
 	router     *gin.Engine
 	meili      *MeiliClient
 	redis      *redis.Client
+	limiter    *redis_rate.Limiter
 }
 
 func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
@@ -36,12 +39,14 @@ func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 		return nil, fmt.Errorf("can not parse redis url: %w", err)
 	}
 	redisClient := redis.NewClient(opt)
+	limiter := redis_rate.NewLimiter(redisClient)
 	server := &Server{
 		config:     config,
 		store:      store,
 		tokenMaker: tokenMaker,
 		meili:      meili,
 		redis:      redisClient,
+		limiter:    limiter,
 	}
 	server.SetUpRouter()
 	return server, nil
@@ -60,8 +65,10 @@ func (server *Server) SetUpRouter() {
 		ExposeHeaders:    []string{"Content-Length"},
 		AllowCredentials: true,
 	}))
-	authGroup := router.Group("/", AuthMiddleware(server))
+	authLimiter := RateLimitMiddleware(server, 60, time.Minute)
+	authGroup := router.Group("/", AuthMiddleware(server), authLimiter)
 	adminGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleADMIN))
+	publicLimiter := RateLimitMiddleware(server, 5, time.Minute*5)
 	//trainerGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleTRAINER))
 	validate, ok := binding.Validator.Engine().(*validator.Validate)
 	if ok {
@@ -71,10 +78,11 @@ func (server *Server) SetUpRouter() {
 		}
 	}
 	router.Static("static/exercise", "./static/exercises")
-	router.POST("/api/register", server.RegisterUser)
-	router.POST("/api/login", server.LoginUser)
-	router.POST("/api/refresh", server.RefreshToken)
+	router.POST("/api/register", publicLimiter, server.RegisterUser)
+	router.POST("/api/login", publicLimiter, server.LoginUser)
+	router.POST("/api/refresh", publicLimiter, server.RefreshToken)
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+
 	authGroup.GET("/api/user_info", server.ViewUserInformation)
 	authGroup.POST("/api/user/update/:id", server.UpdateUser)
 	authGroup.DELETE("/api/user/:id", server.DeleteUser)
