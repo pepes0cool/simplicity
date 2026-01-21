@@ -119,15 +119,76 @@ func (server *Server) RequestOTP(ctx *gin.Context) {
 
 	subject := "Welcome to Simplicity - Verify your email"
 	content := fmt.Sprintf(`
-    <div style="font-family: Arial, sans-serif; padding: 20px;">
-        <h2>Verify your email</h2>
-        <p>Hello %s,</p>
-        <p>Your verification code is:</p>
-        <h1 style="color: #4CAF50; letter-spacing: 5px;">%s</h1>
-        <p>This code will expire in 10 minutes.</p>
-        <p>If you didn't request this, please ignore this email.</p>
-    </div>
-    `, req.FirstName, otp)
+<!DOCTYPE html>
+<html>
+<body style="margin:0; padding:0; background-color:#f4f4f4;">
+    <table width="100%%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f4; padding:20px;">
+        <tr>
+            <td align="center">
+                <table width="100%%" cellpadding="0" cellspacing="0"
+                       style="max-width:480px; background-color:#ffffff;
+                              border-radius:8px; padding:24px;
+                              font-family: Arial, sans-serif;">
+
+                    <tr>
+                        <td align="center" style="padding-bottom:16px;">
+                            <h2 style="margin:0; color:#d32f2f;">
+                                Email Verification
+                            </h2>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td style="color:#333333; font-size:14px;">
+                            <p style="margin:0 0 12px 0;">
+                                Hello <strong>%s</strong>,
+                            </p>
+                            <p style="margin:0 0 16px 0;">
+                                Use the following verification code to complete your registration:
+                            </p>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td align="center" style="padding:20px 0;">
+                            <div style="
+                                display:inline-block;
+                                padding:12px 24px;
+                                font-size:28px;
+                                letter-spacing:6px;
+                                color:#ffffff;
+                                background-color:#d32f2f;
+                                border-radius:6px;
+                                font-weight:bold;">
+                                %s
+                            </div>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td style="color:#555555; font-size:13px;">
+                            <p style="margin:0 0 8px 0;">
+                                ⏰ This code will expire in <strong>10 minutes</strong>.
+                            </p>
+                            <p style="margin:0;">
+                                If you did not request this email, you can safely ignore it.
+                            </p>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td style="padding-top:20px; font-size:12px; color:#999999; text-align:center;">
+                            © 2026 Simplicity. All rights reserved.
+                        </td>
+                    </tr>
+
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>
+`, req.FirstName, otp)
 
 	go func() {
 		err := server.mailer.SendEmail(subject, content, []string{req.Email}, nil, nil, nil)
@@ -364,6 +425,10 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 	//	"",
 	//	true, true)
 	fmt.Println(server.config.RefreshTokenDuration.Seconds())
+	if err := server.storeCurrentRefreshToken(ctx, user.ID, refreshToken); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store new refresh token"})
+		return
+	}
 	ctx.JSON(http.StatusOK, ResponseAPI{
 		Success: true,
 		Message: "Logged in successfully",
@@ -508,10 +573,17 @@ func (server *Server) RefreshToken(ctx *gin.Context) {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired refresh token"})
 		return
 	}
-	refreshKey := fmt.Sprintf("blacklist:refresh:%s", payload.JTI)
-	val, err := server.redis.Get(ctx, refreshKey).Result()
-	if err == nil && val != "" {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Token has been revoked"})
+	storedToken, err := server.getStoredRefreshToken(ctx, payload.UserID)
+	if err == redis.Nil {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Refresh token not found or already revoked"})
+		return
+	}
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+	if storedToken != req.RefreshToken {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Refresh token has been superseded (rotated)"})
 		return
 	}
 	user, err := server.store.GetUserById(ctx, payload.UserID)
@@ -533,6 +605,10 @@ func (server *Server) RefreshToken(ctx *gin.Context) {
 	newRefreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.config.RefreshTokenDuration, user.ID)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create new refresh token"})
+		return
+	}
+	if err := server.storeCurrentRefreshToken(ctx, user.ID, newRefreshToken); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store new refresh token"})
 		return
 	}
 
@@ -564,20 +640,7 @@ func (server *Server) Logout(ctx *gin.Context) {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
 		return
 	}
-	accessKey := fmt.Sprintf("blacklist:access:%s", payload.ID)
-	accessRemaining := time.Until(payload.ExpiredAt)
-	pipe := server.redis.Pipeline()
-	pipe.Set(ctx, accessKey, "revoked", accessRemaining)
-	refreshPayload, err := server.tokenMaker.VerifyRefreshToken(req.RefreshToken)
-	if err != nil {
-		// Cu tiep tuc blacklist ke me co hop le hay ko
-	} else {
-		refreshKey := fmt.Sprintf("blacklist:refresh:%s", refreshPayload.JTI)
-		refreshRemaining := time.Until(refreshPayload.ExpiredAt)
-		pipe.Set(ctx, refreshKey, "revoked", refreshRemaining)
-	}
-	_, err = pipe.Exec(ctx)
-	if err != nil {
+	if err := server.deleteCurrentRefreshToken(ctx, payload.User.ID); err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}

@@ -41,8 +41,8 @@ func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 	}
 	redisClient := redis.NewClient(opt)
 	limiter := redis_rate.NewLimiter(redisClient)
-	mailer := util.NewSmtpSender(config.EmailSenderName, config.EmailSenderAddress,
-		config.EmailSenderUsername, config.EmailSenderPassword, config.EmailSenderHost, config.EmailSenderPort)
+	mailer := util.NewSmtpSender(config.SmtpSenderName, config.SmtpUsername,
+		config.SmtpUsername, config.SmtpPassword, config.SmtpHost, config.SmtpPort)
 	server := &Server{
 		config:     config,
 		store:      store,
@@ -83,7 +83,7 @@ func (server *Server) SetUpRouter() {
 	}
 	router.Static("static/exercise", "./static/exercises")
 	//router.POST("/api/register", publicLimiter, server.RegisterUser)
-	otpRequestLimiter := RateLimitMiddleware(server, 10, time.Minute)
+	otpRequestLimiter := RateLimitMiddleware(server, 1, time.Minute)
 	otpVerifyLimiter := RateLimitMiddleware(server, 3, time.Minute)
 	router.POST("/api/signup/otp", otpRequestLimiter, server.RequestOTP)
 	router.POST("/api/signup/verify", otpVerifyLimiter, server.VerifyOTP)
