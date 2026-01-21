@@ -15,12 +15,14 @@ type Config struct {
 	MeiliAPIKey          string        `mapstructure:"MEILI_MASTER_KEY"`
 	RefreshTokenDuration time.Duration `mapstructure:"REFRESH_TOKEN_DURATION"`
 	RedisUrl             string        `mapstructure:"REDIS_URL"`
-	EmailSenderName      string        `mapstructure:"EMAIL_SENDER_NAME"`
-	EmailSenderAddress   string        `mapstructure:"EMAIL_SENDER_ADDRESS"`
-	EmailSenderUsername  string        `mapstructure:"EMAIL_SENDER_USERNAME"`
-	EmailSenderPassword  string        `mapstructure:"EMAIL_SENDER_PASSWORD"`
-	EmailSenderHost      string        `mapstructure:"EMAIL_SENDER_HOST"`
-	EmailSenderPort      int           `mapstructure:"EMAIL_SENDER_PORT"`
+	SmtpSenderName       string        `mapstructure:"EMAIL_SENDER_NAME"`
+	SmtpHost             string        `mapstructure:"SMTP_HOST"`
+	SmtpPort             int           `mapstructure:"SMTP_PORT"`
+	SmtpUsername         string        `mapstructure:"SMTP_USERNAME"`
+	SmtpPassword         string        `mapstructure:"SMTP_PASSWORD"`
+	GoogleClientID       string        `mapstructure:"GOOGLE_CLIENT_ID"`
+	GoogleClientSecret   string        `mapstructure:"GOOGLE_CLIENT_SECRET"`
+	GoogleRedirectURL    string        `mapstructure:"GOOGLE_REDIRECT_URL"`
 }
 
 // LoadConfig reads configuration from file or environment variables.
