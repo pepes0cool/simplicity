@@ -1,4 +1,4 @@
-basePath: /api
+basePath: /
 definitions:
   api.CreateCommentRequest:
     properties:
@@ -157,6 +157,16 @@ definitions:
     - email
     - password
     type: object
+  api.VerifyOTPRequest:
+    properties:
+      email:
+        type: string
+      otp:
+        type: string
+    required:
+    - email
+    - otp
+    type: object
   db.ActiveType:
     enum:
     - VERY_ACTIVE
@@ -212,12 +222,6 @@ definitions:
       success:
         type: boolean
     type: object
-  documentModel.ErrorActiveType:
-    properties:
-      error:
-        example: invalid active type
-        type: string
-    type: object
   documentModel.ErrorAuth:
     properties:
       error:
@@ -267,12 +271,6 @@ definitions:
       error:
         description: Error message
         example: You need to be logged in
-        type: string
-    type: object
-  documentModel.ErrorUserGoal:
-    properties:
-      error:
-        example: invalid goals
         type: string
     type: object
   documentModel.ForumComment:
@@ -482,61 +480,6 @@ definitions:
         description: Example success status
         example: true
         type: boolean
-    type: object
-  documentModel.RegisterResponse:
-    properties:
-      data:
-        allOf:
-        - $ref: '#/definitions/documentModel.RegisterUserResponse'
-        description: Data contains the RegisterUserResponse structure
-      message:
-        description: Example response message
-        example: Logged in successfully
-        type: string
-      success:
-        description: Example success status
-        example: true
-        type: boolean
-    type: object
-  documentModel.RegisterUserResponse:
-    properties:
-      active_type:
-        example: Active
-        type: string
-      date_of_birth:
-        example: "1990-01-01"
-        type: string
-      email:
-        example: john.doe@example.com
-        type: string
-      first_name:
-        example: John
-        type: string
-      gender:
-        example: male
-        type: string
-      goals:
-        example:
-        - '["Lose Weight"'
-        - ' "Build Muscle"]'
-        items:
-          type: string
-        type: array
-      height_cm:
-        example: 180.5
-        type: number
-      last_name:
-        example: Doe
-        type: string
-      location:
-        example: New York
-        type: string
-      role:
-        example: user
-        type: string
-      weight_kg:
-        example: 70
-        type: number
     type: object
   documentModel.ResponseForum:
     properties:
@@ -973,11 +916,46 @@ paths:
       summary: Create a Comment
       tags:
       - Forums
-  /api/register:
+  /api/recommendations/meal-plan/weekly:
+    get:
+      consumes:
+      - application/json
+      description: Returns a personalized meal plan for the next N days based on profile
+        and preferences
+      parameters:
+      - description: 'Number of days (default: 7, max: 14)'
+        in: query
+        name: days
+        type: integer
+      - description: Include snack meals
+        in: query
+        name: include_snack
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Weekly meal plan
+          schema:
+            $ref: '#/definitions/api.ResponseAPI'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/documentModel.ErrorUnauthorized'
+        "500":
+          description: Server error
+          schema:
+            $ref: '#/definitions/documentModel.ErrorServer'
+      security:
+      - BearerAuth: []
+      summary: Recommend weekly meal plan
+      tags:
+      - Recommendations
+  /api/signup/otp:
     post:
       consumes:
       - application/json
-      description: Register a new user by providing the necessary details
+      description: Sends OTP to email and caches registration data
       parameters:
       - description: User registration details
         in: body
@@ -988,11 +966,15 @@ paths:
       produces:
       - application/json
       responses:
-        "201":
-          description: Successful registration response
+        "200":
+          description: OTP sent
           schema:
-            $ref: '#/definitions/documentModel.RegisterResponse'
+            $ref: '#/definitions/api.ResponseAPI'
         "400":
+          description: Bad Request - validation error
+          schema:
+            $ref: '#/definitions/documentModel.ErrorBadRequest'
+        "409":
           description: Conflict - user already exists
           schema:
             $ref: '#/definitions/documentModel.ErrorEmailExist'
@@ -1000,7 +982,41 @@ paths:
           description: Server error
           schema:
             $ref: '#/definitions/documentModel.ErrorServer'
-      summary: Register a new user
+      summary: Request signup OTP
+      tags:
+      - Accounts
+  /api/signup/verify:
+    post:
+      consumes:
+      - application/json
+      description: Verifies OTP and creates the user
+      parameters:
+      - description: OTP verification details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/api.VerifyOTPRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: User created
+          schema:
+            $ref: '#/definitions/api.ResponseAPI'
+        "400":
+          description: Bad Request - validation error
+          schema:
+            $ref: '#/definitions/documentModel.ErrorBadRequest'
+        "401":
+          description: Unauthorized - OTP invalid or expired
+          schema:
+            $ref: '#/definitions/documentModel.ErrorUnauthorized'
+        "500":
+          description: Server error
+          schema:
+            $ref: '#/definitions/documentModel.ErrorServer'
+      summary: Verify signup OTP
       tags:
       - Accounts
   /api/user_info:
@@ -1097,5 +1113,7 @@ paths:
       - Accounts
 securityDefinitions:
   BearerAuth:
-    type: basic
+    type: apiKey
+    name: Authorization
+    in: header
 swagger: "2.0"

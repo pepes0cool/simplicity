@@ -2,6 +2,8 @@ package api
 
 import (
 	"fmt"
+	"time"
+
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -13,9 +15,8 @@ import (
 	"github.com/pepes0cool/simplicity/util"
 	validator2 "github.com/pepes0cool/simplicity/validator"
 	"github.com/redis/go-redis/v9"
-	"github.com/swaggo/files"
-	"github.com/swaggo/gin-swagger"
-	"time"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
 type Server struct {
@@ -108,6 +109,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/exercises/:id", server.GetExerciseInfo)
 	authGroup.GET("/api/exercises/:id/detail", server.GetExerciseDetail)
 	authGroup.GET("/api/exercises/:id/images", server.GetExerciseGif)
+	authGroup.GET("/api/recommendations/meal-plan/weekly", server.RecommendWeeklyMealPlan)
 	authGroup.POST("/api/workout/create", server.createWorkout)
 	authGroup.POST("/api/logout", server.Logout)
 	server.router = router

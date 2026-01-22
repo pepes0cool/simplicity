@@ -518,9 +518,63 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/register": {
+        "/api/recommendations/meal-plan/weekly": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns a personalized meal plan for the next N days based on profile and preferences",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Recommendations"
+                ],
+                "summary": "Recommend weekly meal plan",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Number of days (default: 7, max: 14)",
+                        "name": "days",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Include snack meals",
+                        "name": "include_snack",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Weekly meal plan",
+                        "schema": {
+                            "$ref": "#/definitions/api.ResponseAPI"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Server error",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorServer"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/signup/otp": {
             "post": {
-                "description": "Register a new user by providing the necessary details",
+                "description": "Sends OTP to email and caches registration data",
                 "consumes": [
                     "application/json"
                 ],
@@ -530,7 +584,7 @@ const docTemplate = `{
                 "tags": [
                     "Accounts"
                 ],
-                "summary": "Register a new user",
+                "summary": "Request signup OTP",
                 "parameters": [
                     {
                         "description": "User registration details",
@@ -543,16 +597,74 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
-                    "201": {
-                        "description": "Successful registration response",
+                    "200": {
+                        "description": "OTP sent",
                         "schema": {
-                            "$ref": "#/definitions/documentModel.RegisterResponse"
+                            "$ref": "#/definitions/api.ResponseAPI"
                         }
                     },
                     "400": {
+                        "description": "Bad Request - validation error",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorBadRequest"
+                        }
+                    },
+                    "409": {
                         "description": "Conflict - user already exists",
                         "schema": {
                             "$ref": "#/definitions/documentModel.ErrorEmailExist"
+                        }
+                    },
+                    "500": {
+                        "description": "Server error",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorServer"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/signup/verify": {
+            "post": {
+                "description": "Verifies OTP and creates the user",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Accounts"
+                ],
+                "summary": "Verify signup OTP",
+                "parameters": [
+                    {
+                        "description": "OTP verification details",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.VerifyOTPRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "User created",
+                        "schema": {
+                            "$ref": "#/definitions/api.ResponseAPI"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request - validation error",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorBadRequest"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized - OTP invalid or expired",
+                        "schema": {
+                            "$ref": "#/definitions/documentModel.ErrorUnauthorized"
                         }
                     },
                     "500": {
@@ -938,6 +1050,21 @@ const docTemplate = `{
                 }
             }
         },
+        "api.VerifyOTPRequest": {
+            "type": "object",
+            "required": [
+                "email",
+                "otp"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "otp": {
+                    "type": "string"
+                }
+            }
+        },
         "db.ActiveType": {
             "type": "string",
             "enum": [
@@ -1003,15 +1130,6 @@ const docTemplate = `{
                 },
                 "success": {
                     "type": "boolean"
-                }
-            }
-        },
-        "documentModel.ErrorActiveType": {
-            "type": "object",
-            "properties": {
-                "error": {
-                    "type": "string",
-                    "example": "invalid active type"
                 }
             }
         },
@@ -1087,15 +1205,6 @@ const docTemplate = `{
                     "description": "Error message",
                     "type": "string",
                     "example": "You need to be logged in"
-                }
-            }
-        },
-        "documentModel.ErrorUserGoal": {
-            "type": "object",
-            "properties": {
-                "error": {
-                    "type": "string",
-                    "example": "invalid goals"
                 }
             }
         },
@@ -1395,84 +1504,6 @@ const docTemplate = `{
                 }
             }
         },
-        "documentModel.RegisterResponse": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "description": "Data contains the RegisterUserResponse structure",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/documentModel.RegisterUserResponse"
-                        }
-                    ]
-                },
-                "message": {
-                    "description": "Example response message",
-                    "type": "string",
-                    "example": "Logged in successfully"
-                },
-                "success": {
-                    "description": "Example success status",
-                    "type": "boolean",
-                    "example": true
-                }
-            }
-        },
-        "documentModel.RegisterUserResponse": {
-            "type": "object",
-            "properties": {
-                "active_type": {
-                    "type": "string",
-                    "example": "Active"
-                },
-                "date_of_birth": {
-                    "type": "string",
-                    "example": "1990-01-01"
-                },
-                "email": {
-                    "type": "string",
-                    "example": "john.doe@example.com"
-                },
-                "first_name": {
-                    "type": "string",
-                    "example": "John"
-                },
-                "gender": {
-                    "type": "string",
-                    "example": "male"
-                },
-                "goals": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    },
-                    "example": [
-                        "[\"Lose Weight\"",
-                        " \"Build Muscle\"]"
-                    ]
-                },
-                "height_cm": {
-                    "type": "number",
-                    "example": 180.5
-                },
-                "last_name": {
-                    "type": "string",
-                    "example": "Doe"
-                },
-                "location": {
-                    "type": "string",
-                    "example": "New York"
-                },
-                "role": {
-                    "type": "string",
-                    "example": "user"
-                },
-                "weight_kg": {
-                    "type": "number",
-                    "example": 70
-                }
-            }
-        },
         "documentModel.ResponseForum": {
             "type": "object",
             "properties": {
@@ -1613,7 +1644,9 @@ const docTemplate = `{
     },
     "securityDefinitions": {
         "BearerAuth": {
-            "type": "basic"
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
         }
     },
     "externalDocs": {
@@ -1626,7 +1659,7 @@ const docTemplate = `{
 var SwaggerInfo = &swag.Spec{
 	Version:          "1.0",
 	Host:             "localhost:8080",
-	BasePath:         "/api",
+	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "API Docs",
 	Description:      "This is a sample server celler server.",

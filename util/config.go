@@ -29,6 +29,7 @@ func LoadConfig(path string) (config Config, err error) {
 	viper.SetConfigName("app")
 	viper.SetConfigType("env")
 	viper.AutomaticEnv()
+	_ = viper.BindEnv("REDIS_URL")
 
 	err = viper.ReadInConfig()
 	if err != nil {

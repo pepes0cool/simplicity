@@ -65,6 +65,18 @@ type RegistrationCache struct {
 	UserData CreateUserRequest `json:"user_data"`
 }
 
+// RequestOTP godoc
+// @Summary      Request signup OTP
+// @Description  Sends OTP to email and caches registration data
+// @Tags         Accounts
+// @Accept       json
+// @Produce      json
+// @Param        user  body      CreateUserRequest   true  "User registration details"
+// @Success      200   {object}  ResponseAPI "OTP sent"
+// @Failure      400   {object}  documentModel.ErrorBadRequest "Bad Request - validation error"
+// @Failure      409   {object}  documentModel.ErrorEmailExist "Conflict - user already exists"
+// @Failure      500   {object}  documentModel.ErrorServer "Server error"
+// @Router       /api/signup/otp [post]
 func (server *Server) RequestOTP(ctx *gin.Context) {
 	var req CreateUserRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
@@ -147,6 +159,18 @@ type VerifyOTPRequest struct {
 	OTP   string `json:"otp" binding:"required,len=6"`
 }
 
+// VerifyOTP godoc
+// @Summary      Verify signup OTP
+// @Description  Verifies OTP and creates the user
+// @Tags         Accounts
+// @Accept       json
+// @Produce      json
+// @Param        request  body      VerifyOTPRequest   true  "OTP verification details"
+// @Success      201   {object}  ResponseAPI "User created"
+// @Failure      400   {object}  documentModel.ErrorBadRequest "Bad Request - validation error"
+// @Failure      401   {object}  documentModel.ErrorUnauthorized "Unauthorized - OTP invalid or expired"
+// @Failure      500   {object}  documentModel.ErrorServer "Server error"
+// @Router       /api/signup/verify [post]
 func (server *Server) VerifyOTP(ctx *gin.Context) {
 	var req VerifyOTPRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
