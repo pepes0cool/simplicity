@@ -518,52 +518,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/register": {
-            "post": {
-                "description": "Register a new user by providing the necessary details",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Accounts"
-                ],
-                "summary": "Register a new user",
-                "parameters": [
-                    {
-                        "description": "User registration details",
-                        "name": "user",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/api.CreateUserRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Successful registration response",
-                        "schema": {
-                            "$ref": "#/definitions/documentModel.RegisterResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Conflict - user already exists",
-                        "schema": {
-                            "$ref": "#/definitions/documentModel.ErrorEmailExist"
-                        }
-                    },
-                    "500": {
-                        "description": "Server error",
-                        "schema": {
-                            "$ref": "#/definitions/documentModel.ErrorServer"
-                        }
-                    }
-                }
-            }
-        },
         "/api/user_info": {
             "get": {
                 "security": [
@@ -773,87 +727,6 @@ const docTemplate = `{
                 }
             }
         },
-        "api.CreateUserRequest": {
-            "type": "object",
-            "required": [
-                "active_type",
-                "date_of_birth",
-                "email",
-                "first_name",
-                "gender",
-                "goals",
-                "height_cm",
-                "last_name",
-                "password",
-                "role",
-                "weight_kg"
-            ],
-            "properties": {
-                "active_type": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/db.ActiveType"
-                        }
-                    ],
-                    "example": "VERY_ACTIVE"
-                },
-                "date_of_birth": {
-                    "type": "string",
-                    "example": "1990-01-01"
-                },
-                "email": {
-                    "type": "string",
-                    "example": "john.doe@example.com"
-                },
-                "first_name": {
-                    "type": "string",
-                    "example": "John"
-                },
-                "gender": {
-                    "type": "string",
-                    "example": "male"
-                },
-                "goals": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/db.UserGoal"
-                    },
-                    "example": [
-                        "[\"WEIGHT_LOSS\"",
-                        " \"MUSCLE_GAIN\"]"
-                    ]
-                },
-                "height_cm": {
-                    "type": "number",
-                    "example": 180.5
-                },
-                "last_name": {
-                    "type": "string",
-                    "example": "Doe"
-                },
-                "location": {
-                    "type": "string",
-                    "example": "New York"
-                },
-                "password": {
-                    "type": "string",
-                    "minLength": 8,
-                    "example": "password123"
-                },
-                "role": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/db.UserRole"
-                        }
-                    ],
-                    "example": "USER"
-                },
-                "weight_kg": {
-                    "type": "number",
-                    "example": 70
-                }
-            }
-        },
         "api.ResponseAPI": {
             "type": "object",
             "properties": {
@@ -1006,15 +879,6 @@ const docTemplate = `{
                 }
             }
         },
-        "documentModel.ErrorActiveType": {
-            "type": "object",
-            "properties": {
-                "error": {
-                    "type": "string",
-                    "example": "invalid active type"
-                }
-            }
-        },
         "documentModel.ErrorAuth": {
             "type": "object",
             "properties": {
@@ -1031,15 +895,6 @@ const docTemplate = `{
                 "error": {
                     "type": "string",
                     "example": "bad request"
-                }
-            }
-        },
-        "documentModel.ErrorEmailExist": {
-            "type": "object",
-            "properties": {
-                "error": {
-                    "type": "string",
-                    "example": "user with this email already exists"
                 }
             }
         },
@@ -1087,15 +942,6 @@ const docTemplate = `{
                     "description": "Error message",
                     "type": "string",
                     "example": "You need to be logged in"
-                }
-            }
-        },
-        "documentModel.ErrorUserGoal": {
-            "type": "object",
-            "properties": {
-                "error": {
-                    "type": "string",
-                    "example": "invalid goals"
                 }
             }
         },
@@ -1392,84 +1238,6 @@ const docTemplate = `{
                     "description": "Example success status",
                     "type": "boolean",
                     "example": true
-                }
-            }
-        },
-        "documentModel.RegisterResponse": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "description": "Data contains the RegisterUserResponse structure",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/documentModel.RegisterUserResponse"
-                        }
-                    ]
-                },
-                "message": {
-                    "description": "Example response message",
-                    "type": "string",
-                    "example": "Logged in successfully"
-                },
-                "success": {
-                    "description": "Example success status",
-                    "type": "boolean",
-                    "example": true
-                }
-            }
-        },
-        "documentModel.RegisterUserResponse": {
-            "type": "object",
-            "properties": {
-                "active_type": {
-                    "type": "string",
-                    "example": "Active"
-                },
-                "date_of_birth": {
-                    "type": "string",
-                    "example": "1990-01-01"
-                },
-                "email": {
-                    "type": "string",
-                    "example": "john.doe@example.com"
-                },
-                "first_name": {
-                    "type": "string",
-                    "example": "John"
-                },
-                "gender": {
-                    "type": "string",
-                    "example": "male"
-                },
-                "goals": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    },
-                    "example": [
-                        "[\"Lose Weight\"",
-                        " \"Build Muscle\"]"
-                    ]
-                },
-                "height_cm": {
-                    "type": "number",
-                    "example": 180.5
-                },
-                "last_name": {
-                    "type": "string",
-                    "example": "Doe"
-                },
-                "location": {
-                    "type": "string",
-                    "example": "New York"
-                },
-                "role": {
-                    "type": "string",
-                    "example": "user"
-                },
-                "weight_kg": {
-                    "type": "number",
-                    "example": 70
                 }
             }
         },

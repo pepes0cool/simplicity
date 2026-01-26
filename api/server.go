@@ -41,8 +41,7 @@ func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 	}
 	redisClient := redis.NewClient(opt)
 	limiter := redis_rate.NewLimiter(redisClient)
-	mailer := util.NewSmtpSender(config.SmtpSenderName, config.SmtpUsername,
-		config.SmtpUsername, config.SmtpPassword, config.SmtpHost, config.SmtpPort)
+	mailer := util.NewResendEmailSender(config.ResendAPIKey, config.ResendFromEmail, config.ResendName)
 	server := &Server{
 		config:     config,
 		store:      store,
