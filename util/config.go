@@ -20,6 +20,9 @@ type Config struct {
 	SmtpPort             int           `mapstructure:"SMTP_PORT"`
 	SmtpUsername         string        `mapstructure:"SMTP_USERNAME"`
 	SmtpPassword         string        `mapstructure:"SMTP_PASSWORD"`
+	ResendAPIKey         string        `mapstructure:"RESEND_API_KEY"`
+	ResendFromEmail      string        `mapstructure:"RESEND_FROM_EMAIL"`
+	ResendName           string        `mapstructure:"RESEND_NAME"`
 	GoogleClientID       string        `mapstructure:"GOOGLE_CLIENT_ID"`
 	GoogleClientSecret   string        `mapstructure:"GOOGLE_CLIENT_SECRET"`
 	GoogleRedirectURL    string        `mapstructure:"GOOGLE_REDIRECT_URL"`

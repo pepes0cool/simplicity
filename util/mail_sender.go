@@ -2,6 +2,7 @@ package util
 
 import (
 	"fmt"
+	"github.com/resend/resend-go/v2"
 	"gopkg.in/gomail.v2"
 )
 
@@ -48,4 +49,35 @@ func (sender *SmtpSender) SendEmail(subject string, content string, to []string,
 
 	d := gomail.NewDialer(sender.smtpHost, sender.smtpPort, sender.fromEmailUsername, sender.fromEmailPassword)
 	return d.DialAndSend(m)
+}
+
+type ResendEmailSender struct {
+	client    *resend.Client
+	fromEmail string
+	name      string
+}
+
+func (r ResendEmailSender) SendEmail(subject string, content string, to []string, cc []string, bcc []string, attachFiles []string) error {
+	param := &resend.SendEmailRequest{
+		From:    r.name + " <" + r.fromEmail + ">",
+		To:      to,
+		Cc:      cc,
+		Bcc:     bcc,
+		Subject: subject,
+		Html:    content,
+	}
+	_, err := r.client.Emails.Send(param)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func NewResendEmailSender(apiKey string, fromEmail string, name string) EmailSender {
+	client := resend.NewClient(apiKey)
+	return &ResendEmailSender{
+		client:    client,
+		fromEmail: fromEmail,
+		name:      name,
+	}
 }
