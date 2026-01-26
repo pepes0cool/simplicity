@@ -1,8 +1,9 @@
 package util
 
 import (
-	"github.com/spf13/viper"
 	"time"
+
+	"github.com/spf13/viper"
 )
 
 type Config struct {
@@ -29,7 +30,7 @@ func LoadConfig(path string) (config Config, err error) {
 	viper.SetConfigName("app")
 	viper.SetConfigType("env")
 	viper.AutomaticEnv()
-	_ = viper.BindEnv("REDIS_URL")
+	viper.BindEnv("REDIS_URL")
 
 	err = viper.ReadInConfig()
 	if err != nil {
