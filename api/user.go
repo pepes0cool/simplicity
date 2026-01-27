@@ -111,7 +111,7 @@ func (server *Server) RequestOTP(ctx *gin.Context) {
 	}
 
 	redisKey := fmt.Sprintf("signup_otp:%s", req.Email)
-	err = server.redis.Set(ctx, redisKey, jsonData, 10*time.Minute).Err()
+	err = server.redisOp.redis.Set(ctx, redisKey, jsonData, 10*time.Minute).Err()
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to cache registration data"})
 		return
@@ -191,7 +191,7 @@ func (server *Server) RequestOTP(ctx *gin.Context) {
 `, req.FirstName, otp)
 
 	go func() {
-		err := server.mailer.SendEmail(subject, content, []string{req.Email}, nil, nil, nil)
+		err := server.util.mailer.SendEmail(subject, content, []string{req.Email}, nil, nil, nil)
 		if err != nil {
 			fmt.Printf("Failed to send email to %s: %v\n", req.Email, err)
 		}
@@ -215,7 +215,7 @@ func (server *Server) VerifyOTP(ctx *gin.Context) {
 		return
 	}
 	redisKey := fmt.Sprintf("signup_otp:%s", req.Email)
-	val, err := server.redis.Get(ctx, redisKey).Result()
+	val, err := server.redisOp.redis.Get(ctx, redisKey).Result()
 	if errors.Is(err, redis.Nil) {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "OTP expired or invalid email. Please sign up again."})
 		return
@@ -255,7 +255,7 @@ func (server *Server) VerifyOTP(ctx *gin.Context) {
 		return
 	}
 
-	server.redis.Del(ctx, redisKey)
+	server.redisOp.redis.Del(ctx, redisKey)
 
 	ctx.JSON(http.StatusCreated, ResponseAPI{
 		Success: true,
@@ -407,12 +407,12 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 		return
 	}
 
-	token, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.config.AccessTokenDuration)
+	token, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.util.config.AccessTokenDuration)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create token"})
 		return
 	}
-	refreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.config.RefreshTokenDuration, user.ID)
+	refreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.util.config.RefreshTokenDuration, user.ID)
 	// _ la refreshPayload
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create refresh token"})
@@ -420,11 +420,11 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 	}
 	//ctx.SetCookie("refresh_token",
 	//	refreshToken,
-	//	int(server.config.RefreshTokenDuration.Seconds()),
+	//	int(server.util.config.RefreshTokenDuration.Seconds()),
 	//	"/",
 	//	"",
 	//	true, true)
-	fmt.Println(server.config.RefreshTokenDuration.Seconds())
+	fmt.Println(server.util.config.RefreshTokenDuration.Seconds())
 	if err := server.storeCurrentRefreshToken(ctx, user.ID, refreshToken); err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store new refresh token"})
 		return
@@ -596,13 +596,13 @@ func (server *Server) RefreshToken(ctx *gin.Context) {
 		return
 	}
 
-	newAccessToken, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.config.AccessTokenDuration)
+	newAccessToken, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.util.config.AccessTokenDuration)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create new access token"})
 		return
 	}
 
-	newRefreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.config.RefreshTokenDuration, user.ID)
+	newRefreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.util.config.RefreshTokenDuration, user.ID)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create new refresh token"})
 		return
@@ -612,7 +612,7 @@ func (server *Server) RefreshToken(ctx *gin.Context) {
 		return
 	}
 
-	expiresIn := time.Now().Add(server.config.AccessTokenDuration)
+	expiresIn := time.Now().Add(server.util.config.AccessTokenDuration)
 
 	ctx.JSON(http.StatusOK, ResponseAPI{
 		Success: true,

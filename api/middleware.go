@@ -75,7 +75,7 @@ func RoleMiddleware(roles ...db.UserRole) gin.HandlerFunc {
 func RateLimitMiddleware(server *Server, limit int, window time.Duration) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		key := fmt.Sprintf("ratelimit:%s", ctx.ClientIP())
-		res, err := server.limiter.Allow(ctx, key, redis_rate.Limit{
+		res, err := server.redisOp.limiter.Allow(ctx, key, redis_rate.Limit{
 			Rate:   limit,
 			Burst:  limit,
 			Period: window,

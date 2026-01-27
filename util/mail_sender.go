@@ -81,3 +81,9 @@ func NewResendEmailSender(apiKey string, fromEmail string, name string) EmailSen
 		name:      name,
 	}
 }
+
+type EmailPayload struct {
+	To      []string
+	Subject string
+	Content string
+}
