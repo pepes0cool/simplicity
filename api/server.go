@@ -15,18 +15,26 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/swaggo/files"
 	"github.com/swaggo/gin-swagger"
+	"log"
 	"time"
 )
 
+type Util struct {
+	config   util.Config
+	mailer   util.EmailSender
+	mailChan chan util.EmailPayload
+}
+type Redis struct {
+	redis   *redis.Client
+	limiter *redis_rate.Limiter
+}
 type Server struct {
-	config     util.Config
 	store      *db.SQLStore
 	tokenMaker token.Maker
 	router     *gin.Engine
 	meili      *MeiliClient
-	redis      *redis.Client
-	limiter    *redis_rate.Limiter
-	mailer     util.EmailSender
+	redisOp    *Redis
+	util       *Util
 }
 
 func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
@@ -43,13 +51,21 @@ func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 	limiter := redis_rate.NewLimiter(redisClient)
 	mailer := util.NewResendEmailSender(config.ResendAPIKey, config.ResendFromEmail, config.ResendName)
 	server := &Server{
-		config:     config,
 		store:      store,
 		tokenMaker: tokenMaker,
 		meili:      meili,
-		redis:      redisClient,
-		limiter:    limiter,
-		mailer:     mailer,
+		redisOp: &Redis{
+			redis:   redisClient,
+			limiter: limiter,
+		},
+		util: &Util{
+			config:   config,
+			mailer:   mailer,
+			mailChan: make(chan util.EmailPayload, 100),
+		},
+	}
+	for i := 0; i < 3; i++ {
+		go server.emailWorker()
 	}
 	server.SetUpRouter()
 	return server, nil
@@ -121,6 +137,15 @@ func errorResponse(err error) gin.H {
 
 func (server *Server) Start(address string) error {
 	return server.router.Run(address)
+}
+
+func (s *Server) emailWorker() {
+	for payload := range s.util.mailChan {
+		err := s.util.mailer.SendEmail(payload.Subject, payload.Content, payload.To, nil, nil, nil)
+		if err != nil {
+			log.Printf("Worker failed to send to %s: %v", payload.To, err)
+		}
+	}
 }
 
 //func (server *Server) UpgradeToWS(c *gin.Context) (*websocket.Conn, error) {

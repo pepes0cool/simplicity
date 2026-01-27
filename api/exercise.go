@@ -22,7 +22,7 @@ import (
 // @Failure      500  {object}  documentModel.ErrorServer "Internal server error"
 // @Router       /api/exercise [get]
 func (server *Server) ListExercise(ctx *gin.Context) {
-	baseUrl := server.config.ServerAddress + "/static/exercise/"
+	baseUrl := server.util.config.ServerAddress + "/static/exercise/"
 	pageStr := ctx.Query("page")
 	page, err := strconv.ParseInt(pageStr, 10, 64)
 	if err != nil || page <= 0 {

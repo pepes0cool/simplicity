@@ -18,10 +18,10 @@ import (
 
 func (server *Server) googleConfig() *oauth2.Config {
 	return &oauth2.Config{
-		ClientID:     server.config.GoogleClientID,
-		ClientSecret: server.config.GoogleClientSecret,
+		ClientID:     server.util.config.GoogleClientID,
+		ClientSecret: server.util.config.GoogleClientSecret,
 		Endpoint:     google.Endpoint,
-		RedirectURL:  server.config.GoogleRedirectURL,
+		RedirectURL:  server.util.config.GoogleRedirectURL,
 		Scopes: []string{
 			"openid",
 			"email",
@@ -97,7 +97,7 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 
 	if err == sql.ErrNoRows {
 		signupToken, err := token2.CreateGoogleSignupToken(
-			server.config.TokenSymmetricKey,
+			server.util.config.TokenSymmetricKey,
 			googleUser.Email,
 			googleUser.ID,
 			googleUser.GivenName,
@@ -125,13 +125,13 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 		return
 	}
 
-	accessToken, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.config.AccessTokenDuration)
+	accessToken, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.util.config.AccessTokenDuration)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create access token"})
 		return
 	}
 
-	refreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.config.RefreshTokenDuration, user.ID)
+	refreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.util.config.RefreshTokenDuration, user.ID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create refresh token"})
 		return
@@ -166,7 +166,7 @@ func (server *Server) CreateUserGoogle(c *gin.Context) {
 		return
 	}
 	claims, err := token2.VerifyGoogleSignupToken(
-		server.config.TokenSymmetricKey,
+		server.util.config.TokenSymmetricKey,
 		req.SignupToken,
 	)
 	if err != nil {
