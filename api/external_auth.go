@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"github.com/pepes0cool/simplicity/util"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
+
+	"github.com/pepes0cool/simplicity/util"
 
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
@@ -28,6 +30,23 @@ func (server *Server) googleConfig() *oauth2.Config {
 			"profile",
 		},
 	}
+}
+
+func (server *Server) clientRedirectURL(path string, params map[string]string) string {
+	base := server.util.config.ClientURL
+	if base == "" {
+		base = "http://localhost:3000"
+	}
+	u, _ := url.Parse(base)
+	u.Path = path
+	frag := url.Values{}
+	for k, v := range params {
+		if v != "" {
+			frag.Set(k, v)
+		}
+	}
+	u.Fragment = frag.Encode()
+	return u.String()
 }
 
 // GoogleLogin GET /auth/google/login
@@ -54,7 +73,9 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 	code := c.Query("code")
 	cookieState, err := c.Cookie("google_oauth_state")
 	if err != nil || cookieState != state {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid oauth state"})
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+			"error": "invalid_oauth_state",
+		}))
 		return
 	}
 	googleConfig := server.googleConfig()
@@ -62,7 +83,9 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 	// Exchange code for token
 	token, err := googleConfig.Exchange(context.Background(), code)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Failed to exchange token with Google"})
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+			"error": "google_exchange_failed",
+		}))
 		return
 	}
 	client := &http.Client{Timeout: 5 * time.Second}
@@ -70,26 +93,32 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 		"https://www.googleapis.com/oauth2/v2/userinfo?access_token=" + token.AccessToken,
 	)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Failed to get user info from Google"})
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+			"error": "google_userinfo_failed",
+		}))
 		return
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read Google response"})
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+			"error": "google_response_read_failed",
+		}))
 		return
 	}
 
 	var googleUser GoogleUser
 	err = json.Unmarshal(body, &googleUser)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "invalid google response"})
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+			"error": "invalid_google_response",
+		}))
 		return
 	}
 	if !googleUser.VerifiedEmail {
-		c.JSON(http.StatusUnauthorized, gin.H{
-			"error": "google email not verified",
-		})
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+			"error": "google_email_not_verified",
+		}))
 		return
 	}
 
@@ -105,51 +134,52 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 			10*time.Minute,
 		)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "cannot create signup token"})
+			c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+				"error": "cannot_create_signup_token",
+			}))
 			return
 		}
 
-		c.JSON(http.StatusAccepted, gin.H{
-			"success": false,
-			"message": "complete registration",
-			"data": gin.H{
-				"signup_token": signupToken,
-				"email":        googleUser.Email,
-				"first_name":   googleUser.GivenName,
-				"last_name":    googleUser.FamilyName,
-			},
-		})
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+			"signup_token": signupToken,
+			"email":        googleUser.Email,
+			"first_name":   googleUser.GivenName,
+			"last_name":    googleUser.FamilyName,
+		}))
 		return
 	} else if err != nil {
-		c.JSON(http.StatusInternalServerError, errorResponse(err))
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+			"error": "user_lookup_failed",
+		}))
 		return
 	}
 
 	accessToken, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.util.config.AccessTokenDuration)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create access token"})
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+			"error": "cannot_create_access_token",
+		}))
 		return
 	}
 
 	refreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.util.config.RefreshTokenDuration, user.ID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create refresh token"})
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+			"error": "cannot_create_refresh_token",
+		}))
 		return
 	}
 
-	c.JSON(http.StatusOK, ResponseAPI{
-		Success: true,
-		Message: "Logged in with Google successfully",
-		Data: map[string]interface{}{
-			"token":         accessToken,
-			"refresh_token": refreshToken,
-			"user":          NewUserResponse(user),
-		},
-	})
+	c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+		"token":         accessToken,
+		"refresh_token": refreshToken,
+	}))
 }
 
 type CreateUserGoogleRequest struct {
 	SignupToken string        `json:"signup_token" binding:"required"`
+	FirstName   string        `json:"first_name" binding:"required"`
+	LastName    string        `json:"last_name" binding:"required"`
 	Gender      string        `json:"gender" binding:"required"`
 	DateOfBirth time.Time     `json:"date_of_birth" binding:"required"`
 	HeightCm    float64       `json:"height_cm" binding:"required"`
@@ -186,8 +216,8 @@ func (server *Server) CreateUserGoogle(c *gin.Context) {
 	}
 	user, err := server.store.CreateUser(c, db.CreateUserParams{
 		Email:       email,
-		FirstName:   claims.FirstName,
-		LastName:    claims.LastName,
+		FirstName:   req.FirstName,
+		LastName:    req.LastName,
 		Gender:      req.Gender,
 		DateOfBirth: req.DateOfBirth,
 		HeightCm:    req.HeightCm,
@@ -195,7 +225,7 @@ func (server *Server) CreateUserGoogle(c *gin.Context) {
 		Role:        db.UserRoleUSER,
 		Goals:       goals,
 		ActiveType:  activeType,
-		Location:    sql.NullString{String: req.Location, Valid: true},
+		Location:    sql.NullString{String: req.Location, Valid: req.Location != ""},
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"message": "cannot create user", "error": err.Error()})
