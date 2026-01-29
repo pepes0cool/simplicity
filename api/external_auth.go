@@ -34,9 +34,6 @@ func (server *Server) googleConfig() *oauth2.Config {
 
 func (server *Server) clientRedirectURL(path string, params map[string]string) string {
 	base := server.util.config.ClientURL
-	if base == "" {
-		base = "http://localhost:3000"
-	}
 	u, _ := url.Parse(base)
 	u.Path = path
 	frag := url.Values{}
@@ -225,7 +222,7 @@ func (server *Server) CreateUserGoogle(c *gin.Context) {
 		Role:        db.UserRoleUSER,
 		Goals:       goals,
 		ActiveType:  activeType,
-		Location:    sql.NullString{String: req.Location, Valid: req.Location != ""},
+		Location:    sql.NullString{String: req.Location, Valid: true},
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"message": "cannot create user", "error": err.Error()})
