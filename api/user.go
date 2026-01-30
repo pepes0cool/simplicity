@@ -5,14 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	token2 "github.com/pepes0cool/simplicity/token"
 	"github.com/pepes0cool/simplicity/util"
 	"github.com/redis/go-redis/v9"
-	"net/http"
-	"strconv"
-	"time"
 )
 
 type ResponseAPI struct {

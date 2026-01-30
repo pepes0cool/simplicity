@@ -26,6 +26,7 @@ type Config struct {
 	GoogleClientID       string        `mapstructure:"GOOGLE_CLIENT_ID"`
 	GoogleClientSecret   string        `mapstructure:"GOOGLE_CLIENT_SECRET"`
 	GoogleRedirectURL    string        `mapstructure:"GOOGLE_REDIRECT_URL"`
+	ClientURL            string        `mapstructure:"CLIENT_URL"`
 }
 
 // LoadConfig reads configuration from file or environment variables.
