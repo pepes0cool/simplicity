@@ -248,7 +248,6 @@ func (server *Server) VerifyOTP(ctx *gin.Context) {
 		Role:         db.UserRoleUSER,
 		Goals:        userData.Goals,
 		ActiveType:   userData.ActiveType,
-		Location:     sql.NullString{String: userData.Location, Valid: true},
 	})
 
 	if err != nil {
@@ -293,7 +292,6 @@ func NewUserResponse(user db.User) UserResponse {
 		Role:        user.Role,
 		Goals:       user.Goals,
 		ActiveType:  user.ActiveType,
-		Location:    user.Location,
 	}
 }
 

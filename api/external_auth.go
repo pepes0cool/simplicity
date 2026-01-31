@@ -222,7 +222,6 @@ func (server *Server) CreateUserGoogle(c *gin.Context) {
 		Role:        db.UserRoleUSER,
 		Goals:       goals,
 		ActiveType:  activeType,
-		Location:    sql.NullString{String: req.Location, Valid: true},
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"message": "cannot create user", "error": err.Error()})
