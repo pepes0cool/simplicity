@@ -3,7 +3,7 @@ services:
   postgres:
     image: postgis/postgis:17-3.5
     env_file:
-      - app.env
+      - app.docker.env
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -23,7 +23,7 @@ services:
     ports:
       - "7700:7700"
     env_file:
-      - app.env
+      - app.docker.env
     environment:
       - MEILI_MASTER_KEY=${MEILI_MASTER_KEY}
       - MEILI_NO_ANALYTICS=true
@@ -39,7 +39,7 @@ services:
       context: .
       dockerfile: Dockerfile
     env_file:
-      - app.env
+      - app.docker.env
     ports:
       - "8080:8080"
     depends_on:
