@@ -18,7 +18,6 @@ type UserPayload struct {
 	Role        db.UserRole   `json:"role"`
 	Goals       []db.UserGoal `json:"goals"`
 	ActiveType  db.ActiveType `json:"active_type"`
-	Location    interface{}   `json:"location"`
 	CreatedAt   sql.NullTime  `json:"created_at"`
 	UpdatedAt   sql.NullTime  `json:"updated_at"`
 }
@@ -36,7 +35,6 @@ func NewUserPayload(user db.User) UserPayload {
 		Role:        user.Role,
 		Goals:       user.Goals,
 		ActiveType:  user.ActiveType,
-		Location:    user.Location,
 		CreatedAt:   user.CreatedAt,
 		UpdatedAt:   user.UpdatedAt,
 	}

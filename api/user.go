@@ -437,6 +437,24 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 	})
 }
 
+type GetUserInfoResponse struct {
+	ID          int32         `json:"id"`
+	FirstName   string        `json:"first_name"`
+	LastName    string        `json:"last_name"`
+	Email       string        `json:"email"`
+	Gender      string        `json:"gender"`
+	DateOfBirth time.Time     `json:"date_of_birth"`
+	HeightCm    float64       `json:"height_cm"`
+	WeightKg    float64       `json:"weight_kg"`
+	Role        db.UserRole   `json:"role"`
+	Goals       []db.UserGoal `json:"goals"`
+	ActiveType  db.ActiveType `json:"active_type"`
+	CreatedAt   sql.NullTime  `json:"created_at"`
+	UpdatedAt   sql.NullTime  `json:"updated_at"`
+	Latitude    float64       `json:"latitude_cm"`
+	Longitude   float64       `json:"longitude_cm"`
+}
+
 // ViewUserInformation godoc
 // @Summary      Get user information
 // @Description  Retrieves information about the currently authorized user
@@ -458,7 +476,36 @@ func (server *Server) ViewUserInformation(ctx *gin.Context) {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Error getting payload"})
 		return
 	}
-	ctx.JSON(http.StatusOK, userPayload.User)
+	location, err := server.store.GetUserLocation(ctx, userPayload.User.ID)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error getting user location"})
+		return
+	}
+	var latitude float64
+	var longitude float64
+	if location.Latitude.Valid {
+		latitude = location.Latitude.Float64
+	}
+	if location.Longitude.Valid {
+		longitude = location.Longitude.Float64
+	}
+	ctx.JSON(http.StatusOK, GetUserInfoResponse{
+		ID:          userPayload.User.ID,
+		FirstName:   userPayload.User.FirstName,
+		LastName:    userPayload.User.LastName,
+		Email:       userPayload.User.Email,
+		Gender:      userPayload.User.Gender,
+		DateOfBirth: userPayload.User.DateOfBirth,
+		HeightCm:    userPayload.User.HeightCm,
+		WeightKg:    userPayload.User.WeightKg,
+		Role:        userPayload.User.Role,
+		Goals:       userPayload.User.Goals,
+		ActiveType:  userPayload.User.ActiveType,
+		CreatedAt:   userPayload.User.CreatedAt,
+		UpdatedAt:   userPayload.User.UpdatedAt,
+		Latitude:    latitude,
+		Longitude:   longitude,
+	})
 }
 
 type UpdateUserRequest struct {
