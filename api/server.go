@@ -98,8 +98,8 @@ func (server *Server) SetUpRouter() {
 	}
 	router.Static("static/exercise", "./static/exercises")
 	//router.POST("/api/register", publicLimiter, server.RegisterUser)
-	otpRequestLimiter := RateLimitMiddleware(server, 1, time.Minute)
-	otpVerifyLimiter := RateLimitMiddleware(server, 3, time.Minute)
+	otpRequestLimiter := RateLimitMiddleware(server, 10, time.Minute)
+	otpVerifyLimiter := RateLimitMiddleware(server, 30, time.Minute)
 	router.POST("/api/signup/otp", otpRequestLimiter, server.RequestOTP)
 	router.POST("/api/signup/verify", otpVerifyLimiter, server.VerifyOTP)
 	router.GET("/auth/google/login", server.GoogleLogin)
@@ -127,6 +127,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/exercises/:id/detail", server.GetExerciseDetail)
 	authGroup.GET("/api/exercises/:id/images", server.GetExerciseGif)
 	authGroup.POST("/api/workout/create", server.createWorkout)
+	authGroup.GET("/api/nearby", server.FindNearbyUsers)
 	authGroup.POST("/api/logout", server.Logout)
 	server.router = router
 }

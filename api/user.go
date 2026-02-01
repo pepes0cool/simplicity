@@ -55,7 +55,6 @@ type CreateUserRequest struct {
 	DateOfBirth time.Time     `json:"date_of_birth" binding:"required" example:"1990-01-01" time_format:"2006-01-02"`
 	HeightCm    float64       `json:"height_cm" binding:"required" example:"180.5"`
 	WeightKg    float64       `json:"weight_kg" binding:"required" example:"70.0"`
-	Role        db.UserRole   `json:"role" binding:"required" example:"USER"`
 	Goals       []db.UserGoal `json:"goals" binding:"required" example:"[\"WEIGHT_LOSS\", \"MUSCLE_GAIN\"]"`
 	ActiveType  db.ActiveType `json:"active_type" binding:"required" example:"VERY_ACTIVE"`
 	Location    string        `json:"location" example:"New York"`
@@ -248,7 +247,6 @@ func (server *Server) VerifyOTP(ctx *gin.Context) {
 		Role:         db.UserRoleUSER,
 		Goals:        userData.Goals,
 		ActiveType:   userData.ActiveType,
-		Location:     sql.NullString{String: userData.Location, Valid: true},
 	})
 
 	if err != nil {
@@ -293,7 +291,6 @@ func NewUserResponse(user db.User) UserResponse {
 		Role:        user.Role,
 		Goals:       user.Goals,
 		ActiveType:  user.ActiveType,
-		Location:    user.Location,
 	}
 }
 
@@ -440,6 +437,24 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 	})
 }
 
+type GetUserInfoResponse struct {
+	ID          int32         `json:"id"`
+	FirstName   string        `json:"first_name"`
+	LastName    string        `json:"last_name"`
+	Email       string        `json:"email"`
+	Gender      string        `json:"gender"`
+	DateOfBirth time.Time     `json:"date_of_birth"`
+	HeightCm    float64       `json:"height_cm"`
+	WeightKg    float64       `json:"weight_kg"`
+	Role        db.UserRole   `json:"role"`
+	Goals       []db.UserGoal `json:"goals"`
+	ActiveType  db.ActiveType `json:"active_type"`
+	CreatedAt   sql.NullTime  `json:"created_at"`
+	UpdatedAt   sql.NullTime  `json:"updated_at"`
+	Latitude    float64       `json:"latitude_cm"`
+	Longitude   float64       `json:"longitude_cm"`
+}
+
 // ViewUserInformation godoc
 // @Summary      Get user information
 // @Description  Retrieves information about the currently authorized user
@@ -461,7 +476,36 @@ func (server *Server) ViewUserInformation(ctx *gin.Context) {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Error getting payload"})
 		return
 	}
-	ctx.JSON(http.StatusOK, userPayload.User)
+	location, err := server.store.GetUserLocation(ctx, userPayload.User.ID)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error getting user location"})
+		return
+	}
+	var latitude float64
+	var longitude float64
+	if location.Latitude.Valid {
+		latitude = location.Latitude.Float64
+	}
+	if location.Longitude.Valid {
+		longitude = location.Longitude.Float64
+	}
+	ctx.JSON(http.StatusOK, GetUserInfoResponse{
+		ID:          userPayload.User.ID,
+		FirstName:   userPayload.User.FirstName,
+		LastName:    userPayload.User.LastName,
+		Email:       userPayload.User.Email,
+		Gender:      userPayload.User.Gender,
+		DateOfBirth: userPayload.User.DateOfBirth,
+		HeightCm:    userPayload.User.HeightCm,
+		WeightKg:    userPayload.User.WeightKg,
+		Role:        userPayload.User.Role,
+		Goals:       userPayload.User.Goals,
+		ActiveType:  userPayload.User.ActiveType,
+		CreatedAt:   userPayload.User.CreatedAt,
+		UpdatedAt:   userPayload.User.UpdatedAt,
+		Latitude:    latitude,
+		Longitude:   longitude,
+	})
 }
 
 type UpdateUserRequest struct {
@@ -472,7 +516,8 @@ type UpdateUserRequest struct {
 	HeightCm    float64       `json:"height_cm"`
 	WeightKg    float64       `json:"weight_kg"`
 	Goals       []db.UserGoal `json:"goals"`
-	Location    string        `json:"location"`
+	Latitude    *float64      `json:"latitude"`
+	Longitude   *float64      `json:"longitude"`
 }
 
 // UpdateUser godoc
@@ -506,6 +551,13 @@ func (server *Server) UpdateUser(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, "Error normalizing goals")
 		return
 	}
+	var location sql.NullString
+	if updateUserRequest.Latitude != nil && updateUserRequest.Longitude != nil {
+		location = sql.NullString{
+			String: fmt.Sprintf("SRID=4326;POINT(%f %f)", *updateUserRequest.Longitude, *updateUserRequest.Latitude),
+			Valid:  true,
+		}
+	}
 	user, err := server.store.UpdateUser(ctx, db.UpdateUserParams{
 		FirstName:   updateUserRequest.FirstName,
 		LastName:    updateUserRequest.LastName,
@@ -514,7 +566,7 @@ func (server *Server) UpdateUser(ctx *gin.Context) {
 		HeightCm:    updateUserRequest.HeightCm,
 		WeightKg:    updateUserRequest.WeightKg,
 		Goals:       goals,
-		Location:    sql.NullString{String: updateUserRequest.Location, Valid: true},
+		Location:    location,
 		ID:          int32(id),
 	})
 	if err != nil {

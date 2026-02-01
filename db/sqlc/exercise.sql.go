@@ -8,7 +8,6 @@ package db
 import (
 	"context"
 	"database/sql"
-	"fmt"
 )
 
 const addWorkoutExercise = `-- name: AddWorkoutExercise :exec
@@ -63,7 +62,7 @@ INSERT INTO workouts (
 VALUES (
            $1, $2, $3, $4, $5, $6, $7, COALESCE($8, false), $9
        )
-    RETURNING id, title, description, difficulty, category, duration_min, calories_burned, created_by, published, image_url, created_at
+    RETURNING id, title, description, difficulty, category, duration_min, calories_burned, created_by, published, created_at, image_url
 `
 
 type CreateWorkoutParams struct {
@@ -88,8 +87,8 @@ type CreateWorkoutRow struct {
 	CaloriesBurned int32           `json:"calories_burned"`
 	CreatedBy      int32           `json:"created_by"`
 	Published      bool            `json:"published"`
-	ImageUrl       string          `json:"image_url"`
 	CreatedAt      sql.NullTime    `json:"created_at"`
+	ImageUrl       string          `json:"image_url"`
 }
 
 func (q *Queries) CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (CreateWorkoutRow, error) {
@@ -115,8 +114,8 @@ func (q *Queries) CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (C
 		&i.CaloriesBurned,
 		&i.CreatedBy,
 		&i.Published,
-		&i.ImageUrl,
 		&i.CreatedAt,
+		&i.ImageUrl,
 	)
 	return i, err
 }
@@ -139,7 +138,6 @@ func (q *Queries) GetExerciseImagesById(ctx context.Context, exerciseID string) 
 		return nil, err
 	}
 	defer rows.Close()
-	fmt.Println(exerciseID)
 	items := []GetExerciseImagesByIdRow{}
 	for rows.Next() {
 		var i GetExerciseImagesByIdRow
@@ -148,7 +146,6 @@ func (q *Queries) GetExerciseImagesById(ctx context.Context, exerciseID string) 
 		}
 		items = append(items, i)
 	}
-	fmt.Println(items)
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}

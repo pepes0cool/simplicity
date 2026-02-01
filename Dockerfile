@@ -15,6 +15,7 @@ COPY --from=builder /app/migrate .
 COPY app.env .
 COPY start.sh .
 COPY wait-for.sh .
+RUN chmod +x /app/wait-for.sh /app/start.sh
 COPY db/migration ./db/migration
 COPY static ./static
 

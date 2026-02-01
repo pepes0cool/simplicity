@@ -36,12 +36,12 @@ ORDER BY position_no;
 
 -- name: CreateWorkout :one
 INSERT INTO workouts (
-    title, description, difficulty, category, duration_min, calories_burned, created_by, published
+    title, description, difficulty, category, duration_min, calories_burned, created_by, published, image_url
 )
 VALUES (
-           $1, $2, $3, $4, $5, $6, $7, COALESCE($8, false)
+           $1, $2, $3, $4, $5, $6, $7, COALESCE($8, false), $9
        )
-    RETURNING id, title, description, difficulty, category, duration_min, calories_burned, created_by, published, created_at;
+    RETURNING id, title, description, difficulty, category, duration_min, calories_burned, created_by, published, created_at, image_url;
 
 
 -- name: AddWorkoutExercise :exec

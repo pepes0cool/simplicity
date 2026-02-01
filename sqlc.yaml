@@ -16,6 +16,6 @@ sql:
           - db_type: "uuid"
             go_type: "github.com/google/uuid.UUID"
     database:
-      uri: "postgresql://root:secret@localhost:5433/simplicity?sslmode=disable"
+      uri: "postgresql://root:secret@localhost:5432/simplicity?sslmode=disable"
     rules:
       - sqlc/db-prepare
