@@ -51,3 +51,13 @@ func NormalizeGoals(goals []db.UserGoal) ([]db.UserGoal, error) {
 	}
 	return normalizedGoals, nil
 }
+
+func IsValidUserRole(role *db.UserRole) bool {
+	validRoles := map[db.UserRole]bool{
+		db.UserRoleUSER:         true,
+		db.UserRoleADMIN:        true,
+		db.UserRoleTRAINER:      true,
+		db.UserRoleNUTRITIONIST: true,
+	}
+	return validRoles[*role]
+}

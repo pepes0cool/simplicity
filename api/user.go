@@ -55,7 +55,6 @@ type CreateUserRequest struct {
 	DateOfBirth time.Time     `json:"date_of_birth" binding:"required" example:"1990-01-01" time_format:"2006-01-02"`
 	HeightCm    float64       `json:"height_cm" binding:"required" example:"180.5"`
 	WeightKg    float64       `json:"weight_kg" binding:"required" example:"70.0"`
-	Role        db.UserRole   `json:"role" binding:"required" example:"USER"`
 	Goals       []db.UserGoal `json:"goals" binding:"required" example:"[\"WEIGHT_LOSS\", \"MUSCLE_GAIN\"]"`
 	ActiveType  db.ActiveType `json:"active_type" binding:"required" example:"VERY_ACTIVE"`
 	Location    string        `json:"location" example:"New York"`
@@ -470,7 +469,8 @@ type UpdateUserRequest struct {
 	HeightCm    float64       `json:"height_cm"`
 	WeightKg    float64       `json:"weight_kg"`
 	Goals       []db.UserGoal `json:"goals"`
-	Location    string        `json:"location"`
+	Latitude    *float64      `json:"latitude"`
+	Longitude   *float64      `json:"longitude"`
 }
 
 // UpdateUser godoc
@@ -504,6 +504,13 @@ func (server *Server) UpdateUser(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, "Error normalizing goals")
 		return
 	}
+	var location sql.NullString
+	if updateUserRequest.Latitude != nil && updateUserRequest.Longitude != nil {
+		location = sql.NullString{
+			String: fmt.Sprintf("SRID=4326;POINT(%f %f)", *updateUserRequest.Longitude, *updateUserRequest.Latitude),
+			Valid:  true,
+		}
+	}
 	user, err := server.store.UpdateUser(ctx, db.UpdateUserParams{
 		FirstName:   updateUserRequest.FirstName,
 		LastName:    updateUserRequest.LastName,
@@ -512,7 +519,7 @@ func (server *Server) UpdateUser(ctx *gin.Context) {
 		HeightCm:    updateUserRequest.HeightCm,
 		WeightKg:    updateUserRequest.WeightKg,
 		Goals:       goals,
-		Location:    sql.NullString{String: updateUserRequest.Location, Valid: true},
+		Location:    location,
 		ID:          int32(id),
 	})
 	if err != nil {

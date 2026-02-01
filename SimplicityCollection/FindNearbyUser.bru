@@ -1,0 +1,28 @@
+meta {
+  name: FindNearbyUser
+  type: http
+  seq: 29
+}
+
+get {
+  url: http://localhost:8080/api/nearby
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+      "radius_meters": 500000,
+      "page": 1,
+      "page_size": 10
+    }
+}
+
+tests {
+  const response = res.getBody()
+  bru.setEnvVar('accessToken', response.data.token)
+}

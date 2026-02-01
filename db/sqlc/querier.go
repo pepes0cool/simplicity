@@ -6,11 +6,13 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 type Querier interface {
 	AddImage(ctx context.Context, arg AddImageParams) (PostCommentImage, error)
 	AddWorkoutExercise(ctx context.Context, arg AddWorkoutExerciseParams) error
+	CountNearbyUsers(ctx context.Context, arg CountNearbyUsersParams) (int64, error)
 	CreateComment(ctx context.Context, arg CreateCommentParams) (ForumComment, error)
 	CreateForum(ctx context.Context, arg CreateForumParams) (Forum, error)
 	CreatePost(ctx context.Context, arg CreatePostParams) (ForumPost, error)
@@ -18,12 +20,19 @@ type Querier interface {
 	CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (CreateWorkoutRow, error)
 	DeleteForum(ctx context.Context, id int32) error
 	DeleteUser(ctx context.Context, id int32) error
+	FindNearbyUsers(ctx context.Context, arg FindNearbyUsersParams) ([]FindNearbyUsersRow, error)
+	// Find users with similar goals within a certain distance
+	FindNearbyUsersByGoals(ctx context.Context, arg FindNearbyUsersByGoalsParams) ([]FindNearbyUsersByGoalsRow, error)
 	GetExerciseImagesById(ctx context.Context, exerciseID string) ([]GetExerciseImagesByIdRow, error)
 	GetExerciseInfo(ctx context.Context, id string) (Exercise, error)
 	GetForumById(ctx context.Context, id int32) (Forum, error)
 	GetPostById(ctx context.Context, id int32) (ForumPost, error)
 	GetUserById(ctx context.Context, id int32) (User, error)
 	GetUserByMail(ctx context.Context, email string) (User, error)
+	// Get distance between two users
+	GetUserDistance(ctx context.Context, arg GetUserDistanceParams) (sql.NullFloat64, error)
+	// Get user's latitude and longitude from their location
+	GetUserLocation(ctx context.Context, userID int32) (GetUserLocationRow, error)
 	ListCommentByPost(ctx context.Context, arg ListCommentByPostParams) ([]ListCommentByPostRow, error)
 	ListExercises(ctx context.Context, arg ListExercisesParams) ([]ListExercisesRow, error)
 	ListForum(ctx context.Context, arg ListForumParams) ([]Forum, error)
