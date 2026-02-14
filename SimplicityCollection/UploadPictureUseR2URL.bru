@@ -1,0 +1,25 @@
+meta {
+  name: UploadPictureUseR2URL
+  type: http
+  seq: 31
+}
+
+put {
+  url: http://localhost:8080/api/get_upload_url?filename=me.jpg&file_type=image/jpeg
+  body: json
+  auth: inherit
+}
+
+params:query {
+  filename: me.jpg
+  file_type: image/jpeg
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+tests {
+  const response = res.getBody()
+  bru.setEnvVar('accessToken', response.data.token)
+}

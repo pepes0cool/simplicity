@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/lib/pq"
@@ -16,7 +17,7 @@ const createUser = `-- name: CreateUser :one
 INSERT INTO users (
 first_name,last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())
-RETURNING id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, created_at, updated_at, location
+RETURNING id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, created_at, updated_at, profile_picture_url, location
 `
 
 type CreateUserParams struct {
@@ -64,6 +65,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.ActiveType,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProfilePictureUrl,
 		&i.Location,
 	)
 	return i, err
@@ -79,7 +81,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id int32) error {
 }
 
 const getUserById = `-- name: GetUserById :one
-SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, created_at, updated_at, location FROM users
+SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, created_at, updated_at, profile_picture_url, location FROM users
 WHERE id = $1 LIMIT 1
 `
 
@@ -102,13 +104,14 @@ func (q *Queries) GetUserById(ctx context.Context, id int32) (User, error) {
 		&i.ActiveType,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProfilePictureUrl,
 		&i.Location,
 	)
 	return i, err
 }
 
 const getUserByMail = `-- name: GetUserByMail :one
-SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, created_at, updated_at, location FROM users
+SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, created_at, updated_at, profile_picture_url, location FROM users
 WHERE email = $1 LIMIT 1
 `
 
@@ -131,6 +134,7 @@ func (q *Queries) GetUserByMail(ctx context.Context, email string) (User, error)
 		&i.ActiveType,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProfilePictureUrl,
 		&i.Location,
 	)
 	return i, err
@@ -138,33 +142,35 @@ func (q *Queries) GetUserByMail(ctx context.Context, email string) (User, error)
 
 const updateUser = `-- name: UpdateUser :one
 UPDATE users SET first_name = $1,last_name = $2, gender = $3, date_of_birth = $4,
-height_cm = $5, weight_kg = $6, goals = $7, location = $8, updated_at = now() WHERE id = $9
-RETURNING id, first_name, last_name, email, gender, date_of_birth, height_cm, weight_kg, goals, location
+height_cm = $5, weight_kg = $6, goals = $7, location = $8, updated_at = now(), profile_picture_url = COALESCE(NULLIF($9, ''), profile_picture_url) WHERE id = $10
+RETURNING id, first_name, last_name, email, gender, date_of_birth, height_cm, weight_kg, goals, location, profile_picture_url
 `
 
 type UpdateUserParams struct {
-	FirstName   string      `json:"first_name"`
-	LastName    string      `json:"last_name"`
-	Gender      string      `json:"gender"`
-	DateOfBirth time.Time   `json:"date_of_birth"`
-	HeightCm    float64     `json:"height_cm"`
-	WeightKg    float64     `json:"weight_kg"`
-	Goals       []UserGoal  `json:"goals"`
-	Location    interface{} `json:"location"`
-	ID          int32       `json:"id"`
+	FirstName   string         `json:"first_name"`
+	LastName    string         `json:"last_name"`
+	Gender      string         `json:"gender"`
+	DateOfBirth time.Time      `json:"date_of_birth"`
+	HeightCm    float64        `json:"height_cm"`
+	WeightKg    float64        `json:"weight_kg"`
+	Goals       []UserGoal     `json:"goals"`
+	Location    interface{}    `json:"location"`
+	Column9     sql.NullString `json:"column_9"`
+	ID          int32          `json:"id"`
 }
 
 type UpdateUserRow struct {
-	ID          int32       `json:"id"`
-	FirstName   string      `json:"first_name"`
-	LastName    string      `json:"last_name"`
-	Email       string      `json:"email"`
-	Gender      string      `json:"gender"`
-	DateOfBirth time.Time   `json:"date_of_birth"`
-	HeightCm    float64     `json:"height_cm"`
-	WeightKg    float64     `json:"weight_kg"`
-	Goals       []UserGoal  `json:"goals"`
-	Location    interface{} `json:"location"`
+	ID                int32          `json:"id"`
+	FirstName         string         `json:"first_name"`
+	LastName          string         `json:"last_name"`
+	Email             string         `json:"email"`
+	Gender            string         `json:"gender"`
+	DateOfBirth       time.Time      `json:"date_of_birth"`
+	HeightCm          float64        `json:"height_cm"`
+	WeightKg          float64        `json:"weight_kg"`
+	Goals             []UserGoal     `json:"goals"`
+	Location          interface{}    `json:"location"`
+	ProfilePictureUrl sql.NullString `json:"profile_picture_url"`
 }
 
 func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error) {
@@ -177,6 +183,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateU
 		arg.WeightKg,
 		pq.Array(arg.Goals),
 		arg.Location,
+		arg.Column9,
 		arg.ID,
 	)
 	var i UpdateUserRow
@@ -191,6 +198,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateU
 		&i.WeightKg,
 		pq.Array(&i.Goals),
 		&i.Location,
+		&i.ProfilePictureUrl,
 	)
 	return i, err
 }

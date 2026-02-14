@@ -111,7 +111,7 @@ func (server *Server) RequestOTP(ctx *gin.Context) {
 	}
 
 	redisKey := fmt.Sprintf("signup_otp:%s", req.Email)
-	err = server.redisOp.redis.Set(ctx, redisKey, jsonData, 10*time.Minute).Err()
+	err = server.Cloud.redis.Set(ctx, redisKey, jsonData, 10*time.Minute).Err()
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to cache registration data"})
 		return
@@ -215,7 +215,7 @@ func (server *Server) VerifyOTP(ctx *gin.Context) {
 		return
 	}
 	redisKey := fmt.Sprintf("signup_otp:%s", req.Email)
-	val, err := server.redisOp.redis.Get(ctx, redisKey).Result()
+	val, err := server.Cloud.redis.Get(ctx, redisKey).Result()
 	if errors.Is(err, redis.Nil) {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "OTP expired or invalid email. Please sign up again."})
 		return
@@ -254,7 +254,7 @@ func (server *Server) VerifyOTP(ctx *gin.Context) {
 		return
 	}
 
-	server.redisOp.redis.Del(ctx, redisKey)
+	server.Cloud.redis.Del(ctx, redisKey)
 
 	ctx.JSON(http.StatusCreated, ResponseAPI{
 		Success: true,
@@ -438,21 +438,22 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 }
 
 type GetUserInfoResponse struct {
-	ID          int32         `json:"id"`
-	FirstName   string        `json:"first_name"`
-	LastName    string        `json:"last_name"`
-	Email       string        `json:"email"`
-	Gender      string        `json:"gender"`
-	DateOfBirth time.Time     `json:"date_of_birth"`
-	HeightCm    float64       `json:"height_cm"`
-	WeightKg    float64       `json:"weight_kg"`
-	Role        db.UserRole   `json:"role"`
-	Goals       []db.UserGoal `json:"goals"`
-	ActiveType  db.ActiveType `json:"active_type"`
-	CreatedAt   sql.NullTime  `json:"created_at"`
-	UpdatedAt   sql.NullTime  `json:"updated_at"`
-	Latitude    float64       `json:"latitude_cm"`
-	Longitude   float64       `json:"longitude_cm"`
+	ID                int32         `json:"id"`
+	FirstName         string        `json:"first_name"`
+	LastName          string        `json:"last_name"`
+	Email             string        `json:"email"`
+	Gender            string        `json:"gender"`
+	DateOfBirth       time.Time     `json:"date_of_birth"`
+	HeightCm          float64       `json:"height_cm"`
+	WeightKg          float64       `json:"weight_kg"`
+	Role              db.UserRole   `json:"role"`
+	Goals             []db.UserGoal `json:"goals"`
+	ActiveType        db.ActiveType `json:"active_type"`
+	CreatedAt         sql.NullTime  `json:"created_at"`
+	UpdatedAt         sql.NullTime  `json:"updated_at"`
+	Latitude          float64       `json:"latitude_cm"`
+	Longitude         float64       `json:"longitude_cm"`
+	ProfilePictureURL string        `json:"profile_picture_url"`
 }
 
 // ViewUserInformation godoc
@@ -476,48 +477,61 @@ func (server *Server) ViewUserInformation(ctx *gin.Context) {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Error getting payload"})
 		return
 	}
-	location, err := server.store.GetUserLocation(ctx, userPayload.User.ID)
+	user, err := server.store.GetUserById(ctx, userPayload.User.ID)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error getting user location"})
-		return
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error getting user information", "details": err.Error()})
 	}
+	location, err := server.store.GetUserLocation(ctx, userPayload.User.ID)
 	var latitude float64
 	var longitude float64
-	if location.Latitude.Valid {
-		latitude = location.Latitude.Float64
-	}
-	if location.Longitude.Valid {
-		longitude = location.Longitude.Float64
+
+	if err != nil {
+		if err == sql.ErrNoRows {
+			latitude = 0
+			longitude = 0
+		} else {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error getting user location", "details": err.Error()})
+			return
+		}
+	} else {
+		if location.Latitude.Valid {
+			latitude = location.Latitude.Float64
+		}
+		if location.Longitude.Valid {
+			longitude = location.Longitude.Float64
+		}
 	}
 	ctx.JSON(http.StatusOK, GetUserInfoResponse{
-		ID:          userPayload.User.ID,
-		FirstName:   userPayload.User.FirstName,
-		LastName:    userPayload.User.LastName,
-		Email:       userPayload.User.Email,
-		Gender:      userPayload.User.Gender,
-		DateOfBirth: userPayload.User.DateOfBirth,
-		HeightCm:    userPayload.User.HeightCm,
-		WeightKg:    userPayload.User.WeightKg,
-		Role:        userPayload.User.Role,
-		Goals:       userPayload.User.Goals,
-		ActiveType:  userPayload.User.ActiveType,
-		CreatedAt:   userPayload.User.CreatedAt,
-		UpdatedAt:   userPayload.User.UpdatedAt,
-		Latitude:    latitude,
-		Longitude:   longitude,
+		ID:                userPayload.User.ID,
+		FirstName:         userPayload.User.FirstName,
+		LastName:          userPayload.User.LastName,
+		Email:             userPayload.User.Email,
+		Gender:            userPayload.User.Gender,
+		DateOfBirth:       userPayload.User.DateOfBirth,
+		HeightCm:          userPayload.User.HeightCm,
+		WeightKg:          userPayload.User.WeightKg,
+		Role:              userPayload.User.Role,
+		Goals:             userPayload.User.Goals,
+		ActiveType:        userPayload.User.ActiveType,
+		CreatedAt:         userPayload.User.CreatedAt,
+		UpdatedAt:         userPayload.User.UpdatedAt,
+		Latitude:          latitude,
+		Longitude:         longitude,
+		ProfilePictureURL: user.ProfilePictureUrl.String,
 	})
 }
 
 type UpdateUserRequest struct {
-	FirstName   string        `json:"first_name"`
-	LastName    string        `json:"last_name"`
-	Gender      string        `json:"gender"`
-	DateOfBirth time.Time     `json:"date_of_birth"`
-	HeightCm    float64       `json:"height_cm"`
-	WeightKg    float64       `json:"weight_kg"`
-	Goals       []db.UserGoal `json:"goals"`
-	Latitude    *float64      `json:"latitude"`
-	Longitude   *float64      `json:"longitude"`
+	FirstName         string        `json:"first_name"`
+	LastName          string        `json:"last_name"`
+	Gender            string        `json:"gender"`
+	DateOfBirth       time.Time     `json:"date_of_birth"`
+	HeightCm          float64       `json:"height_cm"`
+	WeightKg          float64       `json:"weight_kg"`
+	Goals             []db.UserGoal `json:"goals"`
+	Latitude          *float64      `json:"latitude"`
+	Longitude         *float64      `json:"longitude"`
+	ProfilePictureURL string        `json:"profile_picture_url"`
 }
 
 // UpdateUser godoc
@@ -558,6 +572,12 @@ func (server *Server) UpdateUser(ctx *gin.Context) {
 			Valid:  true,
 		}
 	}
+	var pfpUrl sql.NullString
+	if updateUserRequest.ProfilePictureURL != "" {
+		pfpUrl = sql.NullString{String: updateUserRequest.ProfilePictureURL, Valid: true}
+	} else {
+		pfpUrl = sql.NullString{Valid: false}
+	}
 	user, err := server.store.UpdateUser(ctx, db.UpdateUserParams{
 		FirstName:   updateUserRequest.FirstName,
 		LastName:    updateUserRequest.LastName,
@@ -567,6 +587,7 @@ func (server *Server) UpdateUser(ctx *gin.Context) {
 		WeightKg:    updateUserRequest.WeightKg,
 		Goals:       goals,
 		Location:    location,
+		Column9:     pfpUrl,
 		ID:          int32(id),
 	})
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 	"github.com/go-redis/redis_rate/v10"
+	"github.com/pepes0cool/simplicity/cloud_ops"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	_ "github.com/pepes0cool/simplicity/docs"
 	"github.com/pepes0cool/simplicity/token"
@@ -24,16 +25,17 @@ type Util struct {
 	mailer   util.EmailSender
 	mailChan chan util.EmailPayload
 }
-type Redis struct {
-	redis   *redis.Client
-	limiter *redis_rate.Limiter
+type CloudOps struct {
+	redis     *redis.Client
+	limiter   *redis_rate.Limiter
+	S3Storage cloud_ops.CloudStorage
 }
 type Server struct {
 	store      *db.SQLStore
 	tokenMaker token.Maker
 	router     *gin.Engine
 	meili      *MeiliClient
-	redisOp    *Redis
+	Cloud      *CloudOps
 	util       *Util
 }
 
@@ -50,13 +52,19 @@ func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 	redisClient := redis.NewClient(opt)
 	limiter := redis_rate.NewLimiter(redisClient)
 	mailer := util.NewResendEmailSender(config.ResendAPIKey, config.ResendFromEmail, config.ResendName)
+	CloudStorage, err := cloud_ops.NewR2Store(config.R2API, config.R2AccessKeyID, config.R2SecretAccessKey,
+		config.R2AppBucket, config.R2PublicDomain)
+	if err != nil {
+		return nil, fmt.Errorf("can not create cloud storage: %w", err)
+	}
 	server := &Server{
 		store:      store,
 		tokenMaker: tokenMaker,
 		meili:      meili,
-		redisOp: &Redis{
-			redis:   redisClient,
-			limiter: limiter,
+		Cloud: &CloudOps{
+			redis:     redisClient,
+			limiter:   limiter,
+			S3Storage: CloudStorage,
 		},
 		util: &Util{
 			config:   config,
@@ -98,8 +106,8 @@ func (server *Server) SetUpRouter() {
 	}
 	router.Static("static/exercise", "./static/exercises")
 	//router.POST("/api/register", publicLimiter, server.RegisterUser)
-	otpRequestLimiter := RateLimitMiddleware(server, 10, time.Minute)
-	otpVerifyLimiter := RateLimitMiddleware(server, 30, time.Minute)
+	otpRequestLimiter := RateLimitMiddleware(server, 100, time.Minute)
+	otpVerifyLimiter := RateLimitMiddleware(server, 300, time.Minute)
 	router.POST("/api/signup/otp", otpRequestLimiter, server.RequestOTP)
 	router.POST("/api/signup/verify", otpVerifyLimiter, server.VerifyOTP)
 	router.GET("/auth/google/login", server.GoogleLogin)
@@ -129,6 +137,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.POST("/api/workout/create", server.createWorkout)
 	authGroup.GET("/api/nearby", server.FindNearbyUsers)
 	authGroup.POST("/api/logout", server.Logout)
+	authGroup.GET("/api/get_upload_url", server.GeneratePresignedURLForUpload)
 	server.router = router
 }
 
