@@ -17,5 +17,5 @@ DELETE FROM users WHERE id = $1;
 
 -- name: UpdateUser :one
 UPDATE users SET first_name = $1,last_name = $2, gender = $3, date_of_birth = $4,
-height_cm = $5, weight_kg = $6, goals = $7, location = $8, updated_at = now() WHERE id = $9
-RETURNING id, first_name, last_name, email, gender, date_of_birth, height_cm, weight_kg, goals, location;
+height_cm = $5, weight_kg = $6, goals = $7, location = $8, updated_at = now(), profile_picture_url = COALESCE(NULLIF($9, ''), profile_picture_url) WHERE id = $10
+RETURNING id, first_name, last_name, email, gender, date_of_birth, height_cm, weight_kg, goals, location, profile_picture_url;
