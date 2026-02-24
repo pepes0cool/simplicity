@@ -20,7 +20,7 @@ PG_CONFIG = {
 
 MEILI_HOST = os.getenv("MEILI_HOST")
 MEILI_KEY = os.getenv("MEILI_MASTER_KEY")
-CSV_FILE_PATH = 'MM-Food-100K.csv'
+CSV_FILE_PATH = 'MM-Food-100K_r2.csv'
 
 try:
     meili = meilisearch.Client(MEILI_HOST, MEILI_KEY)
@@ -31,9 +31,9 @@ try:
     ex_idx = meili.index('exercises')
     ex_idx.update_searchable_attributes(['name', 'primaryMuscles', 'secondaryMuscles', 'category', 'equipment'])
     ex_idx.update_filterable_attributes(['level', 'category', 'equipment', 'force', 'mechanic', 'id'])
-    print(f"✅ Meilisearch connected at {MEILI_HOST}")
+    print(f"Meilisearch connected at {MEILI_HOST}")
 except Exception as e:
-    print(f"⚠️ Meilisearch connection warning: {e}")
+    print(f"Meilisearch connection warning: {e}")
     meili = None
 
 CATEGORY_MAP = {
@@ -223,7 +223,7 @@ def seed_foods():
 
         with open(CSV_FILE_PATH, 'r', encoding='utf-8') as f:
             reader = csv.DictReader(f)
-            print("🔄 Starting data processing...")
+            print("Starting data processing...")
 
             for i, row in enumerate(reader):
                 # --- 1. PREPARE DATA ---
@@ -295,10 +295,10 @@ def seed_foods():
         print(f"\n\n🎉 Success! Total foods seeded: {total_inserted}")
 
     except psycopg2.Error as e:
-        print(f"\n❌ DATABASE ERROR: {e}", file=sys.stderr)
+        print(f"\nDATABASE ERROR: {e}", file=sys.stderr)
         if conn: conn.rollback()
     except Exception as e:
-        print(f"\n❌ UNEXPECTED ERROR: {e}", file=sys.stderr)
+        print(f"\nUNEXPECTED ERROR: {e}", file=sys.stderr)
     finally:
         if conn: conn.close()
 
