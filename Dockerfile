@@ -22,7 +22,7 @@ COPY static ./static
 RUN apk add --no-cache python3 py3-pip py3-psycopg2
 RUN pip3 install python-dotenv --break-system-packages requests meilisearch
 COPY seed_data.py .
-COPY MM-Food-100K.csv .
+COPY MM-Food-100K_r2.csv .
 
 RUN sed -i 's/\r$//' start.sh && \
     chmod +x start.sh

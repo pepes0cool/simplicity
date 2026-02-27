@@ -20,7 +20,7 @@ PG_CONFIG = {
 
 MEILI_HOST = os.getenv("MEILI_HOST")
 MEILI_KEY = os.getenv("MEILI_MASTER_KEY")
-CSV_FILE_PATH = 'MM-Food-100K.csv'
+CSV_FILE_PATH = 'MM-Food-100K_r2.csv'
 
 try:
     meili = meilisearch.Client(MEILI_HOST, MEILI_KEY)
@@ -31,9 +31,9 @@ try:
     ex_idx = meili.index('exercises')
     ex_idx.update_searchable_attributes(['name', 'primaryMuscles', 'secondaryMuscles', 'category', 'equipment'])
     ex_idx.update_filterable_attributes(['level', 'category', 'equipment', 'force', 'mechanic', 'id'])
-    print(f"✅ Meilisearch connected at {MEILI_HOST}")
+    print(f"Meilisearch connected at {MEILI_HOST}")
 except Exception as e:
-    print(f"⚠️ Meilisearch connection warning: {e}")
+    print(f"Meilisearch connection warning: {e}")
     meili = None
 
 CATEGORY_MAP = {
@@ -43,6 +43,7 @@ CATEGORY_MAP = {
     "Street food": "STREET_FOOD"
 }
 EXERCISES_BASE_DIR = 'static/exercises'
+IMAGE_BASE_URL = os.getenv("R2_PUBLIC_DOMAIN")
 def seed_exercises():
     """Connects to the database and seeds exercise data by matching JSON files to their corresponding asset folders."""
     conn = None
@@ -124,13 +125,12 @@ def seed_exercises():
                     cur.execute(sql_instructions, (exercise_id, i + 1, instruction))
 
                 images_list = []
-                IMAGE_BASE_URL = os.getenv("IMAGE_BASE_URL")
                 sql_images = "INSERT INTO exercise_images (exercise_id, image_url, position_no) VALUES (%s, %s, %s);"
                 for i, image_filename in enumerate(data.get('images', [])):
-                    full_relative_path = os.path.join(image_filename,'').replace('\\', '/')
-                    full_url = f"{IMAGE_BASE_URL}/{full_relative_path}"
+                    full_relative_path = os.path.join(image_filename,'').replace('\\', '')
+                    full_url = f"{IMAGE_BASE_URL}/{EXERCISES_BASE_DIR}/{full_relative_path}"
                     images_list.append(full_url)
-                    cur.execute(sql_images, (exercise_id, full_relative_path, i))
+                    cur.execute(sql_images, (exercise_id, full_url, i))
 
                 meili_doc = {
                     "id": data['id'],
@@ -142,7 +142,7 @@ def seed_exercises():
                     "category": data.get('category'),
                     "primaryMuscles": data.get('primaryMuscles', []),
                     "secondaryMuscles": data.get('secondaryMuscles', []),
-                    "instructions": data.get('instructions', []), # Searchable text!
+                    "instructions": data.get('instructions', []),
                     "image_url": images_list[0] if images_list else None,
                     "images": images_list
                 }
@@ -223,7 +223,7 @@ def seed_foods():
 
         with open(CSV_FILE_PATH, 'r', encoding='utf-8') as f:
             reader = csv.DictReader(f)
-            print("🔄 Starting data processing...")
+            print("Starting data processing...")
 
             for i, row in enumerate(reader):
                 # --- 1. PREPARE DATA ---
@@ -295,10 +295,10 @@ def seed_foods():
         print(f"\n\n🎉 Success! Total foods seeded: {total_inserted}")
 
     except psycopg2.Error as e:
-        print(f"\n❌ DATABASE ERROR: {e}", file=sys.stderr)
+        print(f"\nDATABASE ERROR: {e}", file=sys.stderr)
         if conn: conn.rollback()
     except Exception as e:
-        print(f"\n❌ UNEXPECTED ERROR: {e}", file=sys.stderr)
+        print(f"\nUNEXPECTED ERROR: {e}", file=sys.stderr)
     finally:
         if conn: conn.close()
 
