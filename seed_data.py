@@ -43,6 +43,7 @@ CATEGORY_MAP = {
     "Street food": "STREET_FOOD"
 }
 EXERCISES_BASE_DIR = 'static/exercises'
+IMAGE_BASE_URL = os.getenv("R2_PUBLIC_DOMAIN")
 def seed_exercises():
     """Connects to the database and seeds exercise data by matching JSON files to their corresponding asset folders."""
     conn = None
@@ -124,13 +125,12 @@ def seed_exercises():
                     cur.execute(sql_instructions, (exercise_id, i + 1, instruction))
 
                 images_list = []
-                IMAGE_BASE_URL = os.getenv("IMAGE_BASE_URL")
                 sql_images = "INSERT INTO exercise_images (exercise_id, image_url, position_no) VALUES (%s, %s, %s);"
                 for i, image_filename in enumerate(data.get('images', [])):
-                    full_relative_path = os.path.join(image_filename,'').replace('\\', '/')
-                    full_url = f"{IMAGE_BASE_URL}/{full_relative_path}"
+                    full_relative_path = os.path.join(image_filename,'').replace('\\', '')
+                    full_url = f"{IMAGE_BASE_URL}/{EXERCISES_BASE_DIR}/{full_relative_path}"
                     images_list.append(full_url)
-                    cur.execute(sql_images, (exercise_id, full_relative_path, i))
+                    cur.execute(sql_images, (exercise_id, full_url, i))
 
                 meili_doc = {
                     "id": data['id'],
@@ -142,7 +142,7 @@ def seed_exercises():
                     "category": data.get('category'),
                     "primaryMuscles": data.get('primaryMuscles', []),
                     "secondaryMuscles": data.get('secondaryMuscles', []),
-                    "instructions": data.get('instructions', []), # Searchable text!
+                    "instructions": data.get('instructions', []),
                     "image_url": images_list[0] if images_list else None,
                     "images": images_list
                 }
