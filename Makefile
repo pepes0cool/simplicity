@@ -15,7 +15,7 @@ migratedown1:
 sqlc:
 	sqlc generate
 composeup:
-	docker compose down -v && docker compose --env-file app.env up --build -d
+	docker compose down -v && docker compose --env-file app.docker.env up --build -d
 server:
 	go run main.go
 testall:
