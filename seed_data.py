@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 import meilisearch
 import ast
 
-load_dotenv(dotenv_path="app.env")
+load_dotenv(dotenv_path="app.docker.env")
 
 PG_CONFIG = {
     "dbname": os.getenv("DB_NAME"),
@@ -127,8 +127,7 @@ def seed_exercises():
                 images_list = []
                 sql_images = "INSERT INTO exercise_images (exercise_id, image_url, position_no) VALUES (%s, %s, %s);"
                 for i, image_filename in enumerate(data.get('images', [])):
-                    full_relative_path = os.path.join(image_filename,'').replace('\\', '')
-                    full_url = f"{IMAGE_BASE_URL}/{EXERCISES_BASE_DIR}/{full_relative_path}"
+                    full_url = f"{IMAGE_BASE_URL}/{EXERCISES_BASE_DIR}/{image_filename}"
                     images_list.append(full_url)
                     cur.execute(sql_images, (exercise_id, full_url, i))
 
