@@ -38,6 +38,7 @@ type Querier interface {
 	ListForum(ctx context.Context, arg ListForumParams) ([]Forum, error)
 	ListImagesByTarget(ctx context.Context, arg ListImagesByTargetParams) ([]ListImagesByTargetRow, error)
 	ListPostInForum(ctx context.Context, arg ListPostInForumParams) ([]ListPostInForumRow, error)
+	ListWorkouts(ctx context.Context, arg ListWorkoutsParams) ([]ListWorkoutsRow, error)
 	UpdateForum(ctx context.Context, arg UpdateForumParams) (Forum, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error)
 }

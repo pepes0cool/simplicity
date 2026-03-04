@@ -579,6 +579,7 @@ type ReactionTargetType string
 const (
 	ReactionTargetTypePOST    ReactionTargetType = "POST"
 	ReactionTargetTypeCOMMENT ReactionTargetType = "COMMENT"
+	ReactionTargetTypeWORKOUT ReactionTargetType = "WORKOUT"
 )
 
 func (e *ReactionTargetType) Scan(src interface{}) error {
@@ -798,6 +799,18 @@ func (ns NullWorkoutCategory) Value() (driver.Value, error) {
 	return string(ns.WorkoutCategory), nil
 }
 
+type DailyNutritionSummary struct {
+	ID               int32           `json:"id"`
+	UserID           int32           `json:"user_id"`
+	LogDate          time.Time       `json:"log_date"`
+	TotalCaloriesIn  sql.NullFloat64 `json:"total_calories_in"`
+	TotalCaloriesOut sql.NullFloat64 `json:"total_calories_out"`
+	TotalProtein     sql.NullFloat64 `json:"total_protein"`
+	TotalCarbs       sql.NullFloat64 `json:"total_carbs"`
+	TotalFat         sql.NullFloat64 `json:"total_fat"`
+	WaterMl          sql.NullInt32   `json:"water_ml"`
+}
+
 type Exercise struct {
 	ID        string                     `json:"id"`
 	Name      string                     `json:"name"`
@@ -920,6 +933,21 @@ type Reaction struct {
 	CreatedAt  sql.NullTime       `json:"created_at"`
 }
 
+type SessionExercisesBlueprint struct {
+	ID                   int32          `json:"id"`
+	SessionID            int32          `json:"session_id"`
+	ExerciseID           sql.NullString `json:"exercise_id"`
+	ExerciseNameSnapshot string         `json:"exercise_name_snapshot"`
+	OrderNo              int32          `json:"order_no"`
+	Sets                 int32          `json:"sets"`
+	Reps                 int32          `json:"reps"`
+	MinReps              int32          `json:"min_reps"`
+	MaxReps              int32          `json:"max_reps"`
+	RestSeconds          int32          `json:"rest_seconds"`
+	Tempo                sql.NullString `json:"tempo"`
+	Unilateral           sql.NullBool   `json:"unilateral"`
+}
+
 type User struct {
 	ID                int32          `json:"id"`
 	FirstName         string         `json:"first_name"`
@@ -969,6 +997,8 @@ type Workout struct {
 	ImageUrl       string          `json:"image_url"`
 	CreatedAt      sql.NullTime    `json:"created_at"`
 	UpdatedAt      sql.NullTime    `json:"updated_at"`
+	LikeCount      int32           `json:"like_count"`
+	DislikeCount   int32           `json:"dislike_count"`
 }
 
 type WorkoutExercise struct {
@@ -983,6 +1013,29 @@ type WorkoutExercise struct {
 	RestSeconds int32          `json:"rest_seconds"`
 	Tempo       sql.NullString `json:"tempo"`
 	Unilateral  sql.NullBool   `json:"unilateral"`
+}
+
+type WorkoutExerciseSessionSet struct {
+	ID            int32        `json:"id"`
+	BlueprintID   int32        `json:"blueprint_id"`
+	SetNumber     int32        `json:"set_number"`
+	WeightKg      float64      `json:"weight_kg"`
+	RepsCompleted int32        `json:"reps_completed"`
+	IsCompleted   sql.NullBool `json:"is_completed"`
+	CreatedAt     sql.NullTime `json:"created_at"`
+}
+
+type WorkoutSession struct {
+	ID                      int32               `json:"id"`
+	UserID                  int32               `json:"user_id"`
+	WorkoutID               sql.NullInt32       `json:"workout_id"`
+	WorkoutTitleSnapshot    string              `json:"workout_title_snapshot"`
+	WorkoutCategorySnapshot NullWorkoutCategory `json:"workout_category_snapshot"`
+	StartTime               sql.NullTime        `json:"start_time"`
+	EndTime                 sql.NullTime        `json:"end_time"`
+	TotalCaloriesBurned     sql.NullFloat64     `json:"total_calories_burned"`
+	Notes                   sql.NullString      `json:"notes"`
+	CreatedAt               sql.NullTime        `json:"created_at"`
 }
 
 type WorkoutVisibility struct {

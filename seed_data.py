@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 import meilisearch
 import ast
 
-load_dotenv(dotenv_path="app.docker.env")
+load_dotenv(dotenv_path="app.env")
 
 PG_CONFIG = {
     "dbname": os.getenv("DB_NAME"),

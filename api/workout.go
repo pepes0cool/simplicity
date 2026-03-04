@@ -1,6 +1,7 @@
 package api
 
 import (
+	"database/sql"
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"net/http"
@@ -136,4 +137,74 @@ func (server *Server) createWorkout(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusCreated, rsp)
+}
+
+type listWorkoutsRequest struct {
+	PageNumber  int64   `form:"page_id" binding:"required,min=1"`
+	PageSize    int64   `form:"page_size" binding:"required,min=5,max=50"`
+	IsPublished *bool   `form:"is_published" binding:"required"`
+	SortBy      string  `form:"sort_by" binding:"omitempty,oneof=newest likes dislikes"`
+	Difficulty  *string `form:"difficulty" binding:"omitempty,oneof=BEGINNER INTERMEDIATE ADVANCED"`
+	Category    *string `form:"category" binding:"omitempty,oneof=CARDIO STRENGTH YOGA HIIT PILATES MOBILITY"`
+	MinCalories *int32  `form:"min_calories" binding:"omitempty,min=0"`
+	MaxCalories *int32  `form:"max_calories" binding:"omitempty,min=0"`
+}
+
+func (server *Server) listWorkouts(ctx *gin.Context) {
+	var req listWorkoutsRequest
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	sortBy := req.SortBy
+	if sortBy == "" {
+		sortBy = "newest"
+	}
+
+	arg := db.ListWorkoutsParams{
+		IsPublished: *req.IsPublished,
+		UserID:      payload.User.ID,
+		SortBy:      sortBy,
+		Limit:       req.PageSize,
+		Offset:      (req.PageNumber - 1) * req.PageSize,
+	}
+
+	if req.MinCalories != nil {
+		arg.MinCalories = sql.NullInt32{Int32: *req.MinCalories, Valid: true}
+	}
+	if req.MaxCalories != nil {
+		arg.MaxCalories = sql.NullInt32{Int32: *req.MaxCalories, Valid: true}
+	}
+
+	if req.Difficulty != nil {
+		arg.Difficulty = db.NullDifficultyLevel{
+			DifficultyLevel: db.DifficultyLevel(*req.Difficulty),
+			Valid:           true,
+		}
+	}
+	if req.Category != nil {
+		arg.Category = db.NullWorkoutCategory{
+			WorkoutCategory: db.WorkoutCategory(*req.Category),
+			Valid:           true,
+		}
+	}
+
+	workouts, err := server.store.ListWorkouts(ctx, arg)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	if workouts == nil {
+		ctx.JSON(http.StatusOK, gin.H{"workouts": []workoutResponse{}})
+	}
+
+	ctx.JSON(http.StatusOK, workouts)
 }
