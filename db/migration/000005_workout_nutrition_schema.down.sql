@@ -4,6 +4,7 @@ DROP TABLE IF EXISTS "session_exercises_blueprint" CASCADE;
 DROP TABLE IF EXISTS "workout_sessions" CASCADE;
 
 ALTER TABLE "workouts"
+DROP COLUMN IF EXISTS "created_for",
 DROP COLUMN IF EXISTS "like_count",
 DROP COLUMN IF EXISTS "dislike_count";
 

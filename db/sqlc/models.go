@@ -997,6 +997,7 @@ type Workout struct {
 	ImageUrl       string          `json:"image_url"`
 	CreatedAt      sql.NullTime    `json:"created_at"`
 	UpdatedAt      sql.NullTime    `json:"updated_at"`
+	CreatedFor     sql.NullInt32   `json:"created_for"`
 	LikeCount      int32           `json:"like_count"`
 	DislikeCount   int32           `json:"dislike_count"`
 }

@@ -16,8 +16,10 @@ type Querier interface {
 	CreateComment(ctx context.Context, arg CreateCommentParams) (ForumComment, error)
 	CreateForum(ctx context.Context, arg CreateForumParams) (Forum, error)
 	CreatePost(ctx context.Context, arg CreatePostParams) (ForumPost, error)
+	CreateSessionExerciseBlueprint(ctx context.Context, arg CreateSessionExerciseBlueprintParams) (SessionExercisesBlueprint, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (CreateWorkoutRow, error)
+	CreateWorkoutSession(ctx context.Context, arg CreateWorkoutSessionParams) (WorkoutSession, error)
 	DeleteForum(ctx context.Context, id int32) error
 	DeleteUser(ctx context.Context, id int32) error
 	FindNearbyUsers(ctx context.Context, arg FindNearbyUsersParams) ([]FindNearbyUsersRow, error)

@@ -92,10 +92,10 @@ func (server *Server) SetUpRouter() {
 		ExposeHeaders:    []string{"Content-Length"},
 		AllowCredentials: true,
 	}))
-	authLimiter := RateLimitMiddleware(server, 600, time.Minute)
+	authLimiter := RateLimitMiddleware(server, "auth", 20, time.Minute)
 	authGroup := router.Group("/", AuthMiddleware(server), authLimiter)
 	adminGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleADMIN))
-	publicLimiter := RateLimitMiddleware(server, 5, time.Minute*5)
+	publicLimiter := RateLimitMiddleware(server, "public", 5, time.Minute*5)
 	//trainerGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleTRAINER))
 	validate, ok := binding.Validator.Engine().(*validator.Validate)
 	if ok {
@@ -106,8 +106,8 @@ func (server *Server) SetUpRouter() {
 	}
 	router.Static("static/exercise", "./static/exercises")
 	//router.POST("/api/register", publicLimiter, server.RegisterUser)
-	otpRequestLimiter := RateLimitMiddleware(server, 100, time.Minute)
-	otpVerifyLimiter := RateLimitMiddleware(server, 300, time.Minute)
+	otpRequestLimiter := RateLimitMiddleware(server, "otp_req", 5, time.Minute)
+	otpVerifyLimiter := RateLimitMiddleware(server, "otp_verify", 10, time.Minute)
 	router.POST("/api/signup/otp", otpRequestLimiter, server.RequestOTP)
 	router.POST("/api/signup/verify", otpVerifyLimiter, server.VerifyOTP)
 	router.GET("/auth/google/login", server.GoogleLogin)
