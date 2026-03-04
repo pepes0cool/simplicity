@@ -92,7 +92,7 @@ func (server *Server) SetUpRouter() {
 		ExposeHeaders:    []string{"Content-Length"},
 		AllowCredentials: true,
 	}))
-	authLimiter := RateLimitMiddleware(server, 60, time.Minute)
+	authLimiter := RateLimitMiddleware(server, 600, time.Minute)
 	authGroup := router.Group("/", AuthMiddleware(server), authLimiter)
 	adminGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleADMIN))
 	publicLimiter := RateLimitMiddleware(server, 5, time.Minute*5)
@@ -135,6 +135,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/exercises/:id/detail", server.GetExerciseDetail)
 	authGroup.GET("/api/exercises/:id/images", server.GetExerciseGif)
 	authGroup.POST("/api/workout/create", server.createWorkout)
+	authGroup.GET("/api/workout", server.listWorkouts)
 	authGroup.GET("/api/nearby", server.FindNearbyUsers)
 	authGroup.POST("/api/logout", server.Logout)
 	authGroup.GET("/api/get_upload_url", server.GeneratePresignedURLForUpload)
