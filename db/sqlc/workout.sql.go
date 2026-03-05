@@ -124,9 +124,26 @@ FROM workouts
 WHERE
     published = $1::bool
     AND (
+        -- 1. It is public
         $1::bool = true
-        OR created_by = $2
+        -- 2. I am the client it was made for
         OR created_for = $2
+        -- 3. STRICT AUTHOR CHECK: I created it, AND (it's unassigned OR assigned to an active client)
+        OR (
+            created_by = $2
+            AND (
+                created_for IS NULL
+                OR EXISTS (
+                    SELECT 1 FROM user_connections uc
+                    WHERE
+                        uc.user_a_id = LEAST($2::int, workouts.created_for)
+                        AND uc.user_b_id = GREATEST($2::int, workouts.created_for)
+                        AND uc.status = 'ACTIVE'
+                        AND uc.connection_type = 'TRAINER_CLIENT'
+                )
+            )
+        )
+        -- 4. It was shared with me
         OR EXISTS (
             SELECT 1 FROM workout_visibility wv
             WHERE wv.workout_id = workouts.id AND wv.user_id = $2
@@ -146,7 +163,7 @@ LIMIT $10 OFFSET $9
 
 type ListWorkoutsParams struct {
 	IsPublished bool                `json:"is_published"`
-	UserID      int32               `json:"user_id"`
+	UserID      sql.NullInt32       `json:"user_id"`
 	Difficulty  NullDifficultyLevel `json:"difficulty"`
 	Category    NullWorkoutCategory `json:"category"`
 	MinCalories sql.NullInt32       `json:"min_calories"`

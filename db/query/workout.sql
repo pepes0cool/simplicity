@@ -6,9 +6,26 @@ FROM workouts
 WHERE
     published = sqlc.arg('is_published')::bool
     AND (
+        -- 1. It is public
         sqlc.arg('is_published')::bool = true
-        OR created_by = sqlc.arg('user_id')
+        -- 2. I am the client it was made for
         OR created_for = sqlc.arg('user_id')
+        -- 3. STRICT AUTHOR CHECK: I created it, AND (it's unassigned OR assigned to an active client)
+        OR (
+            created_by = sqlc.arg('user_id')
+            AND (
+                created_for IS NULL
+                OR EXISTS (
+                    SELECT 1 FROM user_connections uc
+                    WHERE
+                        uc.user_a_id = LEAST(sqlc.arg('user_id')::int, workouts.created_for)
+                        AND uc.user_b_id = GREATEST(sqlc.arg('user_id')::int, workouts.created_for)
+                        AND uc.status = 'ACTIVE'
+                        AND uc.connection_type = 'TRAINER_CLIENT'
+                )
+            )
+        )
+        -- 4. It was shared with me
         OR EXISTS (
             SELECT 1 FROM workout_visibility wv
             WHERE wv.workout_id = workouts.id AND wv.user_id = sqlc.arg('user_id')

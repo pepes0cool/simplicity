@@ -5,7 +5,7 @@ meta {
 }
 
 get {
-  url: http://localhost:8080/api/workout?page_id=1&page_size=10&is_published=true&sort_by=likes
+  url: http://localhost:8080/api/workout?page_id=1&page_size=10&is_published=false
   body: json
   auth: none
 }
@@ -13,8 +13,7 @@ get {
 params:query {
   page_id: 1
   page_size: 10
-  is_published: true
-  sort_by: likes
+  is_published: false
 }
 
 headers {

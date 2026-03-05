@@ -187,7 +187,7 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 
 	arg := db.ListWorkoutsParams{
 		IsPublished: *req.IsPublished,
-		UserID:      payload.User.ID,
+		UserID:      sql.NullInt32{Int32: payload.User.ID, Valid: true},
 		SortBy:      sortBy,
 		Limit:       req.PageSize,
 		Offset:      (req.PageNumber - 1) * req.PageSize,
@@ -200,6 +200,10 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 		arg.MaxCalories = sql.NullInt32{Int32: *req.MaxCalories, Valid: true}
 	}
 	if req.TargetUser != nil {
+		if payload.User.Role != db.UserRoleTRAINER {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": "only trainers can view list workouts for other users"})
+			return
+		}
 		arg.TargetUser = sql.NullInt32{Int32: *req.TargetUser, Valid: true}
 	}
 
