@@ -1,8 +1,10 @@
 ALTER TYPE reaction_target_type ADD VALUE 'WORKOUT';
 
 ALTER TABLE "workouts"
+ADD COLUMN "created_for" integer REFERENCES "users"("id") ON DELETE SET NULL,
 ADD COLUMN "like_count" integer NOT NULL DEFAULT 0,
 ADD COLUMN "dislike_count" integer NOT NULL DEFAULT 0;
+CREATE INDEX idx_workouts_created_for ON "workouts" ("created_for");
 
 CREATE OR REPLACE FUNCTION update_reaction_counts()
 RETURNS TRIGGER AS $$

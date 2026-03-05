@@ -12,12 +12,16 @@ import (
 type Querier interface {
 	AddImage(ctx context.Context, arg AddImageParams) (PostCommentImage, error)
 	AddWorkoutExercise(ctx context.Context, arg AddWorkoutExerciseParams) error
+	CheckActiveConnection(ctx context.Context, arg CheckActiveConnectionParams) (bool, error)
 	CountNearbyUsers(ctx context.Context, arg CountNearbyUsersParams) (int64, error)
 	CreateComment(ctx context.Context, arg CreateCommentParams) (ForumComment, error)
+	CreateConnectionRequest(ctx context.Context, arg CreateConnectionRequestParams) (UserConnection, error)
 	CreateForum(ctx context.Context, arg CreateForumParams) (Forum, error)
 	CreatePost(ctx context.Context, arg CreatePostParams) (ForumPost, error)
+	CreateSessionExerciseBlueprint(ctx context.Context, arg CreateSessionExerciseBlueprintParams) (SessionExercisesBlueprint, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (CreateWorkoutRow, error)
+	CreateWorkoutSession(ctx context.Context, arg CreateWorkoutSessionParams) (WorkoutSession, error)
 	DeleteForum(ctx context.Context, id int32) error
 	DeleteUser(ctx context.Context, id int32) error
 	FindNearbyUsers(ctx context.Context, arg FindNearbyUsersParams) ([]FindNearbyUsersRow, error)

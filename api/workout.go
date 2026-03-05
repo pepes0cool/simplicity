@@ -26,6 +26,7 @@ type createWorkoutRequest struct {
 	Difficulty     string          `json:"difficulty" binding:"required,oneof=BEGINNER INTERMEDIATE ADVANCED"`
 	Category       string          `json:"category" binding:"required,oneof=CARDIO STRENGTH YOGA HIIT PILATES MOBILITY"`
 	DurationMin    int32           `json:"duration_min" binding:"required,min=1"`
+	CreatedFor     *int32          `json:"created_for,omitempty"`
 	CaloriesBurned int32           `json:"calories_burned" binding:"required,min=0"`
 	Published      bool            `json:"published"`
 	Exercises      []exerciseInput `json:"exercises" binding:"required,min=1,dive"`
@@ -40,6 +41,7 @@ type workoutResponse struct {
 	DurationMin    int32                    `json:"duration_min"`
 	CaloriesBurned int32                    `json:"calories_burned"`
 	CreatedBy      int32                    `json:"created_by"`
+	CreatedFor     int32                    `json:"created_for,omitempty"`
 	Published      bool                     `json:"published"`
 	ImageUrl       string                   `json:"image_url"`
 	CreatedAt      time.Time                `json:"created_at"`
@@ -69,6 +71,18 @@ func (server *Server) createWorkout(ctx *gin.Context) {
 		return
 	}
 	userID := payload.User.ID
+	var nullCreatedFor sql.NullInt32
+	if req.CreatedFor != nil {
+		if payload.User.Role != db.UserRoleTRAINER {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": "only trainers can create workouts for other users"})
+			return
+		}
+		if *req.CreatedFor == userID {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "cannot set created_for to yourself"})
+			return
+		}
+		nullCreatedFor = sql.NullInt32{Int32: *req.CreatedFor, Valid: true}
+	}
 	if req.Published == true && payload.User.Role != db.UserRoleTRAINER {
 		ctx.JSON(http.StatusForbidden, gin.H{"error": "only trainers can publish workouts"})
 		return
@@ -112,6 +126,7 @@ func (server *Server) createWorkout(ctx *gin.Context) {
 		DurationMin:    req.DurationMin,
 		CaloriesBurned: req.CaloriesBurned,
 		CreatedBy:      userID,
+		CreatedFor:     nullCreatedFor,
 		Published:      req.Published,
 		Exercises:      exercises,
 		ImageUrl:       imageURL,
@@ -131,6 +146,7 @@ func (server *Server) createWorkout(ctx *gin.Context) {
 		DurationMin:    workout.DurationMin,
 		CaloriesBurned: workout.CaloriesBurned,
 		CreatedBy:      workout.CreatedBy,
+		CreatedFor:     workout.CreatedFor.Int32,
 		Published:      workout.Published,
 		ImageUrl:       workout.ImageUrl,
 		CreatedAt:      time.Now(),
@@ -148,6 +164,7 @@ type listWorkoutsRequest struct {
 	Category    *string `form:"category" binding:"omitempty,oneof=CARDIO STRENGTH YOGA HIIT PILATES MOBILITY"`
 	MinCalories *int32  `form:"min_calories" binding:"omitempty,min=0"`
 	MaxCalories *int32  `form:"max_calories" binding:"omitempty,min=0"`
+	TargetUser  *int32  `form:"created_for" binding:"omitempty,min=1"`
 }
 
 func (server *Server) listWorkouts(ctx *gin.Context) {
@@ -170,7 +187,7 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 
 	arg := db.ListWorkoutsParams{
 		IsPublished: *req.IsPublished,
-		UserID:      payload.User.ID,
+		UserID:      sql.NullInt32{Int32: payload.User.ID, Valid: true},
 		SortBy:      sortBy,
 		Limit:       req.PageSize,
 		Offset:      (req.PageNumber - 1) * req.PageSize,
@@ -181,6 +198,13 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 	}
 	if req.MaxCalories != nil {
 		arg.MaxCalories = sql.NullInt32{Int32: *req.MaxCalories, Valid: true}
+	}
+	if req.TargetUser != nil {
+		if payload.User.Role != db.UserRoleTRAINER {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": "only trainers can view list workouts for other users"})
+			return
+		}
+		arg.TargetUser = sql.NullInt32{Int32: *req.TargetUser, Valid: true}
 	}
 
 	if req.Difficulty != nil {

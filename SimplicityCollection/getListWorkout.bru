@@ -5,9 +5,15 @@ meta {
 }
 
 get {
-  url: http://localhost:8080/api/exercises/Ab_Roller/images
+  url: http://localhost:8080/api/workout?page_id=1&page_size=10&is_published=false
   body: json
   auth: none
+}
+
+params:query {
+  page_id: 1
+  page_size: 10
+  is_published: false
 }
 
 headers {

@@ -55,6 +55,93 @@ func (ns NullActiveType) Value() (driver.Value, error) {
 	return string(ns.ActiveType), nil
 }
 
+type ConnectionStatus string
+
+const (
+	ConnectionStatusPENDING  ConnectionStatus = "PENDING"
+	ConnectionStatusACTIVE   ConnectionStatus = "ACTIVE"
+	ConnectionStatusREJECTED ConnectionStatus = "REJECTED"
+	ConnectionStatusBLOCKED  ConnectionStatus = "BLOCKED"
+)
+
+func (e *ConnectionStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ConnectionStatus(s)
+	case string:
+		*e = ConnectionStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ConnectionStatus: %T", src)
+	}
+	return nil
+}
+
+type NullConnectionStatus struct {
+	ConnectionStatus ConnectionStatus `json:"connection_status"`
+	Valid            bool             `json:"valid"` // Valid is true if ConnectionStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullConnectionStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.ConnectionStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ConnectionStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullConnectionStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ConnectionStatus), nil
+}
+
+type ConnectionType string
+
+const (
+	ConnectionTypeFRIEND             ConnectionType = "FRIEND"
+	ConnectionTypeTRAINERCLIENT      ConnectionType = "TRAINER_CLIENT"
+	ConnectionTypeNUTRITIONISTCLIENT ConnectionType = "NUTRITIONIST_CLIENT"
+)
+
+func (e *ConnectionType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ConnectionType(s)
+	case string:
+		*e = ConnectionType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ConnectionType: %T", src)
+	}
+	return nil
+}
+
+type NullConnectionType struct {
+	ConnectionType ConnectionType `json:"connection_type"`
+	Valid          bool           `json:"valid"` // Valid is true if ConnectionType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullConnectionType) Scan(value interface{}) error {
+	if value == nil {
+		ns.ConnectionType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ConnectionType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullConnectionType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ConnectionType), nil
+}
+
 type DietType string
 
 const (
@@ -968,6 +1055,23 @@ type User struct {
 	Location          interface{}    `json:"location"`
 }
 
+type UserConnection struct {
+	ID                   int32            `json:"id"`
+	UserAID              int32            `json:"user_a_id"`
+	UserBID              int32            `json:"user_b_id"`
+	Status               ConnectionStatus `json:"status"`
+	ConnectionType       ConnectionType   `json:"connection_type"`
+	InitiatedBy          int32            `json:"initiated_by"`
+	UserASharesNutrition sql.NullBool     `json:"user_a_shares_nutrition"`
+	UserBSharesNutrition sql.NullBool     `json:"user_b_shares_nutrition"`
+	UserASharesWorkouts  sql.NullBool     `json:"user_a_shares_workouts"`
+	UserBSharesWorkouts  sql.NullBool     `json:"user_b_shares_workouts"`
+	UserANotes           sql.NullString   `json:"user_a_notes"`
+	UserBNotes           sql.NullString   `json:"user_b_notes"`
+	CreatedAt            sql.NullTime     `json:"created_at"`
+	UpdatedAt            sql.NullTime     `json:"updated_at"`
+}
+
 type UserNutritionLog struct {
 	ID              int32           `json:"id"`
 	UserID          int32           `json:"user_id"`
@@ -997,6 +1101,7 @@ type Workout struct {
 	ImageUrl       string          `json:"image_url"`
 	CreatedAt      sql.NullTime    `json:"created_at"`
 	UpdatedAt      sql.NullTime    `json:"updated_at"`
+	CreatedFor     sql.NullInt32   `json:"created_for"`
 	LikeCount      int32           `json:"like_count"`
 	DislikeCount   int32           `json:"dislike_count"`
 }

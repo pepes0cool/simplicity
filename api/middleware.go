@@ -72,9 +72,9 @@ func RoleMiddleware(roles ...db.UserRole) gin.HandlerFunc {
 	}
 }
 
-func RateLimitMiddleware(server *Server, limit int, window time.Duration) gin.HandlerFunc {
+func RateLimitMiddleware(server *Server, prefix string, limit int, window time.Duration) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		key := fmt.Sprintf("ratelimit:%s", ctx.ClientIP())
+		key := fmt.Sprintf("ratelimit:%s:%s", prefix, ctx.ClientIP())
 		res, err := server.Cloud.limiter.Allow(ctx, key, redis_rate.Limit{
 			Rate:   limit,
 			Burst:  limit,
@@ -83,6 +83,7 @@ func RateLimitMiddleware(server *Server, limit int, window time.Duration) gin.Ha
 		if err != nil {
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error rate limiting"})
 			ctx.AbortWithStatus(http.StatusInternalServerError)
+			return
 		}
 		if res.Allowed == 0 {
 			ctx.Header("Retry-After", fmt.Sprintf("%.0f", res.RetryAfter.Seconds()))
