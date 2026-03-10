@@ -139,7 +139,10 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/nearby", server.FindNearbyUsers)
 	authGroup.POST("/api/logout", server.Logout)
 	authGroup.GET("/api/get_upload_url", server.GeneratePresignedURLForUpload)
-	authGroup.POST("/api/sessions/start", server.StartWorkoutSession)
+	authGroup.POST("/api/session/start", server.StartWorkoutSession)
+	authGroup.GET("/api/session/me", server.GetActiveSession)
+	authGroup.GET("/api/session/:id/summary", server.GetSessionSummary)
+	authGroup.POST("/api/workout/logs", server.LogWorkoutSet)
 	server.router = router
 }
 

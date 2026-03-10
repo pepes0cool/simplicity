@@ -249,6 +249,17 @@ func (server *Server) StartWorkoutSession(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
+	activeSession, err := server.store.GetActiveSession(ctx, payload.User.ID)
+	if err == nil && activeSession.SessionID > 0 {
+		ctx.JSON(http.StatusConflict, gin.H{
+			"error":             "You already have an active workout session.",
+			"active_session_id": activeSession.SessionID,
+		})
+		return
+	} else if err != nil && err != sql.ErrNoRows {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
 
 	arg := db.StartSessionParams{
 		UserID:    payload.User.ID,
@@ -266,4 +277,161 @@ func (server *Server) StartWorkoutSession(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusCreated, result)
+}
+
+func (server *Server) GetActiveSession(ctx *gin.Context) {
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	activeSession, err := server.store.GetActiveSession(ctx, payload.User.ID)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			ctx.JSON(http.StatusOK, gin.H{
+				"has_active_session": false,
+			})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	nextStep, err := server.store.GetNextSessionStep(ctx, activeSession.SessionID)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"has_active_session": true,
+		"session":            activeSession,
+		"is_finished":        false,
+		"next_step": gin.H{
+			"blueprint_id":   nextStep.BlueprintID,
+			"exercise_name":  nextStep.ExerciseNameSnapshot,
+			"order_no":       nextStep.OrderNo,
+			"target_sets":    nextStep.TargetSets,
+			"completed_sets": nextStep.CompletedSets,
+		},
+	})
+}
+
+type logSetRequest struct {
+	SessionID     int32   `json:"session_id" binding:"required,min=1"`
+	WeightKg      float64 `json:"weight_kg" binding:"min=0"`
+	RepsCompleted int32   `json:"reps_completed" binding:"required,min=0"`
+}
+
+func (server *Server) LogWorkoutSet(ctx *gin.Context) {
+	var req logSetRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+	nextStep, err := server.store.GetNextSessionStep(ctx, req.SessionID)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			_, updateErr := server.store.CompleteWorkoutSession(ctx, req.SessionID)
+			if updateErr != nil {
+				ctx.JSON(http.StatusInternalServerError, errorResponse(updateErr))
+				return
+			}
+			ctx.JSON(http.StatusOK, gin.H{
+				"message":     "workout is finished",
+				"is_finished": true,
+				"next_step":   nil,
+			})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	loggedSet, err := server.store.LogWorkoutSet(ctx, db.LogWorkoutSetParams{
+		BlueprintID:   nextStep.BlueprintID,
+		WeightKg:      req.WeightKg,
+		RepsCompleted: req.RepsCompleted,
+	})
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"logged_set":  loggedSet,
+		"is_finished": false,
+		"next_step": gin.H{
+			"blueprint_id":   nextStep.BlueprintID,
+			"exercise_name":  nextStep.ExerciseNameSnapshot,
+			"order_no":       nextStep.OrderNo,
+			"target_sets":    nextStep.TargetSets,
+			"completed_sets": nextStep.CompletedSets,
+		},
+	})
+}
+
+type getSessionSummaryRequest struct {
+	ID int32 `uri:"id" binding:"required,min=1"`
+}
+type sessionSummaryResponse struct {
+	SessionID           int32     `json:"session_id"`
+	WorkoutTitle        string    `json:"workout_title"`
+	StartTime           time.Time `json:"start_time"`
+	EndTime             time.Time `json:"end_time"`
+	DurationMinutes     int32     `json:"duration_minutes"`
+	DurationSeconds     int32     `json:"duration_seconds"`
+	TotalCaloriesBurned float64   `json:"total_calories_burned"`
+	TotalVolumeKg       float64   `json:"total_volume_kg"`
+	TotalSetsCompleted  int32     `json:"total_sets_completed"`
+}
+
+func (server *Server) GetSessionSummary(ctx *gin.Context) {
+	var req getSessionSummaryRequest
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	summary, err := server.store.GetSessionSummary(ctx, db.GetSessionSummaryParams{
+		SessionID: req.ID,
+		UserID:    payload.User.ID,
+	})
+	if err != nil {
+		if err == sql.ErrNoRows {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "session not found or unauthorized"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	if !summary.EndTime.Valid {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "This workout session is still in progress."})
+		return
+	}
+
+	rsp := sessionSummaryResponse{
+		SessionID:           summary.SessionID,
+		WorkoutTitle:        summary.WorkoutTitleSnapshot,
+		StartTime:           summary.StartTime.Time,
+		EndTime:             summary.EndTime.Time,
+		DurationMinutes:     summary.DurationMinutes,
+		DurationSeconds:     summary.DurationSeconds,
+		TotalCaloriesBurned: summary.TotalCaloriesBurned.Float64,
+		TotalVolumeKg:       summary.TotalVolumeKg,
+		TotalSetsCompleted:  summary.TotalSetsCompleted,
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data":    rsp,
+	})
 }

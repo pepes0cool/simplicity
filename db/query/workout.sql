@@ -49,9 +49,10 @@ INSERT INTO workout_sessions (
     workout_id,
     workout_title_snapshot,
     workout_category_snapshot,
+    total_calories_burned,
     start_time
 ) VALUES (
-             $1, $2, $3, $4, NOW()
+             $1, $2, $3, $4, $5, NOW()
          ) RETURNING *;
 
 -- name: CreateSessionExerciseBlueprint :one
@@ -75,6 +76,7 @@ INSERT INTO session_exercises_blueprint (
 SELECT
     w.title AS workout_title_snapshot,
     w.category AS workout_category_snapshot,
+    w.calories_burned as calories,
     we.exercise_id,
     e.name AS exercise_name_snapshot,
     we.order_no,
@@ -116,14 +118,17 @@ ORDER BY we.order_no;
 
 
 -- name: LogWorkoutSet :one
-    INSERT INTO workout_exercise_session_sets (
+INSERT INTO workout_exercise_session_sets (
     blueprint_id,
     set_number,
     weight_kg,
     reps_completed
 ) VALUES (
-    $1, $2, $3, $4
-    ) RETURNING *;
+             sqlc.arg('blueprint_id'),
+             COALESCE((SELECT MAX(set_number) FROM workout_exercise_session_sets WHERE blueprint_id = sqlc.arg('blueprint_id')), 0) + 1,
+             sqlc.arg('weight_kg'),
+             sqlc.arg('reps_completed')
+         ) RETURNING *;
 
 -- name: GetNextSessionStep :one
 SELECT
@@ -140,3 +145,41 @@ GROUP BY b.id, b.exercise_name_snapshot, b.order_no, b.sets
 HAVING COUNT(s.id) < b.sets
 ORDER BY b.order_no ASC
     LIMIT 1;
+
+-- name: GetActiveSession :one
+SELECT
+    id AS session_id,
+    workout_id,
+    workout_title_snapshot,
+    start_time
+FROM workout_sessions
+WHERE user_id = sqlc.arg('user_id')
+  AND end_time IS NULL
+ORDER BY start_time DESC
+    LIMIT 1;
+
+-- name: CompleteWorkoutSession :one
+UPDATE workout_sessions
+SET
+    end_time = NOW(),
+    total_calories_burned = EXTRACT(EPOCH FROM (NOW() - start_time)) / 60 * 5.0
+WHERE id = sqlc.arg('session_id')
+  AND end_time IS NULL
+    RETURNING *;
+
+-- name: GetSessionSummary :one
+SELECT
+    ws.id AS session_id,
+    ws.workout_title_snapshot,
+    ws.start_time,
+    ws.end_time,
+    ws.total_calories_burned,
+    FLOOR(EXTRACT(EPOCH FROM (ws.end_time - ws.start_time)) / 60)::int AS duration_minutes,
+    (CAST(EXTRACT(EPOCH FROM (ws.end_time - ws.start_time)) AS int) % 60)::int AS duration_seconds,
+    COALESCE(SUM(wess.weight_kg * wess.reps_completed), 0)::float AS total_volume_kg,
+    COUNT(wess.id)::int AS total_sets_completed
+FROM workout_sessions ws
+         LEFT JOIN session_exercises_blueprint seb ON ws.id = seb.session_id
+         LEFT JOIN workout_exercise_session_sets wess ON seb.id = wess.blueprint_id
+WHERE ws.id = sqlc.arg('session_id') AND ws.user_id = sqlc.arg('user_id')
+GROUP BY ws.id;

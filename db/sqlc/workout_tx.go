@@ -124,6 +124,10 @@ func (store *SQLStore) StartWorkoutSessionTx(ctx context.Context, arg StartSessi
 				WorkoutCategory: firstRow.WorkoutCategorySnapshot,
 				Valid:           true,
 			},
+			TotalCaloriesBurned: sql.NullFloat64{
+				Float64: float64(firstRow.Calories),
+				Valid:   true,
+			},
 		})
 		if err != nil {
 			return err
