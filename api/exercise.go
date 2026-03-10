@@ -1,14 +1,13 @@
 package api
 
 import (
-	"fmt"
+	"database/sql"
+	"encoding/json"
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
-	"github.com/pepes0cool/simplicity/util"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strconv"
+	"time"
 )
 
 // ListExercise Get all exercises
@@ -57,6 +56,30 @@ func (server *Server) ListExercise(ctx *gin.Context) {
 	})
 }
 
+type instructionItem struct {
+	StepNo int32  `json:"step_no"`
+	Text   string `json:"text"`
+}
+
+type muscleItem struct {
+	Role       string `json:"role"`
+	MuscleName string `json:"muscle_name"`
+}
+
+type exerciseInfoResponse struct {
+	ID           string            `json:"id"`
+	Name         string            `json:"name"`
+	Force        string            `json:"force,omitempty"`
+	Level        string            `json:"level,omitempty"`
+	Mechanic     string            `json:"mechanic,omitempty"`
+	Equipment    string            `json:"equipment,omitempty"`
+	Category     string            `json:"category,omitempty"`
+	CreatedAt    time.Time         `json:"created_at"`
+	UpdatedAt    time.Time         `json:"updated_at"`
+	Instructions []instructionItem `json:"instructions"`
+	Muscles      []muscleItem      `json:"muscles"`
+}
+
 func (server *Server) GetExerciseInfo(ctx *gin.Context) {
 	id := ctx.Param("id")
 	if id == "" {
@@ -66,16 +89,72 @@ func (server *Server) GetExerciseInfo(ctx *gin.Context) {
 
 	exercise, err := server.store.GetExerciseInfo(ctx, id)
 	if err != nil {
+		if err == sql.ErrNoRows {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "exercise not found"})
+			return
+		}
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
+	var instructions []instructionItem
+	if exercise.Instructions != nil {
+		if err := json.Unmarshal(exercise.Instructions, &instructions); err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to parse instructions"})
+			return
+		}
+	}
+
+	var muscles []muscleItem
+	if exercise.Muscles != nil {
+		if err := json.Unmarshal(exercise.Muscles, &muscles); err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to parse muscles"})
+			return
+		}
+	}
+
+	if instructions == nil {
+		instructions = []instructionItem{}
+	}
+	if muscles == nil {
+		muscles = []muscleItem{}
+	}
+
+	rsp := exerciseInfoResponse{
+		ID:           exercise.ID,
+		Name:         exercise.Name,
+		Force:        string(exercise.Force.ExerciseForce),
+		Level:        string(exercise.Level.ExperienceLevel),
+		Mechanic:     string(exercise.Mechanic.ExerciseMechanic),
+		Equipment:    string(exercise.Equipment.ExerciseEquipment),
+		Category:     string(exercise.Category.ExerciseCategoryDetail),
+		CreatedAt:    exercise.CreatedAt.Time,
+		UpdatedAt:    exercise.UpdatedAt.Time,
+		Instructions: instructions,
+		Muscles:      muscles,
+	}
+
+	if !exercise.Force.Valid {
+		rsp.Force = ""
+	}
+	if !exercise.Level.Valid {
+		rsp.Level = ""
+	}
+	if !exercise.Mechanic.Valid {
+		rsp.Mechanic = ""
+	}
+	if !exercise.Equipment.Valid {
+		rsp.Equipment = ""
+	}
+	if !exercise.Category.Valid {
+		rsp.Category = ""
+	}
+
 	ctx.JSON(http.StatusOK, ResponseAPI{
 		Success: true,
-		Data:    gin.H{"exercise": exercise},
+		Data:    gin.H{"exercise": rsp},
 	})
 }
-
 func (server *Server) GetExerciseGif(ctx *gin.Context) {
 	id := ctx.Param("id")
 
@@ -89,22 +168,5 @@ func (server *Server) GetExerciseGif(ctx *gin.Context) {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": "no images found"})
 		return
 	}
-	root, err := os.Getwd()
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get working directory"})
-		return
-	}
-
-	var filePaths []string
-	for _, img := range images {
-		filePaths = append(filePaths, filepath.Join(root, "static/exercises", img.ImageUrl))
-	}
-	fmt.Println(filePaths)
-	gif, err := util.CreateExerciseGIF(filePaths)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create GIF"})
-		return
-	}
-	fmt.Println(gif)
-	ctx.Data(http.StatusOK, "image/gif", gif)
+	ctx.JSON(http.StatusOK, images)
 }

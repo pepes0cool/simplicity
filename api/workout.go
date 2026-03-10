@@ -232,3 +232,38 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, workouts)
 }
+
+type startSessionRequest struct {
+	WorkoutID int32 `json:"workout_id" binding:"required,min=1"`
+}
+
+func (server *Server) StartWorkoutSession(ctx *gin.Context) {
+	var req startSessionRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	arg := db.StartSessionParams{
+		UserID:    payload.User.ID,
+		WorkoutID: req.WorkoutID,
+	}
+
+	result, err := server.store.StartWorkoutSessionTx(ctx, arg)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "workout not found or you do not have permission to start it"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusCreated, result)
+}

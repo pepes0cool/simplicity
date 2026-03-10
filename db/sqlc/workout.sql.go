@@ -24,7 +24,7 @@ INSERT INTO session_exercises_blueprint (
     tempo,
     unilateral
 ) VALUES (
-             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11, false)
+             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
          ) RETURNING id, session_id, exercise_id, exercise_name_snapshot, order_no, sets, reps, min_reps, max_reps, rest_seconds, tempo, unilateral
 `
 
@@ -39,7 +39,7 @@ type CreateSessionExerciseBlueprintParams struct {
 	MaxReps              int32          `json:"max_reps"`
 	RestSeconds          int32          `json:"rest_seconds"`
 	Tempo                sql.NullString `json:"tempo"`
-	Column11             sql.NullBool   `json:"column_11"`
+	Unilateral           sql.NullBool   `json:"unilateral"`
 }
 
 func (q *Queries) CreateSessionExerciseBlueprint(ctx context.Context, arg CreateSessionExerciseBlueprintParams) (SessionExercisesBlueprint, error) {
@@ -54,7 +54,7 @@ func (q *Queries) CreateSessionExerciseBlueprint(ctx context.Context, arg Create
 		arg.MaxReps,
 		arg.RestSeconds,
 		arg.Tempo,
-		arg.Column11,
+		arg.Unilateral,
 	)
 	var i SessionExercisesBlueprint
 	err := row.Scan(
@@ -114,6 +114,144 @@ func (q *Queries) CreateWorkoutSession(ctx context.Context, arg CreateWorkoutSes
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const getNextSessionStep = `-- name: GetNextSessionStep :one
+SELECT
+    b.id AS blueprint_id,
+    b.exercise_name_snapshot,
+    b.order_no,
+    b.sets AS target_sets,
+    COUNT(s.id)::int AS completed_sets
+FROM session_exercises_blueprint b
+         LEFT JOIN workout_exercise_session_sets s ON b.id = s.blueprint_id
+WHERE b.session_id = $1
+GROUP BY b.id, b.exercise_name_snapshot, b.order_no, b.sets
+HAVING COUNT(s.id) < b.sets
+ORDER BY b.order_no ASC
+    LIMIT 1
+`
+
+type GetNextSessionStepRow struct {
+	BlueprintID          int32  `json:"blueprint_id"`
+	ExerciseNameSnapshot string `json:"exercise_name_snapshot"`
+	OrderNo              int32  `json:"order_no"`
+	TargetSets           int32  `json:"target_sets"`
+	CompletedSets        int32  `json:"completed_sets"`
+}
+
+// Only return blueprints where they haven't finished all the sets yet
+func (q *Queries) GetNextSessionStep(ctx context.Context, sessionID int32) (GetNextSessionStepRow, error) {
+	row := q.db.QueryRowContext(ctx, getNextSessionStep, sessionID)
+	var i GetNextSessionStepRow
+	err := row.Scan(
+		&i.BlueprintID,
+		&i.ExerciseNameSnapshot,
+		&i.OrderNo,
+		&i.TargetSets,
+		&i.CompletedSets,
+	)
+	return i, err
+}
+
+const getWorkoutTemplateForSession = `-- name: GetWorkoutTemplateForSession :many
+SELECT
+    w.title AS workout_title_snapshot,
+    w.category AS workout_category_snapshot,
+    we.exercise_id,
+    e.name AS exercise_name_snapshot,
+    we.order_no,
+    we.sets,
+    we.reps,
+    we.min_reps,
+    we.max_reps,
+    we.rest_seconds,
+    we.tempo,
+    we.unilateral
+FROM workouts w
+         JOIN workout_exercises we ON w.id = we.workout_id
+         JOIN exercises e ON we.exercise_id = e.id
+WHERE w.id = $1
+  AND (
+    w.published = true
+        OR w.created_for = $2
+        OR (
+        w.created_by = $2
+            AND (
+            w.created_for IS NULL
+                OR w.created_for = $2
+                OR EXISTS (
+                SELECT 1 FROM user_connections uc
+                WHERE
+                    uc.user_a_id = LEAST($2::int, w.created_for)
+                  AND uc.user_b_id = GREATEST($2::int, w.created_for)
+                  AND uc.status = 'ACTIVE'
+                  AND uc.connection_type = 'TRAINER_CLIENT'
+            )
+            )
+        )
+        OR EXISTS (
+        SELECT 1 FROM workout_visibility wv
+        WHERE wv.workout_id = w.id AND wv.user_id = $2
+    )
+    )
+ORDER BY we.order_no
+`
+
+type GetWorkoutTemplateForSessionParams struct {
+	WorkoutID int32         `json:"workout_id"`
+	UserID    sql.NullInt32 `json:"user_id"`
+}
+
+type GetWorkoutTemplateForSessionRow struct {
+	WorkoutTitleSnapshot    string          `json:"workout_title_snapshot"`
+	WorkoutCategorySnapshot WorkoutCategory `json:"workout_category_snapshot"`
+	ExerciseID              string          `json:"exercise_id"`
+	ExerciseNameSnapshot    string          `json:"exercise_name_snapshot"`
+	OrderNo                 int32           `json:"order_no"`
+	Sets                    int32           `json:"sets"`
+	Reps                    int32           `json:"reps"`
+	MinReps                 int32           `json:"min_reps"`
+	MaxReps                 int32           `json:"max_reps"`
+	RestSeconds             int32           `json:"rest_seconds"`
+	Tempo                   sql.NullString  `json:"tempo"`
+	Unilateral              sql.NullBool    `json:"unilateral"`
+}
+
+func (q *Queries) GetWorkoutTemplateForSession(ctx context.Context, arg GetWorkoutTemplateForSessionParams) ([]GetWorkoutTemplateForSessionRow, error) {
+	rows, err := q.db.QueryContext(ctx, getWorkoutTemplateForSession, arg.WorkoutID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetWorkoutTemplateForSessionRow{}
+	for rows.Next() {
+		var i GetWorkoutTemplateForSessionRow
+		if err := rows.Scan(
+			&i.WorkoutTitleSnapshot,
+			&i.WorkoutCategorySnapshot,
+			&i.ExerciseID,
+			&i.ExerciseNameSnapshot,
+			&i.OrderNo,
+			&i.Sets,
+			&i.Reps,
+			&i.MinReps,
+			&i.MaxReps,
+			&i.RestSeconds,
+			&i.Tempo,
+			&i.Unilateral,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listWorkouts = `-- name: ListWorkouts :many
@@ -238,4 +376,42 @@ func (q *Queries) ListWorkouts(ctx context.Context, arg ListWorkoutsParams) ([]L
 		return nil, err
 	}
 	return items, nil
+}
+
+const logWorkoutSet = `-- name: LogWorkoutSet :one
+    INSERT INTO workout_exercise_session_sets (
+    blueprint_id,
+    set_number,
+    weight_kg,
+    reps_completed
+) VALUES (
+    $1, $2, $3, $4
+    ) RETURNING id, blueprint_id, set_number, weight_kg, reps_completed, is_completed, created_at
+`
+
+type LogWorkoutSetParams struct {
+	BlueprintID   int32   `json:"blueprint_id"`
+	SetNumber     int32   `json:"set_number"`
+	WeightKg      float64 `json:"weight_kg"`
+	RepsCompleted int32   `json:"reps_completed"`
+}
+
+func (q *Queries) LogWorkoutSet(ctx context.Context, arg LogWorkoutSetParams) (WorkoutExerciseSessionSet, error) {
+	row := q.db.QueryRowContext(ctx, logWorkoutSet,
+		arg.BlueprintID,
+		arg.SetNumber,
+		arg.WeightKg,
+		arg.RepsCompleted,
+	)
+	var i WorkoutExerciseSessionSet
+	err := row.Scan(
+		&i.ID,
+		&i.BlueprintID,
+		&i.SetNumber,
+		&i.WeightKg,
+		&i.RepsCompleted,
+		&i.IsCompleted,
+		&i.CreatedAt,
+	)
+	return i, err
 }
