@@ -1,0 +1,19 @@
+meta {
+  name: StartWorkoutSession
+  type: http
+  seq: 33
+}
+
+post {
+  url: http://localhost:8080/api/sessions/start
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {"workout_id": 3}
+}

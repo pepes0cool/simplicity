@@ -68,5 +68,48 @@ INSERT INTO session_exercises_blueprint (
     tempo,
     unilateral
 ) VALUES (
-             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11, false)
+             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
          ) RETURNING *;
+
+-- name: GetWorkoutTemplateForSession :many
+SELECT
+    w.title AS workout_title_snapshot,
+    w.category AS workout_category_snapshot,
+    we.exercise_id,
+    e.name AS exercise_name_snapshot,
+    we.order_no,
+    we.sets,
+    we.reps,
+    we.min_reps,
+    we.max_reps,
+    we.rest_seconds,
+    we.tempo,
+    we.unilateral
+FROM workouts w
+         JOIN workout_exercises we ON w.id = we.workout_id
+         JOIN exercises e ON we.exercise_id = e.id
+WHERE w.id = sqlc.arg('workout_id')
+  AND (
+    w.published = true
+        OR w.created_for = sqlc.arg('user_id')
+        OR (
+        w.created_by = sqlc.arg('user_id')
+            AND (
+            w.created_for IS NULL
+                OR w.created_for = sqlc.arg('user_id')
+                OR EXISTS (
+                SELECT 1 FROM user_connections uc
+                WHERE
+                    uc.user_a_id = LEAST(sqlc.arg('user_id')::int, w.created_for)
+                  AND uc.user_b_id = GREATEST(sqlc.arg('user_id')::int, w.created_for)
+                  AND uc.status = 'ACTIVE'
+                  AND uc.connection_type = 'TRAINER_CLIENT'
+            )
+            )
+        )
+        OR EXISTS (
+        SELECT 1 FROM workout_visibility wv
+        WHERE wv.workout_id = w.id AND wv.user_id = sqlc.arg('user_id')
+    )
+    )
+ORDER BY we.order_no;

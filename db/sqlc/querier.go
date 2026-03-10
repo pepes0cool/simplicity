@@ -37,6 +37,7 @@ type Querier interface {
 	GetUserDistance(ctx context.Context, arg GetUserDistanceParams) (sql.NullFloat64, error)
 	// Get user's latitude and longitude from their location
 	GetUserLocation(ctx context.Context, userID int32) (GetUserLocationRow, error)
+	GetWorkoutTemplateForSession(ctx context.Context, arg GetWorkoutTemplateForSessionParams) ([]GetWorkoutTemplateForSessionRow, error)
 	ListCommentByPost(ctx context.Context, arg ListCommentByPostParams) ([]ListCommentByPostRow, error)
 	ListExercises(ctx context.Context, arg ListExercisesParams) ([]ListExercisesRow, error)
 	ListForum(ctx context.Context, arg ListForumParams) ([]Forum, error)

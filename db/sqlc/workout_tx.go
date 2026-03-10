@@ -83,3 +83,84 @@ func (store *SQLStore) CreateWorkoutTx(ctx context.Context, arg CreateWorkoutReq
 	return res, err
 
 }
+
+type StartSessionParams struct {
+	UserID    int32 `json:"user_id"`
+	WorkoutID int32 `json:"workout_id"`
+}
+
+type StartSessionResult struct {
+	Session    WorkoutSession              `json:"session"`
+	Blueprints []SessionExercisesBlueprint `json:"blueprints"`
+}
+
+func (store *SQLStore) StartWorkoutSessionTx(ctx context.Context, arg StartSessionParams) (StartSessionResult, error) {
+	var result StartSessionResult
+
+	err := store.ExecTx(ctx, func(q *Queries) error {
+		templates, err := q.GetWorkoutTemplateForSession(ctx, GetWorkoutTemplateForSessionParams{
+			WorkoutID: arg.WorkoutID,
+			UserID:    sql.NullInt32{Int32: arg.UserID, Valid: true},
+		})
+		if err != nil {
+			return err
+		}
+		if len(templates) == 0 {
+			return sql.ErrNoRows
+		}
+
+		// 1. Get the workout
+		firstRow := templates[0]
+
+		// 2. Create the Session
+		result.Session, err = q.CreateWorkoutSession(ctx, CreateWorkoutSessionParams{
+			UserID: arg.UserID,
+			WorkoutID: sql.NullInt32{
+				Int32: arg.WorkoutID,
+				Valid: true,
+			},
+			WorkoutTitleSnapshot: firstRow.WorkoutTitleSnapshot,
+			WorkoutCategorySnapshot: NullWorkoutCategory{
+				WorkoutCategory: firstRow.WorkoutCategorySnapshot,
+				Valid:           true,
+			},
+		})
+		if err != nil {
+			return err
+		}
+
+		// 3. Loop through the exercises and create the blueprints
+		for _, tmpl := range templates {
+			blueprint, err := q.CreateSessionExerciseBlueprint(ctx, CreateSessionExerciseBlueprintParams{
+				SessionID: result.Session.ID,
+				ExerciseID: sql.NullString{
+					String: tmpl.ExerciseID,
+					Valid:  tmpl.ExerciseID != "",
+				},
+				ExerciseNameSnapshot: tmpl.ExerciseNameSnapshot,
+				OrderNo:              tmpl.OrderNo,
+				Sets:                 tmpl.Sets,
+				Reps:                 tmpl.Reps,
+				MinReps:              tmpl.MinReps,
+				MaxReps:              tmpl.MaxReps,
+				RestSeconds:          tmpl.RestSeconds,
+				Tempo: sql.NullString{
+					String: tmpl.Tempo.String,
+					Valid:  tmpl.Tempo.Valid,
+				},
+				Unilateral: sql.NullBool{
+					Bool:  tmpl.Unilateral.Bool,
+					Valid: true,
+				},
+			})
+			if err != nil {
+				return err
+			}
+			result.Blueprints = append(result.Blueprints, blueprint)
+		}
+
+		return nil
+	})
+
+	return result, err
+}
