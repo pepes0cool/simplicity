@@ -28,8 +28,10 @@ type Querier interface {
 	// Find users with similar goals within a certain distance
 	FindNearbyUsersByGoals(ctx context.Context, arg FindNearbyUsersByGoalsParams) ([]FindNearbyUsersByGoalsRow, error)
 	GetExerciseImagesById(ctx context.Context, exerciseID string) ([]GetExerciseImagesByIdRow, error)
-	GetExerciseInfo(ctx context.Context, id string) (Exercise, error)
+	GetExerciseInfo(ctx context.Context, exerciseID string) (GetExerciseInfoRow, error)
 	GetForumById(ctx context.Context, id int32) (Forum, error)
+	// Only return blueprints where they haven't finished all the sets yet
+	GetNextSessionStep(ctx context.Context, sessionID int32) (GetNextSessionStepRow, error)
 	GetPostById(ctx context.Context, id int32) (ForumPost, error)
 	GetUserById(ctx context.Context, id int32) (User, error)
 	GetUserByMail(ctx context.Context, email string) (User, error)
@@ -44,6 +46,7 @@ type Querier interface {
 	ListImagesByTarget(ctx context.Context, arg ListImagesByTargetParams) ([]ListImagesByTargetRow, error)
 	ListPostInForum(ctx context.Context, arg ListPostInForumParams) ([]ListPostInForumRow, error)
 	ListWorkouts(ctx context.Context, arg ListWorkoutsParams) ([]ListWorkoutsRow, error)
+	LogWorkoutSet(ctx context.Context, arg LogWorkoutSetParams) (WorkoutExerciseSessionSet, error)
 	UpdateForum(ctx context.Context, arg UpdateForumParams) (Forum, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error)
 }

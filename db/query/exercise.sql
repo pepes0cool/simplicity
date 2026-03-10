@@ -24,9 +24,43 @@ ORDER BY e.name
 
 -- name: GetExerciseInfo :one
 SELECT
-    id, name, force, level, mechanic, equipment, category, created_at, updated_at
-FROM exercises
-WHERE id = $1;
+    e.id,
+    e.name,
+    e.force,
+    e.level,
+    e.mechanic,
+    e.equipment,
+    e.category,
+    e.created_at,
+    e.updated_at,
+    COALESCE(i.instructions, '[]'::json) AS instructions,
+    COALESCE(m.muscles, '[]'::json) AS muscles
+FROM exercises e
+         LEFT JOIN (
+    SELECT
+        exercise_id,
+        json_agg(
+                json_build_object(
+                        'step_no', step_no,
+                        'text', text
+                ) ORDER BY step_no ASC
+        ) AS instructions
+    FROM exercise_instructions
+    GROUP BY exercise_id
+) i ON i.exercise_id = e.id
+         LEFT JOIN (
+    SELECT
+        exercise_id,
+        json_agg(
+                json_build_object(
+                        'role', role,
+                        'muscle_name', muscle_name
+                )
+        ) AS muscles
+    FROM exercise_muscles
+    GROUP BY exercise_id
+) m ON m.exercise_id = e.id
+WHERE e.id = sqlc.arg('exercise_id');
 
 -- name: GetExerciseImagesById :many
 SELECT image_url, position_no

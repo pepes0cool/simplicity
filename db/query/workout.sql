@@ -113,3 +113,30 @@ WHERE w.id = sqlc.arg('workout_id')
     )
     )
 ORDER BY we.order_no;
+
+
+-- name: LogWorkoutSet :one
+    INSERT INTO workout_exercise_session_sets (
+    blueprint_id,
+    set_number,
+    weight_kg,
+    reps_completed
+) VALUES (
+    $1, $2, $3, $4
+    ) RETURNING *;
+
+-- name: GetNextSessionStep :one
+SELECT
+    b.id AS blueprint_id,
+    b.exercise_name_snapshot,
+    b.order_no,
+    b.sets AS target_sets,
+    COUNT(s.id)::int AS completed_sets
+FROM session_exercises_blueprint b
+         LEFT JOIN workout_exercise_session_sets s ON b.id = s.blueprint_id
+WHERE b.session_id = sqlc.arg('session_id')
+GROUP BY b.id, b.exercise_name_snapshot, b.order_no, b.sets
+-- Only return blueprints where they haven't finished all the sets yet
+HAVING COUNT(s.id) < b.sets
+ORDER BY b.order_no ASC
+    LIMIT 1;
