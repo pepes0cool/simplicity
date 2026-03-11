@@ -13,7 +13,7 @@ type Querier interface {
 	AddImage(ctx context.Context, arg AddImageParams) (PostCommentImage, error)
 	AddWorkoutExercise(ctx context.Context, arg AddWorkoutExerciseParams) error
 	CheckActiveConnection(ctx context.Context, arg CheckActiveConnectionParams) (bool, error)
-	CompleteWorkoutSession(ctx context.Context, sessionID int32) (WorkoutSession, error)
+	CompleteWorkoutSession(ctx context.Context, arg CompleteWorkoutSessionParams) (WorkoutSession, error)
 	CountNearbyUsers(ctx context.Context, arg CountNearbyUsersParams) (int64, error)
 	CreateComment(ctx context.Context, arg CreateCommentParams) (ForumComment, error)
 	CreateConnectionRequest(ctx context.Context, arg CreateConnectionRequestParams) (UserConnection, error)

@@ -11,17 +11,81 @@ import (
 )
 
 const completeWorkoutSession = `-- name: CompleteWorkoutSession :one
-UPDATE workout_sessions
+WITH session_stats AS (
+    SELECT
+        ws.id,
+        u.weight_kg,
+        ws.workout_category_snapshot,
+        EXTRACT(EPOCH FROM (NOW() - ws.start_time)) / 60.0 AS actual_minutes,
+
+        -- 1. Get exact lifting time
+        (
+            SELECT COALESCE(SUM(time_taken_seconds), 0) / 60.0
+            FROM workout_exercise_session_sets wess
+                     JOIN session_exercises_blueprint b ON wess.blueprint_id = b.id
+            WHERE b.session_id = ws.id
+        ) AS exact_active_minutes,
+
+        -- 2. Get the exact prescribed rest for the sets they actually did
+        (
+            SELECT COALESCE(SUM(b.rest_seconds), 0) / 60.0
+            FROM workout_exercise_session_sets wess
+                     JOIN session_exercises_blueprint b ON wess.blueprint_id = b.id
+            WHERE b.session_id = ws.id
+        ) AS prescribed_rest_minutes,
+
+        -- 3. Count sets for transition buffers
+        (
+            SELECT COUNT(wess.id)
+            FROM workout_exercise_session_sets wess
+                     JOIN session_exercises_blueprint b ON wess.blueprint_id = b.id
+            WHERE b.session_id = ws.id
+        ) AS total_completed_sets
+
+    FROM workout_sessions ws
+             JOIN users u ON ws.user_id = u.id
+    WHERE ws.id = $1 AND ws.user_id = $2
+),
+     calculated_metrics AS (
+         SELECT
+             id,
+             weight_kg,
+             LEAST(
+                     actual_minutes,
+                     exact_active_minutes + prescribed_rest_minutes + (total_completed_sets * 1.0)
+             ) AS effective_minutes,
+
+             CASE workout_category_snapshot
+                 WHEN 'HIIT' THEN 8.0
+                 WHEN 'CARDIO' THEN 7.0
+                 WHEN 'STRENGTH' THEN 5.0
+                 WHEN 'YOGA' THEN 3.0
+                 WHEN 'PILATES' THEN 3.0
+                 WHEN 'MOBILITY' THEN 2.5
+                 ELSE 4.0
+                 END AS met_value
+         FROM session_stats
+     )
+UPDATE workout_sessions ws
 SET
     end_time = NOW(),
-    total_calories_burned = EXTRACT(EPOCH FROM (NOW() - start_time)) / 60 * 5.0
-WHERE id = $1
-  AND end_time IS NULL
+    total_calories_burned = (
+        SELECT (met_value * 3.5 * weight_kg / 200.0) * effective_minutes
+        FROM calculated_metrics
+    )
+WHERE ws.id = $1
+  AND ws.user_id = $2
+  AND ws.end_time IS NULL
     RETURNING id, user_id, workout_id, workout_title_snapshot, workout_category_snapshot, start_time, end_time, total_calories_burned, notes, created_at
 `
 
-func (q *Queries) CompleteWorkoutSession(ctx context.Context, sessionID int32) (WorkoutSession, error) {
-	row := q.db.QueryRowContext(ctx, completeWorkoutSession, sessionID)
+type CompleteWorkoutSessionParams struct {
+	SessionID int32 `json:"session_id"`
+	UserID    int32 `json:"user_id"`
+}
+
+func (q *Queries) CompleteWorkoutSession(ctx context.Context, arg CompleteWorkoutSessionParams) (WorkoutSession, error) {
+	row := q.db.QueryRowContext(ctx, completeWorkoutSession, arg.SessionID, arg.UserID)
 	var i WorkoutSession
 	err := row.Scan(
 		&i.ID,
@@ -185,6 +249,10 @@ SELECT
     b.exercise_name_snapshot,
     b.order_no,
     b.sets AS target_sets,
+    b.min_reps,
+    b.max_reps,
+    b.rest_seconds,
+    b.tempo,
     COUNT(s.id)::int AS completed_sets
 FROM session_exercises_blueprint b
          LEFT JOIN workout_exercise_session_sets s ON b.id = s.blueprint_id
@@ -196,11 +264,15 @@ ORDER BY b.order_no ASC
 `
 
 type GetNextSessionStepRow struct {
-	BlueprintID          int32  `json:"blueprint_id"`
-	ExerciseNameSnapshot string `json:"exercise_name_snapshot"`
-	OrderNo              int32  `json:"order_no"`
-	TargetSets           int32  `json:"target_sets"`
-	CompletedSets        int32  `json:"completed_sets"`
+	BlueprintID          int32          `json:"blueprint_id"`
+	ExerciseNameSnapshot string         `json:"exercise_name_snapshot"`
+	OrderNo              int32          `json:"order_no"`
+	TargetSets           int32          `json:"target_sets"`
+	MinReps              int32          `json:"min_reps"`
+	MaxReps              int32          `json:"max_reps"`
+	RestSeconds          int32          `json:"rest_seconds"`
+	Tempo                sql.NullString `json:"tempo"`
+	CompletedSets        int32          `json:"completed_sets"`
 }
 
 // Only return blueprints where they haven't finished all the sets yet
@@ -212,6 +284,10 @@ func (q *Queries) GetNextSessionStep(ctx context.Context, sessionID int32) (GetN
 		&i.ExerciseNameSnapshot,
 		&i.OrderNo,
 		&i.TargetSets,
+		&i.MinReps,
+		&i.MaxReps,
+		&i.RestSeconds,
+		&i.Tempo,
 		&i.CompletedSets,
 	)
 	return i, err
@@ -501,23 +577,31 @@ INSERT INTO workout_exercise_session_sets (
     blueprint_id,
     set_number,
     weight_kg,
-    reps_completed
+    reps_completed,
+    time_taken_seconds
 ) VALUES (
              $1,
              COALESCE((SELECT MAX(set_number) FROM workout_exercise_session_sets WHERE blueprint_id = $1), 0) + 1,
              $2,
-             $3
-         ) RETURNING id, blueprint_id, set_number, weight_kg, reps_completed, is_completed, created_at
+             $3,
+             $4
+         ) RETURNING id, blueprint_id, set_number, weight_kg, reps_completed, is_completed, created_at, time_taken_seconds
 `
 
 type LogWorkoutSetParams struct {
-	BlueprintID   int32   `json:"blueprint_id"`
-	WeightKg      float64 `json:"weight_kg"`
-	RepsCompleted int32   `json:"reps_completed"`
+	BlueprintID      int32   `json:"blueprint_id"`
+	WeightKg         float64 `json:"weight_kg"`
+	RepsCompleted    int32   `json:"reps_completed"`
+	TimeTakenSeconds int32   `json:"time_taken_seconds"`
 }
 
 func (q *Queries) LogWorkoutSet(ctx context.Context, arg LogWorkoutSetParams) (WorkoutExerciseSessionSet, error) {
-	row := q.db.QueryRowContext(ctx, logWorkoutSet, arg.BlueprintID, arg.WeightKg, arg.RepsCompleted)
+	row := q.db.QueryRowContext(ctx, logWorkoutSet,
+		arg.BlueprintID,
+		arg.WeightKg,
+		arg.RepsCompleted,
+		arg.TimeTakenSeconds,
+	)
 	var i WorkoutExerciseSessionSet
 	err := row.Scan(
 		&i.ID,
@@ -527,6 +611,7 @@ func (q *Queries) LogWorkoutSet(ctx context.Context, arg LogWorkoutSetParams) (W
 		&i.RepsCompleted,
 		&i.IsCompleted,
 		&i.CreatedAt,
+		&i.TimeTakenSeconds,
 	)
 	return i, err
 }

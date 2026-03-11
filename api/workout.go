@@ -306,11 +306,20 @@ func (server *Server) GetActiveSession(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, gin.H{
 		"has_active_session": true,
-		"session":            activeSession,
-		"is_finished":        false,
+		"session": gin.H{
+			"session_id":    activeSession.SessionID,
+			"workout_id":    activeSession.WorkoutID.Int32,
+			"workout_title": activeSession.WorkoutTitleSnapshot,
+			"start_time":    activeSession.StartTime.Time,
+		},
+		"is_finished": false,
 		"next_step": gin.H{
 			"blueprint_id":   nextStep.BlueprintID,
 			"exercise_name":  nextStep.ExerciseNameSnapshot,
+			"min_reps":       nextStep.MinReps,
+			"max_reps":       nextStep.MaxReps,
+			"rest_seconds":   nextStep.RestSeconds,
+			"tempo":          nextStep.Tempo.String,
 			"order_no":       nextStep.OrderNo,
 			"target_sets":    nextStep.TargetSets,
 			"completed_sets": nextStep.CompletedSets,
@@ -319,9 +328,10 @@ func (server *Server) GetActiveSession(ctx *gin.Context) {
 }
 
 type logSetRequest struct {
-	SessionID     int32   `json:"session_id" binding:"required,min=1"`
-	WeightKg      float64 `json:"weight_kg" binding:"min=0"`
-	RepsCompleted int32   `json:"reps_completed" binding:"required,min=0"`
+	SessionID        int32   `json:"session_id" binding:"required,min=1"`
+	WeightKg         float64 `json:"weight_kg" binding:"min=0"`
+	RepsCompleted    int32   `json:"reps_completed" binding:"required,min=0"`
+	TimeTakenSeconds int32   `json:"time_taken_seconds" binding:"required,min=1"`
 }
 
 func (server *Server) LogWorkoutSet(ctx *gin.Context) {
@@ -330,10 +340,16 @@ func (server *Server) LogWorkoutSet(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
 	}
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
 	nextStep, err := server.store.GetNextSessionStep(ctx, req.SessionID)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_, updateErr := server.store.CompleteWorkoutSession(ctx, req.SessionID)
+			_, updateErr := server.store.CompleteWorkoutSession(ctx,
+				db.CompleteWorkoutSessionParams{SessionID: req.SessionID, UserID: payload.User.ID})
 			if updateErr != nil {
 				ctx.JSON(http.StatusInternalServerError, errorResponse(updateErr))
 				return
@@ -350,9 +366,10 @@ func (server *Server) LogWorkoutSet(ctx *gin.Context) {
 	}
 
 	loggedSet, err := server.store.LogWorkoutSet(ctx, db.LogWorkoutSetParams{
-		BlueprintID:   nextStep.BlueprintID,
-		WeightKg:      req.WeightKg,
-		RepsCompleted: req.RepsCompleted,
+		BlueprintID:      nextStep.BlueprintID,
+		WeightKg:         req.WeightKg,
+		RepsCompleted:    req.RepsCompleted,
+		TimeTakenSeconds: req.TimeTakenSeconds,
 	})
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
@@ -365,6 +382,10 @@ func (server *Server) LogWorkoutSet(ctx *gin.Context) {
 		"next_step": gin.H{
 			"blueprint_id":   nextStep.BlueprintID,
 			"exercise_name":  nextStep.ExerciseNameSnapshot,
+			"min_reps":       nextStep.MinReps,
+			"max_reps":       nextStep.MaxReps,
+			"rest_seconds":   nextStep.RestSeconds,
+			"tempo":          nextStep.Tempo.String,
 			"order_no":       nextStep.OrderNo,
 			"target_sets":    nextStep.TargetSets,
 			"completed_sets": nextStep.CompletedSets,
