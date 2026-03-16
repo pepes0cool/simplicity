@@ -2,6 +2,8 @@ package api
 
 import (
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"net/http"
@@ -233,6 +235,103 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, workouts)
 }
 
+type WorkoutExerciseDetailResponse struct {
+	WorkoutExerciseID int32   `json:"workout_exercise_id"`
+	ExerciseID        string  `json:"exercise_id"`
+	Name              string  `json:"name"`
+	Equipment         *string `json:"equipment"`
+	OrderNo           int32   `json:"order_no"`
+	Sets              int32   `json:"sets"`
+	Reps              int32   `json:"reps"`
+	MinReps           int32   `json:"min_reps"`
+	MaxReps           int32   `json:"max_reps"`
+	RestSeconds       int32   `json:"rest_seconds"`
+	Tempo             *string `json:"tempo"`
+	Unilateral        bool    `json:"unilateral"`
+	FirstImageUrl     *string `json:"first_image_url"`
+}
+
+type WorkoutDetailResponse struct {
+	ID             int32                           `json:"id"`
+	Title          string                          `json:"title"`
+	Description    string                          `json:"description"`
+	Difficulty     db.DifficultyLevel              `json:"difficulty"`
+	Category       db.WorkoutCategory              `json:"category"`
+	DurationMin    int32                           `json:"duration_min"`
+	CaloriesBurned int32                           `json:"calories_burned"`
+	CreatedBy      int32                           `json:"created_by"`
+	CreatedFor     *int32                          `json:"created_for,omitempty"`
+	Published      bool                            `json:"published"`
+	ImageUrl       string                          `json:"image_url"`
+	LikeCount      int32                           `json:"like_count"`
+	DislikeCount   int32                           `json:"dislike_count"`
+	CreatedAt      time.Time                       `json:"created_at"`
+	Exercises      []WorkoutExerciseDetailResponse `json:"exercises"`
+}
+
+func (server *Server) getWorkoutDetail(ctx *gin.Context) {
+	var req struct {
+		ID int32 `uri:"id" binding:"required,min=1"`
+	}
+
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	workout, err := server.store.GetWorkoutDetail(ctx, db.GetWorkoutDetailParams{
+		WorkoutID: req.ID,
+		UserID:    sql.NullInt32{Int32: payload.User.ID, Valid: true},
+	})
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "workout not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	// 2. Unmarshal the exercises JSON array
+	var parsedExercises []WorkoutExerciseDetailResponse
+
+	if workout.Exercises.Valid && len(workout.Exercises.RawMessage) > 0 {
+		if err := json.Unmarshal(workout.Exercises.RawMessage, &parsedExercises); err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to parse exercises"})
+			return
+		}
+	}
+	resp := WorkoutDetailResponse{
+		ID:             workout.ID,
+		Title:          workout.Title,
+		Description:    workout.Description,
+		Difficulty:     workout.Difficulty,
+		Category:       workout.Category,
+		DurationMin:    workout.DurationMin,
+		CaloriesBurned: workout.CaloriesBurned,
+		CreatedBy:      workout.CreatedBy,
+		Published:      workout.Published,
+		ImageUrl:       workout.ImageUrl,
+		LikeCount:      workout.LikeCount,
+		DislikeCount:   workout.DislikeCount,
+		CreatedAt:      workout.CreatedAt.Time,
+		Exercises:      parsedExercises,
+	}
+
+	if workout.CreatedFor.Valid {
+		resp.CreatedFor = &workout.CreatedFor.Int32
+	}
+
+	ctx.JSON(http.StatusOK, resp)
+}
+
 type startSessionRequest struct {
 	WorkoutID int32 `json:"workout_id" binding:"required,min=1"`
 }
@@ -306,11 +405,20 @@ func (server *Server) GetActiveSession(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, gin.H{
 		"has_active_session": true,
-		"session":            activeSession,
-		"is_finished":        false,
+		"session": gin.H{
+			"session_id":    activeSession.SessionID,
+			"workout_id":    activeSession.WorkoutID.Int32,
+			"workout_title": activeSession.WorkoutTitleSnapshot,
+			"start_time":    activeSession.StartTime.Time,
+		},
+		"is_finished": false,
 		"next_step": gin.H{
 			"blueprint_id":   nextStep.BlueprintID,
 			"exercise_name":  nextStep.ExerciseNameSnapshot,
+			"min_reps":       nextStep.MinReps,
+			"max_reps":       nextStep.MaxReps,
+			"rest_seconds":   nextStep.RestSeconds,
+			"tempo":          nextStep.Tempo.String,
 			"order_no":       nextStep.OrderNo,
 			"target_sets":    nextStep.TargetSets,
 			"completed_sets": nextStep.CompletedSets,
@@ -319,9 +427,10 @@ func (server *Server) GetActiveSession(ctx *gin.Context) {
 }
 
 type logSetRequest struct {
-	SessionID     int32   `json:"session_id" binding:"required,min=1"`
-	WeightKg      float64 `json:"weight_kg" binding:"min=0"`
-	RepsCompleted int32   `json:"reps_completed" binding:"required,min=0"`
+	SessionID        int32   `json:"session_id" binding:"required,min=1"`
+	WeightKg         float64 `json:"weight_kg" binding:"min=0"`
+	RepsCompleted    int32   `json:"reps_completed" binding:"required,min=0"`
+	TimeTakenSeconds int32   `json:"time_taken_seconds" binding:"required,min=1"`
 }
 
 func (server *Server) LogWorkoutSet(ctx *gin.Context) {
@@ -330,10 +439,16 @@ func (server *Server) LogWorkoutSet(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
 	}
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
 	nextStep, err := server.store.GetNextSessionStep(ctx, req.SessionID)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_, updateErr := server.store.CompleteWorkoutSession(ctx, req.SessionID)
+			_, updateErr := server.store.CompleteWorkoutSession(ctx,
+				db.CompleteWorkoutSessionParams{SessionID: req.SessionID, UserID: payload.User.ID})
 			if updateErr != nil {
 				ctx.JSON(http.StatusInternalServerError, errorResponse(updateErr))
 				return
@@ -350,9 +465,10 @@ func (server *Server) LogWorkoutSet(ctx *gin.Context) {
 	}
 
 	loggedSet, err := server.store.LogWorkoutSet(ctx, db.LogWorkoutSetParams{
-		BlueprintID:   nextStep.BlueprintID,
-		WeightKg:      req.WeightKg,
-		RepsCompleted: req.RepsCompleted,
+		BlueprintID:      nextStep.BlueprintID,
+		WeightKg:         req.WeightKg,
+		RepsCompleted:    req.RepsCompleted,
+		TimeTakenSeconds: req.TimeTakenSeconds,
 	})
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
@@ -365,6 +481,10 @@ func (server *Server) LogWorkoutSet(ctx *gin.Context) {
 		"next_step": gin.H{
 			"blueprint_id":   nextStep.BlueprintID,
 			"exercise_name":  nextStep.ExerciseNameSnapshot,
+			"min_reps":       nextStep.MinReps,
+			"max_reps":       nextStep.MaxReps,
+			"rest_seconds":   nextStep.RestSeconds,
+			"tempo":          nextStep.Tempo.String,
 			"order_no":       nextStep.OrderNo,
 			"target_sets":    nextStep.TargetSets,
 			"completed_sets": nextStep.CompletedSets,
@@ -434,4 +554,159 @@ func (server *Server) GetSessionSummary(ctx *gin.Context) {
 		"success": true,
 		"data":    rsp,
 	})
+}
+
+type finishSessionRequest struct {
+	ID int32 `uri:"id" binding:"required,min=1"`
+}
+
+func (server *Server) FinishWorkoutSession(ctx *gin.Context) {
+	var req finishSessionRequest
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	session, err := server.store.CompleteWorkoutSession(ctx, db.CompleteWorkoutSessionParams{
+		SessionID: req.ID,
+		UserID:    payload.User.ID,
+	})
+	if err != nil {
+		if err == sql.ErrNoRows {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "Session not found, unauthorized, or already completed."})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "Workout completed successfully",
+		"session": session,
+	})
+}
+
+type WorkoutHistoryResponse struct {
+	ID                  int32              `json:"id"`
+	Title               string             `json:"title"`
+	Category            db.WorkoutCategory `json:"category"`
+	StartTime           time.Time          `json:"start_time"`
+	EndTime             time.Time          `json:"end_time"`
+	TotalCaloriesBurned float64            `json:"total_calories_burned"`
+	Notes               string             `json:"notes"`
+	ExerciseCount       int64              `json:"exercise_count"`
+}
+
+func (server *Server) GetWorkoutHistory(ctx *gin.Context) {
+	var resp []WorkoutHistoryResponse
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+	workoutHistory, err := server.store.GetWorkoutHistory(ctx, payload.User.ID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "workout history not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+	for _, workout := range workoutHistory {
+		resp = append(resp, WorkoutHistoryResponse{
+			ID:                  workout.ID,
+			Title:               workout.Title,
+			Category:            workout.Category.WorkoutCategory,
+			StartTime:           workout.StartTime.Time,
+			EndTime:             workout.EndTime.Time,
+			TotalCaloriesBurned: workout.TotalCaloriesBurned.Float64,
+			Notes:               workout.Notes.String,
+			ExerciseCount:       workout.ExerciseCount,
+		})
+	}
+	ctx.JSON(http.StatusOK, resp)
+
+}
+
+type WorkoutSetResponse struct {
+	SetNumber     int32   `json:"set_number"`
+	WeightKg      float64 `json:"weight_kg"`
+	RepsCompleted int32   `json:"reps_completed"`
+}
+
+type ExerciseBlueprintResponse struct {
+	ExerciseName string               `json:"exercise_name_snapshot"`
+	Sets         []WorkoutSetResponse `json:"sets"`
+}
+
+type DetailedWorkoutHistoryResponse struct {
+	ID        int32                       `json:"id"`
+	Title     string                      `json:"workout_title_snapshot"`
+	StartTime time.Time                   `json:"start_time"`
+	EndTime   time.Time                   `json:"end_time"`
+	Exercises []ExerciseBlueprintResponse `json:"exercises"`
+}
+
+func (server *Server) GetWorkoutHistoryDetail(ctx *gin.Context) {
+	var req struct {
+		ID int32 `uri:"id" binding:"required,min=1"`
+	}
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	workoutDetailDB, err := server.store.GetWorkoutHistoryDetail(ctx, db.GetWorkoutHistoryDetailParams{
+		WorkoutID: req.ID,
+		UserID:    payload.User.ID,
+	})
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "workout session not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+	var parsedExercises []ExerciseBlueprintResponse
+	if len(workoutDetailDB.Exercises) > 0 && string(workoutDetailDB.Exercises) != "null" {
+		// Unmarshal the raw bytes into our Go slice
+		if err := json.Unmarshal(workoutDetailDB.Exercises, &parsedExercises); err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to parse workout exercises data"})
+			return
+		}
+	}
+	var performedExercises []ExerciseBlueprintResponse
+	for i := range parsedExercises {
+		if len(parsedExercises[i].Sets) > 0 {
+			performedExercises = append(performedExercises, parsedExercises[i])
+		}
+	}
+	if performedExercises == nil {
+		performedExercises = []ExerciseBlueprintResponse{}
+	}
+
+	resp := DetailedWorkoutHistoryResponse{
+		ID:        workoutDetailDB.ID,
+		Title:     workoutDetailDB.WorkoutTitleSnapshot,
+		StartTime: workoutDetailDB.StartTime.Time,
+		EndTime:   workoutDetailDB.EndTime.Time,
+		Exercises: performedExercises,
+	}
+	ctx.JSON(http.StatusOK, resp)
 }

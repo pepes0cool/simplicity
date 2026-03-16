@@ -1121,13 +1121,14 @@ type WorkoutExercise struct {
 }
 
 type WorkoutExerciseSessionSet struct {
-	ID            int32        `json:"id"`
-	BlueprintID   int32        `json:"blueprint_id"`
-	SetNumber     int32        `json:"set_number"`
-	WeightKg      float64      `json:"weight_kg"`
-	RepsCompleted int32        `json:"reps_completed"`
-	IsCompleted   sql.NullBool `json:"is_completed"`
-	CreatedAt     sql.NullTime `json:"created_at"`
+	ID               int32        `json:"id"`
+	BlueprintID      int32        `json:"blueprint_id"`
+	SetNumber        int32        `json:"set_number"`
+	WeightKg         float64      `json:"weight_kg"`
+	RepsCompleted    int32        `json:"reps_completed"`
+	IsCompleted      sql.NullBool `json:"is_completed"`
+	CreatedAt        sql.NullTime `json:"created_at"`
+	TimeTakenSeconds int32        `json:"time_taken_seconds"`
 }
 
 type WorkoutSession struct {

@@ -13,7 +13,7 @@ type Querier interface {
 	AddImage(ctx context.Context, arg AddImageParams) (PostCommentImage, error)
 	AddWorkoutExercise(ctx context.Context, arg AddWorkoutExerciseParams) error
 	CheckActiveConnection(ctx context.Context, arg CheckActiveConnectionParams) (bool, error)
-	CompleteWorkoutSession(ctx context.Context, sessionID int32) (WorkoutSession, error)
+	CompleteWorkoutSession(ctx context.Context, arg CompleteWorkoutSessionParams) (WorkoutSession, error)
 	CountNearbyUsers(ctx context.Context, arg CountNearbyUsersParams) (int64, error)
 	CreateComment(ctx context.Context, arg CreateCommentParams) (ForumComment, error)
 	CreateConnectionRequest(ctx context.Context, arg CreateConnectionRequestParams) (UserConnection, error)
@@ -42,6 +42,9 @@ type Querier interface {
 	GetUserDistance(ctx context.Context, arg GetUserDistanceParams) (sql.NullFloat64, error)
 	// Get user's latitude and longitude from their location
 	GetUserLocation(ctx context.Context, userID int32) (GetUserLocationRow, error)
+	GetWorkoutDetail(ctx context.Context, arg GetWorkoutDetailParams) (GetWorkoutDetailRow, error)
+	GetWorkoutHistory(ctx context.Context, userID int32) ([]GetWorkoutHistoryRow, error)
+	GetWorkoutHistoryDetail(ctx context.Context, arg GetWorkoutHistoryDetailParams) (GetWorkoutHistoryDetailRow, error)
 	GetWorkoutTemplateForSession(ctx context.Context, arg GetWorkoutTemplateForSessionParams) ([]GetWorkoutTemplateForSessionRow, error)
 	ListCommentByPost(ctx context.Context, arg ListCommentByPostParams) ([]ListCommentByPostRow, error)
 	ListExercises(ctx context.Context, arg ListExercisesParams) ([]ListExercisesRow, error)

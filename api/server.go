@@ -136,6 +136,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/exercises/:id/images", server.GetExerciseGif)
 	authGroup.POST("/api/workout/create", server.createWorkout)
 	authGroup.GET("/api/workout", server.listWorkouts)
+	authGroup.GET("/api/workout/:id", server.getWorkoutDetail)
 	authGroup.GET("/api/nearby", server.FindNearbyUsers)
 	authGroup.POST("/api/logout", server.Logout)
 	authGroup.GET("/api/get_upload_url", server.GeneratePresignedURLForUpload)
@@ -143,6 +144,9 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/session/me", server.GetActiveSession)
 	authGroup.GET("/api/session/:id/summary", server.GetSessionSummary)
 	authGroup.POST("/api/workout/logs", server.LogWorkoutSet)
+	authGroup.POST("/api/sessions/:id/finish", server.FinishWorkoutSession)
+	authGroup.GET("/api/workout/history", server.GetWorkoutHistory)
+	authGroup.GET("/api/workout/history/:id", server.GetWorkoutHistoryDetail)
 	server.router = router
 }
 
