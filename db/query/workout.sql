@@ -247,3 +247,109 @@ FROM workout_sessions ws
          LEFT JOIN workout_exercise_session_sets wess ON seb.id = wess.blueprint_id
 WHERE ws.id = sqlc.arg('session_id') AND ws.user_id = sqlc.arg('user_id')
 GROUP BY ws.id;
+
+-- name: GetWorkoutHistory :many
+SELECT
+    ws.id,
+    ws.workout_title_snapshot AS title,
+    ws.workout_category_snapshot AS category,
+    ws.start_time,
+    ws.end_time,
+    ws.total_calories_burned,
+    ws.notes,
+    COUNT(seb.id) AS exercise_count
+FROM workout_sessions ws
+         LEFT JOIN session_exercises_blueprint seb ON ws.id = seb.session_id
+WHERE ws.user_id = $1 AND ws.end_time IS NOT NULL
+GROUP BY ws.id
+ORDER BY ws.start_time DESC;
+
+-- name: GetWorkoutHistoryDetail :one
+SELECT
+    ws.id,
+    ws.workout_title_snapshot,
+    ws.start_time,
+    ws.end_time,
+    (
+        SELECT json_agg(ex_data)
+        FROM (
+                 SELECT
+                     seb.exercise_name_snapshot,
+                     (
+                         SELECT json_agg(set_data)
+                         FROM (
+                                  SELECT set_number, weight_kg, reps_completed
+                                  FROM workout_exercise_session_sets
+                                  WHERE blueprint_id = seb.id
+                                  ORDER BY set_number ASC
+                              ) set_data
+                     ) as sets
+                 FROM session_exercises_blueprint seb
+                 WHERE seb.session_id = ws.id
+                 ORDER BY seb.order_no ASC
+             ) ex_data
+    ) as exercises
+FROM workout_sessions ws
+WHERE ws.id = sqlc.arg('workout_id') AND ws.user_id = $2;
+
+
+-- name: GetWorkoutDetail :one
+SELECT
+    w.id, w.title, w.description, w.difficulty, w.category, w.duration_min, w.calories_burned,
+    w.created_by, w.created_for, w.published, w.image_url, w.like_count, w.dislike_count, w.created_at,
+    (
+        SELECT COALESCE(json_agg(
+                                json_build_object(
+                                        'workout_exercise_id', we.id,
+                                        'exercise_id', e.id,
+                                        'name', e.name,
+                                        'equipment', e.equipment,
+                                        'order_no', we.order_no,
+                                        'sets', we.sets,
+                                        'reps', we.reps,
+                                        'min_reps', we.min_reps,
+                                        'max_reps', we.max_reps,
+                                        'rest_seconds', we.rest_seconds,
+                                        'tempo', we.tempo,
+                                        'unilateral', we.unilateral,
+                                        'first_image_url', (
+                                            SELECT image_url
+                                            FROM exercise_images ei
+                                            WHERE ei.exercise_id = e.id
+                                            ORDER BY ei.position_no ASC
+                                            LIMIT 1
+                                    )
+                                ) ORDER BY we.order_no ASC
+                        ), '[]'::json)
+        FROM workout_exercises we
+                 JOIN exercises e ON e.id = we.exercise_id
+        WHERE we.workout_id = w.id
+    ) AS exercises
+FROM workouts w
+WHERE w.id = sqlc.arg('workout_id')
+  AND (
+    -- 1. It is public
+    w.published = true
+        -- 2. I am the client it was made for
+        OR w.created_for = sqlc.arg('user_id')
+        -- 3. STRICT AUTHOR CHECK: I created it, AND (it's unassigned OR assigned to an active client)
+        OR (
+        w.created_by = sqlc.arg('user_id')
+            AND (
+            w.created_for IS NULL
+                OR EXISTS (
+                SELECT 1 FROM user_connections uc
+                WHERE
+                    uc.user_a_id = LEAST(sqlc.arg('user_id')::int, w.created_for)
+                  AND uc.user_b_id = GREATEST(sqlc.arg('user_id')::int, w.created_for)
+                  AND uc.status = 'ACTIVE'
+                  AND uc.connection_type = 'TRAINER_CLIENT'
+            )
+            )
+        )
+        -- 4. It was shared with me
+        OR EXISTS (
+        SELECT 1 FROM workout_visibility wv
+        WHERE wv.workout_id = w.id AND wv.user_id = sqlc.arg('user_id')
+    )
+    );
