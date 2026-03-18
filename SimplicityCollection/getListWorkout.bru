@@ -5,15 +5,16 @@ meta {
 }
 
 get {
-  url: http://localhost:8080/api/workout?page_id=1&page_size=5&is_published=true
+  url: http://localhost:8080/api/workout?page_id=1&page_size=10&is_published=true&min_calories=500
   body: json
   auth: none
 }
 
 params:query {
   page_id: 1
-  page_size: 5
+  page_size: 10
   is_published: true
+  min_calories: 500
 }
 
 headers {

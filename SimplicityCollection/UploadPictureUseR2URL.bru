@@ -5,18 +5,23 @@ meta {
 }
 
 put {
-  url: http://localhost:8080/api/get_upload_url?filename=me.jpg&file_type=image/jpeg
-  body: json
+  url: https://simplicity-app.f92f1ddedad207f93ac3668bec1de41f.r2.cloudflarestorage.com/user/2/workouts/1773845760_workout.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=7c7be2fbbe1ed743480e1d9f5d85a11d%2F20260318%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20260318T145600Z&X-Amz-Expires=900&X-Amz-SignedHeaders=host&x-id=PutObject&X-Amz-Signature=5481594bb24f8cfa500618d0a438e59fe374fe9e1fce810b81f0a2ff68db57c0
+  body: file
   auth: inherit
 }
 
 params:query {
-  filename: me.jpg
-  file_type: image/jpeg
+  X-Amz-Algorithm: AWS4-HMAC-SHA256
+  X-Amz-Credential: 7c7be2fbbe1ed743480e1d9f5d85a11d%2F20260318%2Fauto%2Fs3%2Faws4_request
+  X-Amz-Date: 20260318T145600Z
+  X-Amz-Expires: 900
+  X-Amz-SignedHeaders: host
+  x-id: PutObject
+  X-Amz-Signature: 5481594bb24f8cfa500618d0a438e59fe374fe9e1fce810b81f0a2ff68db57c0
 }
 
-headers {
-  Authorization: Bearer {{accessToken}}
+body:file {
+  file: @file(C:\Users\Pepe\Downloads\workout.jpg) @contentType(image/jpeg)
 }
 
 tests {

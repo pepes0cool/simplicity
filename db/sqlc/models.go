@@ -991,6 +991,8 @@ type MealPlan struct {
 	DietTags      []DietType     `json:"diet_tags"`
 	CreatedAt     sql.NullTime   `json:"created_at"`
 	UpdatedAt     sql.NullTime   `json:"updated_at"`
+	CreatedFor    sql.NullInt32  `json:"created_for"`
+	ImageUrl      sql.NullString `json:"image_url"`
 }
 
 type MealPlanItem struct {

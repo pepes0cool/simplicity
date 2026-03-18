@@ -147,6 +147,8 @@ func (server *Server) SetUpRouter() {
 	authGroup.POST("/api/sessions/:id/finish", server.FinishWorkoutSession)
 	authGroup.GET("/api/workout/history", server.GetWorkoutHistory)
 	authGroup.GET("/api/workout/history/:id", server.GetWorkoutHistoryDetail)
+	authGroup.POST("/api/nutrition/meal_plan", server.CreateMealPlan)
+	authGroup.GET("/api/nutrition/meal_plan", server.ListMealPlans)
 	server.router = router
 }
 
@@ -158,9 +160,9 @@ func (server *Server) Start(address string) error {
 	return server.router.Run(address)
 }
 
-func (s *Server) emailWorker() {
-	for payload := range s.util.mailChan {
-		err := s.util.mailer.SendEmail(payload.Subject, payload.Content, payload.To, nil, nil, nil)
+func (server *Server) emailWorker() {
+	for payload := range server.util.mailChan {
+		err := server.util.mailer.SendEmail(payload.Subject, payload.Content, payload.To, nil, nil, nil)
 		if err != nil {
 			log.Printf("Worker failed to send to %s: %v", payload.To, err)
 		}
