@@ -62,3 +62,18 @@ WHERE
   AND (sqlc.narg('max_calories')::integer IS NULL OR total_calories <= sqlc.narg('max_calories')::integer)
 ORDER BY created_at DESC
     LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
+
+-- name: GetMealPlan :one
+SELECT * FROM meal_plans
+WHERE id = $1 LIMIT 1;
+
+-- name: ListMealPlanItemsWithFood :many
+SELECT
+    mpi.id, mpi.meal_plan_id, mpi.food_id, mpi.day_number, mpi.meal_time, mpi.quantity_multiplier, mpi.order_no,
+    f.name AS food_name, f.calories AS food_calories, f.protein_g AS food_protein,
+    f.carbs_g AS food_carbs, f.fat_g AS food_fat, f.image_url AS food_image_url,
+    f.portion_description, f.cooking_method, f.category, f.ingredients
+FROM meal_plan_items mpi
+         JOIN foods f ON f.id = mpi.food_id
+WHERE mpi.meal_plan_id = $1
+ORDER BY mpi.day_number ASC, mpi.meal_time ASC, mpi.order_no ASC;

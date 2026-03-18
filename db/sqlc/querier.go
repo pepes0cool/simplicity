@@ -34,6 +34,7 @@ type Querier interface {
 	GetExerciseImagesById(ctx context.Context, exerciseID string) ([]GetExerciseImagesByIdRow, error)
 	GetExerciseInfo(ctx context.Context, exerciseID string) (GetExerciseInfoRow, error)
 	GetForumById(ctx context.Context, id int32) (Forum, error)
+	GetMealPlan(ctx context.Context, id int32) (MealPlan, error)
 	// Only return blueprints where they haven't finished all the sets yet
 	GetNextSessionStep(ctx context.Context, sessionID int32) (GetNextSessionStepRow, error)
 	GetPostById(ctx context.Context, id int32) (ForumPost, error)
@@ -52,6 +53,7 @@ type Querier interface {
 	ListExercises(ctx context.Context, arg ListExercisesParams) ([]ListExercisesRow, error)
 	ListForum(ctx context.Context, arg ListForumParams) ([]Forum, error)
 	ListImagesByTarget(ctx context.Context, arg ListImagesByTargetParams) ([]ListImagesByTargetRow, error)
+	ListMealPlanItemsWithFood(ctx context.Context, mealPlanID int32) ([]ListMealPlanItemsWithFoodRow, error)
 	ListMyMealPlans(ctx context.Context, arg ListMyMealPlansParams) ([]ListMyMealPlansRow, error)
 	ListMyWorkouts(ctx context.Context, arg ListMyWorkoutsParams) ([]ListMyWorkoutsRow, error)
 	ListPostInForum(ctx context.Context, arg ListPostInForumParams) ([]ListPostInForumRow, error)

@@ -96,6 +96,103 @@ func (q *Queries) CreateMealPlanItem(ctx context.Context, arg CreateMealPlanItem
 	return i, err
 }
 
+const getMealPlan = `-- name: GetMealPlan :one
+SELECT id, title, description, creator_id, is_public, total_calories, diet_tags, created_at, updated_at, created_for, image_url FROM meal_plans
+WHERE id = $1 LIMIT 1
+`
+
+func (q *Queries) GetMealPlan(ctx context.Context, id int32) (MealPlan, error) {
+	row := q.db.QueryRowContext(ctx, getMealPlan, id)
+	var i MealPlan
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Description,
+		&i.CreatorID,
+		&i.IsPublic,
+		&i.TotalCalories,
+		pq.Array(&i.DietTags),
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CreatedFor,
+		&i.ImageUrl,
+	)
+	return i, err
+}
+
+const listMealPlanItemsWithFood = `-- name: ListMealPlanItemsWithFood :many
+SELECT
+    mpi.id, mpi.meal_plan_id, mpi.food_id, mpi.day_number, mpi.meal_time, mpi.quantity_multiplier, mpi.order_no,
+    f.name AS food_name, f.calories AS food_calories, f.protein_g AS food_protein,
+    f.carbs_g AS food_carbs, f.fat_g AS food_fat, f.image_url AS food_image_url,
+    f.portion_description, f.cooking_method, f.category, f.ingredients
+FROM meal_plan_items mpi
+         JOIN foods f ON f.id = mpi.food_id
+WHERE mpi.meal_plan_id = $1
+ORDER BY mpi.day_number ASC, mpi.meal_time ASC, mpi.order_no ASC
+`
+
+type ListMealPlanItemsWithFoodRow struct {
+	ID                 int32            `json:"id"`
+	MealPlanID         int32            `json:"meal_plan_id"`
+	FoodID             int32            `json:"food_id"`
+	DayNumber          sql.NullInt32    `json:"day_number"`
+	MealTime           MealTime         `json:"meal_time"`
+	QuantityMultiplier sql.NullFloat64  `json:"quantity_multiplier"`
+	OrderNo            int32            `json:"order_no"`
+	FoodName           string           `json:"food_name"`
+	FoodCalories       sql.NullFloat64  `json:"food_calories"`
+	FoodProtein        sql.NullFloat64  `json:"food_protein"`
+	FoodCarbs          sql.NullFloat64  `json:"food_carbs"`
+	FoodFat            sql.NullFloat64  `json:"food_fat"`
+	FoodImageUrl       sql.NullString   `json:"food_image_url"`
+	PortionDescription []string         `json:"portion_description"`
+	CookingMethod      sql.NullString   `json:"cooking_method"`
+	Category           NullFoodCategory `json:"category"`
+	Ingredients        []string         `json:"ingredients"`
+}
+
+func (q *Queries) ListMealPlanItemsWithFood(ctx context.Context, mealPlanID int32) ([]ListMealPlanItemsWithFoodRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMealPlanItemsWithFood, mealPlanID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMealPlanItemsWithFoodRow{}
+	for rows.Next() {
+		var i ListMealPlanItemsWithFoodRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MealPlanID,
+			&i.FoodID,
+			&i.DayNumber,
+			&i.MealTime,
+			&i.QuantityMultiplier,
+			&i.OrderNo,
+			&i.FoodName,
+			&i.FoodCalories,
+			&i.FoodProtein,
+			&i.FoodCarbs,
+			&i.FoodFat,
+			&i.FoodImageUrl,
+			pq.Array(&i.PortionDescription),
+			&i.CookingMethod,
+			&i.Category,
+			pq.Array(&i.Ingredients),
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMyMealPlans = `-- name: ListMyMealPlans :many
 SELECT
     id, title, description, creator_id, created_for, is_public, total_calories, diet_tags, created_at, updated_at, image_url
