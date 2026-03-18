@@ -22,6 +22,7 @@ func (server *Server) GeneratePresignedURLForUpload(ctx *gin.Context) {
 	userId := userPayload.User.ID
 	filename := ctx.Query("filename")
 	fileType := ctx.Query("file_type")
+	uploadType := ctx.DefaultQuery("upload_type", "avatar")
 	allowedTypes := map[string]bool{
 		"image/jpeg": true,
 		"image/png":  true,
@@ -34,7 +35,21 @@ func (server *Server) GeneratePresignedURLForUpload(ctx *gin.Context) {
 		})
 		return
 	}
-	objectKey := fmt.Sprintf("user/%d/avatars/%d_%s", userId, time.Now().Unix(), filename)
+	var objectKey string
+	timestamp := time.Now().Unix()
+	switch uploadType {
+	case "avatar":
+		objectKey = fmt.Sprintf("user/%d/avatars/%d_%s", userId, timestamp, filename)
+	case "workout":
+		objectKey = fmt.Sprintf("user/%d/workouts/%d_%s", userId, timestamp, filename)
+	case "meal_plan":
+		objectKey = fmt.Sprintf("user/%d/meal_plans/%d_%s", userId, timestamp, filename)
+	default:
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid upload type. Allowed types: avatar, workout, meal_plan.",
+		})
+		return
+	}
 	uploadURL, publicURL, err := server.Cloud.S3Storage.GeneratePresignedURL(ctx, objectKey, fileType, 15*time.Minute)
 	if err != nil {
 

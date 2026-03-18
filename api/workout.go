@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"net/http"
@@ -44,6 +45,8 @@ type workoutResponse struct {
 	CaloriesBurned int32                    `json:"calories_burned"`
 	CreatedBy      int32                    `json:"created_by"`
 	CreatedFor     int32                    `json:"created_for,omitempty"`
+	LikeCount      int32                    `json:"like_count"`
+	DislikeCount   int32                    `json:"dislike_count"`
 	Published      bool                     `json:"published"`
 	ImageUrl       string                   `json:"image_url"`
 	CreatedAt      time.Time                `json:"created_at"`
@@ -81,6 +84,19 @@ func (server *Server) createWorkout(ctx *gin.Context) {
 		}
 		if *req.CreatedFor == userID {
 			ctx.JSON(http.StatusBadRequest, gin.H{"error": "cannot set created_for to yourself"})
+			return
+		}
+		haveConnection, err := server.store.CheckActiveConnection(ctx, db.CheckActiveConnectionParams{
+			User1:          userID,
+			User2:          *req.CreatedFor,
+			ConnectionType: db.ConnectionTypeTRAINERCLIENT,
+		})
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+			return
+		}
+		if !haveConnection {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": "you are not connected to this user"})
 			return
 		}
 		nullCreatedFor = sql.NullInt32{Int32: *req.CreatedFor, Valid: true}
@@ -186,53 +202,165 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 	if sortBy == "" {
 		sortBy = "newest"
 	}
-
-	arg := db.ListWorkoutsParams{
-		IsPublished: *req.IsPublished,
-		UserID:      sql.NullInt32{Int32: payload.User.ID, Valid: true},
-		SortBy:      sortBy,
-		Limit:       req.PageSize,
-		Offset:      (req.PageNumber - 1) * req.PageSize,
-	}
-
-	if req.MinCalories != nil {
-		arg.MinCalories = sql.NullInt32{Int32: *req.MinCalories, Valid: true}
-	}
-	if req.MaxCalories != nil {
-		arg.MaxCalories = sql.NullInt32{Int32: *req.MaxCalories, Valid: true}
-	}
-	if req.TargetUser != nil {
-		if payload.User.Role != db.UserRoleTRAINER {
-			ctx.JSON(http.StatusForbidden, gin.H{"error": "only trainers can view list workouts for other users"})
-			return
-		}
-		arg.TargetUser = sql.NullInt32{Int32: *req.TargetUser, Valid: true}
-	}
+	isPublicQuery := req.IsPublished != nil && *req.IsPublished
+	var diffFilter, catFilter string
+	var diffDB db.NullDifficultyLevel
+	var catDB db.NullWorkoutCategory
+	var minC, maxC int32
+	var minCDB, maxCDB sql.NullInt32
 
 	if req.Difficulty != nil {
-		arg.Difficulty = db.NullDifficultyLevel{
-			DifficultyLevel: db.DifficultyLevel(*req.Difficulty),
-			Valid:           true,
-		}
+		diffFilter = *req.Difficulty
+		diffDB = db.NullDifficultyLevel{DifficultyLevel: db.DifficultyLevel(*req.Difficulty), Valid: true}
 	}
 	if req.Category != nil {
-		arg.Category = db.NullWorkoutCategory{
-			WorkoutCategory: db.WorkoutCategory(*req.Category),
-			Valid:           true,
+		catFilter = *req.Category
+		catDB = db.NullWorkoutCategory{WorkoutCategory: db.WorkoutCategory(*req.Category), Valid: true}
+	}
+	if req.MinCalories != nil {
+		minC = *req.MinCalories
+		minCDB = sql.NullInt32{Int32: *req.MinCalories, Valid: true}
+	}
+	if req.MaxCalories != nil {
+		maxC = *req.MaxCalories
+		maxCDB = sql.NullInt32{Int32: *req.MaxCalories, Valid: true}
+	}
+
+	var workoutsDB []db.Workout
+	if isPublicQuery {
+		// Build robust cache key containing ALL filters to prevent collisions
+		cacheKey := fmt.Sprintf("workouts:public:page:%d:size:%d:sort:%s:diff:%s:cat:%s:minC:%d:maxC:%d",
+			req.PageNumber, req.PageSize, sortBy, diffFilter, catFilter, minC, maxC)
+
+		// Attempt Redis Cache Hit
+		cachedData, err := server.Cloud.redis.Get(ctx, cacheKey).Result()
+		if err == nil {
+			var cachedWorkouts []workoutResponse
+			if json.Unmarshal([]byte(cachedData), &cachedWorkouts) == nil {
+				ctx.JSON(http.StatusOK, cachedWorkouts)
+				return
+			}
+		}
+
+		arg := db.ListPublicWorkoutsParams{
+			SortBy:      sortBy,
+			Limit:       req.PageSize,
+			Offset:      (req.PageNumber - 1) * req.PageSize,
+			Difficulty:  diffDB,
+			Category:    catDB,
+			MinCalories: minCDB,
+			MaxCalories: maxCDB,
+		}
+
+		dbRes, err := server.store.ListPublicWorkouts(ctx, arg)
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+			return
+		}
+
+		// Map response to shared slice
+		for _, w := range dbRes {
+			workoutsDB = append(workoutsDB, db.Workout{
+				ID:             w.ID,
+				Title:          w.Title,
+				Description:    w.Description,
+				Difficulty:     w.Difficulty,
+				Category:       w.Category,
+				DurationMin:    w.DurationMin,
+				CaloriesBurned: w.CaloriesBurned,
+				CreatedBy:      w.CreatedBy,
+				CreatedFor:     w.CreatedFor,
+				Published:      w.Published,
+				ImageUrl:       w.ImageUrl,
+				LikeCount:      w.LikeCount,
+				DislikeCount:   w.DislikeCount,
+				CreatedAt:      w.CreatedAt,
+			})
+		}
+		// ROUTE 2: MY PRIVATE FEED
+	} else {
+		var targetUserDB sql.NullInt32
+		if req.TargetUser != nil {
+			if payload.User.Role != db.UserRoleTRAINER {
+				ctx.JSON(http.StatusForbidden, gin.H{"error": "only trainers can view specific client workouts"})
+				return
+			}
+			targetUserDB = sql.NullInt32{Int32: *req.TargetUser, Valid: true}
+		}
+
+		arg := db.ListMyWorkoutsParams{
+			UserID:      sql.NullInt32{Int32: payload.User.ID, Valid: true},
+			SortBy:      sortBy,
+			Limit:       req.PageSize,
+			Offset:      (req.PageNumber - 1) * req.PageSize,
+			Difficulty:  diffDB,
+			Category:    catDB,
+			MinCalories: minCDB,
+			MaxCalories: maxCDB,
+			TargetUser:  targetUserDB,
+		}
+
+		dbRes, err := server.store.ListMyWorkouts(ctx, arg)
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+			return
+		}
+
+		for _, w := range dbRes {
+			workoutsDB = append(workoutsDB, db.Workout{
+				ID:             w.ID,
+				Title:          w.Title,
+				Description:    w.Description,
+				Difficulty:     w.Difficulty,
+				Category:       w.Category,
+				DurationMin:    w.DurationMin,
+				CaloriesBurned: w.CaloriesBurned,
+				CreatedBy:      w.CreatedBy,
+				CreatedFor:     w.CreatedFor,
+				Published:      w.Published,
+				ImageUrl:       w.ImageUrl,
+				LikeCount:      w.LikeCount,
+				DislikeCount:   w.DislikeCount,
+				CreatedAt:      w.CreatedAt,
+			})
 		}
 	}
 
-	workouts, err := server.store.ListWorkouts(ctx, arg)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
-		return
+	// MAP TO JSON RESPONSE & SAVE TO CACHE
+	var resp []workoutResponse
+	for _, w := range workoutsDB {
+		resp = append(resp, workoutResponse{
+			ID:             w.ID,
+			Title:          w.Title,
+			Description:    w.Description,
+			Difficulty:     string(w.Difficulty),
+			Category:       string(w.Category),
+			DurationMin:    w.DurationMin,
+			CaloriesBurned: w.CaloriesBurned,
+			CreatedBy:      w.CreatedBy,
+			CreatedFor:     w.CreatedFor.Int32, // Note: Handled as 0 if invalid depending on your struct
+			Published:      w.Published,
+			ImageUrl:       w.ImageUrl,
+			LikeCount:      w.LikeCount,
+			DislikeCount:   w.DislikeCount,
+			CreatedAt:      w.CreatedAt.Time,
+		})
 	}
 
-	if workouts == nil {
-		ctx.JSON(http.StatusOK, gin.H{"workouts": []workoutResponse{}})
+	if resp == nil {
+		resp = []workoutResponse{}
 	}
 
-	ctx.JSON(http.StatusOK, workouts)
+	// Save to Redis ONLY if it was a public query
+	if isPublicQuery {
+		cacheKey := fmt.Sprintf("workouts:public:page:%d:size:%d:sort:%s:diff:%s:cat:%s:minC:%d:maxC:%d",
+			req.PageNumber, req.PageSize, sortBy, diffFilter, catFilter, minC, maxC)
+
+		jsonBytes, _ := json.Marshal(resp)
+		server.Cloud.redis.Set(ctx, cacheKey, jsonBytes, 10*time.Minute)
+	}
+
+	ctx.JSON(http.StatusOK, resp)
 }
 
 type WorkoutExerciseDetailResponse struct {

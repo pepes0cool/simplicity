@@ -1,0 +1,64 @@
+-- name: CreateMealPlan :one
+INSERT INTO meal_plans (
+    title, description, creator_id, created_for, is_public, diet_tags, image_url
+) VALUES (
+             $1, $2, $3, $4, $5, $6, $7
+         ) RETURNING *;
+
+-- name: CreateMealPlanItem :one
+INSERT INTO meal_plan_items (
+    meal_plan_id, food_id, day_number, meal_time, quantity_multiplier, order_no
+) VALUES (
+             $1, $2, $3, $4, $5, $6
+         ) RETURNING *;
+
+-- name: UpdateMealPlanTotalCalories :one
+UPDATE meal_plans
+SET total_calories = (
+    SELECT COALESCE(SUM(f.calories * mpi.quantity_multiplier), 0)::int
+    FROM meal_plan_items mpi
+             JOIN foods f ON f.id = mpi.food_id
+    WHERE mpi.meal_plan_id = meal_plans.id
+)
+WHERE id = $1
+    RETURNING *;
+
+-- name: ListPublicMealPlans :many
+SELECT
+    id, title, description, creator_id, created_for, is_public, total_calories, diet_tags, created_at, updated_at, image_url
+FROM meal_plans
+WHERE is_public = true
+  AND (sqlc.narg('min_calories')::integer IS NULL OR total_calories >= sqlc.narg('min_calories')::integer)
+  AND (sqlc.narg('max_calories')::integer IS NULL OR total_calories <= sqlc.narg('max_calories')::integer)
+ORDER BY created_at DESC
+    LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
+
+
+-- name: ListMyMealPlans :many
+SELECT
+    id, title, description, creator_id, created_for, is_public, total_calories, diet_tags, created_at, updated_at, image_url
+FROM meal_plans
+WHERE
+    (
+        -- 1. It was assigned directly to me
+        created_for = sqlc.arg('user_id')
+            -- 2. I created it (and it's either for myself, unassigned, or assigned to an active client)
+            OR (
+            creator_id = sqlc.arg('user_id')
+                AND (
+                created_for IS NULL
+                    OR EXISTS (
+                    SELECT 1 FROM user_connections uc
+                    WHERE
+                        uc.user_a_id = LEAST(sqlc.arg('user_id')::int, meal_plans.created_for)
+                      AND uc.user_b_id = GREATEST(sqlc.arg('user_id')::int, meal_plans.created_for)
+                      AND uc.status = 'ACTIVE'
+                      AND uc.connection_type = 'NUTRITIONIST_CLIENT'
+                )
+                )
+            )
+        )
+  AND (sqlc.narg('min_calories')::integer IS NULL OR total_calories >= sqlc.narg('min_calories')::integer)
+  AND (sqlc.narg('max_calories')::integer IS NULL OR total_calories <= sqlc.narg('max_calories')::integer)
+ORDER BY created_at DESC
+    LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');

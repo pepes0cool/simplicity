@@ -39,3 +39,10 @@ CREATE TABLE "user_connections" (
 
 CREATE INDEX idx_user_connections_a ON "user_connections" ("user_a_id");
 CREATE INDEX idx_user_connections_b ON "user_connections" ("user_b_id");
+
+ALTER TABLE "meal_plans"
+ADD COLUMN "created_for" integer REFERENCES "users"("id") ON DELETE SET NULL;
+ALTER TABLE "meal_plans"
+    ADD COLUMN "image_url" varchar;
+
+CREATE INDEX idx_meal_plans_created_for ON "meal_plans" ("created_for");

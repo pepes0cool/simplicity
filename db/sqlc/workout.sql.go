@@ -674,53 +674,49 @@ func (q *Queries) GetWorkoutTemplateForSession(ctx context.Context, arg GetWorko
 	return items, nil
 }
 
-const listWorkouts = `-- name: ListWorkouts :many
+const listMyWorkouts = `-- name: ListMyWorkouts :many
 SELECT
     id, title, description, difficulty, category, duration_min, calories_burned,
     created_by, created_for, published, image_url, like_count, dislike_count, created_at
 FROM workouts
 WHERE
-    published = $1::bool
-    AND (
-        -- 1. It is public
-        $1::bool = true
-        -- 2. I am the client it was made for
-        OR created_for = $2
-        -- 3. STRICT AUTHOR CHECK: I created it, AND (it's unassigned OR assigned to an active client)
-        OR (
-            created_by = $2
-            AND (
+    (
+        -- 1. I am the client it was made for
+        created_for = $1
+            -- 2. I created it (unassigned OR assigned to an active client)
+            OR (
+            created_by = $1
+                AND (
                 created_for IS NULL
-                OR EXISTS (
+                    OR EXISTS (
                     SELECT 1 FROM user_connections uc
                     WHERE
-                        uc.user_a_id = LEAST($2::int, workouts.created_for)
-                        AND uc.user_b_id = GREATEST($2::int, workouts.created_for)
-                        AND uc.status = 'ACTIVE'
-                        AND uc.connection_type = 'TRAINER_CLIENT'
+                        uc.user_a_id = LEAST($1::int, workouts.created_for)
+                      AND uc.user_b_id = GREATEST($1::int, workouts.created_for)
+                      AND uc.status = 'ACTIVE'
+                      AND uc.connection_type = 'TRAINER_CLIENT'
+                )
                 )
             )
-        )
-        -- 4. It was shared with me
-        OR EXISTS (
+            -- 3. It was explicitly shared with me
+            OR EXISTS (
             SELECT 1 FROM workout_visibility wv
-            WHERE wv.workout_id = workouts.id AND wv.user_id = $2
+            WHERE wv.workout_id = workouts.id AND wv.user_id = $1
         )
-    )
-    AND ($3::difficulty_level IS NULL OR difficulty = $3::difficulty_level)
-    AND ($4::workout_category IS NULL OR category = $4::workout_category)
-    AND ($5::integer IS NULL OR calories_burned >= $5::integer)
-    AND ($6::integer IS NULL OR calories_burned <= $6::integer)
-    AND ($7::integer IS NULL OR created_for = $7::integer)
+        )
+  AND ($2::difficulty_level IS NULL OR difficulty = $2::difficulty_level)
+  AND ($3::workout_category IS NULL OR category = $3::workout_category)
+  AND ($4::integer IS NULL OR calories_burned >= $4::integer)
+  AND ($5::integer IS NULL OR calories_burned <= $5::integer)
+  AND ($6::integer IS NULL OR created_for = $6::integer)
 ORDER BY
-    CASE WHEN $8::text = 'likes' THEN like_count END DESC NULLS LAST,
-    CASE WHEN $8::text = 'dislikes' THEN dislike_count END DESC NULLS LAST,
+    CASE WHEN $7::text = 'likes' THEN like_count END DESC NULLS LAST,
+    CASE WHEN $7::text = 'dislikes' THEN dislike_count END DESC NULLS LAST,
     created_at DESC
-LIMIT $10 OFFSET $9
+    LIMIT $9 OFFSET $8
 `
 
-type ListWorkoutsParams struct {
-	IsPublished bool                `json:"is_published"`
+type ListMyWorkoutsParams struct {
 	UserID      sql.NullInt32       `json:"user_id"`
 	Difficulty  NullDifficultyLevel `json:"difficulty"`
 	Category    NullWorkoutCategory `json:"category"`
@@ -732,7 +728,7 @@ type ListWorkoutsParams struct {
 	Limit       int64               `json:"limit"`
 }
 
-type ListWorkoutsRow struct {
+type ListMyWorkoutsRow struct {
 	ID             int32           `json:"id"`
 	Title          string          `json:"title"`
 	Description    string          `json:"description"`
@@ -749,9 +745,8 @@ type ListWorkoutsRow struct {
 	CreatedAt      sql.NullTime    `json:"created_at"`
 }
 
-func (q *Queries) ListWorkouts(ctx context.Context, arg ListWorkoutsParams) ([]ListWorkoutsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listWorkouts,
-		arg.IsPublished,
+func (q *Queries) ListMyWorkouts(ctx context.Context, arg ListMyWorkoutsParams) ([]ListMyWorkoutsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMyWorkouts,
 		arg.UserID,
 		arg.Difficulty,
 		arg.Category,
@@ -766,9 +761,99 @@ func (q *Queries) ListWorkouts(ctx context.Context, arg ListWorkoutsParams) ([]L
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListWorkoutsRow{}
+	items := []ListMyWorkoutsRow{}
 	for rows.Next() {
-		var i ListWorkoutsRow
+		var i ListMyWorkoutsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Description,
+			&i.Difficulty,
+			&i.Category,
+			&i.DurationMin,
+			&i.CaloriesBurned,
+			&i.CreatedBy,
+			&i.CreatedFor,
+			&i.Published,
+			&i.ImageUrl,
+			&i.LikeCount,
+			&i.DislikeCount,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublicWorkouts = `-- name: ListPublicWorkouts :many
+SELECT
+    id, title, description, difficulty, category, duration_min, calories_burned,
+    created_by, created_for, published, image_url, like_count, dislike_count, created_at
+FROM workouts
+WHERE published = true
+  AND ($1::difficulty_level IS NULL OR difficulty = $1::difficulty_level)
+  AND ($2::workout_category IS NULL OR category = $2::workout_category)
+  AND ($3::integer IS NULL OR calories_burned >= $3::integer)
+  AND ($4::integer IS NULL OR calories_burned <= $4::integer)
+ORDER BY
+    CASE WHEN $5::text = 'likes' THEN like_count END DESC NULLS LAST,
+    CASE WHEN $5::text = 'dislikes' THEN dislike_count END DESC NULLS LAST,
+    created_at DESC
+    LIMIT $7 OFFSET $6
+`
+
+type ListPublicWorkoutsParams struct {
+	Difficulty  NullDifficultyLevel `json:"difficulty"`
+	Category    NullWorkoutCategory `json:"category"`
+	MinCalories sql.NullInt32       `json:"min_calories"`
+	MaxCalories sql.NullInt32       `json:"max_calories"`
+	SortBy      string              `json:"sort_by"`
+	Offset      int64               `json:"offset"`
+	Limit       int64               `json:"limit"`
+}
+
+type ListPublicWorkoutsRow struct {
+	ID             int32           `json:"id"`
+	Title          string          `json:"title"`
+	Description    string          `json:"description"`
+	Difficulty     DifficultyLevel `json:"difficulty"`
+	Category       WorkoutCategory `json:"category"`
+	DurationMin    int32           `json:"duration_min"`
+	CaloriesBurned int32           `json:"calories_burned"`
+	CreatedBy      int32           `json:"created_by"`
+	CreatedFor     sql.NullInt32   `json:"created_for"`
+	Published      bool            `json:"published"`
+	ImageUrl       string          `json:"image_url"`
+	LikeCount      int32           `json:"like_count"`
+	DislikeCount   int32           `json:"dislike_count"`
+	CreatedAt      sql.NullTime    `json:"created_at"`
+}
+
+func (q *Queries) ListPublicWorkouts(ctx context.Context, arg ListPublicWorkoutsParams) ([]ListPublicWorkoutsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPublicWorkouts,
+		arg.Difficulty,
+		arg.Category,
+		arg.MinCalories,
+		arg.MaxCalories,
+		arg.SortBy,
+		arg.Offset,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublicWorkoutsRow{}
+	for rows.Next() {
+		var i ListPublicWorkoutsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Title,
