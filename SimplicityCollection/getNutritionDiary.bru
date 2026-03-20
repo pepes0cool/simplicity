@@ -1,0 +1,19 @@
+meta {
+  name: getNutritionDiary
+  type: http
+  seq: 44
+}
+
+get {
+  url: http://localhost:8080/api/nutrition/diary?date=2026-03-20
+  body: json
+  auth: none
+}
+
+params:query {
+  date: 2026-03-20
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

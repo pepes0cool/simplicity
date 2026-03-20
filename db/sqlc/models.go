@@ -513,6 +513,48 @@ func (ns NullFoodCategory) Value() (driver.Value, error) {
 	return string(ns.FoodCategory), nil
 }
 
+type LogStatus string
+
+const (
+	LogStatusPLANNED LogStatus = "PLANNED"
+	LogStatusLOGGED  LogStatus = "LOGGED"
+)
+
+func (e *LogStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = LogStatus(s)
+	case string:
+		*e = LogStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for LogStatus: %T", src)
+	}
+	return nil
+}
+
+type NullLogStatus struct {
+	LogStatus LogStatus `json:"log_status"`
+	Valid     bool      `json:"valid"` // Valid is true if LogStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullLogStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.LogStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.LogStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullLogStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.LogStatus), nil
+}
+
 type MealTime string
 
 const (
@@ -1088,6 +1130,8 @@ type UserNutritionLog struct {
 	PortionConsumed sql.NullFloat64 `json:"portion_consumed"`
 	ImageUrl        sql.NullString  `json:"image_url"`
 	CreatedAt       sql.NullTime    `json:"created_at"`
+	MealPlanID      sql.NullInt32   `json:"meal_plan_id"`
+	Status          LogStatus       `json:"status"`
 }
 
 type Workout struct {

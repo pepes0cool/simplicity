@@ -14,26 +14,33 @@ type Querier interface {
 	AddWorkoutExercise(ctx context.Context, arg AddWorkoutExerciseParams) error
 	CheckActiveConnection(ctx context.Context, arg CheckActiveConnectionParams) (bool, error)
 	CompleteWorkoutSession(ctx context.Context, arg CompleteWorkoutSessionParams) (WorkoutSession, error)
+	ConsumePlannedLog(ctx context.Context, arg ConsumePlannedLogParams) (UserNutritionLog, error)
 	CountNearbyUsers(ctx context.Context, arg CountNearbyUsersParams) (int64, error)
 	CreateComment(ctx context.Context, arg CreateCommentParams) (ForumComment, error)
 	CreateConnectionRequest(ctx context.Context, arg CreateConnectionRequestParams) (UserConnection, error)
 	CreateForum(ctx context.Context, arg CreateForumParams) (Forum, error)
+	CreateManualNutritionLog(ctx context.Context, arg CreateManualNutritionLogParams) (UserNutritionLog, error)
 	CreateMealPlan(ctx context.Context, arg CreateMealPlanParams) (MealPlan, error)
 	CreateMealPlanItem(ctx context.Context, arg CreateMealPlanItemParams) (MealPlanItem, error)
+	CreateNutritionLog(ctx context.Context, arg CreateNutritionLogParams) (UserNutritionLog, error)
 	CreatePost(ctx context.Context, arg CreatePostParams) (ForumPost, error)
 	CreateSessionExerciseBlueprint(ctx context.Context, arg CreateSessionExerciseBlueprintParams) (SessionExercisesBlueprint, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (CreateWorkoutRow, error)
 	CreateWorkoutSession(ctx context.Context, arg CreateWorkoutSessionParams) (WorkoutSession, error)
 	DeleteForum(ctx context.Context, id int32) error
+	DeleteFuturePlannedLogs(ctx context.Context, arg DeleteFuturePlannedLogsParams) error
+	DeletePlannedMealPlanLogsInRange(ctx context.Context, arg DeletePlannedMealPlanLogsInRangeParams) error
 	DeleteUser(ctx context.Context, id int32) error
 	FindNearbyUsers(ctx context.Context, arg FindNearbyUsersParams) ([]FindNearbyUsersRow, error)
 	// Find users with similar goals within a certain distance
 	FindNearbyUsersByGoals(ctx context.Context, arg FindNearbyUsersByGoalsParams) ([]FindNearbyUsersByGoalsRow, error)
 	GetActiveSession(ctx context.Context, userID int32) (GetActiveSessionRow, error)
+	GetDailyNutritionDiary(ctx context.Context, arg GetDailyNutritionDiaryParams) ([]UserNutritionLog, error)
 	GetExerciseImagesById(ctx context.Context, exerciseID string) ([]GetExerciseImagesByIdRow, error)
 	GetExerciseInfo(ctx context.Context, exerciseID string) (GetExerciseInfoRow, error)
 	GetForumById(ctx context.Context, id int32) (Forum, error)
+	GetMealPlan(ctx context.Context, id int32) (MealPlan, error)
 	// Only return blueprints where they haven't finished all the sets yet
 	GetNextSessionStep(ctx context.Context, sessionID int32) (GetNextSessionStepRow, error)
 	GetPostById(ctx context.Context, id int32) (ForumPost, error)
@@ -52,6 +59,7 @@ type Querier interface {
 	ListExercises(ctx context.Context, arg ListExercisesParams) ([]ListExercisesRow, error)
 	ListForum(ctx context.Context, arg ListForumParams) ([]Forum, error)
 	ListImagesByTarget(ctx context.Context, arg ListImagesByTargetParams) ([]ListImagesByTargetRow, error)
+	ListMealPlanItemsWithFood(ctx context.Context, mealPlanID int32) ([]ListMealPlanItemsWithFoodRow, error)
 	ListMyMealPlans(ctx context.Context, arg ListMyMealPlansParams) ([]ListMyMealPlansRow, error)
 	ListMyWorkouts(ctx context.Context, arg ListMyWorkoutsParams) ([]ListMyWorkoutsRow, error)
 	ListPostInForum(ctx context.Context, arg ListPostInForumParams) ([]ListPostInForumRow, error)

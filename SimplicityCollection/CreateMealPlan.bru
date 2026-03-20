@@ -1,7 +1,7 @@
 meta {
   name: CreateMealPlan
   type: http
-  seq: 40
+  seq: 39
 }
 
 post {
@@ -16,26 +16,97 @@ headers {
 
 body:json {
   {
-    "title": "ABC",
-    "description": "A heavy carb-loading plan for weekend athletes.",
+    "title": "3-Day Elite Test Plan",
+    "description": "A comprehensive test plan to verify multi-day logic, meal ordering, and portion multipliers.",
     "is_public": true,
     "diet_tags": ["NONE"],
-    "created_for":1,
-    "image_url":"https://simplicityfitness.site/user/2/workouts/1773845760_workout.jpg",
+    "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTxnvOFoqKtgQ0nrvFM19lM0uzpBS0i1hznLQ&s",
     "items": [
       {
-        "food_id": 6,
+        "food_id": 1,
         "day_number": 1,
         "meal_time": "BREAKFAST",
+        "quantity_multiplier": 1.5,
+        "order_no": 1
+      },
+      {
+        "food_id": 2,
+        "day_number": 1,
+        "meal_time": "BREAKFAST",
+        "quantity_multiplier": 1.0,
+        "order_no": 2
+      },
+      {
+        "food_id": 3,
+        "day_number": 1,
+        "meal_time": "LUNCH",
         "quantity_multiplier": 1.0,
         "order_no": 1
       },
       {
         "food_id": 4,
+        "day_number": 1,
+        "meal_time": "DINNER",
+        "quantity_multiplier": 2.0,
+        "order_no": 1
+      },
+      {
+        "food_id": 5,
+        "day_number": 1,
+        "meal_time": "DINNER",
+        "quantity_multiplier": 0.5,
+        "order_no": 2
+      },
+  
+      {
+        "food_id": 1,
+        "day_number": 2,
+        "meal_time": "BREAKFAST",
+        "quantity_multiplier": 1.0,
+        "order_no": 1
+      },
+      {
+        "food_id": 6,
         "day_number": 2,
         "meal_time": "PRE_WORKOUT",
-        "quantity_multiplier": 0.5,
+        "quantity_multiplier": 1.0,
         "order_no": 1
+      },
+      {
+        "food_id": 7,
+        "day_number": 2,
+        "meal_time": "POST_WORKOUT",
+        "quantity_multiplier": 2.0,
+        "order_no": 1
+      },
+      {
+        "food_id": 4,
+        "day_number": 2,
+        "meal_time": "DINNER",
+        "quantity_multiplier": 1.0,
+        "order_no": 1
+      },
+  
+      {
+        "food_id": 2,
+        "day_number": 3,
+        "meal_time": "BREAKFAST",
+        "quantity_multiplier": 1.0,
+        "order_no": 1
+      },
+      {
+        "food_id": 8,
+        "day_number": 3,
+        "meal_time": "SNACK",
+        "quantity_multiplier": 1.0,
+        "order_no": 1
+      },
+      {
+        "food_id": 9,
+        "day_number": 3,
+        "meal_time": "SNACK",
+        "quantity_multiplier": 3.0,
+        "order_no": 2
       }
     ]
   }

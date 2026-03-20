@@ -62,3 +62,85 @@ WHERE
   AND (sqlc.narg('max_calories')::integer IS NULL OR total_calories <= sqlc.narg('max_calories')::integer)
 ORDER BY created_at DESC
     LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
+
+-- name: GetMealPlan :one
+SELECT * FROM meal_plans
+WHERE id = $1 LIMIT 1;
+
+-- name: ListMealPlanItemsWithFood :many
+SELECT
+    mpi.id, mpi.meal_plan_id, mpi.food_id, mpi.day_number, mpi.meal_time, mpi.quantity_multiplier, mpi.order_no,
+    f.name AS food_name, f.calories AS food_calories, f.protein_g AS food_protein,
+    f.carbs_g AS food_carbs, f.fat_g AS food_fat, f.image_url AS food_image_url,
+    f.portion_description, f.cooking_method, f.category, f.ingredients
+FROM meal_plan_items mpi
+         JOIN foods f ON f.id = mpi.food_id
+WHERE mpi.meal_plan_id = $1
+ORDER BY mpi.day_number ASC, mpi.meal_time ASC, mpi.order_no ASC;
+
+-- name: DeletePlannedMealPlanLogsInRange :exec
+DELETE FROM user_nutrition_logs
+WHERE user_id = $1
+  AND log_date >= sqlc.arg('start_date')
+  AND log_date <= sqlc.arg('end_date')
+  AND status = 'PLANNED';
+
+-- name: DeleteFuturePlannedLogs :exec
+DELETE FROM user_nutrition_logs
+WHERE user_id = $1
+  AND log_date >= sqlc.arg('current_date')
+  AND status = 'PLANNED';
+
+-- name: CreateNutritionLog :one
+INSERT INTO user_nutrition_logs (
+    user_id, food_id, meal_plan_id, log_date, meal_time, name_snapshot,
+    calories_logged, protein_logged, carbs_logged, fat_logged, portion_consumed, image_url, status
+) VALUES (
+             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+         ) RETURNING *;
+
+-- name: GetDailyNutritionDiary :many
+SELECT * FROM user_nutrition_logs
+WHERE user_id = $1 AND log_date = $2
+ORDER BY meal_time ASC, status DESC, id ASC;
+
+-- name: ConsumePlannedLog :one
+UPDATE user_nutrition_logs
+SET status = 'LOGGED'
+WHERE id = $1 AND user_id = $2 AND status = 'PLANNED'
+RETURNING *;
+
+
+-- name: CreateManualNutritionLog :one
+INSERT INTO user_nutrition_logs (
+    user_id,
+    food_id,
+    meal_plan_id,
+    log_date,
+    meal_time,
+    name_snapshot,
+    calories_logged,
+    protein_logged,
+    carbs_logged,
+    fat_logged,
+    portion_consumed,
+    image_url,
+    status
+)
+SELECT
+    sqlc.arg('user_id'),
+    f.id,
+    NULL, -- No meal plan attached
+    sqlc.arg('log_date'),
+    sqlc.arg('meal_time')::meal_time,
+    f.name,
+    f.calories * sqlc.arg('portion_consumed')::float,
+    f.protein_g * sqlc.arg('portion_consumed')::float,
+    f.carbs_g * sqlc.arg('portion_consumed')::float,
+    f.fat_g * sqlc.arg('portion_consumed')::float,
+    sqlc.arg('portion_consumed'),
+    f.image_url,
+    'LOGGED'
+FROM foods f
+WHERE f.id = sqlc.arg('food_id')
+    RETURNING *;
