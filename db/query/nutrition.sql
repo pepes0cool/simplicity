@@ -77,3 +77,41 @@ FROM meal_plan_items mpi
          JOIN foods f ON f.id = mpi.food_id
 WHERE mpi.meal_plan_id = $1
 ORDER BY mpi.day_number ASC, mpi.meal_time ASC, mpi.order_no ASC;
+
+-- name: DeletePlannedMealPlanLogsInRange :exec
+DELETE FROM user_nutrition_logs
+WHERE user_id = $1
+  AND log_date >= sqlc.arg('start_date')
+  AND log_date <= sqlc.arg('end_date')
+  AND status = 'PLANNED';
+
+-- name: DeleteFuturePlannedLogs :exec
+DELETE FROM user_nutrition_logs
+WHERE user_id = $1
+  AND log_date >= sqlc.arg('current_date')
+  AND status = 'PLANNED';
+
+-- name: CreateNutritionLog :one
+INSERT INTO user_nutrition_logs (
+    user_id, food_id, meal_plan_id, log_date, meal_time, name_snapshot,
+    calories_logged, protein_logged, carbs_logged, fat_logged, portion_consumed, image_url, status
+) VALUES (
+             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+         ) RETURNING *;
+
+-- name: GetDailyNutritionDiary :many
+SELECT * FROM user_nutrition_logs
+WHERE user_id = $1 AND log_date = $2
+ORDER BY meal_time ASC, status DESC, id ASC;
+
+-- name: ConsumePlannedLog :one
+UPDATE user_nutrition_logs
+SET
+    status = 'LOGGED',
+    portion_consumed = $2,
+    calories_logged = $3,
+    protein_logged = $4,
+    carbs_logged = $5,
+    fat_logged = $6
+WHERE id = $1 AND user_id = $7 AND status = 'PLANNED'
+    RETURNING *;

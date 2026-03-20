@@ -514,3 +514,178 @@ func (server *Server) GetMealPlanDetail(ctx *gin.Context) {
 	}
 	ctx.JSON(http.StatusOK, resp)
 }
+
+type applyMealPlanRequest struct {
+	StartDate string `json:"start_date" binding:"required,datetime=2006-01-02"`
+}
+
+type applyMealPlanUri struct {
+	ID int32 `uri:"id" binding:"required,min=1"`
+}
+
+func (server *Server) ApplyMealPlan(ctx *gin.Context) {
+	var uri applyMealPlanUri
+	if err := ctx.ShouldBindUri(&uri); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	var req applyMealPlanRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	// Parse the strict date format from the frontend
+	startDate, err := time.Parse("2006-01-02", req.StartDate)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid date format. Please use YYYY-MM-DD"})
+		return
+	}
+
+	err = server.store.ApplyMealPlanTx(ctx, db.ApplyMealPlanTxParams{
+		UserID:     payload.User.ID,
+		MealPlanID: uri.ID,
+		StartDate:  startDate,
+	})
+
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"message": "Meal plan successfully scheduled. Your daily diary has been updated.",
+	})
+}
+
+type NutritionLogResponse struct {
+	ID              int32   `json:"id"`
+	FoodID          *int32  `json:"food_id"`
+	MealPlanID      *int32  `json:"meal_plan_id"`
+	MealTime        string  `json:"meal_time"`
+	Name            string  `json:"name"`
+	Calories        float64 `json:"calories"`
+	Protein         float64 `json:"protein"`
+	Carbs           float64 `json:"carbs"`
+	Fat             float64 `json:"fat"`
+	PortionConsumed float64 `json:"portion_consumed"`
+	ImageUrl        *string `json:"image_url"`
+	Status          string  `json:"status"`
+}
+
+type DailyDiarySummary struct {
+	CaloriesConsumed float64 `json:"calories_consumed"`
+	ProteinConsumed  float64 `json:"protein_consumed"`
+	CarbsConsumed    float64 `json:"carbs_consumed"`
+	FatConsumed      float64 `json:"fat_consumed"`
+	CaloriesPlanned  float64 `json:"calories_planned"`
+	ProteinPlanned   float64 `json:"protein_planned"`
+	CarbsPlanned     float64 `json:"carbs_planned"`
+	FatPlanned       float64 `json:"fat_planned"`
+}
+
+type DailyDiaryResponse struct {
+	Date    string                            `json:"date"`
+	Summary DailyDiarySummary                 `json:"summary"`
+	Meals   map[string][]NutritionLogResponse `json:"meals"`
+}
+
+type getDailyDiaryRequest struct {
+	Date string `form:"date" binding:"required,datetime=2006-01-02"`
+}
+
+func (server *Server) GetDailyDiary(ctx *gin.Context) {
+	var req getDailyDiaryRequest
+
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	targetDate, err := time.Parse("2006-01-02", req.Date)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid date format"})
+		return
+	}
+
+	logs, err := server.store.GetDailyNutritionDiary(ctx, db.GetDailyNutritionDiaryParams{
+		UserID:  payload.User.ID,
+		LogDate: targetDate,
+	})
+
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	resp := DailyDiaryResponse{
+		Date:    req.Date,
+		Summary: DailyDiarySummary{},
+		Meals:   make(map[string][]NutritionLogResponse),
+	}
+
+	for _, log := range logs {
+		item := NutritionLogResponse{
+			ID:              log.ID,
+			MealTime:        string(log.MealTime),
+			Name:            log.NameSnapshot,
+			Calories:        log.CaloriesLogged,
+			PortionConsumed: 1.0, // Default value
+			Status:          string(log.Status),
+		}
+
+		// Handle pointers/nulls safely
+		if log.FoodID.Valid {
+			item.FoodID = &log.FoodID.Int32
+		}
+		if log.MealPlanID.Valid {
+			item.MealPlanID = &log.MealPlanID.Int32
+		}
+		if log.ImageUrl.Valid {
+			item.ImageUrl = &log.ImageUrl.String
+		}
+		if log.PortionConsumed.Valid {
+			item.PortionConsumed = log.PortionConsumed.Float64
+		}
+		if log.ProteinLogged.Valid {
+			item.Protein = log.ProteinLogged.Float64
+		}
+		if log.CarbsLogged.Valid {
+			item.Carbs = log.CarbsLogged.Float64
+		}
+		if log.FatLogged.Valid {
+			item.Fat = log.FatLogged.Float64
+		}
+
+		// Categorize into the correct meal time bucket (e.g., "BREAKFAST")
+		resp.Meals[item.MealTime] = append(resp.Meals[item.MealTime], item)
+
+		// Calculate the Summary Math
+		if item.Status == string(db.LogStatusLOGGED) {
+			resp.Summary.CaloriesConsumed += item.Calories
+			resp.Summary.ProteinConsumed += item.Protein
+			resp.Summary.CarbsConsumed += item.Carbs
+			resp.Summary.FatConsumed += item.Fat
+		} else if item.Status == string(db.LogStatusPLANNED) {
+			resp.Summary.CaloriesPlanned += item.Calories
+			resp.Summary.ProteinPlanned += item.Protein
+			resp.Summary.CarbsPlanned += item.Carbs
+			resp.Summary.FatPlanned += item.Fat
+		}
+	}
+
+	ctx.JSON(http.StatusOK, resp)
+}

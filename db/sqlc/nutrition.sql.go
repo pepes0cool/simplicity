@@ -8,9 +8,64 @@ package db
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"github.com/lib/pq"
 )
+
+const consumePlannedLog = `-- name: ConsumePlannedLog :one
+UPDATE user_nutrition_logs
+SET
+    status = 'LOGGED',
+    portion_consumed = $2,
+    calories_logged = $3,
+    protein_logged = $4,
+    carbs_logged = $5,
+    fat_logged = $6
+WHERE id = $1 AND user_id = $7 AND status = 'PLANNED'
+    RETURNING id, user_id, food_id, log_date, meal_time, name_snapshot, calories_logged, protein_logged, carbs_logged, fat_logged, portion_consumed, image_url, created_at, meal_plan_id, status
+`
+
+type ConsumePlannedLogParams struct {
+	ID              int32           `json:"id"`
+	PortionConsumed sql.NullFloat64 `json:"portion_consumed"`
+	CaloriesLogged  float64         `json:"calories_logged"`
+	ProteinLogged   sql.NullFloat64 `json:"protein_logged"`
+	CarbsLogged     sql.NullFloat64 `json:"carbs_logged"`
+	FatLogged       sql.NullFloat64 `json:"fat_logged"`
+	UserID          int32           `json:"user_id"`
+}
+
+func (q *Queries) ConsumePlannedLog(ctx context.Context, arg ConsumePlannedLogParams) (UserNutritionLog, error) {
+	row := q.db.QueryRowContext(ctx, consumePlannedLog,
+		arg.ID,
+		arg.PortionConsumed,
+		arg.CaloriesLogged,
+		arg.ProteinLogged,
+		arg.CarbsLogged,
+		arg.FatLogged,
+		arg.UserID,
+	)
+	var i UserNutritionLog
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.FoodID,
+		&i.LogDate,
+		&i.MealTime,
+		&i.NameSnapshot,
+		&i.CaloriesLogged,
+		&i.ProteinLogged,
+		&i.CarbsLogged,
+		&i.FatLogged,
+		&i.PortionConsumed,
+		&i.ImageUrl,
+		&i.CreatedAt,
+		&i.MealPlanID,
+		&i.Status,
+	)
+	return i, err
+}
 
 const createMealPlan = `-- name: CreateMealPlan :one
 INSERT INTO meal_plans (
@@ -94,6 +149,154 @@ func (q *Queries) CreateMealPlanItem(ctx context.Context, arg CreateMealPlanItem
 		&i.OrderNo,
 	)
 	return i, err
+}
+
+const createNutritionLog = `-- name: CreateNutritionLog :one
+INSERT INTO user_nutrition_logs (
+    user_id, food_id, meal_plan_id, log_date, meal_time, name_snapshot,
+    calories_logged, protein_logged, carbs_logged, fat_logged, portion_consumed, image_url, status
+) VALUES (
+             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+         ) RETURNING id, user_id, food_id, log_date, meal_time, name_snapshot, calories_logged, protein_logged, carbs_logged, fat_logged, portion_consumed, image_url, created_at, meal_plan_id, status
+`
+
+type CreateNutritionLogParams struct {
+	UserID          int32           `json:"user_id"`
+	FoodID          sql.NullInt32   `json:"food_id"`
+	MealPlanID      sql.NullInt32   `json:"meal_plan_id"`
+	LogDate         time.Time       `json:"log_date"`
+	MealTime        MealTime        `json:"meal_time"`
+	NameSnapshot    string          `json:"name_snapshot"`
+	CaloriesLogged  float64         `json:"calories_logged"`
+	ProteinLogged   sql.NullFloat64 `json:"protein_logged"`
+	CarbsLogged     sql.NullFloat64 `json:"carbs_logged"`
+	FatLogged       sql.NullFloat64 `json:"fat_logged"`
+	PortionConsumed sql.NullFloat64 `json:"portion_consumed"`
+	ImageUrl        sql.NullString  `json:"image_url"`
+	Status          LogStatus       `json:"status"`
+}
+
+func (q *Queries) CreateNutritionLog(ctx context.Context, arg CreateNutritionLogParams) (UserNutritionLog, error) {
+	row := q.db.QueryRowContext(ctx, createNutritionLog,
+		arg.UserID,
+		arg.FoodID,
+		arg.MealPlanID,
+		arg.LogDate,
+		arg.MealTime,
+		arg.NameSnapshot,
+		arg.CaloriesLogged,
+		arg.ProteinLogged,
+		arg.CarbsLogged,
+		arg.FatLogged,
+		arg.PortionConsumed,
+		arg.ImageUrl,
+		arg.Status,
+	)
+	var i UserNutritionLog
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.FoodID,
+		&i.LogDate,
+		&i.MealTime,
+		&i.NameSnapshot,
+		&i.CaloriesLogged,
+		&i.ProteinLogged,
+		&i.CarbsLogged,
+		&i.FatLogged,
+		&i.PortionConsumed,
+		&i.ImageUrl,
+		&i.CreatedAt,
+		&i.MealPlanID,
+		&i.Status,
+	)
+	return i, err
+}
+
+const deleteFuturePlannedLogs = `-- name: DeleteFuturePlannedLogs :exec
+DELETE FROM user_nutrition_logs
+WHERE user_id = $1
+  AND log_date >= $2
+  AND status = 'PLANNED'
+`
+
+type DeleteFuturePlannedLogsParams struct {
+	UserID      int32     `json:"user_id"`
+	CurrentDate time.Time `json:"current_date"`
+}
+
+func (q *Queries) DeleteFuturePlannedLogs(ctx context.Context, arg DeleteFuturePlannedLogsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteFuturePlannedLogs, arg.UserID, arg.CurrentDate)
+	return err
+}
+
+const deletePlannedMealPlanLogsInRange = `-- name: DeletePlannedMealPlanLogsInRange :exec
+DELETE FROM user_nutrition_logs
+WHERE user_id = $1
+  AND log_date >= $2
+  AND log_date <= $3
+  AND status = 'PLANNED'
+`
+
+type DeletePlannedMealPlanLogsInRangeParams struct {
+	UserID    int32     `json:"user_id"`
+	StartDate time.Time `json:"start_date"`
+	EndDate   time.Time `json:"end_date"`
+}
+
+func (q *Queries) DeletePlannedMealPlanLogsInRange(ctx context.Context, arg DeletePlannedMealPlanLogsInRangeParams) error {
+	_, err := q.db.ExecContext(ctx, deletePlannedMealPlanLogsInRange, arg.UserID, arg.StartDate, arg.EndDate)
+	return err
+}
+
+const getDailyNutritionDiary = `-- name: GetDailyNutritionDiary :many
+SELECT id, user_id, food_id, log_date, meal_time, name_snapshot, calories_logged, protein_logged, carbs_logged, fat_logged, portion_consumed, image_url, created_at, meal_plan_id, status FROM user_nutrition_logs
+WHERE user_id = $1 AND log_date = $2
+ORDER BY meal_time ASC, status DESC, id ASC
+`
+
+type GetDailyNutritionDiaryParams struct {
+	UserID  int32     `json:"user_id"`
+	LogDate time.Time `json:"log_date"`
+}
+
+func (q *Queries) GetDailyNutritionDiary(ctx context.Context, arg GetDailyNutritionDiaryParams) ([]UserNutritionLog, error) {
+	rows, err := q.db.QueryContext(ctx, getDailyNutritionDiary, arg.UserID, arg.LogDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UserNutritionLog{}
+	for rows.Next() {
+		var i UserNutritionLog
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.FoodID,
+			&i.LogDate,
+			&i.MealTime,
+			&i.NameSnapshot,
+			&i.CaloriesLogged,
+			&i.ProteinLogged,
+			&i.CarbsLogged,
+			&i.FatLogged,
+			&i.PortionConsumed,
+			&i.ImageUrl,
+			&i.CreatedAt,
+			&i.MealPlanID,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getMealPlan = `-- name: GetMealPlan :one
