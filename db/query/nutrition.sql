@@ -106,12 +106,41 @@ ORDER BY meal_time ASC, status DESC, id ASC;
 
 -- name: ConsumePlannedLog :one
 UPDATE user_nutrition_logs
-SET
-    status = 'LOGGED',
-    portion_consumed = $2,
-    calories_logged = $3,
-    protein_logged = $4,
-    carbs_logged = $5,
-    fat_logged = $6
-WHERE id = $1 AND user_id = $7 AND status = 'PLANNED'
+SET status = 'LOGGED'
+WHERE id = $1 AND user_id = $2 AND status = 'PLANNED'
+RETURNING *;
+
+
+-- name: CreateManualNutritionLog :one
+INSERT INTO user_nutrition_logs (
+    user_id,
+    food_id,
+    meal_plan_id,
+    log_date,
+    meal_time,
+    name_snapshot,
+    calories_logged,
+    protein_logged,
+    carbs_logged,
+    fat_logged,
+    portion_consumed,
+    image_url,
+    status
+)
+SELECT
+    sqlc.arg('user_id'),
+    f.id,
+    NULL, -- No meal plan attached
+    sqlc.arg('log_date'),
+    sqlc.arg('meal_time')::meal_time,
+    f.name,
+    f.calories * sqlc.arg('portion_consumed')::float,
+    f.protein_g * sqlc.arg('portion_consumed')::float,
+    f.carbs_g * sqlc.arg('portion_consumed')::float,
+    f.fat_g * sqlc.arg('portion_consumed')::float,
+    sqlc.arg('portion_consumed'),
+    f.image_url,
+    'LOGGED'
+FROM foods f
+WHERE f.id = sqlc.arg('food_id')
     RETURNING *;

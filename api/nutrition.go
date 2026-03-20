@@ -590,11 +590,15 @@ type DailyDiarySummary struct {
 	CarbsPlanned     float64 `json:"carbs_planned"`
 	FatPlanned       float64 `json:"fat_planned"`
 }
+type MealGroup struct {
+	MealTime string                 `json:"meal_time"`
+	Items    []NutritionLogResponse `json:"items"`
+}
 
 type DailyDiaryResponse struct {
-	Date    string                            `json:"date"`
-	Summary DailyDiarySummary                 `json:"summary"`
-	Meals   map[string][]NutritionLogResponse `json:"meals"`
+	Date    string            `json:"date"`
+	Summary DailyDiarySummary `json:"summary"`
+	Meals   []MealGroup       `json:"meals"`
 }
 
 type getDailyDiaryRequest struct {
@@ -634,9 +638,9 @@ func (server *Server) GetDailyDiary(ctx *gin.Context) {
 	resp := DailyDiaryResponse{
 		Date:    req.Date,
 		Summary: DailyDiarySummary{},
-		Meals:   make(map[string][]NutritionLogResponse),
+		Meals:   []MealGroup{},
 	}
-
+	var currentGroup *MealGroup
 	for _, log := range logs {
 		item := NutritionLogResponse{
 			ID:              log.ID,
@@ -647,7 +651,6 @@ func (server *Server) GetDailyDiary(ctx *gin.Context) {
 			Status:          string(log.Status),
 		}
 
-		// Handle pointers/nulls safely
 		if log.FoodID.Valid {
 			item.FoodID = &log.FoodID.Int32
 		}
@@ -669,9 +672,17 @@ func (server *Server) GetDailyDiary(ctx *gin.Context) {
 		if log.FatLogged.Valid {
 			item.Fat = log.FatLogged.Float64
 		}
+		mealTimeStr := string(log.MealTime)
 
-		// Categorize into the correct meal time bucket (e.g., "BREAKFAST")
-		resp.Meals[item.MealTime] = append(resp.Meals[item.MealTime], item)
+		if currentGroup == nil || currentGroup.MealTime != mealTimeStr {
+			resp.Meals = append(resp.Meals, MealGroup{
+				MealTime: mealTimeStr,
+				Items:    []NutritionLogResponse{},
+			})
+			// Point tracker to the newly created group at the end of the slice
+			currentGroup = &resp.Meals[len(resp.Meals)-1]
+		}
+		currentGroup.Items = append(currentGroup.Items, item)
 
 		// Calculate the Summary Math
 		if item.Status == string(db.LogStatusLOGGED) {
@@ -688,4 +699,86 @@ func (server *Server) GetDailyDiary(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, resp)
+}
+
+type consumeLogUri struct {
+	ID int32 `uri:"id" binding:"required,min=1"`
+}
+
+func (server *Server) ConsumePlannedLog(ctx *gin.Context) {
+	var uri consumeLogUri
+	if err := ctx.ShouldBindUri(&uri); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	log, err := server.store.ConsumePlannedLog(ctx, db.ConsumePlannedLogParams{
+		ID:     uri.ID,
+		UserID: payload.User.ID,
+	})
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{
+				"error": "Planned food not found, does not belong to you, or is already logged.",
+			})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, log)
+}
+
+type logFoodRequest struct {
+	FoodID          int32   `json:"food_id" binding:"required,min=1"`
+	LogDate         string  `json:"log_date" binding:"required,datetime=2006-01-02"`
+	MealTime        string  `json:"meal_time" binding:"required,oneof=BREAKFAST LUNCH DINNER SNACK PRE_WORKOUT POST_WORKOUT"`
+	PortionConsumed float64 `json:"portion_consumed" binding:"required,gt=0"`
+}
+
+func (server *Server) CreateManualNutritionLog(ctx *gin.Context) {
+	var req logFoodRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	logDate, err := time.Parse("2006-01-02", req.LogDate)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid date format. Please use YYYY-MM-DD"})
+		return
+	}
+
+	log, err := server.store.CreateManualNutritionLog(ctx, db.CreateManualNutritionLogParams{
+		UserID:          payload.User.ID,
+		LogDate:         logDate,
+		MealTime:        db.MealTime(req.MealTime),
+		PortionConsumed: sql.NullFloat64{Float64: req.PortionConsumed, Valid: true},
+		FoodID:          req.FoodID,
+	})
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "Food item not found in the database"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, log)
 }

@@ -19,6 +19,7 @@ type Querier interface {
 	CreateComment(ctx context.Context, arg CreateCommentParams) (ForumComment, error)
 	CreateConnectionRequest(ctx context.Context, arg CreateConnectionRequestParams) (UserConnection, error)
 	CreateForum(ctx context.Context, arg CreateForumParams) (Forum, error)
+	CreateManualNutritionLog(ctx context.Context, arg CreateManualNutritionLogParams) (UserNutritionLog, error)
 	CreateMealPlan(ctx context.Context, arg CreateMealPlanParams) (MealPlan, error)
 	CreateMealPlanItem(ctx context.Context, arg CreateMealPlanItemParams) (MealPlanItem, error)
 	CreateNutritionLog(ctx context.Context, arg CreateNutritionLogParams) (UserNutritionLog, error)

@@ -152,6 +152,8 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/nutrition/meal_plan/:id", server.GetMealPlanDetail)
 	authGroup.PUT("/api/nutrition/meal_plan/:id/apply", server.ApplyMealPlan)
 	authGroup.GET("/api/nutrition/diary", server.GetDailyDiary)
+	authGroup.PUT("/api/nutrition/consume/:id", server.ConsumePlannedLog)
+	authGroup.POST("/api/nutrition/log_food", server.CreateManualNutritionLog)
 	server.router = router
 }
 

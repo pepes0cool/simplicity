@@ -15,36 +15,89 @@ import (
 
 const consumePlannedLog = `-- name: ConsumePlannedLog :one
 UPDATE user_nutrition_logs
-SET
-    status = 'LOGGED',
-    portion_consumed = $2,
-    calories_logged = $3,
-    protein_logged = $4,
-    carbs_logged = $5,
-    fat_logged = $6
-WHERE id = $1 AND user_id = $7 AND status = 'PLANNED'
-    RETURNING id, user_id, food_id, log_date, meal_time, name_snapshot, calories_logged, protein_logged, carbs_logged, fat_logged, portion_consumed, image_url, created_at, meal_plan_id, status
+SET status = 'LOGGED'
+WHERE id = $1 AND user_id = $2 AND status = 'PLANNED'
+RETURNING id, user_id, food_id, log_date, meal_time, name_snapshot, calories_logged, protein_logged, carbs_logged, fat_logged, portion_consumed, image_url, created_at, meal_plan_id, status
 `
 
 type ConsumePlannedLogParams struct {
-	ID              int32           `json:"id"`
-	PortionConsumed sql.NullFloat64 `json:"portion_consumed"`
-	CaloriesLogged  float64         `json:"calories_logged"`
-	ProteinLogged   sql.NullFloat64 `json:"protein_logged"`
-	CarbsLogged     sql.NullFloat64 `json:"carbs_logged"`
-	FatLogged       sql.NullFloat64 `json:"fat_logged"`
-	UserID          int32           `json:"user_id"`
+	ID     int32 `json:"id"`
+	UserID int32 `json:"user_id"`
 }
 
 func (q *Queries) ConsumePlannedLog(ctx context.Context, arg ConsumePlannedLogParams) (UserNutritionLog, error) {
-	row := q.db.QueryRowContext(ctx, consumePlannedLog,
-		arg.ID,
-		arg.PortionConsumed,
-		arg.CaloriesLogged,
-		arg.ProteinLogged,
-		arg.CarbsLogged,
-		arg.FatLogged,
+	row := q.db.QueryRowContext(ctx, consumePlannedLog, arg.ID, arg.UserID)
+	var i UserNutritionLog
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.FoodID,
+		&i.LogDate,
+		&i.MealTime,
+		&i.NameSnapshot,
+		&i.CaloriesLogged,
+		&i.ProteinLogged,
+		&i.CarbsLogged,
+		&i.FatLogged,
+		&i.PortionConsumed,
+		&i.ImageUrl,
+		&i.CreatedAt,
+		&i.MealPlanID,
+		&i.Status,
+	)
+	return i, err
+}
+
+const createManualNutritionLog = `-- name: CreateManualNutritionLog :one
+INSERT INTO user_nutrition_logs (
+    user_id,
+    food_id,
+    meal_plan_id,
+    log_date,
+    meal_time,
+    name_snapshot,
+    calories_logged,
+    protein_logged,
+    carbs_logged,
+    fat_logged,
+    portion_consumed,
+    image_url,
+    status
+)
+SELECT
+    $1,
+    f.id,
+    NULL, -- No meal plan attached
+    $2,
+    $3::meal_time,
+    f.name,
+    f.calories * $4::float,
+    f.protein_g * $4::float,
+    f.carbs_g * $4::float,
+    f.fat_g * $4::float,
+    $4,
+    f.image_url,
+    'LOGGED'
+FROM foods f
+WHERE f.id = $5
+    RETURNING id, user_id, food_id, log_date, meal_time, name_snapshot, calories_logged, protein_logged, carbs_logged, fat_logged, portion_consumed, image_url, created_at, meal_plan_id, status
+`
+
+type CreateManualNutritionLogParams struct {
+	UserID          int32           `json:"user_id"`
+	LogDate         time.Time       `json:"log_date"`
+	MealTime        MealTime        `json:"meal_time"`
+	PortionConsumed sql.NullFloat64 `json:"portion_consumed"`
+	FoodID          int32           `json:"food_id"`
+}
+
+func (q *Queries) CreateManualNutritionLog(ctx context.Context, arg CreateManualNutritionLogParams) (UserNutritionLog, error) {
+	row := q.db.QueryRowContext(ctx, createManualNutritionLog,
 		arg.UserID,
+		arg.LogDate,
+		arg.MealTime,
+		arg.PortionConsumed,
+		arg.FoodID,
 	)
 	var i UserNutritionLog
 	err := row.Scan(
