@@ -1,5 +1,23 @@
-//real device
-// const String apiHost = 'http://192.168.0.229:8080';
-//emulator
-const String apiHost = 'http://10.0.2.2:8080';
-const String apiBaseUrl = '$apiHost/api';
+import 'package:flutter/foundation.dart';
+
+const String _apiHostFromEnv = String.fromEnvironment('API_HOST');
+
+String _defaultApiHost() {
+  if (kIsWeb) {
+    return 'http://localhost:8080';
+  }
+
+  switch (defaultTargetPlatform) {
+    case TargetPlatform.android:
+      return 'http://10.0.2.2:8080';
+    case TargetPlatform.iOS:
+      return 'http://localhost:8080';
+    default:
+      return 'http://localhost:8080';
+  }
+}
+
+final String apiHost = _apiHostFromEnv.isNotEmpty
+    ? _apiHostFromEnv
+    : _defaultApiHost();
+final String apiBaseUrl = '$apiHost/api';
