@@ -1,0 +1,1088 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../models/nutrition.dart';
+import '../services/api_service.dart';
+import '../widgets/meal/meal_log_confirmation_sheet.dart';
+
+class MealPhotoAnalysisScreen extends StatefulWidget {
+  const MealPhotoAnalysisScreen({super.key});
+
+  @override
+  State<MealPhotoAnalysisScreen> createState() =>
+      _MealPhotoAnalysisScreenState();
+}
+
+class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
+  final ImagePicker _imagePicker = ImagePicker();
+
+  Uint8List? _selectedImageBytes;
+  String? _selectedFilename;
+  NutritionPhotoAnalysis? _analysis;
+  String? _errorMessage;
+  String? _successMessage;
+  int? _selectedFoodId;
+  bool _analyzing = false;
+  bool _logging = false;
+
+  Future<void> _pickAndAnalyze(ImageSource source) async {
+    try {
+      final file = await _imagePicker.pickImage(
+        source: source,
+        imageQuality: 90,
+        maxWidth: 1800,
+      );
+      if (file == null) return;
+
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _errorMessage = 'The selected image is empty. Try another photo.';
+        });
+        return;
+      }
+
+      await _runAnalysis(
+        imageBytes: bytes,
+        filename: file.name.isNotEmpty ? file.name : _fallbackFilename(source),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Unable to access that photo right now. $error';
+      });
+    }
+  }
+
+  Future<void> _runAnalysis({
+    required Uint8List imageBytes,
+    required String filename,
+  }) async {
+    setState(() {
+      _selectedImageBytes = imageBytes;
+      _selectedFilename = filename;
+      _analysis = null;
+      _errorMessage = null;
+      _successMessage = null;
+      _selectedFoodId = null;
+      _analyzing = true;
+    });
+
+    try {
+      final analysis = await ApiService.analyzeFoodPhoto(
+        bytes: imageBytes,
+        filename: filename,
+      );
+      if (!mounted) return;
+      setState(() {
+        _analysis = analysis;
+        _selectedFoodId = analysis.foodCandidates.isNotEmpty
+            ? analysis.foodCandidates.first.foodId
+            : null;
+        _analyzing = false;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = error.message;
+        _analyzing = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Photo analysis failed. $error';
+        _analyzing = false;
+      });
+    }
+  }
+
+  Future<void> _reanalyzeCurrentPhoto() async {
+    final imageBytes = _selectedImageBytes;
+    final filename = _selectedFilename;
+    if (imageBytes == null || filename == null) return;
+    await _runAnalysis(imageBytes: imageBytes, filename: filename);
+  }
+
+  String _fallbackFilename(ImageSource source) {
+    final prefix = source == ImageSource.camera ? 'camera' : 'gallery';
+    return '$prefix-meal-photo.jpg';
+  }
+
+  NutritionFoodCandidate? get _selectedCandidate {
+    final candidates = _analysis?.foodCandidates ?? const [];
+    if (_selectedFoodId == null || candidates.isEmpty) return null;
+    for (final candidate in candidates) {
+      if (candidate.foodId == _selectedFoodId) {
+        return candidate;
+      }
+    }
+    return candidates.first;
+  }
+
+  Future<void> _openLogConfirmation() async {
+    final candidate = _selectedCandidate;
+    if (candidate == null || _logging) return;
+
+    final draft = await showModalBottomSheet<MealLogConfirmationDraft>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF1B1D1F),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (context) {
+        return MealLogConfirmationSheet(
+          candidate: candidate,
+          initialLogDate: DateTime.now(),
+          initialMealTime: _suggestMealTimeForNow(),
+        );
+      },
+    );
+    if (!mounted || draft == null) return;
+
+    setState(() {
+      _logging = true;
+      _errorMessage = null;
+      _successMessage = null;
+    });
+
+    try {
+      final entry = await ApiService.logFood(
+        ManualNutritionLogRequest(
+          foodId: draft.candidate.foodId,
+          logDate: draft.logDate,
+          mealTime: draft.mealTime,
+          portionConsumed: draft.portionConsumed,
+        ),
+      );
+      if (!mounted) return;
+      final successMessage =
+          '${entry.name} logged to ${_labelForMealTime(draft.mealTime).toLowerCase()}.';
+      setState(() {
+        _logging = false;
+        _successMessage = successMessage;
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(successMessage)));
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _logging = false;
+        _errorMessage = error.message;
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Log failed: ${error.message}')));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _logging = false;
+        _errorMessage = 'Unable to log that meal right now. $error';
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Log failed: $error')));
+    }
+  }
+
+  String _suggestMealTimeForNow() {
+    final hour = DateTime.now().hour;
+    if (hour < 11) return 'BREAKFAST';
+    if (hour < 16) return 'LUNCH';
+    if (hour < 21) return 'DINNER';
+    return 'SNACK';
+  }
+
+  String _labelForMealTime(String mealTime) {
+    switch (mealTime) {
+      case 'BREAKFAST':
+        return 'Breakfast';
+      case 'LUNCH':
+        return 'Lunch';
+      case 'DINNER':
+        return 'Dinner';
+      case 'SNACK':
+        return 'Snack';
+      default:
+        return mealTime;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final analysis = _analysis;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF111315),
+      body: SafeArea(
+        child: Column(
+          children: [
+            _buildHeader(context),
+            Expanded(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildHeroCard(),
+                    const SizedBox(height: 16),
+                    _buildSourceActions(),
+                    if (_selectedImageBytes != null) ...[
+                      const SizedBox(height: 16),
+                      _buildPreviewCard(),
+                    ],
+                    if (_analyzing) ...[
+                      const SizedBox(height: 16),
+                      _buildLoadingCard(),
+                    ],
+                    if (_errorMessage != null) ...[
+                      const SizedBox(height: 16),
+                      _buildErrorCard(),
+                    ],
+                    if (_successMessage != null) ...[
+                      const SizedBox(height: 16),
+                      _buildSuccessCard(),
+                    ],
+                    if (analysis != null) ...[
+                      const SizedBox(height: 16),
+                      _buildAnalysisCard(analysis.analysis),
+                      const SizedBox(height: 16),
+                      _buildCandidateSection(analysis),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
+            splashRadius: 22,
+          ),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text(
+              'MEAL PHOTO',
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroCard() {
+    final hasSelection = _selectedImageBytes != null;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1B1D1F),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: const Color(0xFFDD0426).withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Icon(
+              Icons.camera_alt_outlined,
+              color: Color(0xFFDD0426),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            hasSelection ? 'Review AI meal analysis' : 'Analyze a meal photo',
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            hasSelection
+                ? 'We keep this step read-only for now. Review the AI prediction and food matches before logging anything.'
+                : 'Take a new photo or choose one from your library. We will send it to the backend analyzer and show likely food matches from the local dataset.',
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 13,
+              height: 1.45,
+              color: Color(0xFFB1B6BC),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSourceActions() {
+    return Row(
+      children: [
+        Expanded(
+          child: _MealPhotoActionButton(
+            label: 'Take photo',
+            icon: Icons.photo_camera_outlined,
+            backgroundColor: const Color(0xFFDD0426),
+            foregroundColor: Colors.white,
+            onTap: _analyzing
+                ? null
+                : () => _pickAndAnalyze(ImageSource.camera),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _MealPhotoActionButton(
+            label: 'Choose photo',
+            icon: Icons.photo_library_outlined,
+            backgroundColor: const Color(0xFF24272B),
+            foregroundColor: Colors.white,
+            onTap: _analyzing
+                ? null
+                : () => _pickAndAnalyze(ImageSource.gallery),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPreviewCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF17191C),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF2A2E34)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: AspectRatio(
+              aspectRatio: 1.15,
+              child: Image.memory(_selectedImageBytes!, fit: BoxFit.cover),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _selectedFilename ?? 'Selected image',
+                  style: const TextStyle(
+                    fontFamily: 'Barlow',
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (!_analyzing)
+                TextButton(
+                  onPressed: _reanalyzeCurrentPhoto,
+                  child: const Text('Analyze again'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLoadingCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF171314),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: const Row(
+        children: [
+          SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.2,
+              color: Color(0xFFDD0426),
+            ),
+          ),
+          SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Analyzing your meal photo...',
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildErrorCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2A1619),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF63343B)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Analysis failed',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _errorMessage!,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 13,
+              height: 1.4,
+              color: Color(0xFFE7C0C7),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSuccessCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF10251A),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF2E6A45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Meal logged',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _successMessage!,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 13,
+              height: 1.4,
+              color: Color(0xFFC4E2CF),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAnalysisCard(NutritionPhotoAI analysis) {
+    final primaryPrediction = analysis.predictions.isNotEmpty
+        ? analysis.predictions.first
+        : null;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1B1D1F),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'AI analysis',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              _AnalysisMetricChip(
+                label: 'Dish',
+                value: analysis.dishName?.trim().isNotEmpty == true
+                    ? analysis.dishName!
+                    : 'Unknown',
+              ),
+              _AnalysisMetricChip(
+                label: 'Calories',
+                value: analysis.caloriesKcal != null
+                    ? '${analysis.caloriesKcal!.round()} kcal'
+                    : 'Unavailable',
+              ),
+              _AnalysisMetricChip(
+                label: 'Latency',
+                value: '${analysis.latencyMs} ms',
+              ),
+            ],
+          ),
+          if (primaryPrediction != null) ...[
+            const SizedBox(height: 14),
+            Text(
+              'Top prediction: ${primaryPrediction.label} (${_asPercent(primaryPrediction.score)})',
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 13,
+                color: Color(0xFFB8BDC4),
+              ),
+            ),
+          ],
+          if (analysis.predictions.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: analysis.predictions
+                  .take(4)
+                  .map(
+                    (prediction) => Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF24272B),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${prediction.label} ${_asPercent(prediction.score)}',
+                        style: const TextStyle(
+                          fontFamily: 'Barlow',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCandidateSection(NutritionPhotoAnalysis analysis) {
+    final candidates = analysis.foodCandidates;
+    if (candidates.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF17191C),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'No local food matches',
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+            SizedBox(height: 8),
+            Text(
+              'The AI returned a result, but we could not match it to the local foods dataset yet.',
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 13,
+                height: 1.45,
+                color: Color(0xFFA9AFB6),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Food candidates',
+          style: TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Choose the closest match, then confirm meal time and portion.',
+          style: TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: 13,
+            color: Color(0xFF9DA3AA),
+          ),
+        ),
+        const SizedBox(height: 12),
+        ...candidates
+            .take(5)
+            .map(
+              (candidate) => _buildCandidateCard(
+                candidate,
+                selected: candidate.foodId == _selectedCandidate?.foodId,
+              ),
+            ),
+        _buildConfirmationPanel(),
+      ],
+    );
+  }
+
+  Widget _buildConfirmationPanel() {
+    final candidate = _selectedCandidate;
+    if (candidate == null) return const SizedBox.shrink();
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF15181B),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF2A2E34)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Selected food',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 12,
+              color: Color(0xFF9EA4AB),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            candidate.name,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Suggested portion ${_formatMultiplier(candidate.suggestedPortionMultiplier)}x',
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 13,
+              color: Color(0xFFA5ABB2),
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _logging ? null : _openLogConfirmation,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFDD0426),
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: const Color(0xFF6F2A35),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: _logging
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text(
+                      'Continue to confirmation',
+                      style: TextStyle(
+                        fontFamily: 'Barlow',
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCandidateCard(
+    NutritionFoodCandidate candidate, {
+    required bool selected,
+  }) {
+    final portionHint = _firstNonEmpty(candidate.portionDescription);
+    final portionText =
+        '${_formatMultiplier(candidate.suggestedPortionMultiplier)}x suggested portion';
+    final borderColor = selected
+        ? const Color(0xFFDD0426)
+        : const Color(0xFF1B1D1F);
+
+    return GestureDetector(
+      onTap: () => setState(() {
+        _selectedFoodId = candidate.foodId;
+        _successMessage = null;
+      }),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1B1D1F),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: borderColor, width: selected ? 1.4 : 1),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        candidate.name,
+                        style: const TextStyle(
+                          fontFamily: 'Barlow',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Matched from ${candidate.matchedLabel} via ${candidate.matchType}',
+                        style: const TextStyle(
+                          fontFamily: 'Barlow',
+                          fontSize: 12,
+                          color: Color(0xFFA6ABB2),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                if (candidate.aiScore != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF24272B),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      _asPercent(candidate.aiScore!),
+                      style: const TextStyle(
+                        fontFamily: 'Barlow',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                _SelectionIndicator(selected: selected),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _CandidateStatPill(
+                  label: 'Calories',
+                  value: candidate.calories != null
+                      ? '${candidate.calories!.round()} kcal'
+                      : 'Unknown',
+                ),
+                _CandidateStatPill(
+                  label: 'Protein',
+                  value: candidate.proteinG != null
+                      ? '${candidate.proteinG!.round()} g'
+                      : 'Unknown',
+                ),
+                _CandidateStatPill(
+                  label: 'Carbs',
+                  value: candidate.carbsG != null
+                      ? '${candidate.carbsG!.round()} g'
+                      : 'Unknown',
+                ),
+                _CandidateStatPill(
+                  label: 'Fat',
+                  value: candidate.fatG != null
+                      ? '${candidate.fatG!.round()} g'
+                      : 'Unknown',
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              portionText,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
+            ),
+            if (candidate.suggestedLoggedCalories != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Estimated logged calories: ${candidate.suggestedLoggedCalories!.round()} kcal',
+                  style: const TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 12,
+                    color: Color(0xFF9DA3AA),
+                  ),
+                ),
+              ),
+            if (portionHint != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Dataset portion: $portionHint',
+                  style: const TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 12,
+                    color: Color(0xFF9DA3AA),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _asPercent(double value) {
+    return '${(value * 100).round()}%';
+  }
+
+  String _formatMultiplier(double value) {
+    if (value == value.truncateToDouble()) {
+      return value.toStringAsFixed(0);
+    }
+    if ((value * 10) == (value * 10).truncateToDouble()) {
+      return value.toStringAsFixed(1);
+    }
+    return value.toStringAsFixed(2);
+  }
+
+  String? _firstNonEmpty(List<String> values) {
+    for (final value in values) {
+      final trimmed = value.trim();
+      if (trimmed.isNotEmpty) return trimmed;
+    }
+    return null;
+  }
+}
+
+class _MealPhotoActionButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color backgroundColor;
+  final Color foregroundColor;
+  final VoidCallback? onTap;
+
+  const _MealPhotoActionButton({
+    required this.label,
+    required this.icon,
+    required this.backgroundColor,
+    required this.foregroundColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: onTap == null ? 0.55 : 1,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 52,
+          decoration: BoxDecoration(
+            color: backgroundColor,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18, color: foregroundColor),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'Barlow',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: foregroundColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AnalysisMetricChip extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _AnalysisMetricChip({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF24272B),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 11,
+              color: Color(0xFF8E949B),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CandidateStatPill extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _CandidateStatPill({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF24272B),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        '$label: $value',
+        style: const TextStyle(
+          fontFamily: 'Barlow',
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
+}
+
+class _SelectionIndicator extends StatelessWidget {
+  final bool selected;
+
+  const _SelectionIndicator({required this.selected});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      width: 22,
+      height: 22,
+      margin: const EdgeInsets.only(left: 10),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: selected ? const Color(0xFFDD0426) : Colors.transparent,
+        border: Border.all(
+          color: selected ? const Color(0xFFDD0426) : const Color(0xFF5A6068),
+          width: 1.2,
+        ),
+      ),
+      child: selected
+          ? const Icon(Icons.check, size: 14, color: Colors.white)
+          : null,
+    );
+  }
+}

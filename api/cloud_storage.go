@@ -44,9 +44,11 @@ func (server *Server) GeneratePresignedURLForUpload(ctx *gin.Context) {
 		objectKey = fmt.Sprintf("user/%d/workouts/%d_%s", userId, timestamp, filename)
 	case "meal_plan":
 		objectKey = fmt.Sprintf("user/%d/meal_plans/%d_%s", userId, timestamp, filename)
+	case "nutrition_log":
+		objectKey = fmt.Sprintf("user/%d/nutrition_logs/%d_%s", userId, timestamp, filename)
 	default:
 		ctx.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid upload type. Allowed types: avatar, workout, meal_plan.",
+			"error": "Invalid upload type. Allowed types: avatar, workout, meal_plan, nutrition_log.",
 		})
 		return
 	}

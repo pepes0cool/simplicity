@@ -6,7 +6,7 @@ postgres:
 	docker run --name simplicity -p 5433:5432 -e POSTGRES_USER=root -e POSTGRES_PASSWORD=secret -d postgis/postgis:17-3.5
 	# docker run --platform linux/amd64 --name simplicity -p 5432:5432 -e POSTGRES_USER=root -e POSTGRES_PASSWORD=secret -d postgis/postgis:17-3.5
 migrateup:
-	migrate -path db/migration/ -database "postgresql://root:secret@localhost:5433/simplicity?sslmode=disable" -verbose up
+	migrate -path db/migration/ -database "postgresql://root:secret@localhost:5432/simplicity?sslmode=disable" -verbose up
 migrateup1:
 	migrate -path db/migration/ -database "postgresql://root:secret@localhost:5433/simplicity?sslmode=disable" -verbose up 1
 migratedown:

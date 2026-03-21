@@ -50,5 +50,9 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Simplicity uses your camera so you can analyze meal photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Simplicity uses your photo library so you can analyze saved meal photos.</string>
 </dict>
 </plist>

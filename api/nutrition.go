@@ -7,7 +7,11 @@ import (
 	"fmt"
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
+	"io"
+	"log"
+	"math"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -742,6 +746,252 @@ type logFoodRequest struct {
 	LogDate         string  `json:"log_date" binding:"required,datetime=2006-01-02"`
 	MealTime        string  `json:"meal_time" binding:"required,oneof=BREAKFAST LUNCH DINNER SNACK PRE_WORKOUT POST_WORKOUT"`
 	PortionConsumed float64 `json:"portion_consumed" binding:"required,gt=0"`
+}
+
+type AnalyzePhotoAIResponse struct {
+	RequestID    string                `json:"request_id"`
+	ModelVersion string                `json:"model_version"`
+	LatencyMs    int                   `json:"latency_ms"`
+	DishName     *string               `json:"dish_name"`
+	CaloriesKcal *float64              `json:"calories_kcal"`
+	Predictions  []InferencePrediction `json:"predictions"`
+}
+
+type AnalyzePhotoFoodCandidateResponse struct {
+	FoodID                     int32     `json:"food_id"`
+	Name                       string    `json:"name"`
+	ImageURL                   *string   `json:"image_url"`
+	Category                   *string   `json:"category"`
+	CookingMethod              *string   `json:"cooking_method"`
+	Ingredients                []string  `json:"ingredients"`
+	PortionDescription         []string  `json:"portion_description"`
+	Calories                   *float64  `json:"calories"`
+	ProteinG                   *float64  `json:"protein_g"`
+	CarbsG                     *float64  `json:"carbs_g"`
+	FatG                       *float64  `json:"fat_g"`
+	MatchedLabel               string    `json:"matched_label"`
+	MatchType                  string    `json:"match_type"`
+	RankScore                  float64   `json:"rank_score"`
+	AIScore                    *float64  `json:"ai_score"`
+	SuggestedPortionMultiplier float64   `json:"suggested_portion_multiplier"`
+	SuggestedLoggedCalories    *float64  `json:"suggested_logged_calories"`
+	PortionReason              string    `json:"portion_reason"`
+}
+
+type AnalyzePhotoResponse struct {
+	Analysis       AnalyzePhotoAIResponse            `json:"analysis"`
+	FoodCandidates []AnalyzePhotoFoodCandidateResponse `json:"food_candidates"`
+}
+
+func (server *Server) AnalyzeNutritionPhoto(ctx *gin.Context) {
+	if server.inference == nil {
+		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": "inference service is not configured"})
+		return
+	}
+	if server.foodLookup == nil {
+		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": "food lookup service is not configured"})
+		return
+	}
+	if _, err := server.GetPayload(ctx); err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	fileHeader, err := ctx.FormFile("file")
+	if err != nil {
+		if errors.Is(err, http.ErrMissingFile) {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "file is required"})
+			return
+		}
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid multipart form"})
+		return
+	}
+
+	file, err := fileHeader.Open()
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read uploaded file"})
+		return
+	}
+	defer file.Close()
+
+	data, err := io.ReadAll(file)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read uploaded file"})
+		return
+	}
+	if len(data) == 0 {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "uploaded file is empty"})
+		return
+	}
+
+	contentType := strings.TrimSpace(fileHeader.Header.Get("Content-Type"))
+	if contentType == "" || contentType == "application/octet-stream" {
+		contentType = http.DetectContentType(data)
+	}
+
+	analysis, err := server.inference.Predict(ctx, fileHeader.Filename, contentType, data)
+	if err != nil {
+		log.Printf("AnalyzeNutritionPhoto inference error: filename=%q content_type=%q err=%v", fileHeader.Filename, contentType, err)
+		server.handleAnalyzePhotoInferenceError(ctx, err)
+		return
+	}
+
+	labels, scoreByLabel := collectAnalyzePhotoLabels(analysis)
+	log.Printf("AnalyzeNutritionPhoto inference success: request_id=%q dish_name=%v labels=%v", analysis.RequestID, analysis.DishName, labels)
+	lookupResults, err := server.foodLookup.LookupFoods(ctx, labels, 5)
+	if err != nil {
+		log.Printf("AnalyzeNutritionPhoto food lookup error: request_id=%q labels=%v err=%v", analysis.RequestID, labels, err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to lookup food candidates"})
+		return
+	}
+	log.Printf("AnalyzeNutritionPhoto food lookup success: request_id=%q candidates=%d", analysis.RequestID, len(lookupResults))
+
+	resp := AnalyzePhotoResponse{
+		Analysis: AnalyzePhotoAIResponse{
+			RequestID:    analysis.RequestID,
+			ModelVersion: analysis.ModelVersion,
+			LatencyMs:    analysis.LatencyMs,
+			DishName:     analysis.DishName,
+			CaloriesKcal: analysis.CaloriesKcal,
+			Predictions:  analysis.Predictions,
+		},
+		FoodCandidates: make([]AnalyzePhotoFoodCandidateResponse, 0, len(lookupResults)),
+	}
+	if resp.Analysis.Predictions == nil {
+		resp.Analysis.Predictions = []InferencePrediction{}
+	}
+
+	for _, candidate := range lookupResults {
+		item := AnalyzePhotoFoodCandidateResponse{
+			FoodID:             candidate.Food.ID,
+			Name:               candidate.Food.Name,
+			Ingredients:        candidate.Food.Ingredients,
+			PortionDescription: candidate.Food.PortionDescription,
+			MatchedLabel:       candidate.MatchedLabel,
+			MatchType:          candidate.MatchType,
+			RankScore:          candidate.RankScore,
+		}
+		if item.Ingredients == nil {
+			item.Ingredients = []string{}
+		}
+		if item.PortionDescription == nil {
+			item.PortionDescription = []string{}
+		}
+		if candidate.Food.ImageUrl.Valid {
+			item.ImageURL = &candidate.Food.ImageUrl.String
+		}
+		if candidate.Food.Category.Valid {
+			category := string(candidate.Food.Category.FoodCategory)
+			item.Category = &category
+		}
+		if candidate.Food.CookingMethod.Valid {
+			item.CookingMethod = &candidate.Food.CookingMethod.String
+		}
+		if candidate.Food.Calories.Valid {
+			item.Calories = &candidate.Food.Calories.Float64
+		}
+		if candidate.Food.ProteinG.Valid {
+			item.ProteinG = &candidate.Food.ProteinG.Float64
+		}
+		if candidate.Food.CarbsG.Valid {
+			item.CarbsG = &candidate.Food.CarbsG.Float64
+		}
+		if candidate.Food.FatG.Valid {
+			item.FatG = &candidate.Food.FatG.Float64
+		}
+		if score, ok := scoreByLabel[strings.ToLower(strings.TrimSpace(candidate.MatchedLabel))]; ok {
+			item.AIScore = &score
+		}
+		item.SuggestedPortionMultiplier, item.SuggestedLoggedCalories, item.PortionReason = buildSuggestedPortion(analysis.CaloriesKcal, candidate.Food)
+		resp.FoodCandidates = append(resp.FoodCandidates, item)
+	}
+
+	ctx.JSON(http.StatusOK, resp)
+}
+
+func (server *Server) handleAnalyzePhotoInferenceError(ctx *gin.Context, err error) {
+	var inferenceErr *InferenceClientError
+	if errors.As(err, &inferenceErr) {
+		status := http.StatusBadGateway
+		switch inferenceErr.StatusCode {
+		case http.StatusBadRequest, http.StatusUnsupportedMediaType, http.StatusRequestEntityTooLarge:
+			status = inferenceErr.StatusCode
+		}
+		ctx.JSON(status, gin.H{"error": inferenceErr.Message()})
+		return
+	}
+	ctx.JSON(http.StatusBadGateway, gin.H{"error": "failed to analyze photo"})
+}
+
+func collectAnalyzePhotoLabels(analysis InferencePredictResponse) ([]string, map[string]float64) {
+	labels := make([]string, 0, len(analysis.Predictions)+1)
+	scoreByLabel := make(map[string]float64, len(analysis.Predictions))
+	seen := make(map[string]struct{}, len(analysis.Predictions)+1)
+
+	addLabel := func(label string, score *float64) {
+		trimmed := strings.TrimSpace(label)
+		if trimmed == "" {
+			return
+		}
+		key := strings.ToLower(trimmed)
+		if score != nil {
+			if existing, ok := scoreByLabel[key]; !ok || *score > existing {
+				scoreByLabel[key] = *score
+			}
+		}
+		if _, exists := seen[key]; exists {
+			return
+		}
+		seen[key] = struct{}{}
+		labels = append(labels, trimmed)
+	}
+
+	if analysis.DishName != nil {
+		addLabel(*analysis.DishName, nil)
+	}
+	for _, prediction := range analysis.Predictions {
+		score := prediction.Score
+		addLabel(prediction.Label, &score)
+	}
+
+	if labels == nil {
+		labels = []string{}
+	}
+	return labels, scoreByLabel
+}
+
+func buildSuggestedPortion(aiCalories *float64, food db.Food) (float64, *float64, string) {
+	const (
+		defaultMultiplier = 1.0
+		minMultiplier     = 0.25
+		maxMultiplier     = 4.0
+	)
+
+	if aiCalories != nil && food.Calories.Valid && food.Calories.Float64 > 0 {
+		multiplier := roundToQuarter(*aiCalories / food.Calories.Float64)
+		if multiplier < minMultiplier {
+			multiplier = minMultiplier
+		}
+		if multiplier > maxMultiplier {
+			multiplier = maxMultiplier
+		}
+		loggedCalories := food.Calories.Float64 * multiplier
+		return multiplier, &loggedCalories, "ai_calories_ratio"
+	}
+
+	if food.Calories.Valid {
+		loggedCalories := food.Calories.Float64 * defaultMultiplier
+		return defaultMultiplier, &loggedCalories, "default_1x"
+	}
+
+	return defaultMultiplier, nil, "default_1x"
+}
+
+func roundToQuarter(value float64) float64 {
+	if value <= 0 {
+		return 0
+	}
+	return math.Round(value*4) / 4
 }
 
 func (server *Server) CreateManualNutritionLog(ctx *gin.Context) {

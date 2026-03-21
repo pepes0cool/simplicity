@@ -35,6 +35,8 @@ type Server struct {
 	tokenMaker token.Maker
 	router     *gin.Engine
 	meili      *MeiliClient
+	inference  *InferenceClient
+	foodLookup *FoodLookupService
 	Cloud      *CloudOps
 	util       *Util
 }
@@ -45,6 +47,8 @@ func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 		return nil, fmt.Errorf("can not create a token maker: %w", err)
 	}
 	meili := NewMeiliClient(config.MeiliHost, config.MeiliAPIKey)
+	inference := NewInferenceClient(config.InferenceServiceURL)
+	foodLookup := NewFoodLookupService(store)
 	opt, err := redis.ParseURL(config.RedisUrl)
 	if err != nil {
 		return nil, fmt.Errorf("can not parse redis url: %w", err)
@@ -61,6 +65,8 @@ func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 		store:      store,
 		tokenMaker: tokenMaker,
 		meili:      meili,
+		inference:  inference,
+		foodLookup: foodLookup,
 		Cloud: &CloudOps{
 			redis:     redisClient,
 			limiter:   limiter,
@@ -143,19 +149,20 @@ func (server *Server) SetUpRouter() {
 	authGroup.POST("/api/session/start", server.StartWorkoutSession)
 	authGroup.GET("/api/session/me", server.GetActiveSession)
 	authGroup.GET("/api/session/:id/summary", server.GetSessionSummary)
-	authGroup.POST("/api/workout/logs", server.LogWorkoutSet)
-	authGroup.POST("/api/sessions/:id/finish", server.FinishWorkoutSession)
-	authGroup.GET("/api/workout/history", server.GetWorkoutHistory)
-	authGroup.GET("/api/workout/history/:id", server.GetWorkoutHistoryDetail)
-	authGroup.POST("/api/nutrition/meal_plan", server.CreateMealPlan)
-	authGroup.GET("/api/nutrition/meal_plan", server.ListMealPlans)
-	authGroup.GET("/api/nutrition/meal_plan/:id", server.GetMealPlanDetail)
-	authGroup.PUT("/api/nutrition/meal_plan/:id/apply", server.ApplyMealPlan)
-	authGroup.GET("/api/nutrition/diary", server.GetDailyDiary)
-	authGroup.PUT("/api/nutrition/consume/:id", server.ConsumePlannedLog)
-	authGroup.POST("/api/nutrition/log_food", server.CreateManualNutritionLog)
-	server.router = router
-}
+		authGroup.POST("/api/workout/logs", server.LogWorkoutSet)
+		authGroup.POST("/api/sessions/:id/finish", server.FinishWorkoutSession)
+		authGroup.GET("/api/workout/history", server.GetWorkoutHistory)
+		authGroup.GET("/api/workout/history/:id", server.GetWorkoutHistoryDetail)
+		authGroup.POST("/api/nutrition/meal_plan", server.CreateMealPlan)
+		authGroup.GET("/api/nutrition/meal_plan", server.ListMealPlans)
+		authGroup.GET("/api/nutrition/meal_plan/:id", server.GetMealPlanDetail)
+		authGroup.PUT("/api/nutrition/meal_plan/:id/apply", server.ApplyMealPlan)
+		authGroup.POST("/api/nutrition/analyze_photo", server.AnalyzeNutritionPhoto)
+		authGroup.GET("/api/nutrition/diary", server.GetDailyDiary)
+		authGroup.PUT("/api/nutrition/consume/:id", server.ConsumePlannedLog)
+		authGroup.POST("/api/nutrition/log_food", server.CreateManualNutritionLog)
+		server.router = router
+	}
 
 func errorResponse(err error) gin.H {
 	return gin.H{"error": err.Error()}

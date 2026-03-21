@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/exercise.dart';
+import '../models/nutrition.dart';
 import '../models/signup_data.dart';
 import '../utils/api_config.dart';
 
@@ -248,6 +249,80 @@ class ApiService {
         .whereType<Map<String, dynamic>>()
         .map(ExerciseSummary.fromMap)
         .toList();
+  }
+
+  static Future<NutritionPhotoAnalysis> analyzeFoodPhoto({
+    required List<int> bytes,
+    required String filename,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/nutrition/analyze_photo');
+    final request = http.MultipartRequest('POST', uri);
+    request.headers.addAll(_authHeadersWithoutContentType());
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: filename,
+      ),
+    );
+
+    final streamed = await request.send();
+    final resp = await http.Response.fromStream(streamed);
+    _throwIfFailed(resp);
+    final json = jsonDecode(resp.body);
+    if (json is! Map<String, dynamic>) {
+      throw Exception('Invalid nutrition photo analysis response');
+    }
+    return NutritionPhotoAnalysis.fromMap(json);
+  }
+
+  static Future<DailyNutritionDiary> getDailyNutritionDiary({
+    required DateTime date,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/nutrition/diary').replace(
+      queryParameters: {
+        'date': _formatDate(date),
+      },
+    );
+    final resp = await http.get(uri, headers: _authHeaders());
+    _throwIfFailed(resp);
+    final json = jsonDecode(resp.body);
+    if (json is! Map<String, dynamic>) {
+      throw Exception('Invalid daily nutrition diary response');
+    }
+    return DailyNutritionDiary.fromMap(json);
+  }
+
+  static Future<NutritionLogEntry> logFood(
+    ManualNutritionLogRequest request,
+  ) async {
+    final uri = Uri.parse('$apiBaseUrl/nutrition/log_food');
+    final resp = await http.post(
+      uri,
+      headers: _authHeaders(),
+      body: jsonEncode(request.toMap()),
+    );
+    _throwIfFailed(resp);
+    final json = jsonDecode(resp.body);
+    if (json is! Map<String, dynamic>) {
+      throw Exception('Invalid nutrition log response');
+    }
+    return NutritionLogEntry.fromMap(json);
+  }
+
+  static Map<String, String> _authHeadersWithoutContentType() {
+    final headers = <String, String>{};
+    if (_token != null && _token!.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $_token';
+    }
+    return headers;
+  }
+
+  static String _formatDate(DateTime value) {
+    final year = value.year.toString().padLeft(4, '0');
+    final month = value.month.toString().padLeft(2, '0');
+    final day = value.day.toString().padLeft(2, '0');
+    return '$year-$month-$day';
   }
 
   static void _throwIfFailed(http.Response resp) {
