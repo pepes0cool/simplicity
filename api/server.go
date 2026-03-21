@@ -136,9 +136,24 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/exercises/:id/images", server.GetExerciseGif)
 	authGroup.POST("/api/workout/create", server.createWorkout)
 	authGroup.GET("/api/workout", server.listWorkouts)
+	authGroup.GET("/api/workout/:id", server.getWorkoutDetail)
 	authGroup.GET("/api/nearby", server.FindNearbyUsers)
 	authGroup.POST("/api/logout", server.Logout)
 	authGroup.GET("/api/get_upload_url", server.GeneratePresignedURLForUpload)
+	authGroup.POST("/api/session/start", server.StartWorkoutSession)
+	authGroup.GET("/api/session/me", server.GetActiveSession)
+	authGroup.GET("/api/session/:id/summary", server.GetSessionSummary)
+	authGroup.POST("/api/workout/logs", server.LogWorkoutSet)
+	authGroup.POST("/api/sessions/:id/finish", server.FinishWorkoutSession)
+	authGroup.GET("/api/workout/history", server.GetWorkoutHistory)
+	authGroup.GET("/api/workout/history/:id", server.GetWorkoutHistoryDetail)
+	authGroup.POST("/api/nutrition/meal_plan", server.CreateMealPlan)
+	authGroup.GET("/api/nutrition/meal_plan", server.ListMealPlans)
+	authGroup.GET("/api/nutrition/meal_plan/:id", server.GetMealPlanDetail)
+	authGroup.PUT("/api/nutrition/meal_plan/:id/apply", server.ApplyMealPlan)
+	authGroup.GET("/api/nutrition/diary", server.GetDailyDiary)
+	authGroup.PUT("/api/nutrition/consume/:id", server.ConsumePlannedLog)
+	authGroup.POST("/api/nutrition/log_food", server.CreateManualNutritionLog)
 	server.router = router
 }
 
@@ -150,9 +165,9 @@ func (server *Server) Start(address string) error {
 	return server.router.Run(address)
 }
 
-func (s *Server) emailWorker() {
-	for payload := range s.util.mailChan {
-		err := s.util.mailer.SendEmail(payload.Subject, payload.Content, payload.To, nil, nil, nil)
+func (server *Server) emailWorker() {
+	for payload := range server.util.mailChan {
+		err := server.util.mailer.SendEmail(payload.Subject, payload.Content, payload.To, nil, nil, nil)
 		if err != nil {
 			log.Printf("Worker failed to send to %s: %v", payload.To, err)
 		}

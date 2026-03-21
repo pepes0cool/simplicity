@@ -1,0 +1,21 @@
+meta {
+  name: getListMealPlan
+  type: http
+  seq: 40
+}
+
+get {
+  url: http://localhost:8080/api/nutrition/meal_plan?page_number=1&page_size=10&is_public=true
+  body: json
+  auth: none
+}
+
+params:query {
+  page_number: 1
+  page_size: 10
+  is_public: true
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

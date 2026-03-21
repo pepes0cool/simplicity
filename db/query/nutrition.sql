@@ -1,0 +1,146 @@
+-- name: CreateMealPlan :one
+INSERT INTO meal_plans (
+    title, description, creator_id, created_for, is_public, diet_tags, image_url
+) VALUES (
+             $1, $2, $3, $4, $5, $6, $7
+         ) RETURNING *;
+
+-- name: CreateMealPlanItem :one
+INSERT INTO meal_plan_items (
+    meal_plan_id, food_id, day_number, meal_time, quantity_multiplier, order_no
+) VALUES (
+             $1, $2, $3, $4, $5, $6
+         ) RETURNING *;
+
+-- name: UpdateMealPlanTotalCalories :one
+UPDATE meal_plans
+SET total_calories = (
+    SELECT COALESCE(SUM(f.calories * mpi.quantity_multiplier), 0)::int
+    FROM meal_plan_items mpi
+             JOIN foods f ON f.id = mpi.food_id
+    WHERE mpi.meal_plan_id = meal_plans.id
+)
+WHERE id = $1
+    RETURNING *;
+
+-- name: ListPublicMealPlans :many
+SELECT
+    id, title, description, creator_id, created_for, is_public, total_calories, diet_tags, created_at, updated_at, image_url
+FROM meal_plans
+WHERE is_public = true
+  AND (sqlc.narg('min_calories')::integer IS NULL OR total_calories >= sqlc.narg('min_calories')::integer)
+  AND (sqlc.narg('max_calories')::integer IS NULL OR total_calories <= sqlc.narg('max_calories')::integer)
+ORDER BY created_at DESC
+    LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
+
+
+-- name: ListMyMealPlans :many
+SELECT
+    id, title, description, creator_id, created_for, is_public, total_calories, diet_tags, created_at, updated_at, image_url
+FROM meal_plans
+WHERE
+    (
+        -- 1. It was assigned directly to me
+        created_for = sqlc.arg('user_id')
+            -- 2. I created it (and it's either for myself, unassigned, or assigned to an active client)
+            OR (
+            creator_id = sqlc.arg('user_id')
+                AND (
+                created_for IS NULL
+                    OR EXISTS (
+                    SELECT 1 FROM user_connections uc
+                    WHERE
+                        uc.user_a_id = LEAST(sqlc.arg('user_id')::int, meal_plans.created_for)
+                      AND uc.user_b_id = GREATEST(sqlc.arg('user_id')::int, meal_plans.created_for)
+                      AND uc.status = 'ACTIVE'
+                      AND uc.connection_type = 'NUTRITIONIST_CLIENT'
+                )
+                )
+            )
+        )
+  AND (sqlc.narg('min_calories')::integer IS NULL OR total_calories >= sqlc.narg('min_calories')::integer)
+  AND (sqlc.narg('max_calories')::integer IS NULL OR total_calories <= sqlc.narg('max_calories')::integer)
+ORDER BY created_at DESC
+    LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
+
+-- name: GetMealPlan :one
+SELECT * FROM meal_plans
+WHERE id = $1 LIMIT 1;
+
+-- name: ListMealPlanItemsWithFood :many
+SELECT
+    mpi.id, mpi.meal_plan_id, mpi.food_id, mpi.day_number, mpi.meal_time, mpi.quantity_multiplier, mpi.order_no,
+    f.name AS food_name, f.calories AS food_calories, f.protein_g AS food_protein,
+    f.carbs_g AS food_carbs, f.fat_g AS food_fat, f.image_url AS food_image_url,
+    f.portion_description, f.cooking_method, f.category, f.ingredients
+FROM meal_plan_items mpi
+         JOIN foods f ON f.id = mpi.food_id
+WHERE mpi.meal_plan_id = $1
+ORDER BY mpi.day_number ASC, mpi.meal_time ASC, mpi.order_no ASC;
+
+-- name: DeletePlannedMealPlanLogsInRange :exec
+DELETE FROM user_nutrition_logs
+WHERE user_id = $1
+  AND log_date >= sqlc.arg('start_date')
+  AND log_date <= sqlc.arg('end_date')
+  AND status = 'PLANNED';
+
+-- name: DeleteFuturePlannedLogs :exec
+DELETE FROM user_nutrition_logs
+WHERE user_id = $1
+  AND log_date >= sqlc.arg('current_date')
+  AND status = 'PLANNED';
+
+-- name: CreateNutritionLog :one
+INSERT INTO user_nutrition_logs (
+    user_id, food_id, meal_plan_id, log_date, meal_time, name_snapshot,
+    calories_logged, protein_logged, carbs_logged, fat_logged, portion_consumed, image_url, status
+) VALUES (
+             $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+         ) RETURNING *;
+
+-- name: GetDailyNutritionDiary :many
+SELECT * FROM user_nutrition_logs
+WHERE user_id = $1 AND log_date = $2
+ORDER BY meal_time ASC, status DESC, id ASC;
+
+-- name: ConsumePlannedLog :one
+UPDATE user_nutrition_logs
+SET status = 'LOGGED'
+WHERE id = $1 AND user_id = $2 AND status = 'PLANNED'
+RETURNING *;
+
+
+-- name: CreateManualNutritionLog :one
+INSERT INTO user_nutrition_logs (
+    user_id,
+    food_id,
+    meal_plan_id,
+    log_date,
+    meal_time,
+    name_snapshot,
+    calories_logged,
+    protein_logged,
+    carbs_logged,
+    fat_logged,
+    portion_consumed,
+    image_url,
+    status
+)
+SELECT
+    sqlc.arg('user_id'),
+    f.id,
+    NULL, -- No meal plan attached
+    sqlc.arg('log_date'),
+    sqlc.arg('meal_time')::meal_time,
+    f.name,
+    f.calories * sqlc.arg('portion_consumed')::float,
+    f.protein_g * sqlc.arg('portion_consumed')::float,
+    f.carbs_g * sqlc.arg('portion_consumed')::float,
+    f.fat_g * sqlc.arg('portion_consumed')::float,
+    sqlc.arg('portion_consumed'),
+    f.image_url,
+    'LOGGED'
+FROM foods f
+WHERE f.id = sqlc.arg('food_id')
+    RETURNING *;

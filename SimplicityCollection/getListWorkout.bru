@@ -1,11 +1,11 @@
 meta {
   name: getListWorkout
   type: http
-  seq: 32
+  seq: 30
 }
 
 get {
-  url: http://localhost:8080/api/workout?page_id=1&page_size=10&is_published=false
+  url: http://localhost:8080/api/workout?page_id=1&page_size=10&is_published=true&min_calories=500
   body: json
   auth: none
 }
@@ -13,7 +13,8 @@ get {
 params:query {
   page_id: 1
   page_size: 10
-  is_published: false
+  is_published: true
+  min_calories: 500
 }
 
 headers {

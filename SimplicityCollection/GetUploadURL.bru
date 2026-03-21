@@ -1,18 +1,19 @@
 meta {
-  name: GetUploadProfilePicURL
+  name: GetUploadURL
   type: http
-  seq: 30
+  seq: 28
 }
 
 get {
-  url: http://localhost:8080/api/get_upload_url?filename=me.jpg&file_type=image/jpeg
+  url: http://localhost:8080/api/get_upload_url?filename=workout.jpg&file_type=image/jpeg&upload_type=workout
   body: json
   auth: inherit
 }
 
 params:query {
-  filename: me.jpg
+  filename: workout.jpg
   file_type: image/jpeg
+  upload_type: workout
 }
 
 headers {

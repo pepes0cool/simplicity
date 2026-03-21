@@ -1,0 +1,15 @@
+meta {
+  name: getWorkoutHistory
+  type: http
+  seq: 36
+}
+
+get {
+  url: http://localhost:8080/api/workout/history
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

@@ -39,3 +39,18 @@ CREATE TABLE "user_connections" (
 
 CREATE INDEX idx_user_connections_a ON "user_connections" ("user_a_id");
 CREATE INDEX idx_user_connections_b ON "user_connections" ("user_b_id");
+
+ALTER TABLE "meal_plans"
+ADD COLUMN "created_for" integer REFERENCES "users"("id") ON DELETE SET NULL;
+ALTER TABLE "meal_plans"
+ADD COLUMN "image_url" varchar;
+
+CREATE INDEX idx_meal_plans_created_for ON "meal_plans" ("created_for");
+
+CREATE TYPE "log_status" AS ENUM ('PLANNED', 'LOGGED');
+
+ALTER TABLE "user_nutrition_logs"
+ADD COLUMN "meal_plan_id" integer REFERENCES "meal_plans"("id") ON DELETE SET NULL,
+ADD COLUMN "status" log_status NOT NULL DEFAULT 'LOGGED';
+
+CREATE INDEX "idx_nutrition_logs_user_date_status" ON "user_nutrition_logs" ("user_id", "log_date", "status");

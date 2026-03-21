@@ -1,0 +1,23 @@
+meta {
+  name: LogWorkoutSet
+  type: http
+  seq: 33
+}
+
+post {
+  url: http://localhost:8080/api/workout/logs
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {"session_id": 1,
+   "weight_kg":50,
+   "reps_completed":8,
+   "time_taken_seconds":50
+  }
+}

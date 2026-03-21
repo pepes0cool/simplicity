@@ -1,0 +1,784 @@
+package api
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/gin-gonic/gin"
+	db "github.com/pepes0cool/simplicity/db/sqlc"
+	"net/http"
+	"time"
+)
+
+type CreateMealPlanItemRequest struct {
+	FoodID             int32       `json:"food_id" binding:"required,min=1"`
+	DayNumber          int32       `json:"day_number" binding:"required,min=1"`
+	MealTime           db.MealTime `json:"meal_time" binding:"required,oneof=BREAKFAST LUNCH DINNER SNACK PRE_WORKOUT POST_WORKOUT"`
+	QuantityMultiplier float64     `json:"quantity_multiplier" binding:"required,gt=0"`
+	OrderNo            int32       `json:"order_no" binding:"required,min=1"`
+}
+
+type CreateMealPlanRequest struct {
+	Title       string                      `json:"title" binding:"required"`
+	Description *string                     `json:"description"`
+	IsPublic    bool                        `json:"is_public"`
+	CreatedFor  *int32                      `json:"created_for"`
+	DietTags    []db.DietType               `json:"diet_tags" binding:"required,dive,oneof=VEGAN VEGETARIAN KETO PALEO GLUTEN_FREE DAIRY_FREE NONE"`
+	ImageURL    string                      `json:"image_url" binding:"omitempty,url,max=2048,min=10"`
+	Items       []CreateMealPlanItemRequest `json:"items" binding:"required,dive"`
+}
+
+type MealPlanItemResponse struct {
+	ID                 int32    `json:"id"`
+	MealPlanID         int32    `json:"meal_plan_id"`
+	FoodID             int32    `json:"food_id"`
+	DayNumber          *int32   `json:"day_number"`
+	MealTime           string   `json:"meal_time"`
+	QuantityMultiplier *float64 `json:"quantity_multiplier"`
+	OrderNo            int32    `json:"order_no"`
+}
+
+type MealPlanResponse struct {
+	ID            int32                  `json:"id"`
+	Title         string                 `json:"title"`
+	Description   *string                `json:"description"`
+	CreatorID     int32                  `json:"creator_id"`
+	CreatedFor    *int32                 `json:"created_for"`
+	IsPublic      *bool                  `json:"is_public"`
+	TotalCalories *int32                 `json:"total_calories"`
+	DietTags      []string               `json:"diet_tags"`
+	CreatedAt     time.Time              `json:"created_at"`
+	UpdatedAt     time.Time              `json:"updated_at"`
+	ImageURL      *string                `json:"image_url"`
+	Items         []MealPlanItemResponse `json:"items"`
+}
+
+func (server *Server) CreateMealPlan(ctx *gin.Context) {
+	var req CreateMealPlanRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+	if payload.User.Role != db.UserRoleNUTRITIONIST && req.IsPublic == true {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": "You are not authorized to create a public meal plan"})
+		return
+	}
+	var createdFor bool
+	if req.CreatedFor != nil {
+		if payload.User.Role != db.UserRoleNUTRITIONIST {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": "You are not authorized to create a meal plan for another user"})
+			return
+		}
+		haveConnection, err := server.store.CheckActiveConnection(ctx, db.CheckActiveConnectionParams{
+			User1:          payload.User.ID,
+			User2:          *req.CreatedFor,
+			ConnectionType: db.ConnectionTypeNUTRITIONISTCLIENT,
+		})
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+			return
+		}
+		if !haveConnection {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": "You cant create a meal plan for another user without a connection"})
+			return
+		}
+		fmt.Println("Created for user:", *req.CreatedFor)
+		createdFor = true
+
+	}
+	if req.ImageURL == "" {
+		req.ImageURL = "https://cdn.apartmenttherapy.info/image/upload/f_auto,q_auto:eco,c_fit,w_730,h_488/k%2FPhoto%2FLarge%20Packages%2F2022-03-KESS-Tools%2Ffood-storage-glass-containers-horizontal"
+	}
+
+	arg := db.CreateMealPlanTxParams{
+		Title:     req.Title,
+		CreatorID: payload.User.ID,
+		IsPublic:  sql.NullBool{Bool: req.IsPublic, Valid: true},
+		DietTags:  req.DietTags,
+		Items:     make([]db.CreateMealPlanItemParams, len(req.Items)),
+		ImageURL:  sql.NullString{String: req.ImageURL, Valid: true},
+	}
+	if createdFor {
+		arg.CreatedFor = sql.NullInt32{Int32: *req.CreatedFor, Valid: true}
+	}
+	if req.Description != nil {
+		arg.Description = sql.NullString{String: *req.Description, Valid: true}
+	}
+	for i, itemReq := range req.Items {
+		arg.Items[i] = db.CreateMealPlanItemParams{
+			FoodID:             itemReq.FoodID,
+			DayNumber:          sql.NullInt32{Int32: itemReq.DayNumber, Valid: true},
+			MealTime:           itemReq.MealTime,
+			QuantityMultiplier: sql.NullFloat64{Float64: itemReq.QuantityMultiplier, Valid: true},
+			OrderNo:            itemReq.OrderNo,
+		}
+	}
+	txResult, err := server.store.CreateMealPlanTx(ctx, arg)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+	planResp := MealPlanResponse{
+		ID:        txResult.MealPlan.ID,
+		Title:     txResult.MealPlan.Title,
+		CreatorID: txResult.MealPlan.CreatorID,
+		CreatedAt: txResult.MealPlan.CreatedAt.Time,
+		UpdatedAt: txResult.MealPlan.UpdatedAt.Time,
+	}
+
+	if txResult.MealPlan.Description.Valid {
+		planResp.Description = &txResult.MealPlan.Description.String
+	}
+	if txResult.MealPlan.IsPublic.Valid {
+		planResp.IsPublic = &txResult.MealPlan.IsPublic.Bool
+	}
+	if txResult.MealPlan.TotalCalories.Valid {
+		planResp.TotalCalories = &txResult.MealPlan.TotalCalories.Int32
+	}
+	if txResult.MealPlan.ImageUrl.Valid {
+		planResp.ImageURL = &txResult.MealPlan.ImageUrl.String
+	}
+
+	for _, tag := range txResult.MealPlan.DietTags {
+		planResp.DietTags = append(planResp.DietTags, string(tag))
+	}
+	if planResp.DietTags == nil {
+		planResp.DietTags = []string{}
+	}
+
+	var itemsResp []MealPlanItemResponse
+	for _, item := range txResult.Items {
+		iResp := MealPlanItemResponse{
+			ID:         item.ID,
+			MealPlanID: item.MealPlanID,
+			FoodID:     item.FoodID,
+			MealTime:   string(item.MealTime),
+			OrderNo:    item.OrderNo,
+		}
+
+		if item.DayNumber.Valid {
+			iResp.DayNumber = &item.DayNumber.Int32
+		}
+		if item.QuantityMultiplier.Valid {
+			iResp.QuantityMultiplier = &item.QuantityMultiplier.Float64
+		}
+
+		itemsResp = append(itemsResp, iResp)
+	}
+
+	if itemsResp == nil {
+		itemsResp = []MealPlanItemResponse{}
+	}
+
+	planResp.Items = itemsResp
+
+	ctx.JSON(http.StatusOK, planResp)
+}
+
+type ListMealPlansRequest struct {
+	PageSize    int64  `form:"page_size" binding:"required,min=5,max=50"`
+	PageNumber  int64  `form:"page_number" binding:"required,min=1"`
+	IsPublic    *bool  `form:"is_public"`
+	MinCalories *int32 `form:"min_calories"`
+	MaxCalories *int32 `form:"max_calories"`
+}
+
+func (server *Server) ListMealPlans(ctx *gin.Context) {
+	var req ListMealPlansRequest
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	isPublicQuery := req.IsPublic != nil && *req.IsPublic
+	var mealPlansDB []db.MealPlan // Adjust to match whatever sqlc generates
+
+	var minCal, maxCal sql.NullInt32
+	if req.MinCalories != nil {
+		minCal = sql.NullInt32{Int32: *req.MinCalories, Valid: true}
+	}
+	if req.MaxCalories != nil {
+		maxCal = sql.NullInt32{Int32: *req.MaxCalories, Valid: true}
+	}
+
+	// ==========================================
+	// ROUTE 1: PUBLIC EXPLORE FEED (Cached)
+	// ==========================================
+	if isPublicQuery {
+		// Build strict cache key
+		minC, maxC := 0, 0
+		if req.MinCalories != nil {
+			minC = int(*req.MinCalories)
+		}
+		if req.MaxCalories != nil {
+			maxC = int(*req.MaxCalories)
+		}
+
+		cacheKey := fmt.Sprintf("mealplans:public:page:%d:size:%d:min:%d:max:%d",
+			req.PageNumber, req.PageSize, minC, maxC)
+
+		cachedData, err := server.Cloud.redis.Get(ctx, cacheKey).Result()
+		if err == nil {
+			var cachedPlans []MealPlanResponse
+			if json.Unmarshal([]byte(cachedData), &cachedPlans) == nil {
+				ctx.JSON(http.StatusOK, cachedPlans)
+				return
+			}
+		}
+
+		// Cache Miss: Query DB
+		arg := db.ListPublicMealPlansParams{
+			Limit:       req.PageSize,
+			Offset:      (req.PageNumber - 1) * req.PageSize,
+			MinCalories: minCal,
+			MaxCalories: maxCal,
+		}
+
+		// Fetch from Public Query
+		dbRes, err := server.store.ListPublicMealPlans(ctx, arg)
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+			return
+		}
+		for _, p := range dbRes {
+			mealPlansDB = append(mealPlansDB, db.MealPlan{
+				ID: p.ID, Title: p.Title, Description: p.Description,
+				CreatorID: p.CreatorID, CreatedFor: p.CreatedFor,
+				IsPublic: p.IsPublic, TotalCalories: p.TotalCalories,
+				DietTags: p.DietTags, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+			})
+		}
+
+		// ==========================================
+		// ROUTE 2: MY PRIVATE FEED (No Cache)
+		// ==========================================
+	} else {
+		arg := db.ListMyMealPlansParams{
+			UserID:      sql.NullInt32{Int32: payload.User.ID, Valid: true},
+			Limit:       req.PageSize,
+			Offset:      (req.PageNumber - 1) * req.PageSize,
+			MinCalories: minCal,
+			MaxCalories: maxCal,
+		}
+
+		dbRes, err := server.store.ListMyMealPlans(ctx, arg)
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+			return
+		}
+
+		for _, p := range dbRes {
+			mealPlansDB = append(mealPlansDB, db.MealPlan{
+				ID: p.ID, Title: p.Title, Description: p.Description,
+				CreatorID: p.CreatorID, CreatedFor: p.CreatedFor,
+				IsPublic: p.IsPublic, TotalCalories: p.TotalCalories,
+				DietTags: p.DietTags, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+			})
+		}
+	}
+	var resp []MealPlanResponse
+	for _, plan := range mealPlansDB {
+		pResp := MealPlanResponse{
+			ID:        plan.ID,
+			Title:     plan.Title,
+			CreatorID: plan.CreatorID,
+			CreatedAt: plan.CreatedAt.Time,
+			UpdatedAt: plan.UpdatedAt.Time,
+			Items:     []MealPlanItemResponse{}, // Keep it safe
+		}
+
+		if plan.Description.Valid {
+			pResp.Description = &plan.Description.String
+		}
+		if plan.CreatedFor.Valid {
+			pResp.CreatedFor = &plan.CreatedFor.Int32
+		}
+		if plan.IsPublic.Valid {
+			pResp.IsPublic = &plan.IsPublic.Bool
+		}
+		if plan.TotalCalories.Valid {
+			pResp.TotalCalories = &plan.TotalCalories.Int32
+		}
+
+		for _, tag := range plan.DietTags {
+			pResp.DietTags = append(pResp.DietTags, string(tag))
+		}
+		if pResp.DietTags == nil {
+			pResp.DietTags = []string{}
+		}
+
+		resp = append(resp, pResp)
+	}
+
+	if resp == nil {
+		resp = []MealPlanResponse{}
+	}
+
+	// Save to Redis ONLY if it was a public query
+	if isPublicQuery {
+		minC, maxC := 0, 0
+		if req.MinCalories != nil {
+			minC = int(*req.MinCalories)
+		}
+		if req.MaxCalories != nil {
+			maxC = int(*req.MaxCalories)
+		}
+
+		cacheKey := fmt.Sprintf("mealplans:public:page:%d:size:%d:min:%d:max:%d",
+			req.PageNumber, req.PageSize, minC, maxC)
+
+		jsonBytes, _ := json.Marshal(resp)
+		server.Cloud.redis.Set(ctx, cacheKey, jsonBytes, 10*time.Minute)
+	}
+
+	ctx.JSON(http.StatusOK, resp)
+}
+
+type MealPlanItemDetailResponse struct {
+	ID                 int32    `json:"id"`
+	MealPlanID         int32    `json:"meal_plan_id"`
+	FoodID             int32    `json:"food_id"`
+	DayNumber          *int32   `json:"day_number"`
+	MealTime           string   `json:"meal_time"`
+	QuantityMultiplier *float64 `json:"quantity_multiplier"`
+	OrderNo            int32    `json:"order_no"`
+	FoodName           string   `json:"food_name"`
+	FoodCategory       string   `json:"food_category"`
+	FoodCalories       float64  `json:"food_calories"`
+	FoodProtein        float64  `json:"food_protein"`
+	FoodCarbs          float64  `json:"food_carbs"`
+	FoodFat            float64  `json:"food_fat"`
+	FoodImageUrl       *string  `json:"food_image_url"`
+	CookingMethod      *string  `json:"cooking_method"`
+	Ingredients        []string `json:"ingredients"`
+	PortionDescription []string `json:"portion_description"`
+}
+
+type MealPlanDetailResponse struct {
+	ID            int32                        `json:"id"`
+	Title         string                       `json:"title"`
+	Description   *string                      `json:"description"`
+	CreatorID     int32                        `json:"creator_id"`
+	CreatedFor    *int32                       `json:"created_for"`
+	IsPublic      *bool                        `json:"is_public"`
+	TotalCalories *int32                       `json:"total_calories"`
+	DietTags      []string                     `json:"diet_tags"`
+	CreatedAt     time.Time                    `json:"created_at"`
+	UpdatedAt     time.Time                    `json:"updated_at"`
+	Items         []MealPlanItemDetailResponse `json:"items"`
+}
+
+type getMealPlanRequest struct {
+	ID int32 `uri:"id" binding:"required,min=1"`
+}
+
+func (server *Server) GetMealPlanDetail(ctx *gin.Context) {
+	var req getMealPlanRequest
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	plan, err := server.store.GetMealPlan(ctx, req.ID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "Meal plan not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+	isAuthorized := false
+
+	if plan.IsPublic.Valid && plan.IsPublic.Bool {
+		isAuthorized = true // It is published
+	} else if plan.CreatorID == payload.User.ID {
+		isAuthorized = true // I am the creator
+	} else if plan.CreatedFor.Valid && plan.CreatedFor.Int32 == payload.User.ID {
+		isAuthorized = true // It was assigned to me
+	} else if payload.User.Role == db.UserRoleNUTRITIONIST {
+		var clientID int32
+		if plan.CreatedFor.Valid {
+			clientID = plan.CreatedFor.Int32
+			_, err := server.store.CheckActiveConnection(ctx, db.CheckActiveConnectionParams{
+				User1:          payload.User.ID,
+				User2:          clientID,
+				ConnectionType: db.ConnectionTypeNUTRITIONISTCLIENT,
+			})
+			if err == nil {
+				isAuthorized = true
+			}
+		}
+	}
+
+	if !isAuthorized {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": "You do not have permission to view this private meal plan"})
+		return
+	}
+
+	items, err := server.store.ListMealPlanItemsWithFood(ctx, plan.ID)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	resp := MealPlanDetailResponse{
+		ID:        plan.ID,
+		Title:     plan.Title,
+		CreatorID: plan.CreatorID,
+		CreatedAt: plan.CreatedAt.Time,
+		UpdatedAt: plan.UpdatedAt.Time,
+		Items:     []MealPlanItemDetailResponse{},
+	}
+
+	if plan.Description.Valid {
+		resp.Description = &plan.Description.String
+	}
+	if plan.CreatedFor.Valid {
+		resp.CreatedFor = &plan.CreatedFor.Int32
+	}
+	if plan.IsPublic.Valid {
+		resp.IsPublic = &plan.IsPublic.Bool
+	}
+	if plan.TotalCalories.Valid {
+		resp.TotalCalories = &plan.TotalCalories.Int32
+	}
+
+	for _, tag := range plan.DietTags {
+		resp.DietTags = append(resp.DietTags, string(tag))
+	}
+	if resp.DietTags == nil {
+		resp.DietTags = []string{}
+	}
+
+	for _, item := range items {
+		iResp := MealPlanItemDetailResponse{
+			ID:           item.ID,
+			MealPlanID:   item.MealPlanID,
+			FoodID:       item.FoodID,
+			MealTime:     string(item.MealTime),
+			OrderNo:      item.OrderNo,
+			FoodName:     item.FoodName,
+			FoodCategory: string(item.Category.FoodCategory),
+		}
+
+		if item.DayNumber.Valid {
+			iResp.DayNumber = &item.DayNumber.Int32
+		}
+		if item.QuantityMultiplier.Valid {
+			iResp.QuantityMultiplier = &item.QuantityMultiplier.Float64
+		}
+		if item.FoodImageUrl.Valid {
+			iResp.FoodImageUrl = &item.FoodImageUrl.String
+		}
+		if item.CookingMethod.Valid {
+			iResp.CookingMethod = &item.CookingMethod.String
+		}
+
+		if item.FoodCalories.Valid {
+			iResp.FoodCalories = item.FoodCalories.Float64
+		}
+		if item.FoodProtein.Valid {
+			iResp.FoodProtein = item.FoodProtein.Float64
+		}
+		if item.FoodCarbs.Valid {
+			iResp.FoodCarbs = item.FoodCarbs.Float64
+		}
+		if item.FoodFat.Valid {
+			iResp.FoodFat = item.FoodFat.Float64
+		}
+		iResp.PortionDescription = item.PortionDescription
+		if iResp.PortionDescription == nil {
+			iResp.PortionDescription = []string{} // Prevent null in JSON
+		}
+
+		resp.Items = append(resp.Items, iResp)
+	}
+	ctx.JSON(http.StatusOK, resp)
+}
+
+type applyMealPlanRequest struct {
+	StartDate string `json:"start_date" binding:"required,datetime=2006-01-02"`
+}
+
+type applyMealPlanUri struct {
+	ID int32 `uri:"id" binding:"required,min=1"`
+}
+
+func (server *Server) ApplyMealPlan(ctx *gin.Context) {
+	var uri applyMealPlanUri
+	if err := ctx.ShouldBindUri(&uri); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	var req applyMealPlanRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	// Parse the strict date format from the frontend
+	startDate, err := time.Parse("2006-01-02", req.StartDate)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid date format. Please use YYYY-MM-DD"})
+		return
+	}
+
+	err = server.store.ApplyMealPlanTx(ctx, db.ApplyMealPlanTxParams{
+		UserID:     payload.User.ID,
+		MealPlanID: uri.ID,
+		StartDate:  startDate,
+	})
+
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"message": "Meal plan successfully scheduled. Your daily diary has been updated.",
+	})
+}
+
+type NutritionLogResponse struct {
+	ID              int32   `json:"id"`
+	FoodID          *int32  `json:"food_id"`
+	MealPlanID      *int32  `json:"meal_plan_id"`
+	MealTime        string  `json:"meal_time"`
+	Name            string  `json:"name"`
+	Calories        float64 `json:"calories"`
+	Protein         float64 `json:"protein"`
+	Carbs           float64 `json:"carbs"`
+	Fat             float64 `json:"fat"`
+	PortionConsumed float64 `json:"portion_consumed"`
+	ImageUrl        *string `json:"image_url"`
+	Status          string  `json:"status"`
+}
+
+type DailyDiarySummary struct {
+	CaloriesConsumed float64 `json:"calories_consumed"`
+	ProteinConsumed  float64 `json:"protein_consumed"`
+	CarbsConsumed    float64 `json:"carbs_consumed"`
+	FatConsumed      float64 `json:"fat_consumed"`
+	CaloriesPlanned  float64 `json:"calories_planned"`
+	ProteinPlanned   float64 `json:"protein_planned"`
+	CarbsPlanned     float64 `json:"carbs_planned"`
+	FatPlanned       float64 `json:"fat_planned"`
+}
+type MealGroup struct {
+	MealTime string                 `json:"meal_time"`
+	Items    []NutritionLogResponse `json:"items"`
+}
+
+type DailyDiaryResponse struct {
+	Date    string            `json:"date"`
+	Summary DailyDiarySummary `json:"summary"`
+	Meals   []MealGroup       `json:"meals"`
+}
+
+type getDailyDiaryRequest struct {
+	Date string `form:"date" binding:"required,datetime=2006-01-02"`
+}
+
+func (server *Server) GetDailyDiary(ctx *gin.Context) {
+	var req getDailyDiaryRequest
+
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	targetDate, err := time.Parse("2006-01-02", req.Date)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid date format"})
+		return
+	}
+
+	logs, err := server.store.GetDailyNutritionDiary(ctx, db.GetDailyNutritionDiaryParams{
+		UserID:  payload.User.ID,
+		LogDate: targetDate,
+	})
+
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	resp := DailyDiaryResponse{
+		Date:    req.Date,
+		Summary: DailyDiarySummary{},
+		Meals:   []MealGroup{},
+	}
+	var currentGroup *MealGroup
+	for _, log := range logs {
+		item := NutritionLogResponse{
+			ID:              log.ID,
+			MealTime:        string(log.MealTime),
+			Name:            log.NameSnapshot,
+			Calories:        log.CaloriesLogged,
+			PortionConsumed: 1.0, // Default value
+			Status:          string(log.Status),
+		}
+
+		if log.FoodID.Valid {
+			item.FoodID = &log.FoodID.Int32
+		}
+		if log.MealPlanID.Valid {
+			item.MealPlanID = &log.MealPlanID.Int32
+		}
+		if log.ImageUrl.Valid {
+			item.ImageUrl = &log.ImageUrl.String
+		}
+		if log.PortionConsumed.Valid {
+			item.PortionConsumed = log.PortionConsumed.Float64
+		}
+		if log.ProteinLogged.Valid {
+			item.Protein = log.ProteinLogged.Float64
+		}
+		if log.CarbsLogged.Valid {
+			item.Carbs = log.CarbsLogged.Float64
+		}
+		if log.FatLogged.Valid {
+			item.Fat = log.FatLogged.Float64
+		}
+		mealTimeStr := string(log.MealTime)
+
+		if currentGroup == nil || currentGroup.MealTime != mealTimeStr {
+			resp.Meals = append(resp.Meals, MealGroup{
+				MealTime: mealTimeStr,
+				Items:    []NutritionLogResponse{},
+			})
+			// Point tracker to the newly created group at the end of the slice
+			currentGroup = &resp.Meals[len(resp.Meals)-1]
+		}
+		currentGroup.Items = append(currentGroup.Items, item)
+
+		// Calculate the Summary Math
+		if item.Status == string(db.LogStatusLOGGED) {
+			resp.Summary.CaloriesConsumed += item.Calories
+			resp.Summary.ProteinConsumed += item.Protein
+			resp.Summary.CarbsConsumed += item.Carbs
+			resp.Summary.FatConsumed += item.Fat
+		} else if item.Status == string(db.LogStatusPLANNED) {
+			resp.Summary.CaloriesPlanned += item.Calories
+			resp.Summary.ProteinPlanned += item.Protein
+			resp.Summary.CarbsPlanned += item.Carbs
+			resp.Summary.FatPlanned += item.Fat
+		}
+	}
+
+	ctx.JSON(http.StatusOK, resp)
+}
+
+type consumeLogUri struct {
+	ID int32 `uri:"id" binding:"required,min=1"`
+}
+
+func (server *Server) ConsumePlannedLog(ctx *gin.Context) {
+	var uri consumeLogUri
+	if err := ctx.ShouldBindUri(&uri); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	log, err := server.store.ConsumePlannedLog(ctx, db.ConsumePlannedLogParams{
+		ID:     uri.ID,
+		UserID: payload.User.ID,
+	})
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{
+				"error": "Planned food not found, does not belong to you, or is already logged.",
+			})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, log)
+}
+
+type logFoodRequest struct {
+	FoodID          int32   `json:"food_id" binding:"required,min=1"`
+	LogDate         string  `json:"log_date" binding:"required,datetime=2006-01-02"`
+	MealTime        string  `json:"meal_time" binding:"required,oneof=BREAKFAST LUNCH DINNER SNACK PRE_WORKOUT POST_WORKOUT"`
+	PortionConsumed float64 `json:"portion_consumed" binding:"required,gt=0"`
+}
+
+func (server *Server) CreateManualNutritionLog(ctx *gin.Context) {
+	var req logFoodRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	logDate, err := time.Parse("2006-01-02", req.LogDate)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid date format. Please use YYYY-MM-DD"})
+		return
+	}
+
+	log, err := server.store.CreateManualNutritionLog(ctx, db.CreateManualNutritionLogParams{
+		UserID:          payload.User.ID,
+		LogDate:         logDate,
+		MealTime:        db.MealTime(req.MealTime),
+		PortionConsumed: sql.NullFloat64{Float64: req.PortionConsumed, Valid: true},
+		FoodID:          req.FoodID,
+	})
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "Food item not found in the database"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, log)
+}

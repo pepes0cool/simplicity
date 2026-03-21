@@ -1,0 +1,19 @@
+meta {
+  name: ApplyMealPlan
+  type: http
+  seq: 43
+}
+
+put {
+  url: http://localhost:8080/api/nutrition/meal_plan/10/apply
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {"start_date":"2026-03-20"}
+}

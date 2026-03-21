@@ -129,3 +129,9 @@ CREATE TABLE "daily_nutrition_summaries" (
 CREATE INDEX idx_daily_summary_user_date ON daily_nutrition_summaries(user_id, log_date);
 CREATE INDEX idx_blueprint_session ON session_exercises_blueprint(session_id);
 CREATE INDEX idx_sets_blueprint ON workout_exercise_session_sets(blueprint_id);
+
+ALTER TABLE "workout_exercise_session_sets"
+    ADD CONSTRAINT uq_blueprint_set_number UNIQUE ("blueprint_id", "set_number");
+
+ALTER TABLE "workout_exercise_session_sets"
+    ADD COLUMN "time_taken_seconds" integer NOT NULL DEFAULT 0;
