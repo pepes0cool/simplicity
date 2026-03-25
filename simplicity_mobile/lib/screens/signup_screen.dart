@@ -2,8 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
+import 'package:simplicity_mobile/models/signup_data.dart';
+import 'package:simplicity_mobile/screens/dashboard_screen.dart';
 import 'package:simplicity_mobile/screens/signin_screen.dart';
 import 'package:simplicity_mobile/screens/signup_1_screen.dart';
+import 'package:simplicity_mobile/screens/signup_2_screen.dart';
+import 'package:simplicity_mobile/services/ai_personalization_service.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/google_auth_service.dart';
+import 'package:simplicity_mobile/utils/error_popup.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 
@@ -61,6 +68,8 @@ class SignupScreen extends StatefulWidget {
 }
 
 class _SignupScreenState extends State<SignupScreen> {
+  bool _isGoogleLoading = false;
+
   @override
   void initState() {
     super.initState();
@@ -71,6 +80,56 @@ class _SignupScreenState extends State<SignupScreen> {
   void dispose() {
     StatusBarHelper.show();
     super.dispose();
+  }
+
+  Future<void> _handleGoogleAuth() async {
+    if (_isGoogleLoading) return;
+    setState(() => _isGoogleLoading = true);
+    final result = await GoogleAuthService.authenticate();
+    if (!mounted) return;
+
+    switch (result) {
+      case GoogleAuthExistingUserResult():
+        ApiService.setAuthToken(result.token);
+        SignupData? profile;
+        try {
+          profile = await ApiService.fetchUserProfile();
+        } catch (_) {
+          profile = null;
+        }
+        if (!mounted) return;
+        if (profile != null) {
+          AiPersonalizationService.hydrateFromSignup(profile);
+        }
+        setState(() => _isGoogleLoading = false);
+        if (!mounted) return;
+        Navigator.of(context).pushAndRemoveUntil(
+          softFadeSlideRoute(const DashboardScreen(initialIndex: 0)),
+          (route) => false,
+        );
+      case GoogleAuthNewUserResult():
+        setState(() => _isGoogleLoading = false);
+        Navigator.of(context).push(
+          softFadeSlideRoute(
+            BlocProvider(
+              create: (_) => SignupCubit.google(
+                signupToken: result.signupToken,
+                email: result.email,
+                firstName: result.firstName,
+                lastName: result.lastName,
+              ),
+              child: const Signup2Screen(),
+            ),
+          ),
+        );
+      case GoogleAuthErrorResult():
+        setState(() => _isGoogleLoading = false);
+        await showErrorPopup(
+          context,
+          title: 'Google authentication failed',
+          message: result.message,
+        );
+    }
   }
 
   @override
@@ -184,7 +243,7 @@ class _SignupScreenState extends State<SignupScreen> {
         const SizedBox(height: 24),
         const _DividerLabel(),
         const SizedBox(height: 24),
-        const Row(
+        Row(
           children: [
             Expanded(
               child: _SocialButton(
@@ -192,6 +251,8 @@ class _SignupScreenState extends State<SignupScreen> {
                 iconWidth: 20,
                 iconHeight: 20,
                 label: 'Google',
+                onTap: _isGoogleLoading ? null : _handleGoogleAuth,
+                isLoading: _isGoogleLoading,
               ),
             ),
             SizedBox(width: 16),
@@ -271,18 +332,22 @@ class _SocialButton extends StatelessWidget {
   final double iconWidth;
   final double iconHeight;
   final String label;
+  final VoidCallback? onTap;
+  final bool isLoading;
 
   const _SocialButton({
     required this.asset,
     required this.iconWidth,
     required this.iconHeight,
     required this.label,
+    this.onTap,
+    this.isLoading = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () {},
+      onTap: onTap,
       child: Container(
         height: 48,
         decoration: BoxDecoration(
@@ -292,13 +357,24 @@ class _SocialButton extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            asset.image(
-              width: iconWidth,
-              height: iconHeight,
-              fit: BoxFit.contain,
-            ),
-            const SizedBox(width: 12),
-            Text(label, style: _smallTextStyle),
+            if (isLoading)
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            else ...[
+              asset.image(
+                width: iconWidth,
+                height: iconHeight,
+                fit: BoxFit.contain,
+              ),
+              const SizedBox(width: 12),
+              Text(label, style: _smallTextStyle),
+            ],
           ],
         ),
       ),

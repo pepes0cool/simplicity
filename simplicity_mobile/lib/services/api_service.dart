@@ -59,14 +59,43 @@ class ApiService {
     return token;
   }
 
-  static Future<void> register(SignupData signup) async {
-    final uri = Uri.parse('$apiBaseUrl/register');
+  static Future<String?> requestSignupOtp(SignupData signup) async {
+    final uri = Uri.parse('$apiBaseUrl/signup/otp');
     final resp = await http.post(
       uri,
       headers: _jsonHeaders,
-      body: jsonEncode(signup.toRegisterPayload()),
+      body: jsonEncode(signup.toSignupOtpPayload()),
     );
     _throwIfFailed(resp);
+    return _readResponseMessage(resp);
+  }
+
+  static Future<String?> verifySignupOtp({
+    required String email,
+    required String otp,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/signup/verify');
+    final resp = await http.post(
+      uri,
+      headers: _jsonHeaders,
+      body: jsonEncode({
+        'email': email,
+        'otp': otp,
+      }),
+    );
+    _throwIfFailed(resp);
+    return _readResponseMessage(resp);
+  }
+
+  static Future<String?> completeGoogleSignup(SignupData signup) async {
+    final uri = Uri.parse('$apiHost/auth/google/signup');
+    final resp = await http.post(
+      uri,
+      headers: _jsonHeaders,
+      body: jsonEncode(signup.toGoogleSignupPayload()),
+    );
+    _throwIfFailed(resp);
+    return _readResponseMessage(resp);
   }
 
   static Future<List<ExerciseSummary>> searchExercises({
@@ -173,28 +202,28 @@ class ApiService {
     final rawData = decoded['data'];
     final data = rawData is Map<String, dynamic> ? rawData : decoded;
 
-    double? _d(String key) {
+    double? parseDouble(String key) {
       final v = data[key];
       if (v == null) return null;
       return double.tryParse(v.toString());
     }
 
-    String? _stringOrNull(dynamic value) {
+    String? stringOrNull(dynamic value) {
       if (value == null) return null;
       final text = value.toString();
       return text.isEmpty ? null : text;
     }
 
-    String? _location() {
+    String? parseLocation() {
       final raw = data['location'];
       if (raw is Map) {
         final value = raw['String'] ?? raw['string'] ?? raw['value'];
-        return _stringOrNull(value);
+        return stringOrNull(value);
       }
-      return _stringOrNull(raw);
+      return stringOrNull(raw);
     }
 
-    DateTime? _parseDate(dynamic raw) {
+    DateTime? parseDate(dynamic raw) {
       if (raw == null) return null;
       if (raw is String) return DateTime.tryParse(raw);
       if (raw is Map) {
@@ -207,7 +236,7 @@ class ApiService {
       return null;
     }
 
-    List<String> _goals() {
+    List<String> parseGoals() {
       final raw = data['goals'];
       if (raw is List) {
         return raw.map((e) => e.toString()).toList();
@@ -224,13 +253,13 @@ class ApiService {
       dateOfBirth: data['date_of_birth'] != null
           ? DateTime.tryParse(data['date_of_birth'].toString())
           : null,
-      heightCm: _d('height_cm'),
-      weightKg: _d('weight_kg'),
-      goals: _goals(),
+      heightCm: parseDouble('height_cm'),
+      weightKg: parseDouble('weight_kg'),
+      goals: parseGoals(),
       activeType: data['active_type']?.toString(),
-      location: _location(),
-      createdAt: _parseDate(data['created_at']),
-      updatedAt: _parseDate(data['updated_at']),
+      location: parseLocation(),
+      createdAt: parseDate(data['created_at']),
+      updatedAt: parseDate(data['updated_at']),
     );
   }
 
@@ -323,6 +352,17 @@ class ApiService {
     final month = value.month.toString().padLeft(2, '0');
     final day = value.day.toString().padLeft(2, '0');
     return '$year-$month-$day';
+  }
+
+  static String? _readResponseMessage(http.Response resp) {
+    if (resp.body.isEmpty) return null;
+    final decoded = jsonDecode(resp.body);
+    if (decoded is! Map<String, dynamic>) return null;
+    final message = decoded['message'];
+    if (message is String && message.isNotEmpty) {
+      return message;
+    }
+    return null;
   }
 
   static void _throwIfFailed(http.Response resp) {

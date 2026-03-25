@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
-import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
-import 'package:simplicity_mobile/utils/error_popup.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
+import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 
 class Signup4Screen extends StatefulWidget {
   const Signup4Screen({super.key});
@@ -18,6 +18,12 @@ class _Signup4ScreenState extends State<Signup4Screen> {
   void initState() {
     super.initState();
     StatusBarHelper.showTransparentForDuration();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (context.read<SignupCubit>().state.phase != SignupPhase.completed) {
+        Navigator.of(context).maybePop();
+      }
+    });
   }
 
   @override
@@ -28,153 +34,127 @@ class _Signup4ScreenState extends State<Signup4Screen> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<SignupCubit, SignupState>(
-      listenWhen: (previous, current) => previous.status != current.status,
-      listener: (context, state) async {
-        if (!mounted) return;
-        if (state.status == SignupStatus.success) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Row(
-                children: const [
-                  Icon(Icons.check_circle, color: Colors.white),
-                  SizedBox(width: 8),
-                  Text(
-                    'Signed up & logged in successfully',
-                    style: TextStyle(color: Colors.white),
-                  ),
-                ],
-              ),
-              backgroundColor: const Color(0xFFDD0426),
-              duration: const Duration(seconds: 2),
-              behavior: SnackBarBehavior.floating,
-              shape:
-                  RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-          );
-          Navigator.of(context).pushAndRemoveUntil(
-            PageRouteBuilder(
-              pageBuilder: (context, animation, secondaryAnimation) =>
-                  const DashboardScreen(initialIndex: 0),
-              transitionsBuilder:
-                  (context, animation, secondaryAnimation, child) {
-                final curvedAnimation = CurvedAnimation(
-                  parent: animation,
-                  curve: Curves.easeInOut,
-                );
-                return FadeTransition(
-                  opacity: curvedAnimation,
-                  child: child,
-                );
-              },
-              transitionDuration: const Duration(milliseconds: 250),
-            ),
-            (route) => false,
-          );
-        } else if (state.status == SignupStatus.failure &&
-            state.message != null) {
-          await showErrorPopup(
-            context,
-            title: 'Sign up failed',
-            message: state.message!,
-          );
-        }
-      },
-      child: Scaffold(
-        body: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFF4B0000),
-                Color(0xFF000000),
-              ],
-              stops: [0.0, 0.8],
-            ),
+    final signupState = context.watch<SignupCubit>().state;
+    if (signupState.phase != SignupPhase.completed) {
+      return const Scaffold(
+        backgroundColor: Color(0xFF121213),
+        body: SizedBox.shrink(),
+      );
+    }
+    final email = signupState.data.email;
+
+    return Scaffold(
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF4B0000),
+              Color(0xFF000000),
+            ],
+            stops: [0.0, 0.82],
           ),
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 120),
-                  const Text(
-                    "YOU'RE ALL SET!",
-                    style: TextStyle(
-                      fontFamily: 'Barlow',
-                      fontSize: 28,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 110),
+                const Text(
+                  "YOU'RE ALL SET!",
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 30,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Your email has been verified and your Simplicity account is ready.',
+                  style: TextStyle(
+                    fontFamily: 'FS PF BeauSans Pro',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w400,
+                    height: 1.6,
+                    color: Colors.white70,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.12),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Your fitness journey starts now — stay consistent, stay strong, and let’s crush your goals together.',
-                    style: TextStyle(
-                      fontFamily: 'Barlow',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w400,
-                      color: Colors.white,
-                      height: 1.6,
-                    ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.check_circle,
+                        color: Color(0xFFDD0426),
+                        size: 18,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          email,
+                          style: const TextStyle(
+                            fontFamily: 'Barlow',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                ),
                 const Spacer(),
                 Center(
                   child: Assets.images.a4Signup4.image(
-                    width: 120,
-                    height: 120,
+                    width: 128,
+                    height: 128,
                     color: Colors.white,
                   ),
                 ),
                 const Spacer(),
-                  BlocBuilder<SignupCubit, SignupState>(
-                    buildWhen: (previous, current) =>
-                        previous.status != current.status,
-                    builder: (context, state) {
-                      final isSubmitting =
-                          state.status == SignupStatus.submitting;
-                      return GestureDetector(
-                        onTap: isSubmitting
-                            ? null
-                            : () => context.read<SignupCubit>().submitSignup(),
-                        child: Container(
-                          width: double.infinity,
-                          height: 50,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFDD0426),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Center(
-                            child: isSubmitting
-                                ? const SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text(
-                                    'Start Training',
-                                    style: TextStyle(
-                                      fontFamily: 'Barlow',
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w500,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                          ),
+                GestureDetector(
+                  onTap: () {
+                    Navigator.of(context).pushAndRemoveUntil(
+                      softFadeSlideRoute(const DashboardScreen(initialIndex: 0)),
+                      (route) => false,
+                    );
+                  },
+                  child: Container(
+                    width: double.infinity,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDD0426),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Center(
+                      child: Text(
+                        'Go to Dashboard',
+                        style: TextStyle(
+                          fontFamily: 'Barlow',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
                         ),
-                      );
-                    },
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 32),
-                ],
-              ),
+                ),
+                const SizedBox(height: 32),
+              ],
             ),
           ),
         ),

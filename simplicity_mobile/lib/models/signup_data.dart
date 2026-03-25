@@ -1,6 +1,7 @@
 class SignupData {
   final String email;
   final String password;
+  final String? googleSignupToken;
   final String? firstName;
   final String? lastName;
   final String? gender;
@@ -16,6 +17,7 @@ class SignupData {
   const SignupData({
     required this.email,
     required this.password,
+    this.googleSignupToken,
     this.firstName,
     this.lastName,
     this.gender,
@@ -37,6 +39,7 @@ class SignupData {
   SignupData copyWith({
     String? email,
     String? password,
+    String? googleSignupToken,
     String? firstName,
     String? lastName,
     String? gender,
@@ -52,6 +55,7 @@ class SignupData {
     return SignupData(
       email: email ?? this.email,
       password: password ?? this.password,
+      googleSignupToken: googleSignupToken ?? this.googleSignupToken,
       firstName: firstName ?? this.firstName,
       lastName: lastName ?? this.lastName,
       gender: gender ?? this.gender,
@@ -66,7 +70,7 @@ class SignupData {
     );
   }
 
-  Map<String, dynamic> toRegisterPayload() {
+  Map<String, dynamic> toSignupOtpPayload() {
     return {
       'first_name': firstName,
       'last_name': lastName,
@@ -77,7 +81,21 @@ class SignupData {
       'date_of_birth': dateOfBirth?.toUtc().toIso8601String(),
       'height_cm': heightCm,
       'weight_kg': weightKg,
-      'role': 'USER',
+      'goals': goals.map(_goalToApi).toList(),
+      'active_type': activeType,
+      'location': location ?? '',
+    };
+  }
+
+  Map<String, dynamic> toGoogleSignupPayload() {
+    return {
+      'signup_token': googleSignupToken,
+      'first_name': firstName,
+      'last_name': lastName,
+      'gender': gender,
+      'date_of_birth': dateOfBirth?.toUtc().toIso8601String(),
+      'height_cm': heightCm,
+      'weight_kg': weightKg,
       'goals': goals.map(_goalToApi).toList(),
       'active_type': activeType,
       'location': location ?? '',

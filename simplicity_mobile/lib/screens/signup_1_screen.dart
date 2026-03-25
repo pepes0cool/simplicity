@@ -116,7 +116,7 @@ class _Signup1ScreenState extends State<Signup1Screen> {
           child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
         ),
         const Spacer(),
-        const SignupProgressBar(progress: 1 / 3),
+        const SignupProgressBar(progress: 1 / 4),
         const Spacer(),
         const SizedBox(width: 22),
       ],
@@ -189,8 +189,6 @@ class _Signup1ScreenState extends State<Signup1Screen> {
       },
     );
   }
-
-  Widget _buildProgressIndicator() => const SizedBox.shrink();
 
   Widget _buildEmailField() {
     return BlocBuilder<SignupCubit, SignupState>(
@@ -311,7 +309,7 @@ class _Signup1ScreenState extends State<Signup1Screen> {
           borderRadius: BorderRadius.circular(12),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFFDD0426).withOpacity(0.35),
+              color: const Color(0xFFDD0426).withValues(alpha: 0.35),
               blurRadius: 12,
               offset: const Offset(0, 6),
             ),

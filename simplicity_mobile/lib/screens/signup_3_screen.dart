@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
-import 'package:simplicity_mobile/utils/status_bar_helper.dart';
-import 'package:simplicity_mobile/screens/signup_4_screen.dart';
-import 'package:simplicity_mobile/widgets/signup_progress_bar.dart';
+import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
+import 'package:simplicity_mobile/screens/dashboard_screen.dart';
+import 'package:simplicity_mobile/screens/otp_verification_screen.dart';
+import 'package:simplicity_mobile/utils/error_popup.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
+import 'package:simplicity_mobile/utils/status_bar_helper.dart';
+import 'package:simplicity_mobile/widgets/signup_progress_bar.dart';
 
 class Signup3Screen extends StatefulWidget {
   const Signup3Screen({super.key});
@@ -73,48 +75,96 @@ class _Signup3ScreenState extends State<Signup3Screen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(color: Color(0xFF121213)),
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: IntrinsicHeight(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _buildTopRow(context),
-                        const SizedBox(height: 28),
-                        _buildHeaderSection(),
-                        const SizedBox(height: 20),
-                        ...List.generate(
-                          _levels.length,
-                          (index) => Padding(
-                            padding:
-                                EdgeInsets.only(bottom: index == _levels.length - 1 ? 0 : 12),
-                            child: _buildActivityTile(
-                              level: _levels[index],
-                              isSelected: _selectedIndex == index,
-                              onTap: () => setState(() => _selectedIndex = index),
+    return BlocListener<SignupCubit, SignupState>(
+      listenWhen: (previous, current) =>
+          previous.requestOtpStatus != current.requestOtpStatus ||
+          previous.googleSignupStatus != current.googleSignupStatus,
+      listener: (context, state) async {
+        if (!mounted) return;
+
+        if (state.requestOtpStatus == SignupRequestOtpStatus.success) {
+          Navigator.of(context).push(
+            softFadeSlideRoute(
+              BlocProvider.value(
+                value: context.read<SignupCubit>(),
+                child: const OtpVerificationScreen(),
+              ),
+            ),
+          );
+          return;
+        }
+
+        if (state.googleSignupStatus == SignupGoogleStatus.success) {
+          Navigator.of(context).pushAndRemoveUntil(
+            softFadeSlideRoute(const DashboardScreen(initialIndex: 0)),
+            (route) => false,
+          );
+          return;
+        }
+
+        if (state.requestOtpStatus == SignupRequestOtpStatus.failure &&
+            state.message != null) {
+          await showErrorPopup(
+            context,
+            title: 'Could not send code',
+            message: state.message!,
+          );
+          return;
+        }
+
+        if (state.googleSignupStatus == SignupGoogleStatus.failure &&
+            state.message != null) {
+          await showErrorPopup(
+            context,
+            title: 'Google sign-up failed',
+            message: state.message!,
+          );
+        }
+      },
+      child: Scaffold(
+        body: Container(
+          width: double.infinity,
+          height: double.infinity,
+          decoration: const BoxDecoration(color: Color(0xFF121213)),
+          child: SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                    child: IntrinsicHeight(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _buildTopRow(context),
+                          const SizedBox(height: 28),
+                          _buildHeaderSection(),
+                          const SizedBox(height: 20),
+                          ...List.generate(
+                            _levels.length,
+                            (index) => Padding(
+                              padding: EdgeInsets.only(
+                                bottom: index == _levels.length - 1 ? 0 : 12,
+                              ),
+                              child: _buildActivityTile(
+                                level: _levels[index],
+                                isSelected: _selectedIndex == index,
+                                onTap: () => setState(() => _selectedIndex = index),
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 32),
-                        _buildActionButtons(),
-                        const SizedBox(height: 20),
-                      ],
+                          const SizedBox(height: 32),
+                          _buildActionButtons(),
+                          const SizedBox(height: 20),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -139,8 +189,6 @@ class _Signup3ScreenState extends State<Signup3Screen> {
     );
   }
 
-  Widget _buildProgressIndicator() => const SizedBox.shrink();
-
   Widget _buildTopRow(BuildContext context) {
     return Row(
       children: [
@@ -149,7 +197,10 @@ class _Signup3ScreenState extends State<Signup3Screen> {
           child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
         ),
         const Spacer(),
-        const SignupProgressBar(progress: 1),
+        SignupProgressBar(
+          progress:
+              context.read<SignupCubit>().state.isGoogleFlow ? 1.0 : 3 / 4,
+        ),
         const Spacer(),
         const SizedBox(width: 22),
       ],
@@ -182,13 +233,9 @@ class _Signup3ScreenState extends State<Signup3Screen> {
         ),
         child: Row(
           children: [
-            Container(
+            SizedBox(
               height: 48,
               width: 48,
-              decoration: BoxDecoration(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-              ),
               child: Center(
                 child: level.asset.svg(
                   width: 40,
@@ -234,52 +281,68 @@ class _Signup3ScreenState extends State<Signup3Screen> {
   }
 
   Widget _buildActionButtons() {
-    return GestureDetector(
-      onTap: _handleNext,
-      child: Container(
-        height: 52,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [
-              Color(0xFFFF3366),
-              Color(0xFFDD0426),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFFDD0426).withOpacity(0.35),
-              blurRadius: 12,
-              offset: const Offset(0, 6),
+    return BlocBuilder<SignupCubit, SignupState>(
+      buildWhen: (previous, current) =>
+          previous.requestOtpStatus != current.requestOtpStatus ||
+          previous.googleSignupStatus != current.googleSignupStatus ||
+          previous.mode != current.mode,
+      builder: (context, state) {
+        final isLoading = state.isRequestingOtp || state.isCompletingGoogleSignup;
+
+        return GestureDetector(
+          onTap: isLoading ? null : _handleNext,
+          child: Container(
+            height: 52,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [
+                  Color(0xFFFF3366),
+                  Color(0xFFDD0426),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFFDD0426).withValues(alpha: 0.35),
+                  blurRadius: 12,
+                  offset: const Offset(0, 6),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: const Center(
-          child: Text(
-            'Next',
-            style: TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
+            child: Center(
+              child: isLoading
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(
+                      state.isGoogleFlow ? 'Complete sign up' : 'Continue',
+                      style: const TextStyle(
+                        fontFamily: 'Barlow',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
   void _handleNext() {
     final cubit = context.read<SignupCubit>();
     cubit.setActiveType(activeTypeFromIndex(_selectedIndex));
-    Navigator.of(context).push(
-      softFadeSlideRoute(
-        BlocProvider.value(
-          value: cubit,
-          child: const Signup4Screen(),
-        ),
-      ),
-    );
+    if (cubit.state.isGoogleFlow) {
+      cubit.completeGoogleSignup();
+      return;
+    }
+    cubit.requestSignupOtp();
   }
 
   int _indexFromActiveType(String? activeType) {
@@ -311,7 +374,6 @@ class _ActivityLevel {
   });
 }
 
-// Typography helpers to match spec:
 const TextStyle _bigTitleStyle = TextStyle(
   fontFamily: 'Barlow',
   fontWeight: FontWeight.w900,

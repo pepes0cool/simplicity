@@ -1,10 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/bloc/signin/signin_cubit.dart';
+import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
+import 'package:simplicity_mobile/gen/assets.gen.dart';
+import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
+import 'package:simplicity_mobile/screens/signup_screen.dart';
+import 'package:simplicity_mobile/screens/signup_2_screen.dart';
+import 'package:simplicity_mobile/services/ai_personalization_service.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/google_auth_service.dart';
 import 'package:simplicity_mobile/utils/error_popup.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/widgets/animated_input_field.dart';
 
@@ -19,6 +27,7 @@ class _SigninScreenState extends State<SigninScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   bool _isPasswordVisible = false;
+  bool _isGoogleLoading = false;
 
   static const TextStyle _heroTitle = TextStyle(
     fontFamily: 'Barlow',
@@ -47,6 +56,55 @@ class _SigninScreenState extends State<SigninScreen> {
     _passwordController.dispose();
     StatusBarHelper.show();
     super.dispose();
+  }
+
+  Future<void> _handleGoogleAuth() async {
+    if (_isGoogleLoading) return;
+    setState(() => _isGoogleLoading = true);
+    final result = await GoogleAuthService.authenticate();
+    if (!mounted) return;
+
+    switch (result) {
+      case GoogleAuthExistingUserResult():
+        ApiService.setAuthToken(result.token);
+        SignupData? profile;
+        try {
+          profile = await ApiService.fetchUserProfile();
+        } catch (_) {
+          profile = null;
+        }
+        if (!mounted) return;
+        if (profile != null) {
+          AiPersonalizationService.hydrateFromSignup(profile);
+        }
+        setState(() => _isGoogleLoading = false);
+        Navigator.of(context).pushAndRemoveUntil(
+          softFadeSlideRoute(const DashboardScreen(initialIndex: 0)),
+          (route) => false,
+        );
+      case GoogleAuthNewUserResult():
+        setState(() => _isGoogleLoading = false);
+        Navigator.of(context).push(
+          softFadeSlideRoute(
+            BlocProvider(
+              create: (_) => SignupCubit.google(
+                signupToken: result.signupToken,
+                email: result.email,
+                firstName: result.firstName,
+                lastName: result.lastName,
+              ),
+              child: const Signup2Screen(),
+            ),
+          ),
+        );
+      case GoogleAuthErrorResult():
+        setState(() => _isGoogleLoading = false);
+        await showErrorPopup(
+          context,
+          title: 'Google authentication failed',
+          message: result.message,
+        );
+    }
   }
 
   @override
@@ -197,64 +255,89 @@ class _SigninScreenState extends State<SigninScreen> {
   }
 
   Widget _buildPrimaryAction(BuildContext blocContext) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        IntrinsicWidth(
-          child: GestureDetector(
-            onTap: () {
-              blocContext.read<SigninCubit>().signIn(
-                    _emailController.text.trim(),
-                    _passwordController.text.trim(),
-                  );
-            },
-            child: Container(
-              height: 48,
-              constraints: const BoxConstraints(minWidth: 140, maxWidth: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 28),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [
-                    Color(0xFFFF3366),
-                    Color(0xFFDD0426),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Center(
-                child: Text(
-                  'Sign in',
-                  style: TextStyle(
-                    fontFamily: 'Barlow',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
+    return BlocBuilder<SigninCubit, SigninState>(
+      buildWhen: (previous, current) => previous.status != current.status,
+      builder: (context, state) {
+        final isLoading = state.status == SigninStatus.loading;
+        final isDisabled = isLoading || _isGoogleLoading;
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            IntrinsicWidth(
+              child: GestureDetector(
+                onTap: isDisabled
+                    ? null
+                    : () {
+                        blocContext.read<SigninCubit>().signIn(
+                              _emailController.text.trim(),
+                              _passwordController.text.trim(),
+                            );
+                      },
+                child: Opacity(
+                  opacity: isDisabled ? 0.7 : 1,
+                  child: Container(
+                    height: 48,
+                    constraints: const BoxConstraints(minWidth: 140, maxWidth: 180),
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [
+                          Color(0xFFFF3366),
+                          Color(0xFFDD0426),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Center(
+                      child: isLoading
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text(
+                              'Sign in',
+                              style: TextStyle(
+                                fontFamily: 'Barlow',
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: GestureDetector(
-              onTap: () {},
-              child: const Text(
-                'Forgot password?',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'Barlow',
-                  fontSize: 14,
-                  color: Colors.white,
-                  decoration: TextDecoration.underline,
+            const SizedBox(width: 16),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: GestureDetector(
+                  onTap: isDisabled ? null : () {},
+                  child: Opacity(
+                    opacity: isDisabled ? 0.5 : 1,
+                    child: const Text(
+                      'Forgot password?',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Barlow',
+                        fontSize: 14,
+                        color: Colors.white,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 
@@ -275,42 +358,61 @@ class _SigninScreenState extends State<SigninScreen> {
   }
 
   Widget _buildSocialButtons() {
-    return Row(
-      children: [
-        Expanded(
-          child: _SocialButton(
-            asset: const AssetGenImage('assets/images/google.png'),
-            label: 'Google',
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: _SocialButton(
-            asset: const AssetGenImage('assets/images/apple.png'),
-            label: 'Apple',
-          ),
-        ),
-      ],
+    return BlocBuilder<SigninCubit, SigninState>(
+      buildWhen: (previous, current) => previous.status != current.status,
+      builder: (context, state) {
+        final isSigninLoading = state.status == SigninStatus.loading;
+
+        return Row(
+          children: [
+            Expanded(
+              child: _SocialButton(
+                asset: const AssetGenImage('assets/images/google.png'),
+                label: 'Google',
+                onTap:
+                    (_isGoogleLoading || isSigninLoading) ? null : _handleGoogleAuth,
+                isLoading: _isGoogleLoading,
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: _SocialButton(
+                asset: const AssetGenImage('assets/images/apple.png'),
+                label: 'Apple',
+                onTap: isSigninLoading || _isGoogleLoading ? null : () {},
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
   Widget _buildSignUpPrompt() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: const [
-        Text(
-          "Don't have account?",
-          style: TextStyle(color: Color(0xFFA5A5A5)),
-        ),
-        SizedBox(width: 8),
-        Text(
-          'Sign up',
-          style: TextStyle(
-            color: Color(0xFFDD0426),
-            decoration: TextDecoration.underline,
+    return GestureDetector(
+      onTap: () {
+        if (_isGoogleLoading) return;
+        Navigator.of(context).pushReplacement(
+          softFadeSlideRoute(const SignupScreen()),
+        );
+      },
+      child: const Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            "Don't have an account?",
+            style: TextStyle(color: Color(0xFFA5A5A5)),
           ),
-        ),
-      ],
+          SizedBox(width: 8),
+          Text(
+            'Sign up',
+            style: TextStyle(
+              color: Color(0xFFDD0426),
+              decoration: TextDecoration.underline,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -325,9 +427,7 @@ class _SigninScreenState extends State<SigninScreen> {
     if (state.status == SigninStatus.success) {
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(
-          builder: (_) => const DashboardScreen(initialIndex: 0),
-        ),
+        softFadeSlideRoute(const DashboardScreen(initialIndex: 0)),
         (_) => false,
       );
     }
@@ -337,34 +437,52 @@ class _SigninScreenState extends State<SigninScreen> {
 class _SocialButton extends StatelessWidget {
   final AssetGenImage asset;
   final String label;
+  final VoidCallback? onTap;
+  final bool isLoading;
 
   const _SocialButton({
     required this.asset,
     required this.label,
+    this.onTap,
+    this.isLoading = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 48,
-      decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xFF454C53)),
-        borderRadius: BorderRadius.circular(6),
-      ),
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 48,
+        decoration: BoxDecoration(
+          border: Border.all(color: const Color(0xFF454C53)),
+          borderRadius: BorderRadius.circular(6),
+        ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            asset.image(
-              width: 24,
-              height: 24,
-              fit: BoxFit.contain,
-            ),
-            const SizedBox(width: 10),
-            Text(
-              label,
-            style: const TextStyle(color: Colors.white),
-          ),
-        ],
+            if (isLoading)
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            else ...[
+              asset.image(
+                width: 24,
+                height: 24,
+                fit: BoxFit.contain,
+              ),
+              const SizedBox(width: 10),
+              Text(
+                label,
+                style: const TextStyle(color: Colors.white),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

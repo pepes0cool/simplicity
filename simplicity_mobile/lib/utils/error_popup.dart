@@ -17,7 +17,7 @@ Future<void> showErrorPopup(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Error',
-    barrierColor: Colors.black.withOpacity(0.55),
+    barrierColor: Colors.black.withValues(alpha: 0.55),
     transitionDuration: const Duration(milliseconds: 240),
     pageBuilder: (context, animation, secondaryAnimation) {
       return const SizedBox.shrink();
@@ -53,7 +53,7 @@ Future<void> showErrorPopup(
                         borderRadius: BorderRadius.circular(22),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.38),
+                            color: Colors.black.withValues(alpha: 0.38),
                             blurRadius: 26,
                             offset: const Offset(0, 18),
                           ),
@@ -91,12 +91,12 @@ Future<void> showErrorPopup(
                                         color: buttonSurface,
                                         shape: BoxShape.circle,
                                         border: Border.all(
-                                          color: Colors.white.withOpacity(0.06),
+                                          color: Colors.white.withValues(alpha: 0.06),
                                         ),
                                         boxShadow: [
                                           BoxShadow(
                                             color:
-                                                Colors.black.withOpacity(0.32),
+                                                Colors.black.withValues(alpha: 0.32),
                                             blurRadius: 18,
                                             offset: const Offset(0, 8),
                                           ),
@@ -149,7 +149,7 @@ Future<void> showErrorPopup(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w500,
                                     height: 1.6,
-                                    color: Colors.white.withOpacity(0.82),
+                                    color: Colors.white.withValues(alpha: 0.82),
                                     decoration: TextDecoration.none,
                                   ),
                                 ),
@@ -246,6 +246,16 @@ String friendlyErrorMessage(Object error) {
           lower.contains('used') ||
           lower.contains('taken'))) {
     return 'This email is already registered. Sign in instead or use another address.';
+  }
+
+  if ((lower.contains('otp') || lower.contains('verification code')) &&
+      lower.contains('expired')) {
+    return 'Your verification code expired. Request a new one and try again.';
+  }
+
+  if ((lower.contains('otp') || lower.contains('verification code')) &&
+      (lower.contains('invalid') || lower.contains('wrong'))) {
+    return 'The verification code is invalid. Please try again.';
   }
 
   if (lower.contains('401') || lower.contains('unauthor') || lower.contains('expired')) {

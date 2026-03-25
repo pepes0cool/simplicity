@@ -1,12 +1,23 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
-import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/google_auth_service.dart';
 import 'package:simplicity_mobile/utils/error_popup.dart';
 
-enum SignupStatus { idle, submitting, success, failure }
-
 const _unset = Object();
+
+enum SignupPhase { collectingDetails, awaitingOtp, completed }
+
+enum SignupMode { manual, google }
+
+enum SignupRequestOtpStatus { initial, inProgress, success, failure }
+
+enum SignupVerifyOtpStatus { initial, inProgress, success, failure }
+
+enum SignupResendOtpStatus { initial, inProgress, success, failure }
+
+enum SignupGoogleStatus { initial, inProgress, success, failure }
 
 class PasswordCriteria {
   final bool hasMinLength;
@@ -40,13 +51,19 @@ class PasswordCriteria {
 
 class SignupState {
   final SignupData data;
-  final SignupStatus status;
+  final SignupPhase phase;
+  final SignupMode mode;
+  final SignupRequestOtpStatus requestOtpStatus;
+  final SignupVerifyOtpStatus verifyOtpStatus;
+  final SignupResendOtpStatus resendOtpStatus;
+  final SignupGoogleStatus googleSignupStatus;
   final String? message;
   final String? firstNameError;
   final String? lastNameError;
   final String? emailError;
   final String? passwordError;
   final String? confirmError;
+  final String? otpError;
   final String? genderError;
   final String? birthdayError;
   final String? weightError;
@@ -56,13 +73,19 @@ class SignupState {
 
   const SignupState({
     required this.data,
-    this.status = SignupStatus.idle,
+    this.phase = SignupPhase.collectingDetails,
+    this.mode = SignupMode.manual,
+    this.requestOtpStatus = SignupRequestOtpStatus.initial,
+    this.verifyOtpStatus = SignupVerifyOtpStatus.initial,
+    this.resendOtpStatus = SignupResendOtpStatus.initial,
+    this.googleSignupStatus = SignupGoogleStatus.initial,
     this.message,
     this.firstNameError,
     this.lastNameError,
     this.emailError,
     this.passwordError,
     this.confirmError,
+    this.otpError,
     this.genderError,
     this.birthdayError,
     this.weightError,
@@ -73,15 +96,41 @@ class SignupState {
 
   factory SignupState.initial() => SignupState(data: SignupData.initial());
 
+  bool get isRequestingOtp =>
+      requestOtpStatus == SignupRequestOtpStatus.inProgress;
+
+  bool get isVerifyingOtp =>
+      verifyOtpStatus == SignupVerifyOtpStatus.inProgress;
+
+  bool get isResendingOtp =>
+      resendOtpStatus == SignupResendOtpStatus.inProgress;
+
+  bool get isCompletingGoogleSignup =>
+      googleSignupStatus == SignupGoogleStatus.inProgress;
+
+  bool get isGoogleFlow => mode == SignupMode.google;
+
+  bool get isBusy =>
+      isRequestingOtp ||
+      isVerifyingOtp ||
+      isResendingOtp ||
+      isCompletingGoogleSignup;
+
   SignupState copyWith({
     SignupData? data,
-    SignupStatus? status,
+    SignupPhase? phase,
+    SignupMode? mode,
+    SignupRequestOtpStatus? requestOtpStatus,
+    SignupVerifyOtpStatus? verifyOtpStatus,
+    SignupResendOtpStatus? resendOtpStatus,
+    SignupGoogleStatus? googleSignupStatus,
     String? message,
     Object? firstNameError = _unset,
     Object? lastNameError = _unset,
     Object? emailError = _unset,
     Object? passwordError = _unset,
     Object? confirmError = _unset,
+    Object? otpError = _unset,
     Object? genderError = _unset,
     Object? birthdayError = _unset,
     Object? weightError = _unset,
@@ -92,22 +141,33 @@ class SignupState {
   }) {
     return SignupState(
       data: data ?? this.data,
-      status: status ?? this.status,
+      phase: phase ?? this.phase,
+      mode: mode ?? this.mode,
+      requestOtpStatus: requestOtpStatus ?? this.requestOtpStatus,
+      verifyOtpStatus: verifyOtpStatus ?? this.verifyOtpStatus,
+      resendOtpStatus: resendOtpStatus ?? this.resendOtpStatus,
+      googleSignupStatus: googleSignupStatus ?? this.googleSignupStatus,
       message: clearMessage ? null : (message ?? this.message),
-      firstNameError:
-          identical(firstNameError, _unset) ? this.firstNameError : firstNameError as String?,
-      lastNameError:
-          identical(lastNameError, _unset) ? this.lastNameError : lastNameError as String?,
+      firstNameError: identical(firstNameError, _unset)
+          ? this.firstNameError
+          : firstNameError as String?,
+      lastNameError: identical(lastNameError, _unset)
+          ? this.lastNameError
+          : lastNameError as String?,
       emailError:
           identical(emailError, _unset) ? this.emailError : emailError as String?,
-      passwordError:
-          identical(passwordError, _unset) ? this.passwordError : passwordError as String?,
-      confirmError:
-          identical(confirmError, _unset) ? this.confirmError : confirmError as String?,
+      passwordError: identical(passwordError, _unset)
+          ? this.passwordError
+          : passwordError as String?,
+      confirmError: identical(confirmError, _unset)
+          ? this.confirmError
+          : confirmError as String?,
+      otpError: identical(otpError, _unset) ? this.otpError : otpError as String?,
       genderError:
           identical(genderError, _unset) ? this.genderError : genderError as String?,
-      birthdayError:
-          identical(birthdayError, _unset) ? this.birthdayError : birthdayError as String?,
+      birthdayError: identical(birthdayError, _unset)
+          ? this.birthdayError
+          : birthdayError as String?,
       weightError:
           identical(weightError, _unset) ? this.weightError : weightError as String?,
       heightError:
@@ -121,6 +181,23 @@ class SignupState {
 class SignupCubit extends Cubit<SignupState> {
   SignupCubit() : super(SignupState.initial());
 
+  SignupCubit.google({
+    required String signupToken,
+    required String email,
+    String? firstName,
+    String? lastName,
+  }) : super(
+          SignupState.initial().copyWith(
+            mode: SignupMode.google,
+            data: SignupData.initial().copyWith(
+              email: email,
+              googleSignupToken: signupToken,
+              firstName: firstName,
+              lastName: lastName,
+            ),
+          ),
+        );
+
   static const int minPasswordLength = 8;
   final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
   final RegExp _nameRegex = RegExp(r'^[A-Za-z]+$');
@@ -130,10 +207,9 @@ class SignupCubit extends Cubit<SignupState> {
 
   void onEmailChanged(String email) {
     emit(
-      state.copyWith(
-        data: state.data.copyWith(email: email.trim()),
+      _withEditedSignupData(
+        state.data.copyWith(email: email.trim()),
         emailError: null,
-        clearMessage: true,
       ),
     );
   }
@@ -141,12 +217,11 @@ class SignupCubit extends Cubit<SignupState> {
   void onPasswordChanged(String password) {
     final criteria = _evaluatePassword(password);
     emit(
-      state.copyWith(
-        data: state.data.copyWith(password: password),
+      _withEditedSignupData(
+        state.data.copyWith(password: password),
         passwordCriteria: criteria,
         passwordError: null,
         confirmError: null,
-        clearMessage: true,
       ),
     );
   }
@@ -159,6 +234,16 @@ class SignupCubit extends Cubit<SignupState> {
     emit(state.copyWith(passwordError: null, clearMessage: true));
   }
 
+  void clearOtpError() {
+    emit(
+      state.copyWith(
+        verifyOtpStatus: SignupVerifyOtpStatus.initial,
+        otpError: null,
+        clearMessage: true,
+      ),
+    );
+  }
+
   void clearAccountErrors() {
     emit(
       state.copyWith(
@@ -167,6 +252,7 @@ class SignupCubit extends Cubit<SignupState> {
         emailError: null,
         passwordError: null,
         confirmError: null,
+        otpError: null,
         clearMessage: true,
       ),
     );
@@ -235,8 +321,8 @@ class SignupCubit extends Cubit<SignupState> {
     ].any((e) => e != null);
 
     emit(
-      state.copyWith(
-        data: state.data.copyWith(
+      _withEditedSignupData(
+        state.data.copyWith(
           firstName: trimmedFirst,
           lastName: trimmedLast,
           email: trimmedEmail,
@@ -247,8 +333,8 @@ class SignupCubit extends Cubit<SignupState> {
         emailError: emailError,
         passwordError: passwordError,
         confirmError: confirmError,
+        otpError: null,
         passwordCriteria: criteria,
-        clearMessage: true,
       ),
     );
 
@@ -308,8 +394,8 @@ class SignupCubit extends Cubit<SignupState> {
     ].any((e) => e != null);
 
     emit(
-      state.copyWith(
-        data: state.data.copyWith(
+      _withEditedSignupData(
+        state.data.copyWith(
           firstName: trimmedFirst,
           lastName: trimmedLast,
           gender: gender,
@@ -326,7 +412,6 @@ class SignupCubit extends Cubit<SignupState> {
         weightError: weightError,
         heightError: heightError,
         goalError: goalError,
-        clearMessage: true,
       ),
     );
 
@@ -335,34 +420,45 @@ class SignupCubit extends Cubit<SignupState> {
 
   void setActiveType(String activeType) {
     emit(
-      state.copyWith(
-        data: state.data.copyWith(activeType: activeType),
-        clearMessage: true,
+      _withEditedSignupData(
+        state.data.copyWith(activeType: activeType),
       ),
     );
   }
 
-  Future<void> submitSignup() async {
+  Future<void> requestSignupOtp() async {
+    if (state.isGoogleFlow) return;
+    if (state.isBusy) return;
+
     emit(
       state.copyWith(
-        status: SignupStatus.submitting,
+        requestOtpStatus: SignupRequestOtpStatus.inProgress,
+        verifyOtpStatus: SignupVerifyOtpStatus.initial,
+        resendOtpStatus: SignupResendOtpStatus.initial,
+        emailError: null,
+        otpError: null,
         clearMessage: true,
       ),
     );
 
     try {
-      await ApiService.register(state.data);
-      // Hydrate AI profile from signup details (height/weight/goal/activity).
-      AiPersonalizationService.hydrateFromSignup(state.data);
-      await ApiService.login(
-        email: state.data.email,
-        password: state.data.password,
+      final message = await ApiService.requestSignupOtp(state.data);
+      emit(
+        state.copyWith(
+          phase: SignupPhase.awaitingOtp,
+          requestOtpStatus: SignupRequestOtpStatus.success,
+          verifyOtpStatus: SignupVerifyOtpStatus.initial,
+          resendOtpStatus: SignupResendOtpStatus.initial,
+          otpError: null,
+          message:
+              message ?? 'OTP sent to your email. Please verify to continue.',
+        ),
       );
-      emit(state.copyWith(status: SignupStatus.success));
     } on ApiException catch (error) {
       emit(
         state.copyWith(
-          status: SignupStatus.failure,
+          phase: SignupPhase.collectingDetails,
+          requestOtpStatus: SignupRequestOtpStatus.failure,
           emailError: _maybeEmailExistsError(error),
           message: friendlyErrorMessage(error),
         ),
@@ -370,7 +466,235 @@ class SignupCubit extends Cubit<SignupState> {
     } catch (error) {
       emit(
         state.copyWith(
-          status: SignupStatus.failure,
+          phase: SignupPhase.collectingDetails,
+          requestOtpStatus: SignupRequestOtpStatus.failure,
+          message: friendlyErrorMessage(error),
+        ),
+      );
+    }
+  }
+
+  Future<void> resendSignupOtp() async {
+    if (state.isGoogleFlow) return;
+    if (state.phase != SignupPhase.awaitingOtp) {
+      await requestSignupOtp();
+      return;
+    }
+    if (state.isBusy) return;
+
+    emit(
+      state.copyWith(
+        resendOtpStatus: SignupResendOtpStatus.inProgress,
+        otpError: null,
+        clearMessage: true,
+      ),
+    );
+
+    try {
+      final message = await ApiService.requestSignupOtp(state.data);
+      emit(
+        state.copyWith(
+          phase: SignupPhase.awaitingOtp,
+          requestOtpStatus: SignupRequestOtpStatus.success,
+          resendOtpStatus: SignupResendOtpStatus.success,
+          verifyOtpStatus: SignupVerifyOtpStatus.initial,
+          otpError: null,
+          message:
+              message ?? 'A new verification code has been sent to your email.',
+        ),
+      );
+    } on ApiException catch (error) {
+      emit(
+        state.copyWith(
+          resendOtpStatus: SignupResendOtpStatus.failure,
+          emailError: _maybeEmailExistsError(error),
+          message: friendlyErrorMessage(error),
+        ),
+      );
+    } catch (error) {
+      emit(
+        state.copyWith(
+          resendOtpStatus: SignupResendOtpStatus.failure,
+          message: friendlyErrorMessage(error),
+        ),
+      );
+    }
+  }
+
+  Future<void> verifySignupOtp(String otp) async {
+    if (state.isGoogleFlow) return;
+    final trimmedOtp = otp.trim();
+    if (state.phase != SignupPhase.awaitingOtp) {
+      emit(
+        state.copyWith(
+          verifyOtpStatus: SignupVerifyOtpStatus.failure,
+          otpError: 'Request a verification code first.',
+          message: 'Request a verification code before verifying your email.',
+        ),
+      );
+      return;
+    }
+
+    if (trimmedOtp.length != 6) {
+      emit(
+        state.copyWith(
+          verifyOtpStatus: SignupVerifyOtpStatus.failure,
+          otpError: 'Enter the 6-digit verification code.',
+          clearMessage: true,
+        ),
+      );
+      return;
+    }
+
+    if (state.isBusy) return;
+
+    emit(
+      state.copyWith(
+        verifyOtpStatus: SignupVerifyOtpStatus.inProgress,
+        otpError: null,
+        clearMessage: true,
+      ),
+    );
+
+    try {
+      final message = await ApiService.verifySignupOtp(
+        email: state.data.email,
+        otp: trimmedOtp,
+      );
+
+      try {
+        await ApiService.login(
+          email: state.data.email,
+          password: state.data.password,
+        );
+        final profile = await ApiService.fetchUserProfile();
+        if (profile != null) {
+          AiPersonalizationService.hydrateFromSignup(profile);
+        } else {
+          AiPersonalizationService.hydrateFromSignup(state.data);
+        }
+      } on ApiException catch (_) {
+        emit(
+          state.copyWith(
+            phase: SignupPhase.awaitingOtp,
+            verifyOtpStatus: SignupVerifyOtpStatus.failure,
+            otpError: null,
+            message:
+                'Your email was verified, but automatic sign-in failed. Please sign in manually.',
+          ),
+        );
+        return;
+      } catch (_) {
+        emit(
+          state.copyWith(
+            phase: SignupPhase.awaitingOtp,
+            verifyOtpStatus: SignupVerifyOtpStatus.failure,
+            otpError: null,
+            message:
+                'Your email was verified, but automatic sign-in failed. Please sign in manually.',
+          ),
+        );
+        return;
+      }
+
+      emit(
+        state.copyWith(
+          phase: SignupPhase.completed,
+          verifyOtpStatus: SignupVerifyOtpStatus.success,
+          message:
+              message ??
+              'Your email has been verified and you have been signed in successfully.',
+        ),
+      );
+    } on ApiException catch (error) {
+      emit(
+        state.copyWith(
+          phase: SignupPhase.awaitingOtp,
+          verifyOtpStatus: SignupVerifyOtpStatus.failure,
+          otpError: _maybeOtpError(error),
+          message: _otpMessage(error) ?? friendlyErrorMessage(error),
+        ),
+      );
+    } catch (error) {
+      emit(
+        state.copyWith(
+          phase: SignupPhase.awaitingOtp,
+          verifyOtpStatus: SignupVerifyOtpStatus.failure,
+          message: friendlyErrorMessage(error),
+        ),
+      );
+    }
+  }
+
+  Future<void> completeGoogleSignup() async {
+    if (!state.isGoogleFlow) return;
+    if (state.isBusy) return;
+
+    final signupToken = state.data.googleSignupToken;
+    if (signupToken == null || signupToken.isEmpty) {
+      emit(
+        state.copyWith(
+          googleSignupStatus: SignupGoogleStatus.failure,
+          message:
+              'Google sign-up is missing the signup token. Start Google sign-in again.',
+        ),
+      );
+      return;
+    }
+
+    emit(
+      state.copyWith(
+        googleSignupStatus: SignupGoogleStatus.inProgress,
+        clearMessage: true,
+      ),
+    );
+
+    try {
+      await ApiService.completeGoogleSignup(state.data);
+      final authResult = await GoogleAuthService.authenticate();
+      switch (authResult) {
+        case GoogleAuthExistingUserResult():
+          ApiService.setAuthToken(authResult.token);
+          final profile = await ApiService.fetchUserProfile();
+          if (profile != null) {
+            AiPersonalizationService.hydrateFromSignup(profile);
+          } else {
+            AiPersonalizationService.hydrateFromSignup(state.data);
+          }
+          emit(
+            state.copyWith(
+              phase: SignupPhase.completed,
+              googleSignupStatus: SignupGoogleStatus.success,
+              message: 'Signed in with Google successfully.',
+            ),
+          );
+        case GoogleAuthNewUserResult():
+          emit(
+            state.copyWith(
+              googleSignupStatus: SignupGoogleStatus.failure,
+              message:
+                  'Google sign-in completed, but the backend still returned a signup payload instead of tokens.',
+            ),
+          );
+        case GoogleAuthErrorResult():
+          emit(
+            state.copyWith(
+              googleSignupStatus: SignupGoogleStatus.failure,
+              message: authResult.message,
+            ),
+          );
+      }
+    } on ApiException catch (error) {
+      emit(
+        state.copyWith(
+          googleSignupStatus: SignupGoogleStatus.failure,
+          message: friendlyErrorMessage(error),
+        ),
+      );
+    } catch (error) {
+      emit(
+        state.copyWith(
+          googleSignupStatus: SignupGoogleStatus.failure,
           message: friendlyErrorMessage(error),
         ),
       );
@@ -383,6 +707,44 @@ class SignupCubit extends Cubit<SignupState> {
       hasLetter: _letters.hasMatch(password),
       hasNumber: _numbers.hasMatch(password),
       hasSpecial: _special.hasMatch(password),
+    );
+  }
+
+  SignupState _withEditedSignupData(
+    SignupData data, {
+    Object? firstNameError = _unset,
+    Object? lastNameError = _unset,
+    Object? emailError = _unset,
+    Object? passwordError = _unset,
+    Object? confirmError = _unset,
+    Object? otpError = _unset,
+    Object? genderError = _unset,
+    Object? birthdayError = _unset,
+    Object? weightError = _unset,
+    Object? heightError = _unset,
+    Object? goalError = _unset,
+    PasswordCriteria? passwordCriteria,
+  }) {
+    return state.copyWith(
+      data: data,
+      phase: SignupPhase.collectingDetails,
+      requestOtpStatus: SignupRequestOtpStatus.initial,
+      verifyOtpStatus: SignupVerifyOtpStatus.initial,
+      resendOtpStatus: SignupResendOtpStatus.initial,
+      googleSignupStatus: SignupGoogleStatus.initial,
+      firstNameError: firstNameError,
+      lastNameError: lastNameError,
+      emailError: emailError,
+      passwordError: passwordError,
+      confirmError: confirmError,
+      otpError: otpError,
+      genderError: genderError,
+      birthdayError: birthdayError,
+      weightError: weightError,
+      heightError: heightError,
+      goalError: goalError,
+      passwordCriteria: passwordCriteria,
+      clearMessage: true,
     );
   }
 
@@ -408,6 +770,33 @@ class SignupCubit extends Cubit<SignupState> {
                 lower.contains('registered') ||
                 lower.contains('used')))) {
       return 'This email is already registered.';
+    }
+    return null;
+  }
+
+  String? _maybeOtpError(ApiException error) {
+    final lower = error.message.toLowerCase();
+    if (lower.contains('expired')) {
+      return 'This verification code has expired. Request a new code.';
+    }
+    if ((lower.contains('otp') || lower.contains('code')) &&
+        (lower.contains('invalid') || lower.contains('wrong'))) {
+      return 'The verification code is invalid.';
+    }
+    if (error.statusCode == 401) {
+      return 'The verification code is invalid.';
+    }
+    return null;
+  }
+
+  String? _otpMessage(ApiException error) {
+    final lower = error.message.toLowerCase();
+    if (lower.contains('expired')) {
+      return 'Your verification code has expired. Request a new one and try again.';
+    }
+    if ((lower.contains('otp') || lower.contains('code')) &&
+        (lower.contains('invalid') || lower.contains('wrong'))) {
+      return 'The verification code is not valid. Please try again.';
     }
     return null;
   }

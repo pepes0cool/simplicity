@@ -50,6 +50,8 @@ class SigninCubit extends Cubit<SigninState> {
   }
 
   Future<void> signIn(String email, String password) async {
+    if (state.status == SigninStatus.loading) return;
+
     // Basic validation
     final emailError = email.contains(' ')
         ? 'Email cannot contain spaces.'

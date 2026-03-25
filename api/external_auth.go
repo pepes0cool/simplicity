@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -17,6 +18,8 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )
+
+const googleOAuthClientURLCookie = "google_oauth_client_url"
 
 func (server *Server) googleConfig() *oauth2.Config {
 	return &oauth2.Config{
@@ -32,8 +35,40 @@ func (server *Server) googleConfig() *oauth2.Config {
 	}
 }
 
-func (server *Server) clientRedirectURL(path string, params map[string]string) string {
+func validateClientBaseURL(raw string) (string, error) {
+	if raw == "" {
+		return "", errors.New("client url is required")
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", err
+	}
+	if u.Scheme == "" {
+		return "", errors.New("client url must include a scheme")
+	}
+	if u.Host == "" {
+		return "", errors.New("client url must include a host")
+	}
+	u.Path = ""
+	u.RawPath = ""
+	u.RawQuery = ""
+	u.Fragment = ""
+	return u.String(), nil
+}
+
+func (server *Server) resolveClientBaseURL(c *gin.Context) (string, error) {
+	if requested := c.Query("client_url"); requested != "" {
+		return validateClientBaseURL(requested)
+	}
+
 	base := server.util.config.ClientURL
+	if base == "" {
+		return "", errors.New("client url is not configured")
+	}
+	return validateClientBaseURL(base)
+}
+
+func (server *Server) clientRedirectURL(base, path string, params map[string]string) string {
 	u, _ := url.Parse(base)
 	u.Path = path
 	frag := url.Values{}
@@ -46,10 +81,28 @@ func (server *Server) clientRedirectURL(path string, params map[string]string) s
 	return u.String()
 }
 
+func isSecureRequest(c *gin.Context) bool {
+	if c.Request.TLS != nil {
+		return true
+	}
+	return c.GetHeader("X-Forwarded-Proto") == "https"
+}
+
 // GoogleLogin GET /auth/google/login
 func (server *Server) GoogleLogin(c *gin.Context) {
+	clientBaseURL, err := server.resolveClientBaseURL(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error":   "invalid_client_url",
+			"message": err.Error(),
+		})
+		return
+	}
+
 	state := util.RandomString(32)
-	c.SetCookie("google_oauth_state", state, 600, "/", "", true, true)
+	secureCookie := isSecureRequest(c)
+	c.SetCookie("google_oauth_state", state, 600, "/", "", secureCookie, true)
+	c.SetCookie(googleOAuthClientURLCookie, clientBaseURL, 600, "/", "", secureCookie, true)
 	url := server.googleConfig().AuthCodeURL(state, oauth2.AccessTypeOffline)
 	c.Redirect(http.StatusTemporaryRedirect, url)
 }
@@ -69,8 +122,15 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 	state := c.Query("state")
 	code := c.Query("code")
 	cookieState, err := c.Cookie("google_oauth_state")
+	clientBaseURL, clientErr := c.Cookie(googleOAuthClientURLCookie)
+	if clientErr != nil || clientBaseURL == "" {
+		clientBaseURL = server.util.config.ClientURL
+	}
+	if normalized, normalizeErr := validateClientBaseURL(clientBaseURL); normalizeErr == nil {
+		clientBaseURL = normalized
+	}
 	if err != nil || cookieState != state {
-		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
 			"error": "invalid_oauth_state",
 		}))
 		return
@@ -80,7 +140,7 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 	// Exchange code for token
 	token, err := googleConfig.Exchange(context.Background(), code)
 	if err != nil {
-		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
 			"error": "google_exchange_failed",
 		}))
 		return
@@ -90,7 +150,7 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 		"https://www.googleapis.com/oauth2/v2/userinfo?access_token=" + token.AccessToken,
 	)
 	if err != nil {
-		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
 			"error": "google_userinfo_failed",
 		}))
 		return
@@ -98,7 +158,7 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
 			"error": "google_response_read_failed",
 		}))
 		return
@@ -107,13 +167,13 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 	var googleUser GoogleUser
 	err = json.Unmarshal(body, &googleUser)
 	if err != nil {
-		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
 			"error": "invalid_google_response",
 		}))
 		return
 	}
 	if !googleUser.VerifiedEmail {
-		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
 			"error": "google_email_not_verified",
 		}))
 		return
@@ -131,13 +191,13 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 			10*time.Minute,
 		)
 		if err != nil {
-			c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+			c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
 				"error": "cannot_create_signup_token",
 			}))
 			return
 		}
 
-		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
 			"signup_token": signupToken,
 			"email":        googleUser.Email,
 			"first_name":   googleUser.GivenName,
@@ -145,7 +205,7 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 		}))
 		return
 	} else if err != nil {
-		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
 			"error": "user_lookup_failed",
 		}))
 		return
@@ -153,7 +213,7 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 
 	accessToken, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.util.config.AccessTokenDuration)
 	if err != nil {
-		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
 			"error": "cannot_create_access_token",
 		}))
 		return
@@ -161,13 +221,13 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 
 	refreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.util.config.RefreshTokenDuration, user.ID)
 	if err != nil {
-		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
 			"error": "cannot_create_refresh_token",
 		}))
 		return
 	}
 
-	c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL("/auth/sso", map[string]string{
+	c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
 		"token":         accessToken,
 		"refresh_token": refreshToken,
 	}))

@@ -112,7 +112,7 @@ class Onboarding2Screen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(12),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFFDD0426).withOpacity(0.35),
+                              color: const Color(0xFFDD0426).withValues(alpha: 0.35),
                               blurRadius: 12,
                               offset: const Offset(0, 6),
                             ),
@@ -163,7 +163,7 @@ class _OnboardingImage extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.35),
+              color: Colors.black.withValues(alpha: 0.35),
               blurRadius: 14,
               offset: const Offset(0, 8),
             ),
@@ -175,7 +175,8 @@ class _OnboardingImage extends StatelessWidget {
             assetPath,
             fit: BoxFit.cover,
             alignment: Alignment.center,
-            errorBuilder: (_, __, ___) => Container(color: Colors.grey[300]),
+            errorBuilder: (context, error, stackTrace) =>
+                Container(color: Colors.grey[300]),
           ),
         ),
       ),
