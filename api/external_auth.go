@@ -92,10 +92,7 @@ func isSecureRequest(c *gin.Context) bool {
 func (server *Server) GoogleLogin(c *gin.Context) {
 	clientBaseURL, err := server.resolveClientBaseURL(c)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error":   "invalid_client_url",
-			"message": err.Error(),
-		})
+		writeCatalogError(c, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("client_url"))
 		return
 	}
 
@@ -249,7 +246,7 @@ type CreateUserGoogleRequest struct {
 func (server *Server) CreateUserGoogle(c *gin.Context) {
 	var req CreateUserGoogleRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, errorResponse(err))
 		return
 	}
 	claims, err := token2.VerifyGoogleSignupToken(
@@ -257,19 +254,20 @@ func (server *Server) CreateUserGoogle(c *gin.Context) {
 		req.SignupToken,
 	)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeCatalogError(c, http.StatusBadRequest, "GOOGLE_SIGNUP_TOKEN_INVALID", "Google sign-up session is invalid. Please start again.")
 		return
 	}
 	email := claims.Email
 	//googleID := claims.GoogleID
 	activeType, err := util.NormalizeActiveType(req.ActiveType)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, errorResponse(err))
 		return
 	}
 	goals, err := util.NormalizeGoals(req.Goals)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, errorResponse(err))
+		return
 	}
 	user, err := server.store.CreateUser(c, db.CreateUserParams{
 		Email:       email,
@@ -284,7 +282,7 @@ func (server *Server) CreateUserGoogle(c *gin.Context) {
 		ActiveType:  activeType,
 	})
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "cannot create user", "error": err.Error()})
+		writeCatalogError(c, http.StatusInternalServerError, "GOOGLE_SIGNUP_FAILED", "Unable to complete Google sign-up right now.", withRetryable(true))
 		return
 	}
 	c.JSON(http.StatusCreated, ResponseAPI{

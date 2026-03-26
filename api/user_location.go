@@ -1,6 +1,7 @@
 package api
 
 import (
+	"database/sql"
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"github.com/pepes0cool/simplicity/util"
@@ -8,10 +9,10 @@ import (
 )
 
 type FindNearbyUsersRequest struct {
-	RadiusMeters float64      `json:"radius_meters" binding:"required,min=100,max=500000"`
-	Role         *db.UserRole `json:"role"`
-	Page         int32        `json:"page"`
-	PageSize     int32        `json:"page_size"`
+	RadiusMeters float64 `form:"radius_meters" binding:"required,min=100,max=500000"`
+	Role         string  `form:"role"`
+	Page         int32   `form:"page" binding:"omitempty,min=1"`
+	PageSize     int32   `form:"page_size" binding:"omitempty,min=1,max=100"`
 }
 
 type NearbyUserResponse struct {
@@ -30,20 +31,12 @@ func (server *Server) FindNearbyUsers(ctx *gin.Context) {
 	var req FindNearbyUsersRequest
 	userPayload, err := server.GetPayload(ctx)
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		writeResolvedError(ctx, http.StatusUnauthorized, err)
 		return
 	}
 	userID := userPayload.User.ID
-	if err := ctx.ShouldBindJSON(&req); err != nil {
+	if err := ctx.ShouldBindQuery(&req); err != nil {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
-		return
-	}
-
-	if req.Role != nil && !util.IsValidUserRole(req.Role) {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"error":       "Invalid role",
-			"valid_roles": []string{"USER", "ADMIN", "TRAINER", "NUTRITIONIST"},
-		})
 		return
 	}
 
@@ -58,24 +51,29 @@ func (server *Server) FindNearbyUsers(ctx *gin.Context) {
 	userLocation, err := server.store.GetUserLocation(ctx, userID)
 
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Cant get user location",
-		})
+		if err == sql.ErrNoRows {
+			writeCatalogError(ctx, http.StatusBadRequest, "NEARBY_LOCATION_REQUIRED", "You need to set your location before searching nearby users.")
+			return
+		}
+		writeCatalogError(ctx, http.StatusInternalServerError, "NEARBY_SEARCH_FAILED", "Unable to search nearby users right now.", withRetryable(true))
 		return
 	}
 	if !userLocation.Latitude.Valid || !userLocation.Longitude.Valid {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"error": "You need to set your location first before searching for nearby users",
-		})
+		writeCatalogError(ctx, http.StatusBadRequest, "NEARBY_LOCATION_REQUIRED", "You need to set your location before searching nearby users.")
 		return
 	}
 	latitude := userLocation.Latitude.Float64
 	longitude := userLocation.Longitude.Float64
 
 	var role db.NullUserRole
-	if req.Role != nil {
+	if req.Role != "" {
+		parsedRole := db.UserRole(req.Role)
+		if !util.IsValidUserRole(&parsedRole) {
+			writeCatalogError(ctx, http.StatusBadRequest, "NEARBY_INVALID_ROLE", "Selected role filter is invalid.", withField("role"))
+			return
+		}
 		role = db.NullUserRole{
-			UserRole: *req.Role,
+			UserRole: parsedRole,
 			Valid:    true,
 		}
 	} else {
@@ -95,7 +93,7 @@ func (server *Server) FindNearbyUsers(ctx *gin.Context) {
 	})
 
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot find nearby users", "details": err.Error()})
+		writeCatalogError(ctx, http.StatusInternalServerError, "NEARBY_SEARCH_FAILED", "Unable to search nearby users right now.", withRetryable(true))
 		return
 	}
 
@@ -108,7 +106,7 @@ func (server *Server) FindNearbyUsers(ctx *gin.Context) {
 	})
 
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot count nearby users"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "NEARBY_SEARCH_FAILED", "Unable to search nearby users right now.", withRetryable(true))
 		return
 	}
 

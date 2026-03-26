@@ -33,7 +33,7 @@ func (server *Server) CreateForum(ctx *gin.Context) {
 	}
 	forum, err := server.store.CreateForum(ctx, db.CreateForumParams{Name: req.Name, Description: sql.NullString{req.Description, true}})
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		writeCatalogError(ctx, http.StatusInternalServerError, "FORUM_LIST_FAILED", "Unable to load forums right now.", withRetryable(true))
 		return
 	}
 	ctx.JSON(http.StatusCreated, ResponseAPI{Success: true, Message: "Forum created successfully", Data: map[string]interface{}{"forum": forum}})
@@ -50,17 +50,22 @@ func (server *Server) CreateForum(ctx *gin.Context) {
 // @Failure      500       {object}  documentModel.ErrorServer      "Server error"
 // @Router       /api/forums [get]
 func (server *Server) ListForums(ctx *gin.Context) {
-	page, err := strconv.ParseInt(ctx.Query("page"), 10, 64)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cant parse query (page)"})
-		return
+	page := int64(1)
+	if rawPage := ctx.Query("page"); rawPage != "" {
+		parsedPage, err := strconv.ParseInt(rawPage, 10, 64)
+		if err != nil || parsedPage <= 0 {
+			writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("page"))
+			return
+		}
+		page = parsedPage
 	}
 	limit := int64(20)
 	offset := (page - 1) * limit
 
 	forum, err := server.store.ListForum(ctx, db.ListForumParams{Limit: limit, Offset: offset})
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error get list forum"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "FORUM_LIST_FAILED", "Unable to load forums right now.", withRetryable(true))
+		return
 	}
 	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Data: map[string]interface{}{"forum": forum}})
 }
@@ -85,13 +90,13 @@ func (server *Server) UpdateForum(ctx *gin.Context) {
 	var req UpdateForumRequest
 	err := ctx.ShouldBindJSON(&req)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
 	}
 	_, err = server.store.GetForumById(ctx, req.ID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			ctx.JSON(http.StatusNotFound, gin.H{"error": "Forum not found"})
+			writeCatalogError(ctx, http.StatusNotFound, "FORUM_NOT_FOUND", "Forum was not found.")
 			return
 		}
 	}
@@ -102,7 +107,7 @@ func (server *Server) UpdateForum(ctx *gin.Context) {
 	}
 	forum, err := server.store.UpdateForum(ctx, arg)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update forum"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "FORUM_LIST_FAILED", "Unable to load forums right now.", withRetryable(true))
 		return
 	}
 	ctx.JSON(http.StatusOK, ResponseAPI{
@@ -129,33 +134,32 @@ func (server *Server) UpdateForum(ctx *gin.Context) {
 func (server *Server) DeleteForum(ctx *gin.Context) {
 	param := ctx.Param("id")
 	if param == "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "id is required"})
+		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("id"))
 		return
 	}
 	id, err := strconv.ParseInt(param, 10, 64)
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "id is not a number"})
+		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("id"))
 		return
 	}
 	_, err = server.store.GetForumById(ctx, int32(id))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			ctx.JSON(http.StatusNotFound, gin.H{"error": "forum not found"})
+			writeCatalogError(ctx, http.StatusNotFound, "FORUM_NOT_FOUND", "Forum was not found.")
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get forum"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "FORUM_LIST_FAILED", "Unable to load forums right now.", withRetryable(true))
 		return
 	}
 	err = server.store.DeleteForum(ctx, int32(id))
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete forum"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "FORUM_LIST_FAILED", "Unable to load forums right now.", withRetryable(true))
 		return
 	}
 	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "forum deleted successfully"})
 }
 
 type CreatePostRequest struct {
-	UserID  int32    `json:"user_id" binding:"required"`
 	Title   string   `json:"title" binding:"required"`
 	Content string   `json:"content" binding:"required"`
 	Images  []string `json:"images"`
@@ -177,43 +181,48 @@ type CreatePostRequest struct {
 func (server *Server) CreatePost(ctx *gin.Context) {
 	forumID, err := strconv.ParseInt(ctx.Param("forum_id"), 10, 32)
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid forum id"})
+		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("forum_id"))
+		return
+	}
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		writeResolvedError(ctx, http.StatusUnauthorized, err)
 		return
 	}
 	_, err = server.store.GetForumById(ctx, int32(forumID))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			ctx.JSON(http.StatusNotFound, gin.H{"error": "forum not found"})
+			writeCatalogError(ctx, http.StatusNotFound, "FORUM_NOT_FOUND", "Forum was not found.")
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get forum"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "POST_CREATE_FAILED", "Unable to create the post right now.", withRetryable(true))
 		return
 	}
 
 	var req CreatePostRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
 	}
-	_, err = server.store.GetUserById(ctx, req.UserID)
+	_, err = server.store.GetUserById(ctx, payload.User.ID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			ctx.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+			writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_USER_NOT_FOUND", "Account was not found.")
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get user"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "POST_CREATE_FAILED", "Unable to create the post right now.", withRetryable(true))
 		return
 	}
 
 	result, err := server.store.CreatePostTx(ctx, db.CreatePostTxParams{
 		ForumID: int32(forumID),
-		UserID:  req.UserID,
+		UserID:  payload.User.ID,
 		Title:   req.Title,
 		Content: req.Content,
 		Images:  req.Images,
 	})
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeCatalogError(ctx, http.StatusInternalServerError, "POST_CREATE_FAILED", "Unable to create the post right now.", withRetryable(true))
 		return
 	}
 
@@ -221,7 +230,6 @@ func (server *Server) CreatePost(ctx *gin.Context) {
 }
 
 type CreateCommentRequest struct {
-	UserID  int32    `json:"user_id" binding:"required"`
 	Content string   `json:"content" binding:"required"`
 	Images  []string `json:"images"`
 }
@@ -242,41 +250,46 @@ type CreateCommentRequest struct {
 func (server *Server) CreateComment(ctx *gin.Context) {
 	postID, err := strconv.ParseInt(ctx.Param("post_id"), 10, 32)
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid post id"})
+		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("post_id"))
+		return
+	}
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		writeResolvedError(ctx, http.StatusUnauthorized, err)
 		return
 	}
 	_, err = server.store.GetPostById(ctx, int32(postID))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			ctx.JSON(http.StatusNotFound, gin.H{"error": "post not found"})
+			writeCatalogError(ctx, http.StatusNotFound, "POST_NOT_FOUND", "Post was not found.")
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get post"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "COMMENT_CREATE_FAILED", "Unable to create the comment right now.", withRetryable(true))
 		return
 	}
 	var req CreateCommentRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
 	}
-	_, err = server.store.GetUserById(ctx, req.UserID)
+	_, err = server.store.GetUserById(ctx, payload.User.ID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			ctx.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+			writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_USER_NOT_FOUND", "Account was not found.")
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get user"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "COMMENT_CREATE_FAILED", "Unable to create the comment right now.", withRetryable(true))
 		return
 	}
 
 	result, err := server.store.CreateCommentTx(ctx, db.CreateCommentTxParams{
 		PostID:  int32(postID),
-		UserID:  req.UserID,
+		UserID:  payload.User.ID,
 		Content: req.Content,
 		Images:  req.Images,
 	})
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeCatalogError(ctx, http.StatusInternalServerError, "COMMENT_CREATE_FAILED", "Unable to create the comment right now.", withRetryable(true))
 		return
 	}
 
@@ -298,18 +311,26 @@ func (server *Server) CreateComment(ctx *gin.Context) {
 // @Router       /api/forum/{forum_id}/posts [get]
 func (server *Server) GetPostByForum(ctx *gin.Context) {
 	forumID, err := strconv.ParseInt(ctx.Param("forum_id"), 10, 32)
-	page, err := strconv.ParseInt(ctx.Query("page"), 10, 64)
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid forum id"})
+		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("forum_id"))
 		return
+	}
+	page := int64(1)
+	if rawPage := ctx.Query("page"); rawPage != "" {
+		parsedPage, parseErr := strconv.ParseInt(rawPage, 10, 64)
+		if parseErr != nil || parsedPage <= 0 {
+			writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("page"))
+			return
+		}
+		page = parsedPage
 	}
 	_, err = server.store.GetForumById(ctx, int32(forumID))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			ctx.JSON(http.StatusNotFound, gin.H{"error": "forum not found"})
+			writeCatalogError(ctx, http.StatusNotFound, "FORUM_NOT_FOUND", "Forum was not found.")
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get forum"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "FORUM_LIST_FAILED", "Unable to load forums right now.", withRetryable(true))
 		return
 	}
 	offset := (page - 1) * 20
@@ -321,7 +342,7 @@ func (server *Server) GetPostByForum(ctx *gin.Context) {
 	}
 	posts, err := server.store.ListPostInForum(ctx, arg)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get post"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "FORUM_LIST_FAILED", "Unable to load forums right now.", withRetryable(true))
 		return
 	}
 	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Data: map[string]interface{}{"posts": posts}})
@@ -343,22 +364,22 @@ func (server *Server) GetPostByForum(ctx *gin.Context) {
 func (server *Server) GetCommentByPost(ctx *gin.Context) {
 	postId, err := strconv.ParseInt(ctx.Param("post_id"), 10, 32)
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid post id"})
+		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("post_id"))
 		return
 	}
 	page, err := strconv.ParseInt(ctx.DefaultQuery("page", "1"), 10, 64)
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Cant get page"})
+		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("page"))
 		return
 	}
 
 	_, err = server.store.GetPostById(ctx, int32(postId))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			ctx.JSON(http.StatusNotFound, gin.H{"error": "post not found"})
+			writeCatalogError(ctx, http.StatusNotFound, "POST_NOT_FOUND", "Post was not found.")
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get post"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "COMMENT_CREATE_FAILED", "Unable to create the comment right now.", withRetryable(true))
 		return
 	}
 
@@ -370,7 +391,7 @@ func (server *Server) GetCommentByPost(ctx *gin.Context) {
 	}
 	comments, err := server.store.ListCommentByPost(ctx, arg)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get comment"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "COMMENT_CREATE_FAILED", "Unable to create the comment right now.", withRetryable(true))
 		return
 	}
 	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Data: map[string]interface{}{"comments": comments}})

@@ -65,10 +65,7 @@ func (server *Server) SearchFoods(ctx *gin.Context) {
 
 	foods, total, err := server.searchFoodsWithDB(ctx, query, category, limit, offset)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"error":   "failed to search foods",
-			"details": err.Error(),
-		})
+		writeCatalogError(ctx, http.StatusInternalServerError, "FOOD_SEARCH_FAILED", "Unable to search foods right now.", withRetryable(true))
 		return
 	}
 

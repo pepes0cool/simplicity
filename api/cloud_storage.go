@@ -11,12 +11,12 @@ import (
 func (server *Server) GeneratePresignedURLForUpload(ctx *gin.Context) {
 	payload, exist := ctx.Get(authorizationPayloadKey)
 	if !exist {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "You need to be logged in"})
+		writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_ACCESS_TOKEN_MISSING", "You need to sign in to continue.")
 		return
 	}
 	userPayload, ok := payload.(*token2.Payload)
 	if !ok {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Error getting payload"})
+		writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_ACCESS_TOKEN_INVALID", "Your session is invalid. Please sign in again.")
 		return
 	}
 	userId := userPayload.User.ID
@@ -30,9 +30,7 @@ func (server *Server) GeneratePresignedURLForUpload(ctx *gin.Context) {
 		"image/avif": true,
 	}
 	if !allowedTypes[fileType] {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid file type. Only JPEG, PNG, WebP, and AVIF are allowed.",
-		})
+		writeCatalogError(ctx, http.StatusUnsupportedMediaType, "UPLOAD_FILE_TYPE_UNSUPPORTED", "This file type is not supported.", withField("file_type"))
 		return
 	}
 	var objectKey string
@@ -47,18 +45,13 @@ func (server *Server) GeneratePresignedURLForUpload(ctx *gin.Context) {
 	case "nutrition_log":
 		objectKey = fmt.Sprintf("user/%d/nutrition_logs/%d_%s", userId, timestamp, filename)
 	default:
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid upload type. Allowed types: avatar, workout, meal_plan, nutrition_log.",
-		})
+		writeCatalogError(ctx, http.StatusBadRequest, "UPLOAD_TYPE_INVALID", "Upload type is invalid.", withField("upload_type"))
 		return
 	}
 	uploadURL, publicURL, err := server.Cloud.S3Storage.GeneratePresignedURL(ctx, objectKey, fileType, 15*time.Minute)
 	if err != nil {
-
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate upload link"})
-
+		writeCatalogError(ctx, http.StatusInternalServerError, "UPLOAD_PRESIGNED_URL_FAILED", "Unable to prepare the upload right now.", withRetryable(true))
 		return
-
 	}
 	ctx.JSON(http.StatusOK, gin.H{
 		"upload_url": uploadURL,

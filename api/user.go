@@ -36,7 +36,7 @@ func (server *Server) CheckEmailAvailability(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	} else if err == nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"message": "email already registered"})
+		writeCatalogError(ctx, http.StatusConflict, "SIGNUP_EMAIL_ALREADY_REGISTERED", "This email is already registered.", withField("email"))
 		return
 	}
 
@@ -74,7 +74,11 @@ func (server *Server) RequestOTP(ctx *gin.Context) {
 
 	_, err := server.store.GetUserByMail(ctx, req.Email)
 	if err == nil {
-		ctx.JSON(http.StatusConflict, gin.H{"error": "user with this email already exists"})
+		writeCatalogError(ctx, http.StatusConflict, "SIGNUP_EMAIL_ALREADY_REGISTERED", "This email is already registered.", withField("email"))
+		return
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		writeCatalogError(ctx, http.StatusInternalServerError, "SIGNUP_OTP_SEND_FAILED", "Unable to send the verification code right now.", withRetryable(true))
 		return
 	}
 
@@ -93,7 +97,7 @@ func (server *Server) RequestOTP(ctx *gin.Context) {
 
 	hashedPassword, err := util.HashPassword(req.Password)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "error hashing password"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "SIGNUP_ACCOUNT_CREATION_FAILED", "Unable to create your account right now.", withRetryable(true))
 		return
 	}
 	req.Password = hashedPassword
@@ -113,7 +117,7 @@ func (server *Server) RequestOTP(ctx *gin.Context) {
 	redisKey := fmt.Sprintf("signup_otp:%s", req.Email)
 	err = server.Cloud.redis.Set(ctx, redisKey, jsonData, 10*time.Minute).Err()
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to cache registration data"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "SIGNUP_OTP_SEND_FAILED", "Unable to send the verification code right now.", withRetryable(true))
 		return
 	}
 
@@ -217,7 +221,7 @@ func (server *Server) VerifyOTP(ctx *gin.Context) {
 	redisKey := fmt.Sprintf("signup_otp:%s", req.Email)
 	val, err := server.Cloud.redis.Get(ctx, redisKey).Result()
 	if errors.Is(err, redis.Nil) {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "OTP expired or invalid email. Please sign up again."})
+		writeCatalogError(ctx, http.StatusUnauthorized, "OTP_EXPIRED", "Verification code has expired.", withField("otp"))
 		return
 	} else if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
@@ -226,11 +230,11 @@ func (server *Server) VerifyOTP(ctx *gin.Context) {
 
 	var cachedData RegistrationCache
 	if err := json.Unmarshal([]byte(val), &cachedData); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to process cached data"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "SIGNUP_ACCOUNT_CREATION_FAILED", "Unable to create your account right now.", withRetryable(true))
 		return
 	}
 	if cachedData.OTP != req.OTP {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid OTP code"})
+		writeCatalogError(ctx, http.StatusUnauthorized, "OTP_INVALID", "Verification code is invalid.", withField("otp"))
 		return
 	}
 
@@ -250,7 +254,7 @@ func (server *Server) VerifyOTP(ctx *gin.Context) {
 	})
 
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create user in database"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "SIGNUP_ACCOUNT_CREATION_FAILED", "Unable to create your account right now.", withRetryable(true))
 		return
 	}
 
@@ -393,27 +397,28 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 	}
 	user, err := server.store.GetUserByMail(ctx, loginUserReq.Email)
 	if err != nil {
-		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
-		fmt.Println(loginUserReq)
-		fmt.Println("here1")
+		if errors.Is(err, sql.ErrNoRows) {
+			writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_EMAIL_NOT_FOUND", "Email does not exist.", withField("email"))
+			return
+		}
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 		return
 	}
 	err = util.CheckPassword(loginUserReq.Password, user.PasswordHash)
 	if err != nil {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Wrong Email or Password"})
-		fmt.Println("here2")
+		writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_PASSWORD_INCORRECT", "Incorrect password.", withField("password"))
 		return
 	}
 
 	token, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.util.config.AccessTokenDuration)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create token"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 		return
 	}
 	refreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.util.config.RefreshTokenDuration, user.ID)
 	// _ la refreshPayload
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create refresh token"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 		return
 	}
 	//ctx.SetCookie("refresh_token",
@@ -422,9 +427,8 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 	//	"/",
 	//	"",
 	//	true, true)
-	fmt.Println(server.util.config.RefreshTokenDuration.Seconds())
 	if err := server.storeCurrentRefreshToken(ctx, user.ID, refreshToken); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store new refresh token"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 		return
 	}
 	ctx.JSON(http.StatusOK, ResponseAPI{
@@ -469,17 +473,18 @@ type GetUserInfoResponse struct {
 func (server *Server) ViewUserInformation(ctx *gin.Context) {
 	payload, exist := ctx.Get(authorizationPayloadKey)
 	if !exist {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "You need to be logged in"})
+		writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_ACCESS_TOKEN_MISSING", "You need to sign in to continue.")
 		return
 	}
 	userPayload, ok := payload.(*token2.Payload)
 	if !ok {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Error getting payload"})
+		writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_ACCESS_TOKEN_INVALID", "Your session is invalid. Please sign in again.")
 		return
 	}
 	user, err := server.store.GetUserById(ctx, userPayload.User.ID)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error getting user information", "details": err.Error()})
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
+		return
 	}
 	location, err := server.store.GetUserLocation(ctx, userPayload.User.ID)
 	var latitude float64
@@ -490,7 +495,7 @@ func (server *Server) ViewUserInformation(ctx *gin.Context) {
 			latitude = 0
 			longitude = 0
 		} else {
-			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error getting user location", "details": err.Error()})
+			writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 			return
 		}
 	} else {
@@ -552,7 +557,6 @@ func (server *Server) UpdateUser(ctx *gin.Context) {
 	var updateUserRequest UpdateUserRequest
 	_, id := server.VerifyPermission(ctx, db.UserRoleADMIN)
 	if id == 0 {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "You need to be authorized"})
 		return
 	}
 	err := ctx.ShouldBindJSON(&updateUserRequest)
@@ -591,7 +595,7 @@ func (server *Server) UpdateUser(ctx *gin.Context) {
 		ID:          int32(id),
 	})
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot update user", "details": err.Error()})
+		writeCatalogError(ctx, http.StatusInternalServerError, "PROFILE_UPDATE_FAILED", "Unable to update your profile right now.", withRetryable(true))
 		return
 	}
 
@@ -615,12 +619,12 @@ func (server *Server) UpdateUser(ctx *gin.Context) {
 func (server *Server) DeleteUser(ctx *gin.Context) {
 	_, id := server.VerifyPermission(ctx, db.UserRoleADMIN)
 	if id == 0 {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "You need to be authorized"})
 		return
 	}
 	err := server.store.DeleteUser(ctx, int32(id))
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot delete user", "details": err.Error()})
+		writeCatalogError(ctx, http.StatusInternalServerError, "ACCOUNT_DELETE_FAILED", "Unable to delete the account right now.", withRetryable(true))
+		return
 	}
 	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "Delete user successfully!"})
 }
@@ -644,12 +648,12 @@ func (server *Server) RefreshToken(ctx *gin.Context) {
 
 	payload, err := server.tokenMaker.VerifyRefreshToken(req.RefreshToken)
 	if err != nil {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired refresh token"})
+		writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_REFRESH_TOKEN_INVALID", "Refresh token is invalid or expired.")
 		return
 	}
 	storedToken, err := server.getStoredRefreshToken(ctx, payload.UserID)
 	if err == redis.Nil {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Refresh token not found or already revoked"})
+		writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_REFRESH_TOKEN_REVOKED", "This session is no longer valid. Please sign in again.")
 		return
 	}
 	if err != nil {
@@ -657,32 +661,32 @@ func (server *Server) RefreshToken(ctx *gin.Context) {
 		return
 	}
 	if storedToken != req.RefreshToken {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Refresh token has been superseded (rotated)"})
+		writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_REFRESH_TOKEN_ROTATED", "This session has been replaced by a newer login.")
 		return
 	}
 	user, err := server.store.GetUserById(ctx, payload.UserID)
 	if err == sql.ErrNoRows {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "User not found"})
+		writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_USER_NOT_FOUND", "Account was not found.")
 		return
 	}
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Server error"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 		return
 	}
 
 	newAccessToken, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.util.config.AccessTokenDuration)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create new access token"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 		return
 	}
 
 	newRefreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.util.config.RefreshTokenDuration, user.ID)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Cannot create new refresh token"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 		return
 	}
 	if err := server.storeCurrentRefreshToken(ctx, user.ID, newRefreshToken); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store new refresh token"})
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 		return
 	}
 
@@ -711,11 +715,11 @@ func (server *Server) Logout(ctx *gin.Context) {
 	}
 	payload, err := server.GetPayload(ctx)
 	if err != nil {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		writeResolvedError(ctx, http.StatusUnauthorized, err)
 		return
 	}
 	if err := server.deleteCurrentRefreshToken(ctx, payload.User.ID); err != nil {
-		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		writeCatalogError(ctx, http.StatusInternalServerError, "AUTH_LOGOUT_FAILED", "Unable to sign out right now. Please try again.", withRetryable(true))
 		return
 	}
 
@@ -728,6 +732,10 @@ func (server *Server) Logout(ctx *gin.Context) {
 func (server *Server) VerifyPermission(ctx *gin.Context, VerifyRoles ...db.UserRole) (*token2.Payload, int) {
 	userId := ctx.Param("id")
 	userPayload, err := server.GetPayload(ctx)
+	if err != nil {
+		writeResolvedError(ctx, http.StatusUnauthorized, err)
+		return &token2.Payload{}, 0
+	}
 	id, err := strconv.ParseInt(userId, 10, 32)
 	if err != nil {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
@@ -741,7 +749,7 @@ func (server *Server) VerifyPermission(ctx *gin.Context, VerifyRoles ...db.UserR
 		}
 	}
 	if userPayload.User.ID != int32(id) && !check {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "You dont have permission"})
+		writeCatalogError(ctx, http.StatusForbidden, "FORBIDDEN", "You do not have permission to perform this action.")
 		return &token2.Payload{}, 0
 	}
 	return userPayload, int(id)
@@ -750,11 +758,11 @@ func (server *Server) VerifyPermission(ctx *gin.Context, VerifyRoles ...db.UserR
 func (server *Server) GetPayload(ctx *gin.Context) (*token2.Payload, error) {
 	payload, exist := ctx.Get(authorizationPayloadKey)
 	if !exist {
-		return &token2.Payload{}, errors.New("you need to be logged in")
+		return &token2.Payload{}, errAuthRequired
 	}
 	userPayload, ok := payload.(*token2.Payload)
 	if !ok {
-		return &token2.Payload{}, errors.New("error getting payload")
+		return &token2.Payload{}, errAuthorizationPayloadInvalid
 	}
 	return userPayload, nil
 }
