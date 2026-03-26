@@ -1,0 +1,15 @@
+meta {
+  name: AcceptConnectionRequest
+  type: http
+  seq: 51
+}
+
+put {
+  url: http://localhost:8080/api/connections/2/accept
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

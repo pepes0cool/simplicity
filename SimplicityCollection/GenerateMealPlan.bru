@@ -1,0 +1,15 @@
+meta {
+  name: GenerateMealPlan
+  type: http
+  seq: 47
+}
+
+post {
+  url: http://localhost:8080/api/meal-plans/generate
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

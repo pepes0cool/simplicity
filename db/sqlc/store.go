@@ -1,10 +1,10 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 )
-import "context"
 
 type Store interface {
 	Querier

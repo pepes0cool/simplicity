@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 const checkActiveConnection = `-- name: CheckActiveConnection :one
@@ -39,23 +40,240 @@ INSERT INTO user_connections (
     user_a_id,
     user_b_id,
     initiated_by,
-    connection_type
+    connection_type,
+    user_a_shares_nutrition,
+    user_b_shares_nutrition,
+    user_a_shares_workouts,
+    user_b_shares_workouts,
+    user_a_notes,
+    user_b_notes
 ) VALUES (
-             LEAST($1::int, $2::int),
-             GREATEST($1::int, $2::int),
-             $1,
-             $3::connection_type
-         ) RETURNING id, user_a_id, user_b_id, status, connection_type, initiated_by, user_a_shares_nutrition, user_b_shares_nutrition, user_a_shares_workouts, user_b_shares_workouts, user_a_notes, user_b_notes, created_at, updated_at
+    LEAST($1::int, $2::int),
+    GREATEST($1::int, $2::int),
+    $1,
+    $3::connection_type,
+    -- nutrition: only shared for NUTRITIONIST_CLIENT
+    $3::connection_type = 'NUTRITIONIST_CLIENT',
+    $3::connection_type = 'NUTRITIONIST_CLIENT',
+    -- workouts: only shared for TRAINER_CLIENT
+    $3::connection_type = 'TRAINER_CLIENT',
+    $3::connection_type = 'TRAINER_CLIENT',
+    -- notes: only the requester's side gets the note
+    CASE WHEN $1::int < $2::int THEN $4::text ELSE NULL END,
+    CASE WHEN $1::int > $2::int THEN $4::text ELSE NULL END
+) RETURNING id, user_a_id, user_b_id, status, connection_type, initiated_by, user_a_shares_nutrition, user_b_shares_nutrition, user_a_shares_workouts, user_b_shares_workouts, user_a_notes, user_b_notes, created_at, updated_at
 `
 
 type CreateConnectionRequestParams struct {
 	RequesterID    int32          `json:"requester_id"`
 	TargetID       int32          `json:"target_id"`
 	ConnectionType ConnectionType `json:"connection_type"`
+	Notes          sql.NullString `json:"notes"`
 }
 
+// Sharing flags are derived from connection_type:
+//
+//	TRAINER_CLIENT    → both users share workouts
+//	NUTRITIONIST_CLIENT → both users share nutrition
+//	FRIEND            → no sharing by default
 func (q *Queries) CreateConnectionRequest(ctx context.Context, arg CreateConnectionRequestParams) (UserConnection, error) {
-	row := q.db.QueryRowContext(ctx, createConnectionRequest, arg.RequesterID, arg.TargetID, arg.ConnectionType)
+	row := q.db.QueryRowContext(ctx, createConnectionRequest,
+		arg.RequesterID,
+		arg.TargetID,
+		arg.ConnectionType,
+		arg.Notes,
+	)
+	var i UserConnection
+	err := row.Scan(
+		&i.ID,
+		&i.UserAID,
+		&i.UserBID,
+		&i.Status,
+		&i.ConnectionType,
+		&i.InitiatedBy,
+		&i.UserASharesNutrition,
+		&i.UserBSharesNutrition,
+		&i.UserASharesWorkouts,
+		&i.UserBSharesWorkouts,
+		&i.UserANotes,
+		&i.UserBNotes,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getConnection = `-- name: GetConnection :one
+SELECT id, user_a_id, user_b_id, status, connection_type, initiated_by, user_a_shares_nutrition, user_b_shares_nutrition, user_a_shares_workouts, user_b_shares_workouts, user_a_notes, user_b_notes, created_at, updated_at FROM user_connections
+WHERE user_a_id = LEAST($1::int, $2::int)
+  AND user_b_id = GREATEST($1::int, $2::int)
+LIMIT 1
+`
+
+type GetConnectionParams struct {
+	User1 int32 `json:"user_1"`
+	User2 int32 `json:"user_2"`
+}
+
+func (q *Queries) GetConnection(ctx context.Context, arg GetConnectionParams) (UserConnection, error) {
+	row := q.db.QueryRowContext(ctx, getConnection, arg.User1, arg.User2)
+	var i UserConnection
+	err := row.Scan(
+		&i.ID,
+		&i.UserAID,
+		&i.UserBID,
+		&i.Status,
+		&i.ConnectionType,
+		&i.InitiatedBy,
+		&i.UserASharesNutrition,
+		&i.UserBSharesNutrition,
+		&i.UserASharesWorkouts,
+		&i.UserBSharesWorkouts,
+		&i.UserANotes,
+		&i.UserBNotes,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getPendingConnectionRequests = `-- name: GetPendingConnectionRequests :many
+SELECT c.id, c.user_a_id, c.user_b_id, c.status, c.initiated_by, c.connection_type, c.created_at,
+       CASE WHEN c.initiated_by = c.user_a_id THEN c.user_a_notes ELSE c.user_b_notes END AS requester_note,
+       u.id AS requester_id, u.first_name, u.last_name, u.profile_picture_url
+FROM user_connections c
+JOIN users u ON c.initiated_by = u.id
+WHERE (c.user_a_id = $1 OR c.user_b_id = $1)
+  AND c.initiated_by != $1
+  AND c.status = 'PENDING'
+`
+
+type GetPendingConnectionRequestsRow struct {
+	ID                int32            `json:"id"`
+	UserAID           int32            `json:"user_a_id"`
+	UserBID           int32            `json:"user_b_id"`
+	Status            ConnectionStatus `json:"status"`
+	InitiatedBy       int32            `json:"initiated_by"`
+	ConnectionType    ConnectionType   `json:"connection_type"`
+	CreatedAt         sql.NullTime     `json:"created_at"`
+	RequesterNote     sql.NullString   `json:"requester_note"`
+	RequesterID       int32            `json:"requester_id"`
+	FirstName         string           `json:"first_name"`
+	LastName          string           `json:"last_name"`
+	ProfilePictureUrl sql.NullString   `json:"profile_picture_url"`
+}
+
+func (q *Queries) GetPendingConnectionRequests(ctx context.Context, userID int32) ([]GetPendingConnectionRequestsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getPendingConnectionRequests, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetPendingConnectionRequestsRow{}
+	for rows.Next() {
+		var i GetPendingConnectionRequestsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserAID,
+			&i.UserBID,
+			&i.Status,
+			&i.InitiatedBy,
+			&i.ConnectionType,
+			&i.CreatedAt,
+			&i.RequesterNote,
+			&i.RequesterID,
+			&i.FirstName,
+			&i.LastName,
+			&i.ProfilePictureUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getUserConnections = `-- name: GetUserConnections :many
+SELECT c.id, c.user_a_id, c.user_b_id, c.status, c.connection_type, c.created_at,
+       u.id AS connected_user_id, u.first_name, u.last_name, u.profile_picture_url
+FROM user_connections c
+JOIN users u ON
+    (c.user_a_id = $1 AND c.user_b_id = u.id) OR
+    (c.user_b_id = $1 AND c.user_a_id = u.id)
+WHERE (c.user_a_id = $1 OR c.user_b_id = $1)
+  AND c.status = 'ACTIVE'
+`
+
+type GetUserConnectionsRow struct {
+	ID                int32            `json:"id"`
+	UserAID           int32            `json:"user_a_id"`
+	UserBID           int32            `json:"user_b_id"`
+	Status            ConnectionStatus `json:"status"`
+	ConnectionType    ConnectionType   `json:"connection_type"`
+	CreatedAt         sql.NullTime     `json:"created_at"`
+	ConnectedUserID   int32            `json:"connected_user_id"`
+	FirstName         string           `json:"first_name"`
+	LastName          string           `json:"last_name"`
+	ProfilePictureUrl sql.NullString   `json:"profile_picture_url"`
+}
+
+func (q *Queries) GetUserConnections(ctx context.Context, userID int32) ([]GetUserConnectionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getUserConnections, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetUserConnectionsRow{}
+	for rows.Next() {
+		var i GetUserConnectionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserAID,
+			&i.UserBID,
+			&i.Status,
+			&i.ConnectionType,
+			&i.CreatedAt,
+			&i.ConnectedUserID,
+			&i.FirstName,
+			&i.LastName,
+			&i.ProfilePictureUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateConnectionStatus = `-- name: UpdateConnectionStatus :one
+UPDATE user_connections
+SET status = $1::connection_status,
+    updated_at = NOW()
+WHERE user_a_id = LEAST($2::int, $3::int)
+  AND user_b_id = GREATEST($2::int, $3::int)
+RETURNING id, user_a_id, user_b_id, status, connection_type, initiated_by, user_a_shares_nutrition, user_b_shares_nutrition, user_a_shares_workouts, user_b_shares_workouts, user_a_notes, user_b_notes, created_at, updated_at
+`
+
+type UpdateConnectionStatusParams struct {
+	Status ConnectionStatus `json:"status"`
+	User1  int32            `json:"user_1"`
+	User2  int32            `json:"user_2"`
+}
+
+func (q *Queries) UpdateConnectionStatus(ctx context.Context, arg UpdateConnectionStatusParams) (UserConnection, error) {
+	row := q.db.QueryRowContext(ctx, updateConnectionStatus, arg.Status, arg.User1, arg.User2)
 	var i UserConnection
 	err := row.Scan(
 		&i.ID,

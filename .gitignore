@@ -14,3 +14,4 @@ app.docker.env
 *.pdf
 
 .config/
+AGENTS.md
