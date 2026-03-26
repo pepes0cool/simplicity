@@ -9,12 +9,10 @@ class NutritionPhotoAnalysis {
 
   factory NutritionPhotoAnalysis.fromMap(Map<String, dynamic> json) {
     return NutritionPhotoAnalysis(
-      analysis: NutritionPhotoAI.fromMap(
-        _mapValue(json['analysis']),
-      ),
-      foodCandidates: _mapList(json['food_candidates'])
-          .map(NutritionFoodCandidate.fromMap)
-          .toList(),
+      analysis: NutritionPhotoAI.fromMap(_mapValue(json['analysis'])),
+      foodCandidates: _mapList(
+        json['food_candidates'],
+      ).map(NutritionFoodCandidate.fromMap).toList(),
     );
   }
 }
@@ -43,9 +41,9 @@ class NutritionPhotoAI {
       latencyMs: _intValue(json['latency_ms']),
       dishName: _stringOrNull(json['dish_name']),
       caloriesKcal: _doubleOrNull(json['calories_kcal']),
-      predictions: _mapList(json['predictions'])
-          .map(NutritionPrediction.fromMap)
-          .toList(),
+      predictions: _mapList(
+        json['predictions'],
+      ).map(NutritionPrediction.fromMap).toList(),
     );
   }
 }
@@ -54,10 +52,7 @@ class NutritionPrediction {
   final String label;
   final double score;
 
-  const NutritionPrediction({
-    required this.label,
-    required this.score,
-  });
+  const NutritionPrediction({required this.label, required this.score});
 
   factory NutritionPrediction.fromMap(Map<String, dynamic> json) {
     return NutritionPrediction(
@@ -125,11 +120,55 @@ class NutritionFoodCandidate {
       matchType: _stringValue(json['match_type']),
       rankScore: _doubleValue(json['rank_score']),
       aiScore: _doubleOrNull(json['ai_score']),
-      suggestedPortionMultiplier:
-          _doubleValue(json['suggested_portion_multiplier']),
-      suggestedLoggedCalories:
-          _doubleOrNull(json['suggested_logged_calories']),
+      suggestedPortionMultiplier: _doubleValue(
+        json['suggested_portion_multiplier'],
+      ),
+      suggestedLoggedCalories: _doubleOrNull(json['suggested_logged_calories']),
       portionReason: _stringValue(json['portion_reason']),
+    );
+  }
+}
+
+class FoodSearchItem {
+  final int id;
+  final String name;
+  final String? imageUrl;
+  final String? category;
+  final List<String> ingredients;
+  final String? cookingMethod;
+  final List<String> portionDescription;
+  final double? calories;
+  final double? proteinG;
+  final double? carbsG;
+  final double? fatG;
+
+  const FoodSearchItem({
+    required this.id,
+    required this.name,
+    this.imageUrl,
+    this.category,
+    required this.ingredients,
+    this.cookingMethod,
+    required this.portionDescription,
+    this.calories,
+    this.proteinG,
+    this.carbsG,
+    this.fatG,
+  });
+
+  factory FoodSearchItem.fromMap(Map<String, dynamic> json) {
+    return FoodSearchItem(
+      id: _intValue(json['id']),
+      name: _stringValue(json['name']),
+      imageUrl: _stringOrNull(json['image_url']),
+      category: _stringOrNull(json['category']),
+      ingredients: _stringList(json['ingredients']),
+      cookingMethod: _stringOrNull(json['cooking_method']),
+      portionDescription: _stringList(json['portion_description']),
+      calories: _doubleOrNull(json['calories']),
+      proteinG: _doubleOrNull(json['protein_g']),
+      carbsG: _doubleOrNull(json['carbs_g']),
+      fatG: _doubleOrNull(json['fat_g']),
     );
   }
 }
@@ -193,10 +232,7 @@ class NutritionMealGroup {
   final String mealTime;
   final List<NutritionLogEntry> items;
 
-  const NutritionMealGroup({
-    required this.mealTime,
-    required this.items,
-  });
+  const NutritionMealGroup({required this.mealTime, required this.items});
 
   factory NutritionMealGroup.fromMap(Map<String, dynamic> json) {
     return NutritionMealGroup(
@@ -244,16 +280,16 @@ class NutritionLogEntry {
       mealPlanId: _intOrNull(json['meal_plan_id']),
       logDate: _dateStringOrNull(json['log_date']),
       mealTime: _stringValue(json['meal_time']),
-      name: _stringOrNull(json['name']) ??
-          _stringValue(json['name_snapshot']),
-      calories: _doubleOrNull(json['calories']) ??
+      name: _stringOrNull(json['name']) ?? _stringValue(json['name_snapshot']),
+      calories:
+          _doubleOrNull(json['calories']) ??
           _doubleValue(json['calories_logged']),
-      protein: _doubleOrNull(json['protein']) ??
+      protein:
+          _doubleOrNull(json['protein']) ??
           _doubleOrZero(json['protein_logged']),
-      carbs: _doubleOrNull(json['carbs']) ??
-          _doubleOrZero(json['carbs_logged']),
-      fat: _doubleOrNull(json['fat']) ??
-          _doubleOrZero(json['fat_logged']),
+      carbs:
+          _doubleOrNull(json['carbs']) ?? _doubleOrZero(json['carbs_logged']),
+      fat: _doubleOrNull(json['fat']) ?? _doubleOrZero(json['fat_logged']),
       portionConsumed: _doubleOrNull(json['portion_consumed']) ?? 1.0,
       imageUrl: _stringOrNull(json['image_url']),
       status: _stringOrNull(json['status']) ?? 'LOGGED',
@@ -284,6 +320,185 @@ class ManualNutritionLogRequest {
   }
 }
 
+class CreateNutritionMealPlanItemRequest {
+  final int foodId;
+  final int dayNumber;
+  final String mealTime;
+  final double quantityMultiplier;
+  final int orderNo;
+
+  const CreateNutritionMealPlanItemRequest({
+    required this.foodId,
+    required this.dayNumber,
+    required this.mealTime,
+    required this.quantityMultiplier,
+    required this.orderNo,
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'food_id': foodId,
+      'day_number': dayNumber,
+      'meal_time': mealTime,
+      'quantity_multiplier': quantityMultiplier,
+      'order_no': orderNo,
+    };
+  }
+}
+
+class CreateNutritionMealPlanRequest {
+  final String title;
+  final String? description;
+  final bool isPublic;
+  final int? createdFor;
+  final List<String> dietTags;
+  final String? imageUrl;
+  final List<CreateNutritionMealPlanItemRequest> items;
+
+  const CreateNutritionMealPlanRequest({
+    required this.title,
+    this.description,
+    this.isPublic = false,
+    this.createdFor,
+    this.dietTags = const ['NONE'],
+    this.imageUrl,
+    required this.items,
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'title': title,
+      'description': description,
+      'is_public': isPublic,
+      'created_for': createdFor,
+      'diet_tags': dietTags,
+      'image_url': imageUrl,
+      'items': items.map((item) => item.toMap()).toList(),
+    };
+  }
+}
+
+class NutritionMealPlan {
+  final int id;
+  final String title;
+  final String? description;
+  final int creatorId;
+  final int? createdFor;
+  final bool isPublic;
+  final int? totalCalories;
+  final List<String> dietTags;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+  final String? imageUrl;
+  final List<NutritionMealPlanItem> items;
+
+  const NutritionMealPlan({
+    required this.id,
+    required this.title,
+    this.description,
+    required this.creatorId,
+    this.createdFor,
+    required this.isPublic,
+    this.totalCalories,
+    required this.dietTags,
+    this.createdAt,
+    this.updatedAt,
+    this.imageUrl,
+    required this.items,
+  });
+
+  factory NutritionMealPlan.fromMap(Map<String, dynamic> json) {
+    return NutritionMealPlan(
+      id: _intValue(json['id']),
+      title: _stringValue(json['title']),
+      description: _stringOrNull(json['description']),
+      creatorId: _intValue(json['creator_id']),
+      createdFor: _intOrNull(json['created_for']),
+      isPublic: json['is_public'] == true,
+      totalCalories: _intOrNull(json['total_calories']),
+      dietTags: _stringList(json['diet_tags']),
+      createdAt: _dateTimeOrNull(json['created_at']),
+      updatedAt: _dateTimeOrNull(json['updated_at']),
+      imageUrl: _stringOrNull(json['image_url']),
+      items: _mapList(
+        json['items'],
+      ).map(NutritionMealPlanItem.fromMap).toList(),
+    );
+  }
+}
+
+class NutritionMealPlanItem {
+  final int id;
+  final int mealPlanId;
+  final int foodId;
+  final int dayNumber;
+  final String mealTime;
+  final double quantityMultiplier;
+  final int orderNo;
+  final String? foodName;
+  final String? foodCategory;
+  final double? foodCalories;
+  final double? foodProtein;
+  final double? foodCarbs;
+  final double? foodFat;
+  final String? foodImageUrl;
+  final String? cookingMethod;
+  final List<String> ingredients;
+  final List<String> portionDescription;
+
+  const NutritionMealPlanItem({
+    required this.id,
+    required this.mealPlanId,
+    required this.foodId,
+    required this.dayNumber,
+    required this.mealTime,
+    required this.quantityMultiplier,
+    required this.orderNo,
+    this.foodName,
+    this.foodCategory,
+    this.foodCalories,
+    this.foodProtein,
+    this.foodCarbs,
+    this.foodFat,
+    this.foodImageUrl,
+    this.cookingMethod,
+    required this.ingredients,
+    required this.portionDescription,
+  });
+
+  double get plannedCalories => (foodCalories ?? 0) * quantityMultiplier;
+
+  double get plannedProtein => (foodProtein ?? 0) * quantityMultiplier;
+
+  double get plannedCarbs => (foodCarbs ?? 0) * quantityMultiplier;
+
+  double get plannedFat => (foodFat ?? 0) * quantityMultiplier;
+
+  factory NutritionMealPlanItem.fromMap(Map<String, dynamic> json) {
+    return NutritionMealPlanItem(
+      id: _intValue(json['id']),
+      mealPlanId: _intValue(json['meal_plan_id']),
+      foodId: _intValue(json['food_id']),
+      dayNumber: _intOrNull(json['day_number']) ?? 1,
+      mealTime: _stringValue(json['meal_time']),
+      quantityMultiplier: _doubleOrNull(json['quantity_multiplier']) ?? 1,
+      orderNo: _intValue(json['order_no']),
+      foodName: _stringOrNull(json['food_name']),
+      foodCategory: _stringOrNull(json['food_category']),
+      foodCalories: _doubleOrNull(json['food_calories']),
+      foodProtein: _doubleOrNull(json['food_protein']),
+      foodCarbs: _doubleOrNull(json['food_carbs']),
+      foodFat: _doubleOrNull(json['food_fat']),
+      foodImageUrl: _stringOrNull(
+        json['food_image_url'] ?? json['food_imageUrl'],
+      ),
+      cookingMethod: _stringOrNull(json['cooking_method']),
+      ingredients: _stringList(json['ingredients']),
+      portionDescription: _stringList(json['portion_description']),
+    );
+  }
+}
+
 String _formatDate(DateTime value) {
   final year = value.year.toString().padLeft(4, '0');
   final month = value.month.toString().padLeft(2, '0');
@@ -294,9 +509,7 @@ String _formatDate(DateTime value) {
 Map<String, dynamic> _mapValue(dynamic value) {
   if (value is Map<String, dynamic>) return value;
   if (value is Map) {
-    return value.map(
-      (key, val) => MapEntry(key.toString(), val),
-    );
+    return value.map((key, val) => MapEntry(key.toString(), val));
   }
   return const <String, dynamic>{};
 }
@@ -305,9 +518,7 @@ List<Map<String, dynamic>> _mapList(dynamic value) {
   if (value is List) {
     return value
         .whereType<Map>()
-        .map((item) => item.map(
-              (key, val) => MapEntry(key.toString(), val),
-            ))
+        .map((item) => item.map((key, val) => MapEntry(key.toString(), val)))
         .toList();
   }
   return const [];
@@ -365,4 +576,10 @@ String? _dateStringOrNull(dynamic value) {
   if (value == null) return null;
   if (value is String) return value.isEmpty ? null : value;
   return value.toString();
+}
+
+DateTime? _dateTimeOrNull(dynamic value) {
+  final text = _dateStringOrNull(value);
+  if (text == null || text.isEmpty) return null;
+  return DateTime.tryParse(text);
 }

@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
+import 'package:simplicity_mobile/models/workout.dart';
+import 'package:simplicity_mobile/models/workout_session.dart';
 import 'package:simplicity_mobile/screens/exercise_library_screen.dart';
+import 'package:simplicity_mobile/screens/workout_history_screen.dart';
 import 'package:simplicity_mobile/screens/workout_program_detail_screen.dart';
+import 'package:simplicity_mobile/screens/workout_session_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
@@ -125,10 +129,17 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
   bool _creating = false;
   List<ExerciseSummary> _exercisePool = const [];
+  List<WorkoutSummary> _publicWorkouts = const [];
+  List<WorkoutSummary> _myWorkouts = const [];
+  bool _isLoadingCatalog = true;
+  WorkoutActiveSession? _activeSession;
+  _WorkoutCatalogScope _catalogScope = _WorkoutCatalogScope.explore;
 
   @override
   void initState() {
     super.initState();
+    _loadWorkoutCatalog();
+    _loadActiveSession();
     _preloadExercises();
   }
 
@@ -158,34 +169,29 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
             return Column(
               children: [
                 _buildHeader(horizontalPadding),
-                SizedBox(height: width < 360 ? 14 : 18),
+                _buildCatalogScopeSelector(horizontalPadding),
+                SizedBox(height: width < 360 ? 12 : 16),
                 Expanded(
                   child: Stack(
                     children: [
-                      GridView.builder(
-                        physics: const BouncingScrollPhysics(),
-                        padding: EdgeInsets.fromLTRB(
-                          horizontalPadding,
-                          0,
-                          horizontalPadding,
-                          ctaHeight + 28,
-                        ),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: crossAxisCount,
-                          mainAxisSpacing: gridSpacing,
-                          crossAxisSpacing: gridSpacing,
-                          childAspectRatio: childAspectRatio,
-                        ),
-                        itemCount: _tiles.length,
-                        itemBuilder: (context, index) {
-                          final tile = _tiles[index];
-                          return _WorkoutCard(
-                            title: tile.title,
-                            imageUrl: _tileImageUrl(tile, index),
-                            onTap: () => _openCategory(tile, index),
-                          );
-                        },
+                      _buildCatalogBody(
+                        horizontalPadding: horizontalPadding,
+                        ctaHeight: ctaHeight,
+                        crossAxisCount: crossAxisCount,
+                        gridSpacing: gridSpacing,
+                        childAspectRatio: childAspectRatio,
                       ),
+                      if (_isLoadingCatalog && _activeCatalog.isEmpty)
+                        const Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: LinearProgressIndicator(
+                            minHeight: 2,
+                            color: _ctaColor,
+                            backgroundColor: Colors.transparent,
+                          ),
+                        ),
                       Positioned(
                         left: horizontalPadding,
                         right: horizontalPadding,
@@ -221,13 +227,246 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               ),
             ),
           ),
-          IconButton(
-            onPressed: _openExploreExercises,
-            icon: const Icon(Icons.tune_rounded, color: Colors.white, size: 22),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                onPressed: _openHistory,
+                icon: const Icon(
+                  Icons.history_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+              IconButton(
+                onPressed: _openExploreExercises,
+                icon: const Icon(
+                  Icons.tune_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
+  }
+
+  Widget _buildCatalogScopeSelector(double horizontalPadding) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(horizontalPadding, 10, horizontalPadding, 0),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: _buildScopeChip(
+                label: 'Explore',
+                selected: _catalogScope == _WorkoutCatalogScope.explore,
+                onTap: () => setState(
+                  () => _catalogScope = _WorkoutCatalogScope.explore,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _buildScopeChip(
+                label: 'My Workouts',
+                badgeCount: _myWorkouts.length,
+                selected: _catalogScope == _WorkoutCatalogScope.mine,
+                onTap: () =>
+                    setState(() => _catalogScope = _WorkoutCatalogScope.mine),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScopeChip({
+    required String label,
+    int? badgeCount,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? _ctaColor : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: selected ? Colors.white : Colors.white70,
+              ),
+            ),
+            if (badgeCount != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? Colors.white.withValues(alpha: 0.18)
+                        : Colors.white.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$badgeCount',
+                    style: TextStyle(
+                      fontFamily: 'Barlow',
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: selected ? Colors.white : Colors.white70,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCatalogBody({
+    required double horizontalPadding,
+    required double ctaHeight,
+    required int crossAxisCount,
+    required double gridSpacing,
+    required double childAspectRatio,
+  }) {
+    if (_catalogScope == _WorkoutCatalogScope.mine &&
+        !_isLoadingCatalog &&
+        _myWorkouts.isEmpty) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          horizontalPadding,
+          0,
+          horizontalPadding,
+          ctaHeight + 28,
+        ),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.04),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+            ),
+            child: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.playlist_add_check_circle_outlined,
+                  color: Colors.white54,
+                  size: 28,
+                ),
+                SizedBox(height: 12),
+                Text(
+                  'No workouts created yet',
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                SizedBox(height: 6),
+                Text(
+                  'Create a workout and it will appear here. From this list you can open it and start a session.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 13,
+                    color: Colors.white60,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return GridView.builder(
+      physics: const BouncingScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(
+        horizontalPadding,
+        0,
+        horizontalPadding,
+        ctaHeight + 28,
+      ),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: crossAxisCount,
+        mainAxisSpacing: gridSpacing,
+        crossAxisSpacing: gridSpacing,
+        childAspectRatio: childAspectRatio,
+      ),
+      itemCount: _catalogLength,
+      itemBuilder: (context, index) {
+        final tile = _fallbackTileAt(index);
+        if (tile != null) {
+          return _WorkoutCard(
+            title: tile.title,
+            imageUrl: _tileImageUrl(tile, index),
+            onTap: () => _openLegacyCategory(tile, index),
+          );
+        }
+
+        final workout = _workoutAt(index)!;
+        return _WorkoutCard(
+          title: workout.title,
+          imageUrl: ApiService.resolveWorkoutImageUrl(workout.imageUrl),
+          onTap: () => _openWorkout(workout),
+        );
+      },
+    );
+  }
+
+  List<WorkoutSummary> get _activeCatalog =>
+      _catalogScope == _WorkoutCatalogScope.mine
+      ? _myWorkouts
+      : _publicWorkouts;
+
+  int get _catalogLength {
+    if (_catalogScope == _WorkoutCatalogScope.mine) {
+      return _myWorkouts.length;
+    }
+    return _publicWorkouts.isNotEmpty ? _publicWorkouts.length : _tiles.length;
+  }
+
+  WorkoutSummary? _workoutAt(int index) {
+    final activeCatalog = _activeCatalog;
+    if (index < activeCatalog.length) return activeCatalog[index];
+    return null;
+  }
+
+  _WorkoutListTile? _fallbackTileAt(int index) {
+    if (_catalogScope == _WorkoutCatalogScope.mine) return null;
+    if (_publicWorkouts.isNotEmpty) return null;
+    return _tiles[index];
   }
 
   Widget _buildCtaBar({required bool stackButtons}) {
@@ -272,13 +511,13 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 ),
                 const SizedBox(height: 8),
                 _buildCtaButton(
-                  label: 'Browse',
+                  label: _hasActiveSession ? 'Resume session' : 'History',
                   icon: const Icon(
-                    Icons.visibility_outlined,
+                    Icons.history_toggle_off_rounded,
                     color: Colors.white,
                     size: 18,
                   ),
-                  onPressed: _openExploreExercises,
+                  onPressed: _hasActiveSession ? _resumeSession : _openHistory,
                   isPrimary: false,
                 ),
               ],
@@ -305,13 +544,15 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: _buildCtaButton(
-                    label: 'Browse workouts',
+                    label: _hasActiveSession ? 'Resume session' : 'History',
                     icon: const Icon(
-                      Icons.visibility_outlined,
+                      Icons.history_toggle_off_rounded,
                       color: Colors.white,
                       size: 18,
                     ),
-                    onPressed: _openExploreExercises,
+                    onPressed: _hasActiveSession
+                        ? _resumeSession
+                        : _openHistory,
                     isPrimary: false,
                   ),
                 ),
@@ -396,7 +637,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     );
   }
 
-  void _openCategory(_WorkoutListTile tile, int index) {
+  void _openLegacyCategory(_WorkoutListTile tile, int index) {
     Navigator.of(context).push(
       softFadeSlideRoute(
         WorkoutProgramDetailScreen(
@@ -417,20 +658,55 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     );
   }
 
+  Future<void> _openWorkout(WorkoutSummary workout) async {
+    await Navigator.of(context).push(
+      softFadeSlideRoute(
+        WorkoutProgramDetailScreen(
+          program: WorkoutProgramViewData(
+            workoutId: workout.id,
+            title: workout.title,
+            description: workout.description,
+            authorName: _authorLabel(workout.createdBy),
+            heroImageUrl: workout.imageUrl,
+            categoryQuery: '',
+            initialQuery: '',
+            caloriesLabel: '${workout.caloriesBurned} kcal',
+            durationLabel: '${workout.durationMin} min',
+            levelLabel: _prettyLabel(workout.difficulty),
+            tags: _buildWorkoutTags(workout),
+            likeCount: workout.likeCount,
+            dislikeCount: workout.dislikeCount,
+          ),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await _loadWorkoutCatalog();
+    await _loadActiveSession();
+  }
+
   void _openExploreExercises() {
     Navigator.of(context).push(
       softFadeSlideRoute(const ExerciseLibraryScreen(title: 'EXERCISE LIST')),
     );
   }
 
+  bool get _hasActiveSession => _activeSession?.hasActiveSession == true;
+
+  void _openHistory() {
+    Navigator.of(
+      context,
+    ).push(softFadeSlideRoute(const WorkoutHistoryScreen()));
+  }
+
   String? _tileImageUrl(_WorkoutListTile tile, int index) {
     final match = _matchExercise(tile.searchText);
     if (match != null) {
-      return ApiService.resolveImageUrl(match.imageUrl);
+      return ApiService.resolveExerciseImageUrl(match.imageUrl);
     }
     if (_exercisePool.isEmpty) return null;
     final fallback = _exercisePool[index % _exercisePool.length];
-    return ApiService.resolveImageUrl(fallback.imageUrl);
+    return ApiService.resolveExerciseImageUrl(fallback.imageUrl);
   }
 
   ExerciseSummary? _matchExercise(String searchText) {
@@ -473,6 +749,81 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     } catch (_) {
       // Ignore preview image preload failures. Cards will use the fallback asset.
     }
+  }
+
+  Future<void> _loadWorkoutCatalog() async {
+    setState(() => _isLoadingCatalog = true);
+    try {
+      final publicWorkouts = ApiService.getWorkouts(
+        page: 1,
+        pageSize: 12,
+        isPublished: true,
+      );
+      final myWorkouts = ApiService.getWorkouts(
+        page: 1,
+        pageSize: 24,
+        isPublished: false,
+      );
+      final results = await Future.wait([publicWorkouts, myWorkouts]);
+      if (!mounted) return;
+      setState(() {
+        _publicWorkouts = results[0];
+        _myWorkouts = results[1];
+        _isLoadingCatalog = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoadingCatalog = false);
+    }
+  }
+
+  Future<void> _loadActiveSession() async {
+    try {
+      final activeSession = await ApiService.getActiveWorkoutSession();
+      if (!mounted) return;
+      setState(() => _activeSession = activeSession);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _activeSession = null);
+    }
+  }
+
+  void _resumeSession() {
+    final session = _activeSession?.session;
+    if (session == null) return;
+    Navigator.of(context).push(
+      softFadeSlideRoute(
+        WorkoutSessionDetailScreen(
+          sessionId: session.sessionId,
+          workoutId: session.workoutId,
+        ),
+      ),
+    );
+  }
+
+  String _authorLabel(int createdBy) {
+    if (createdBy <= 0) return 'Simplicity Coach';
+    return 'Coach #$createdBy';
+  }
+
+  List<String> _buildWorkoutTags(WorkoutSummary workout) {
+    final tags = <String>[
+      _prettyLabel(workout.category),
+      _prettyLabel(workout.difficulty),
+      if (workout.published) 'Public',
+    ];
+    return tags.where((tag) => tag.isNotEmpty).toList();
+  }
+
+  String _prettyLabel(String raw) {
+    return raw
+        .split('_')
+        .where((part) => part.isNotEmpty)
+        .map(
+          (part) =>
+              '${part[0].toUpperCase()}${part.substring(1).toLowerCase()}',
+        )
+        .join(' ');
   }
 
   Future<WorkoutDraft?> _promptManualWorkoutDraft() async {
@@ -956,7 +1307,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       return entry.value.toPayload(entry.key + 1);
     }).toList();
     try {
-      await ApiService.createWorkout(
+      final createdWorkout = await ApiService.createWorkout(
         title: draft.title,
         description: 'Built from your library',
         difficulty: 'BEGINNER',
@@ -974,6 +1325,11 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
             .toList(),
       );
       await _showCreatedWorkoutSummary(created);
+      if (!mounted) return;
+      await _loadWorkoutCatalog();
+      if (!mounted) return;
+      setState(() => _catalogScope = _WorkoutCatalogScope.mine);
+      await _openWorkout(createdWorkout);
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
@@ -1105,6 +1461,8 @@ class _WorkoutListTile {
   });
 }
 
+enum _WorkoutCatalogScope { explore, mine }
+
 class _WorkoutCard extends StatelessWidget {
   final String title;
   final String? imageUrl;
@@ -1123,7 +1481,9 @@ class _WorkoutCard extends StatelessWidget {
     final gridSpacing = width < 360 ? 12.0 : 16.0;
     final crossAxisCount = width >= 560 ? 3 : 2;
     final cardWidth =
-        (width - (horizontalPadding * 2) - (gridSpacing * (crossAxisCount - 1))) /
+        (width -
+            (horizontalPadding * 2) -
+            (gridSpacing * (crossAxisCount - 1))) /
         crossAxisCount;
     final cardHeight = cardWidth * 1.62;
     return GestureDetector(

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 class AppNetworkImage extends StatelessWidget {
@@ -45,10 +46,20 @@ class AppNetworkImage extends StatelessWidget {
       height: height,
       fit: fit,
       alignment: alignment,
+      gaplessPlayback: true,
       filterQuality: FilterQuality.low,
       cacheWidth: _resolveCacheDimension(context, cacheWidth ?? width),
       cacheHeight: _resolveCacheDimension(context, cacheHeight ?? height),
-      errorBuilder: (_, _, _) => fallback,
+      loadingBuilder: (context, child, loadingProgress) {
+        if (loadingProgress == null) return child;
+        return fallback;
+      },
+      errorBuilder: (context, error, stackTrace) {
+        if (kDebugMode) {
+          debugPrint('[AppNetworkImage] failed url=$url error=$error');
+        }
+        return fallback;
+      },
     );
   }
 

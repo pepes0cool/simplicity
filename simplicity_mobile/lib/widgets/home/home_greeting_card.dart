@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/widgets/app_network_image.dart';
 import 'package:simplicity_mobile/widgets/home/home_design.dart';
 
 class HomeGreetingCard extends StatefulWidget {
@@ -17,7 +18,17 @@ class _HomeGreetingCardState extends State<HomeGreetingCard> {
   @override
   void initState() {
     super.initState();
-    _loadProfile();
+    _profile = ApiService.cachedUserProfile;
+    ApiService.profileChanges.addListener(_handleProfileChanged);
+    if (_profile == null) {
+      _loadProfile();
+    }
+  }
+
+  @override
+  void dispose() {
+    ApiService.profileChanges.removeListener(_handleProfileChanged);
+    super.dispose();
   }
 
   Future<void> _loadProfile() async {
@@ -30,9 +41,19 @@ class _HomeGreetingCardState extends State<HomeGreetingCard> {
     }
   }
 
+  void _handleProfileChanged() {
+    if (!mounted) return;
+    final profile = ApiService.cachedUserProfile;
+    if (profile == null && _profile == null) return;
+    setState(() => _profile = profile);
+  }
+
   @override
   Widget build(BuildContext context) {
     final name = _displayName(_profile);
+    final avatarUrl = ApiService.resolveWorkoutImageUrl(
+      _profile?.profilePictureUrl,
+    );
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -41,13 +62,15 @@ class _HomeGreetingCardState extends State<HomeGreetingCard> {
       ),
       child: Row(
         children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              image: DecorationImage(
-                image: AssetImage(Assets.images.avatar.path),
+          ClipOval(
+            child: AppNetworkImage(
+              imageUrl: avatarUrl,
+              width: 48,
+              height: 48,
+              fallback: Image.asset(
+                Assets.images.avatar.path,
+                width: 48,
+                height: 48,
                 fit: BoxFit.cover,
               ),
             ),

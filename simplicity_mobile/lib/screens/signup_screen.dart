@@ -22,9 +22,9 @@ const _contentMaxWidth = 358.0;
 
 const _headerTitleStyle = TextStyle(
   fontFamily: 'Barlow',
-  fontWeight: FontWeight.w800,
-  fontSize: 24,
-  height: 1.2,
+  fontWeight: FontWeight.w700,
+  fontSize: 16,
+  height: 1.0,
   color: Colors.white,
 );
 
@@ -90,7 +90,10 @@ class _SignupScreenState extends State<SignupScreen> {
 
     switch (result) {
       case GoogleAuthExistingUserResult():
-        ApiService.setAuthToken(result.token);
+        ApiService.setAuthSession(
+          accessToken: result.token,
+          refreshToken: result.refreshToken,
+        );
         SignupData? profile;
         try {
           profile = await ApiService.fetchUserProfile();
@@ -148,7 +151,8 @@ class _SignupScreenState extends State<SignupScreen> {
                   constraints: BoxConstraints(minHeight: constraints.maxHeight),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Center(
+                    child: Align(
+                      alignment: Alignment.topCenter,
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(
                           maxWidth: _contentMaxWidth,
@@ -177,22 +181,27 @@ class _SignupScreenState extends State<SignupScreen> {
   Widget _buildHeader(BuildContext context) {
     return SizedBox(
       height: 24,
-      child: Row(
+      child: Stack(
         children: [
-          GestureDetector(
-            onTap: () => Navigator.pop(context),
-            child: const SizedBox(
-              width: 24,
-              height: 24,
-              child: CustomPaint(painter: _BackIconPainter()),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: GestureDetector(
+              onTap: () => Navigator.pop(context),
+              child: const SizedBox(
+                width: 24,
+                height: 24,
+                child: CustomPaint(painter: _BackIconPainter()),
+              ),
             ),
           ),
-          const Expanded(
-            child: Center(
-              child: Text('CREATE AN ACCOUNT', style: _headerTitleStyle),
+          const Positioned.fill(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 32),
+              child: Center(
+                child: Text('CREATE AN ACCOUNT', style: _headerTitleStyle),
+              ),
             ),
           ),
-          const SizedBox(width: 24, height: 24),
         ],
       ),
     );

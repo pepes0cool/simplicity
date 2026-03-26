@@ -34,9 +34,21 @@ meili:
 MOBILE_DIR ?= $(CURDIR)/simplicity_mobile
 INFERENCE_DIR ?= $(CURDIR)/../inference_service
 
-API_HOST ?= http://192.168.1.8:8080
+EMULATOR_API_HOST ?= http://10.0.2.2:8080
+MAC_IP ?= 192.168.1.100
+DEVICE_API_HOST ?= http://$(MAC_IP):8080
+API_HOST ?= $(EMULATOR_API_HOST)
 GOOGLE_AUTH_API_HOST ?= https://your-ngrok-domain.ngrok-free.app
 GOOGLE_AUTH_CLIENT_URL ?= simplicitymobile://callback
+FLUTTER_DEVICE ?=
+
+define RUN_MOBILE
+	cd $(MOBILE_DIR) && flutter clean && flutter pub get && flutter run \
+		$(if $(FLUTTER_DEVICE),-d $(FLUTTER_DEVICE),) \
+		--dart-define=API_HOST=$(1) \
+		--dart-define=GOOGLE_AUTH_API_HOST=$(GOOGLE_AUTH_API_HOST) \
+		--dart-define=GOOGLE_AUTH_CLIENT_URL=$(GOOGLE_AUTH_CLIENT_URL)
+endef
 
 runbe:
 	go run main.go
@@ -48,9 +60,9 @@ healthinf:
 	curl http://localhost:8000/healthz
 
 runsim:
-	cd $(MOBILE_DIR) && flutter clean && flutter pub get && flutter run \
-		--dart-define=API_HOST=$(API_HOST) \
-		--dart-define=GOOGLE_AUTH_API_HOST=$(GOOGLE_AUTH_API_HOST) \
-		--dart-define=GOOGLE_AUTH_CLIENT_URL=$(GOOGLE_AUTH_CLIENT_URL)
+	$(call RUN_MOBILE,$(EMULATOR_API_HOST))
 
-.PHONY: runbe runinf healthinf runsim
+runphone:
+	$(call RUN_MOBILE,$(DEVICE_API_HOST))
+
+.PHONY: runbe runinf healthinf runsim runphone

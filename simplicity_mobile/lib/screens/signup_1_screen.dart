@@ -20,7 +20,8 @@ class _Signup1ScreenState extends State<Signup1Screen> {
   final TextEditingController _lastNameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  final TextEditingController _confirmPasswordController = TextEditingController();
+  final TextEditingController _confirmPasswordController =
+      TextEditingController();
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
 
@@ -127,10 +128,7 @@ class _Signup1ScreenState extends State<Signup1Screen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: const [
-        Text(
-          'ACCOUNT SETUP',
-          style: _bigTitleStyle,
-        ),
+        Text('ACCOUNT SETUP', style: _bigTitleStyle),
         SizedBox(height: 10),
         Text(
           'Enter your information to begin your personalized fitness journey today.',
@@ -157,7 +155,7 @@ class _Signup1ScreenState extends State<Signup1Screen> {
                 textInputAction: TextInputAction.next,
                 errorText: state.firstNameError,
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))
+                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]')),
                 ],
                 onChanged: (_) {
                   if (state.firstNameError != null) {
@@ -175,7 +173,7 @@ class _Signup1ScreenState extends State<Signup1Screen> {
                 textInputAction: TextInputAction.next,
                 errorText: state.lastNameError,
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))
+                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]')),
                 ],
                 onChanged: (_) {
                   if (state.lastNameError != null) {
@@ -192,7 +190,8 @@ class _Signup1ScreenState extends State<Signup1Screen> {
 
   Widget _buildEmailField() {
     return BlocBuilder<SignupCubit, SignupState>(
-      buildWhen: (previous, current) => previous.emailError != current.emailError,
+      buildWhen: (previous, current) =>
+          previous.emailError != current.emailError,
       builder: (context, state) {
         return AnimatedInputField(
           controller: _emailController,
@@ -226,7 +225,9 @@ class _Signup1ScreenState extends State<Signup1Screen> {
               label: 'Password',
               obscureText: !_isPasswordVisible,
               errorText: state.passwordError,
-              inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+              inputFormatters: [
+                FilteringTextInputFormatter.deny(RegExp(r'\s')),
+              ],
               onChanged: (value) =>
                   context.read<SignupCubit>().onPasswordChanged(value),
               suffix: GestureDetector(
@@ -251,7 +252,9 @@ class _Signup1ScreenState extends State<Signup1Screen> {
               _buildCriteriaRow('Contains a letter', criteria.hasLetter),
               _buildCriteriaRow('Contains a number', criteria.hasNumber),
               _buildCriteriaRow(
-                  'Contains a special character', criteria.hasSpecial),
+                'Contains a special character',
+                criteria.hasSpecial,
+              ),
             ],
           ],
         );
@@ -295,38 +298,54 @@ class _Signup1ScreenState extends State<Signup1Screen> {
   }
 
   Widget _buildActionButtons() {
-    return GestureDetector(
-      onTap: _handleNext,
-      child: Container(
-        height: 52,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [
-              Color(0xFFFF3366),
-              Color(0xFFDD0426),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFFDD0426).withValues(alpha: 0.35),
-              blurRadius: 12,
-              offset: const Offset(0, 6),
+    return BlocBuilder<SignupCubit, SignupState>(
+      buildWhen: (previous, current) =>
+          previous.emailCheckStatus != current.emailCheckStatus,
+      builder: (context, state) {
+        final isLoading = state.isCheckingEmailAvailability;
+        return GestureDetector(
+          onTap: isLoading ? null : _handleNext,
+          child: Opacity(
+            opacity: isLoading ? 0.85 : 1,
+            child: Container(
+              height: 52,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFFFF3366), Color(0xFFDD0426)],
+                ),
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFFDD0426).withValues(alpha: 0.35),
+                    blurRadius: 12,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Center(
+                child: isLoading
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text(
+                        'Next',
+                        style: TextStyle(
+                          fontFamily: 'Barlow',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+              ),
             ),
-          ],
-        ),
-        child: const Center(
-          child: Text(
-            'Next',
-            style: TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -354,9 +373,9 @@ class _Signup1ScreenState extends State<Signup1Screen> {
     );
   }
 
-  void _handleNext() {
+  Future<void> _handleNext() async {
     final cubit = context.read<SignupCubit>();
-    final isValid = cubit.saveAccountInfo(
+    final isValid = await cubit.validateAccountInfo(
       firstName: _firstNameController.text,
       lastName: _lastNameController.text,
       email: _emailController.text,
@@ -365,13 +384,11 @@ class _Signup1ScreenState extends State<Signup1Screen> {
     );
 
     if (!isValid) return;
+    if (!mounted) return;
 
     Navigator.of(context).push(
       softFadeSlideRoute(
-        BlocProvider.value(
-          value: cubit,
-          child: const Signup2Screen(),
-        ),
+        BlocProvider.value(value: cubit, child: const Signup2Screen()),
       ),
     );
   }

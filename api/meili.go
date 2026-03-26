@@ -70,6 +70,23 @@ func (c *MeiliClient) SearchExercises(ctx context.Context, query, category strin
 	return resp, err
 }
 
+func (c *MeiliClient) SearchFoods(ctx context.Context, query, category string, limit, offset int) (MeiliSearchResponse, error) {
+	var resp MeiliSearchResponse
+	if c == nil {
+		return resp, fmt.Errorf("meili client is not configured")
+	}
+	body := map[string]interface{}{
+		"q":      query,
+		"limit":  limit,
+		"offset": offset,
+	}
+	if category != "" {
+		body["filter"] = fmt.Sprintf("category = \"%s\"", strings.ToUpper(strings.TrimSpace(category)))
+	}
+	err := c.do(ctx, http.MethodPost, "/indexes/foods/search", body, &resp)
+	return resp, err
+}
+
 func (c *MeiliClient) GetExerciseDocument(ctx context.Context, id string) (map[string]interface{}, error) {
 	if c == nil {
 		return nil, fmt.Errorf("meili client is not configured")

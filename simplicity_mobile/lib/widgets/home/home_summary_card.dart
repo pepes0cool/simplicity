@@ -1,26 +1,96 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
+import 'package:simplicity_mobile/models/nutrition.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/widgets/home/home_design.dart';
 
-class HomeSummaryCard extends StatelessWidget {
+class HomeSummaryCard extends StatefulWidget {
   final Color cardColor;
+  final VoidCallback? onLogFoodTap;
 
-  const HomeSummaryCard({super.key, required this.cardColor});
+  const HomeSummaryCard({
+    super.key,
+    required this.cardColor,
+    this.onLogFoodTap,
+  });
+
+  @override
+  State<HomeSummaryCard> createState() => _HomeSummaryCardState();
+}
+
+class _HomeSummaryCardState extends State<HomeSummaryCard> {
+  DailyNutritionSummary? _summary;
+
+  @override
+  void initState() {
+    super.initState();
+    ApiService.nutritionChanges.addListener(_handleNutritionChanged);
+    _loadSummary();
+  }
+
+  @override
+  void dispose() {
+    ApiService.nutritionChanges.removeListener(_handleNutritionChanged);
+    super.dispose();
+  }
+
+  Future<void> _loadSummary() async {
+    try {
+      final diary = await ApiService.getDailyNutritionDiary(
+        date: DateTime.now(),
+      );
+      if (!mounted) return;
+      setState(() => _summary = diary.summary);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _summary = null);
+    }
+  }
+
+  void _handleNutritionChanged() {
+    _loadSummary();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final summary = _summary;
+    final caloriesConsumed = summary?.caloriesConsumed ?? 0;
+    final caloriesPlanned = summary?.caloriesPlanned ?? 0;
+    final caloriesHasPlan = caloriesPlanned > 0;
+    final headlineCalories = caloriesHasPlan
+        ? math.max(caloriesPlanned - caloriesConsumed, 0)
+        : caloriesConsumed;
+    final headlineLabel = caloriesHasPlan ? 'left' : 'eaten';
+    final calorieBaseline = math.max(
+      math.max(caloriesPlanned, caloriesConsumed),
+      1,
+    );
+    final caloriesPercent = (caloriesConsumed / calorieBaseline).clamp(
+      0.0,
+      1.0,
+    );
+
+    final carbsConsumed = summary?.carbsConsumed ?? 0;
+    final carbsPlanned = summary?.carbsPlanned ?? 0;
+    final proteinConsumed = summary?.proteinConsumed ?? 0;
+    final proteinPlanned = summary?.proteinPlanned ?? 0;
+    final fatConsumed = summary?.fatConsumed ?? 0;
+    final fatPlanned = summary?.fatPlanned ?? 0;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: cardColor,
+        color: widget.cardColor,
         borderRadius: BorderRadius.circular(15),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Today’s sumary', style: homeTextStyle(size: 16)),
+          Text('Today’s summary', style: homeTextStyle(size: 16)),
           const SizedBox(height: 18),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -45,15 +115,18 @@ class HomeSummaryCard extends StatelessWidget {
                 ],
               ),
               const Spacer(),
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    '93 eaten',
-                    style: TextStyle(fontSize: 12, color: homeSoftTextColor),
+                    '${caloriesConsumed.round()} eaten',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: homeSoftTextColor,
+                    ),
                   ),
-                  SizedBox(height: 2),
-                  Text(
+                  const SizedBox(height: 2),
+                  const Text(
                     '0 burned',
                     style: TextStyle(fontSize: 12, color: homeSoftTextColor),
                   ),
@@ -66,7 +139,7 @@ class HomeSummaryCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                '1,708',
+                headlineCalories.round().toString(),
                 style: homeTextStyle(
                   size: 24,
                   weight: FontWeight.w700,
@@ -74,14 +147,14 @@ class HomeSummaryCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              Text('left', style: homeTextStyle(size: 15)),
+              Text(headlineLabel, style: homeTextStyle(size: 15)),
             ],
           ),
           const SizedBox(height: 8),
           LinearPercentIndicator(
             padding: EdgeInsets.zero,
             lineHeight: 8,
-            percent: 0.05,
+            percent: caloriesPercent,
             backgroundColor: const Color(0x33F8133C),
             progressColor: const Color(0xFFF8133C),
             barRadius: const Radius.circular(410),
@@ -95,8 +168,9 @@ class HomeSummaryCard extends StatelessWidget {
                 child: _MacroStat(
                   color: const Color(0xFF8AC926),
                   label: 'Carbs',
-                  valueText: '60/200g',
-                  percent: 0.30,
+                  valueText:
+                      '${carbsConsumed.round()}/${_macroTargetText(carbsPlanned)}g',
+                  percent: _macroPercent(carbsConsumed, carbsPlanned),
                   assetPath: Assets.images.meal.caloriesGreen.path,
                 ),
               ),
@@ -105,8 +179,9 @@ class HomeSummaryCard extends StatelessWidget {
                 child: _MacroStat(
                   color: const Color(0xFFFFCA3A),
                   label: 'Protein',
-                  valueText: '13/150g',
-                  percent: 0.09,
+                  valueText:
+                      '${proteinConsumed.round()}/${_macroTargetText(proteinPlanned)}g',
+                  percent: _macroPercent(proteinConsumed, proteinPlanned),
                   assetPath: Assets.images.meal.protein.path,
                 ),
               ),
@@ -115,36 +190,60 @@ class HomeSummaryCard extends StatelessWidget {
                 child: _MacroStat(
                   color: const Color(0xFF1D88FE),
                   label: 'Fat',
-                  valueText: '20/60g',
-                  percent: 0.34,
+                  valueText:
+                      '${fatConsumed.round()}/${_macroTargetText(fatPlanned)}g',
+                  percent: _macroPercent(fatConsumed, fatPlanned),
                   assetPath: Assets.images.meal.fat.path,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 16),
-          Container(
-            width: double.infinity,
-            height: 44,
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8133C),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: widget.onLogFoodTap,
               borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  "Log today's food",
-                  style: homeTextStyle(size: 16, weight: FontWeight.w600),
+              child: Container(
+                width: double.infinity,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8133C),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                const SizedBox(width: 8),
-                const Icon(Icons.edit_outlined, color: Colors.white, size: 18),
-              ],
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      "Log today's food",
+                      style: homeTextStyle(size: 16, weight: FontWeight.w600),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(
+                      Icons.edit_outlined,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
       ),
     );
+  }
+
+  String _macroTargetText(double planned) {
+    if (planned <= 0) {
+      return '0';
+    }
+    return planned.round().toString();
+  }
+
+  double _macroPercent(double consumed, double planned) {
+    final baseline = planned > 0 ? planned : math.max(consumed, 1);
+    return (consumed / baseline).clamp(0.0, 1.0);
   }
 }
 

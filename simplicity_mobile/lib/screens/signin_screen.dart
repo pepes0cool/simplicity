@@ -66,7 +66,10 @@ class _SigninScreenState extends State<SigninScreen> {
 
     switch (result) {
       case GoogleAuthExistingUserResult():
-        ApiService.setAuthToken(result.token);
+        ApiService.setAuthSession(
+          accessToken: result.token,
+          refreshToken: result.refreshToken,
+        );
         SignupData? profile;
         try {
           profile = await ApiService.fetchUserProfile();
@@ -126,11 +129,14 @@ class _SigninScreenState extends State<SigninScreen> {
                         return SingleChildScrollView(
                           physics: const BouncingScrollPhysics(),
                           child: ConstrainedBox(
-                            constraints:
-                                BoxConstraints(minHeight: constraints.maxHeight),
+                            constraints: BoxConstraints(
+                              minHeight: constraints.maxHeight,
+                            ),
                             child: Center(
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -177,11 +183,7 @@ class _SigninScreenState extends State<SigninScreen> {
   Widget _buildHero() {
     return Column(
       children: const [
-        Text(
-          'WELCOME BACK',
-          textAlign: TextAlign.center,
-          style: _heroTitle,
-        ),
+        Text('WELCOME BACK', textAlign: TextAlign.center, style: _heroTitle),
         SizedBox(height: 12),
         Text(
           'Log in to continue your progress, track your goals, and stay consistent on your journey to a stronger, healthier you.',
@@ -270,22 +272,22 @@ class _SigninScreenState extends State<SigninScreen> {
                     ? null
                     : () {
                         blocContext.read<SigninCubit>().signIn(
-                              _emailController.text.trim(),
-                              _passwordController.text.trim(),
-                            );
+                          _emailController.text.trim(),
+                          _passwordController.text.trim(),
+                        );
                       },
                 child: Opacity(
                   opacity: isDisabled ? 0.7 : 1,
                   child: Container(
                     height: 48,
-                    constraints: const BoxConstraints(minWidth: 140, maxWidth: 180),
+                    constraints: const BoxConstraints(
+                      minWidth: 140,
+                      maxWidth: 180,
+                    ),
                     padding: const EdgeInsets.symmetric(horizontal: 28),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [
-                          Color(0xFFFF3366),
-                          Color(0xFFDD0426),
-                        ],
+                        colors: [Color(0xFFFF3366), Color(0xFFDD0426)],
                       ),
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -347,10 +349,7 @@ class _SigninScreenState extends State<SigninScreen> {
         Expanded(child: Divider(color: Color(0xFF454C53))),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: 12),
-          child: Text(
-            'Or with',
-            style: TextStyle(color: Color(0xFFA5A5A5)),
-          ),
+          child: Text('Or with', style: TextStyle(color: Color(0xFFA5A5A5))),
         ),
         Expanded(child: Divider(color: Color(0xFF454C53))),
       ],
@@ -369,8 +368,9 @@ class _SigninScreenState extends State<SigninScreen> {
               child: _SocialButton(
                 asset: const AssetGenImage('assets/images/google.png'),
                 label: 'Google',
-                onTap:
-                    (_isGoogleLoading || isSigninLoading) ? null : _handleGoogleAuth,
+                onTap: (_isGoogleLoading || isSigninLoading)
+                    ? null
+                    : _handleGoogleAuth,
                 isLoading: _isGoogleLoading,
               ),
             ),
@@ -392,9 +392,9 @@ class _SigninScreenState extends State<SigninScreen> {
     return GestureDetector(
       onTap: () {
         if (_isGoogleLoading) return;
-        Navigator.of(context).pushReplacement(
-          softFadeSlideRoute(const SignupScreen()),
-        );
+        Navigator.of(
+          context,
+        ).pushReplacement(softFadeSlideRoute(const SignupScreen()));
       },
       child: const Row(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -418,11 +418,7 @@ class _SigninScreenState extends State<SigninScreen> {
 
   void _handleState(BuildContext context, SigninState state) {
     if (state.status == SigninStatus.failure && state.message != null) {
-      showErrorPopup(
-        context,
-        title: 'Sign in failed',
-        message: state.message!,
-      );
+      showErrorPopup(context, title: 'Sign in failed', message: state.message!);
     }
     if (state.status == SigninStatus.success) {
       if (!mounted) return;
@@ -470,16 +466,9 @@ class _SocialButton extends StatelessWidget {
                 ),
               )
             else ...[
-              asset.image(
-                width: 24,
-                height: 24,
-                fit: BoxFit.contain,
-              ),
+              asset.image(width: 24, height: 24, fit: BoxFit.contain),
               const SizedBox(width: 10),
-              Text(
-                label,
-                style: const TextStyle(color: Colors.white),
-              ),
+              Text(label, style: const TextStyle(color: Colors.white)),
             ],
           ],
         ),

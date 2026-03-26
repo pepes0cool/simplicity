@@ -1,21 +1,24 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
+import 'package:simplicity_mobile/models/workout.dart';
+import 'package:simplicity_mobile/models/workout_session.dart';
 import 'package:simplicity_mobile/screens/workout_summary_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
 class WorkoutSessionDetailScreen extends StatefulWidget {
-  final ExerciseSummary exercise;
-  final List<ExerciseSummary> sessionExercises;
+  final int sessionId;
+  final int? workoutId;
 
   const WorkoutSessionDetailScreen({
     super.key,
-    required this.exercise,
-    this.sessionExercises = const [],
+    required this.sessionId,
+    this.workoutId,
   });
 
   @override
@@ -25,19 +28,24 @@ class WorkoutSessionDetailScreen extends StatefulWidget {
 
 class _WorkoutSessionDetailScreenState
     extends State<WorkoutSessionDetailScreen> {
-  late Future<ExerciseDetail> _detailFuture;
-  late Duration _elapsed;
+  WorkoutActiveSession? _activeSession;
+  WorkoutDetail? _workoutDetail;
+  ExerciseSummary? _currentExercise;
+  ExerciseDetail? _exerciseDetail;
   Timer? _timer;
+  Duration _elapsed = Duration.zero;
+  bool _isLoading = true;
+  bool _isSubmitting = false;
+  String? _errorMessage;
+  int _repsCompleted = 10;
+  double _weightKg = 0;
+  DateTime? _stepStartedAt;
+  String? _stepIdentity;
 
   @override
   void initState() {
     super.initState();
-    _elapsed = const Duration(seconds: 10);
-    _detailFuture = ApiService.getExerciseDetail(widget.exercise.id);
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      setState(() => _elapsed += const Duration(seconds: 1));
-    });
+    _loadSession();
   }
 
   @override
@@ -46,52 +54,193 @@ class _WorkoutSessionDetailScreenState
     super.dispose();
   }
 
+  Future<void> _loadSession({bool showLoading = true}) async {
+    if (showLoading) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    }
+
+    try {
+      final activeSession = await ApiService.getActiveWorkoutSession();
+      if (!activeSession.hasActiveSession || activeSession.session == null) {
+        if (!mounted) return;
+        setState(() {
+          _activeSession = null;
+          _errorMessage = 'No active workout session found.';
+          _isLoading = false;
+        });
+        return;
+      }
+
+      final session = activeSession.session!;
+      if (session.sessionId != widget.sessionId) {
+        if (!mounted) return;
+        setState(() {
+          _activeSession = activeSession;
+          _errorMessage = 'This workout session is no longer active.';
+          _isLoading = false;
+        });
+        return;
+      }
+
+      WorkoutDetail? workoutDetail = _workoutDetail;
+      final workoutId = session.workoutId ?? widget.workoutId;
+      if (workoutId != null) {
+        workoutDetail = await ApiService.getWorkoutDetail(workoutId);
+      }
+
+      final currentExercise = _resolveCurrentExercise(
+        activeSession,
+        workoutDetail,
+      );
+      ExerciseDetail? exerciseDetail;
+      if (currentExercise != null && currentExercise.id.isNotEmpty) {
+        exerciseDetail = await ApiService.getExerciseDetail(currentExercise.id);
+      }
+
+      final nextStep = activeSession.nextStep;
+      if (nextStep != null) {
+        final nextIdentity =
+            '${nextStep.blueprintId}:${nextStep.completedSets}';
+        if (_stepIdentity != nextIdentity) {
+          _stepIdentity = nextIdentity;
+          _stepStartedAt = DateTime.now();
+          final suggestedReps = nextStep.maxReps > 0
+              ? nextStep.maxReps
+              : math.max(1, nextStep.minReps);
+          _repsCompleted = suggestedReps;
+        }
+      }
+
+      _startTimer(session.startTime);
+
+      if (!mounted) return;
+      setState(() {
+        _activeSession = activeSession;
+        _workoutDetail = workoutDetail;
+        _currentExercise = currentExercise;
+        _exerciseDetail = exerciseDetail;
+        _isLoading = false;
+        _errorMessage = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = error.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  ExerciseSummary? _resolveCurrentExercise(
+    WorkoutActiveSession activeSession,
+    WorkoutDetail? workoutDetail,
+  ) {
+    final nextStep = activeSession.nextStep;
+    if (nextStep == null) return null;
+
+    final matchedExercise = workoutDetail?.exercises.firstWhere(
+      (exercise) => exercise.orderNo == nextStep.orderNo,
+      orElse: () => WorkoutDetailExercise(
+        workoutExerciseId: 0,
+        exerciseId: '',
+        name: nextStep.exerciseName,
+        equipment: null,
+        orderNo: nextStep.orderNo,
+        sets: nextStep.targetSets,
+        reps: nextStep.maxReps,
+        minReps: nextStep.minReps,
+        maxReps: nextStep.maxReps,
+        restSeconds: nextStep.restSeconds,
+        tempo: nextStep.tempo,
+        unilateral: false,
+        firstImageUrl: null,
+      ),
+    );
+
+    if (matchedExercise == null) return null;
+    return matchedExercise.toExerciseSummary(
+      workoutDifficulty: workoutDetail?.difficulty,
+      workoutCategory: workoutDetail?.category,
+    );
+  }
+
+  void _startTimer(DateTime? startedAt) {
+    _timer?.cancel();
+    if (startedAt == null) {
+      _elapsed = Duration.zero;
+      return;
+    }
+
+    void refresh() {
+      if (!mounted) return;
+      setState(() => _elapsed = DateTime.now().difference(startedAt));
+    }
+
+    refresh();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => refresh());
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF111315),
-      body: SafeArea(
-        child: FutureBuilder<ExerciseDetail>(
-          future: _detailFuture,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return _buildLoading();
-            }
-            if (snapshot.hasError) {
-              return _buildError(snapshot.error.toString());
-            }
-            return _buildContent(snapshot.data!);
-          },
-        ),
-      ),
+      body: SafeArea(child: _buildBody()),
     );
   }
 
-  Widget _buildLoading() {
-    return Column(
-      children: [
-        _buildHeader(),
-        const Expanded(
-          child: Center(
-            child: CircularProgressIndicator(color: Color(0xFFDD0426)),
+  Widget _buildBody() {
+    if (_isLoading) {
+      return Column(
+        children: [
+          _buildHeader(),
+          const Expanded(
+            child: Center(
+              child: CircularProgressIndicator(color: Color(0xFFDD0426)),
+            ),
           ),
-        ),
-      ],
-    );
-  }
+        ],
+      );
+    }
 
-  Widget _buildError(String message) {
-    return Column(
-      children: [
-        _buildHeader(),
-        Expanded(
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
+    if (_errorMessage != null) {
+      return Column(
+        children: [
+          _buildHeader(),
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Text(
+                  _errorMessage!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 14,
+                    color: Colors.white70,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final detail = _exerciseDetail;
+    final currentExercise = _currentExercise;
+    final nextStep = _activeSession?.nextStep;
+    if (currentExercise == null || nextStep == null) {
+      return Column(
+        children: [
+          _buildHeader(),
+          const Expanded(
+            child: Center(
               child: Text(
-                message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
+                'No current exercise step.',
+                style: TextStyle(
                   fontFamily: 'Barlow',
                   fontSize: 14,
                   color: Colors.white70,
@@ -99,23 +248,20 @@ class _WorkoutSessionDetailScreenState
               ),
             ),
           ),
-        ),
-      ],
-    );
-  }
+        ],
+      );
+    }
 
-  Widget _buildContent(ExerciseDetail detail) {
-    final imageUrl = _pickImage(detail);
     final contentWidth = MediaQuery.sizeOf(context).width - 24;
     final imageHeight = contentWidth * (11 / 16);
-    final instructions = detail.instructions.isEmpty
-        ? const [
-            'Stand tall with feet together and arms at sides.',
-            'Slightly bend knees and jump feet out wide.',
-            'Raise arms overhead until hands nearly touch.',
-            'Land softly and return to the starting position.',
-          ]
-        : detail.instructions;
+    final imageUrl = _pickImage(detail, currentExercise);
+    final instructions = detail?.instructions.isNotEmpty == true
+        ? detail!.instructions
+        : const [
+            'Move with control and maintain a stable starting position.',
+            'Stay inside the prescribed rep range for each completed set.',
+            'Use the recommended rest time before moving to the next set.',
+          ];
 
     return Column(
       children: [
@@ -142,7 +288,7 @@ class _WorkoutSessionDetailScreenState
                 ),
                 const SizedBox(height: 18),
                 Text(
-                  detail.name.toUpperCase(),
+                  currentExercise.name.toUpperCase(),
                   style: const TextStyle(
                     fontFamily: 'Barlow',
                     fontSize: 24,
@@ -152,7 +298,7 @@ class _WorkoutSessionDetailScreenState
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  _buildLead(detail),
+                  _buildLead(detail, nextStep),
                   style: const TextStyle(
                     fontFamily: 'Barlow',
                     fontSize: 14,
@@ -160,7 +306,72 @@ class _WorkoutSessionDetailScreenState
                     color: Colors.white70,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _InfoCard(
+                        label: 'Set',
+                        value:
+                            '${nextStep.nextSetNumber}/${nextStep.targetSets}',
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _InfoCard(
+                        label: 'Rep range',
+                        value: '${nextStep.minReps}-${nextStep.maxReps}',
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _InfoCard(
+                        label: 'Rest',
+                        value: '${nextStep.restSeconds}s',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if ((nextStep.tempo ?? '').trim().isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: _InfoBanner(label: 'Tempo', value: nextStep.tempo!),
+                  ),
+                _AdjustCard(
+                  title: 'Log this set',
+                  children: [
+                    _StepperRow(
+                      label: 'Reps completed',
+                      value: _repsCompleted.toString(),
+                      onDecrement: _isSubmitting
+                          ? null
+                          : () => setState(
+                              () => _repsCompleted = math.max(
+                                0,
+                                _repsCompleted - 1,
+                              ),
+                            ),
+                      onIncrement: _isSubmitting
+                          ? null
+                          : () => setState(() => _repsCompleted += 1),
+                    ),
+                    const SizedBox(height: 12),
+                    _StepperRow(
+                      label: 'Weight (kg)',
+                      value: _formatWeight(_weightKg),
+                      onDecrement: _isSubmitting
+                          ? null
+                          : () => setState(
+                              () => _weightKg = math.max(0, _weightKg - 2.5),
+                            ),
+                      onIncrement: _isSubmitting
+                          ? null
+                          : () => setState(() => _weightKg += 2.5),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
                 ...instructions.map(
                   (step) => Padding(
                     padding: const EdgeInsets.only(bottom: 8),
@@ -195,7 +406,7 @@ class _WorkoutSessionDetailScreenState
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
-                    onPressed: () => _finishSession(context),
+                    onPressed: _isSubmitting ? null : _logCurrentSet,
                     style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFFDD0426),
                       foregroundColor: Colors.white,
@@ -204,8 +415,42 @@ class _WorkoutSessionDetailScreenState
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Log set',
+                            style: TextStyle(
+                              fontFamily: 'Barlow',
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: _isSubmitting ? null : _finishSession,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      side: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.16),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
                     child: const Text(
-                      'Finish',
+                      'Finish workout',
                       style: TextStyle(
                         fontFamily: 'Barlow',
                         fontSize: 15,
@@ -223,6 +468,7 @@ class _WorkoutSessionDetailScreenState
   }
 
   Widget _buildHeader() {
+    final sessionTitle = _activeSession?.session?.workoutTitle;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
       child: Row(
@@ -236,15 +482,30 @@ class _WorkoutSessionDetailScreenState
             ),
           ),
           Expanded(
-            child: Text(
-              _formatDuration(_elapsed),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontFamily: 'Barlow',
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-              ),
+            child: Column(
+              children: [
+                Text(
+                  _formatDuration(_elapsed),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                if (sessionTitle != null && sessionTitle.trim().isNotEmpty)
+                  Text(
+                    sessionTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Barlow',
+                      fontSize: 12,
+                      color: Colors.white60,
+                    ),
+                  ),
+              ],
             ),
           ),
           const SizedBox(width: 20),
@@ -253,49 +514,93 @@ class _WorkoutSessionDetailScreenState
     );
   }
 
-  String _buildLead(ExerciseDetail detail) {
+  String _buildLead(ExerciseDetail? detail, WorkoutSessionNextStep nextStep) {
     final pieces = [
-      detail.force,
-      detail.mechanic,
-      detail.category,
-      detail.primaryMuscles.isNotEmpty
-          ? detail.primaryMuscles.join(', ')
+      detail?.force,
+      detail?.mechanic,
+      detail?.category,
+      detail?.primaryMuscles.isNotEmpty == true
+          ? detail!.primaryMuscles.join(', ')
           : null,
     ].whereType<String>().where((value) => value.trim().isNotEmpty).toList();
+
     if (pieces.isEmpty) {
-      return 'Keep your form controlled, brace your core, and move with steady rhythm throughout the exercise.';
+      return 'Complete set ${nextStep.nextSetNumber} inside the target rep range and keep the prescribed tempo.';
     }
     return pieces.join(', ');
   }
 
-  String? _pickImage(ExerciseDetail detail) {
-    if (detail.images.isNotEmpty) {
+  String? _pickImage(ExerciseDetail? detail, ExerciseSummary currentExercise) {
+    if (detail != null && detail.images.isNotEmpty) {
       return ApiService.resolveImageUrl(detail.images.first);
     }
-    return ApiService.resolveImageUrl(detail.imageUrl);
+    return ApiService.resolveImageUrl(
+      detail?.imageUrl ?? currentExercise.imageUrl,
+    );
   }
 
-  void _finishSession(BuildContext context) {
-    _timer?.cancel();
-    final exercises = widget.sessionExercises.isEmpty
-        ? [widget.exercise]
-        : widget.sessionExercises.take(3).toList();
-    final items = exercises.asMap().entries.map((entry) {
-      return WorkoutSummaryItem(
-        exercise: entry.value,
-        sets: entry.key + 2,
-        reps: 1,
-      );
-    }).toList();
+  Future<void> _logCurrentSet() async {
+    final activeSession = _activeSession;
+    final nextStep = activeSession?.nextStep;
+    final session = activeSession?.session;
+    if (nextStep == null || session == null) return;
 
+    final startedAt = _stepStartedAt ?? DateTime.now();
+    final elapsedSeconds = math.max(
+      1,
+      DateTime.now().difference(startedAt).inSeconds,
+    );
+
+    setState(() => _isSubmitting = true);
+    try {
+      final result = await ApiService.logWorkoutSet(
+        sessionId: session.sessionId,
+        weightKg: _weightKg,
+        repsCompleted: _repsCompleted,
+        timeTakenSeconds: elapsedSeconds,
+      );
+
+      if (!mounted) return;
+      if (result.isFinished) {
+        _openSummary(session.sessionId);
+        return;
+      }
+
+      await _loadSession(showLoading: false);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  Future<void> _finishSession() async {
+    final sessionId = _activeSession?.session?.sessionId;
+    if (sessionId == null) return;
+
+    setState(() => _isSubmitting = true);
+    try {
+      await ApiService.finishWorkoutSession(sessionId);
+      if (!mounted) return;
+      _openSummary(sessionId);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      setState(() => _isSubmitting = false);
+    }
+  }
+
+  void _openSummary(int sessionId) {
+    _timer?.cancel();
     Navigator.of(context).pushReplacement(
-      softFadeSlideRoute(
-        WorkoutSummaryScreen(
-          workoutTime: _elapsed,
-          completedAt: DateTime.now(),
-          items: items,
-        ),
-      ),
+      softFadeSlideRoute(WorkoutSummaryScreen(sessionId: sessionId)),
     );
   }
 
@@ -303,5 +608,199 @@ class _WorkoutSessionDetailScreenState
     final minutes = duration.inMinutes.toString().padLeft(2, '0');
     final seconds = (duration.inSeconds % 60).toString().padLeft(2, '0');
     return '$minutes:$seconds';
+  }
+
+  String _formatWeight(double value) {
+    if (value == value.roundToDouble()) {
+      return value.round().toString();
+    }
+    return value.toStringAsFixed(1);
+  }
+}
+
+class _InfoCard extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _InfoCard({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1B1D1F),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 12,
+              color: Colors.white60,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoBanner extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _InfoBanner({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Text(
+            '$label: ',
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                color: Colors.white70,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdjustCard extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+
+  const _AdjustCard({required this.title, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF17191D),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+class _StepperRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final VoidCallback? onDecrement;
+  final VoidCallback? onIncrement;
+
+  const _StepperRow({
+    required this.label,
+    required this.value,
+    required this.onDecrement,
+    required this.onIncrement,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 13,
+              color: Colors.white70,
+            ),
+          ),
+        ),
+        _StepButton(icon: Icons.remove, onPressed: onDecrement),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 52,
+          child: Text(
+            value,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        _StepButton(icon: Icons.add, onPressed: onIncrement),
+      ],
+    );
+  }
+}
+
+class _StepButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  const _StepButton({required this.icon, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(12),
+      child: Ink(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icon, color: Colors.white),
+      ),
+    );
   }
 }

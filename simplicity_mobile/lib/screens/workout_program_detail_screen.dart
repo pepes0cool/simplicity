@@ -2,16 +2,20 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
+import 'package:simplicity_mobile/models/workout.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
+import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
+import 'package:simplicity_mobile/screens/workout_exercise_detail_screen.dart';
 import 'package:simplicity_mobile/screens/workout_session_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
-import 'package:simplicity_mobile/widgets/app_network_image.dart';
 import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
+import 'package:simplicity_mobile/widgets/app_network_image.dart';
 import 'package:simplicity_mobile/widgets/workout/exercise_list_tile.dart';
 import 'package:simplicity_mobile/widgets/workout/sort_by_sheet.dart';
 
 class WorkoutProgramViewData {
+  final int? workoutId;
   final String title;
   final String description;
   final String authorName;
@@ -22,8 +26,11 @@ class WorkoutProgramViewData {
   final String durationLabel;
   final String levelLabel;
   final List<String> tags;
+  final int likeCount;
+  final int dislikeCount;
 
   const WorkoutProgramViewData({
+    this.workoutId,
     required this.title,
     required this.description,
     required this.authorName,
@@ -34,6 +41,8 @@ class WorkoutProgramViewData {
     required this.durationLabel,
     required this.levelLabel,
     this.tags = const [],
+    this.likeCount = 0,
+    this.dislikeCount = 0,
   });
 }
 
@@ -51,17 +60,21 @@ class _WorkoutProgramDetailScreenState
     extends State<WorkoutProgramDetailScreen> {
   final TextEditingController _searchController = TextEditingController();
   Timer? _searchDebounce;
-  List<ExerciseSummary> _allExercises = const [];
+  List<_ProgramExerciseEntry> _exerciseEntries = const [];
+  WorkoutDetail? _workoutDetail;
   bool _isLoading = true;
+  bool _isStartingSession = false;
   String? _errorMessage;
   WorkoutExerciseFilters _filters = const WorkoutExerciseFilters();
   int _requestEpoch = 0;
+
+  bool get _usesBackendWorkout => widget.program.workoutId != null;
 
   @override
   void initState() {
     super.initState();
     _searchController.text = widget.program.initialQuery;
-    _fetchExercises(query: widget.program.initialQuery);
+    _loadProgram();
   }
 
   @override
@@ -71,12 +84,58 @@ class _WorkoutProgramDetailScreenState
     super.dispose();
   }
 
-  Future<void> _fetchExercises({String query = ''}) async {
+  Future<void> _loadProgram({String query = ''}) async {
+    if (_usesBackendWorkout) {
+      await _fetchWorkoutDetail();
+      return;
+    }
+    await _fetchLegacyExercises(query: query);
+  }
+
+  Future<void> _fetchWorkoutDetail() async {
+    final workoutId = widget.program.workoutId;
+    if (workoutId == null) return;
+
     final requestEpoch = ++_requestEpoch;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
+
+    try {
+      final workout = await ApiService.getWorkoutDetail(workoutId);
+      if (!mounted || requestEpoch != _requestEpoch) return;
+      setState(() {
+        _workoutDetail = workout;
+        _exerciseEntries = workout.exercises
+            .map(
+              (exercise) => _ProgramExerciseEntry(
+                summary: exercise.toExerciseSummary(
+                  workoutDifficulty: workout.difficulty,
+                  workoutCategory: workout.category,
+                ),
+                workoutExercise: exercise,
+              ),
+            )
+            .toList();
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted || requestEpoch != _requestEpoch) return;
+      setState(() {
+        _errorMessage = error.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _fetchLegacyExercises({String query = ''}) async {
+    final requestEpoch = ++_requestEpoch;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
     try {
       final exercises = await ApiService.searchExercises(
         category: widget.program.categoryQuery.trim(),
@@ -84,7 +143,9 @@ class _WorkoutProgramDetailScreenState
       );
       if (!mounted || requestEpoch != _requestEpoch) return;
       setState(() {
-        _allExercises = exercises;
+        _exerciseEntries = exercises
+            .map((exercise) => _ProgramExerciseEntry(summary: exercise))
+            .toList();
         _isLoading = false;
       });
     } catch (error) {
@@ -99,18 +160,26 @@ class _WorkoutProgramDetailScreenState
   void _onSearchChanged(String value) {
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 300), () {
-      _fetchExercises(query: value);
+      if (_usesBackendWorkout) {
+        if (mounted) {
+          setState(() {});
+        }
+        return;
+      }
+      _fetchLegacyExercises(query: value);
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final heroImageUrl = ApiService.resolveImageUrl(
-      widget.program.heroImageUrl,
-    );
+    final heroImageUrl = _usesBackendWorkout
+        ? ApiService.resolveWorkoutImageUrl(
+            _workoutDetail?.imageUrl ?? widget.program.heroImageUrl,
+          )
+        : ApiService.resolveImageUrl(widget.program.heroImageUrl);
     final heroWidth = MediaQuery.sizeOf(context).width - 32;
     final heroHeight = heroWidth * (10 / 16);
-    final visibleExercises = _filters.apply(_allExercises);
+    final visibleExercises = _visibleExercises;
 
     return Scaffold(
       backgroundColor: const Color(0xFF111315),
@@ -162,7 +231,7 @@ class _WorkoutProgramDetailScreenState
                 child: Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: widget.program.tags
+                  children: _currentTags
                       .map((tag) => _TagChip(label: tag))
                       .toList(),
                 ),
@@ -201,12 +270,12 @@ class _WorkoutProgramDetailScreenState
             child: SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: visibleExercises.isEmpty
+                onPressed:
+                    _isLoading || _errorMessage != null || _isStartingSession
                     ? null
-                    : () => _openExerciseDetail(
-                        visibleExercises.first,
-                        visibleExercises,
-                      ),
+                    : (_usesBackendWorkout
+                          ? _startOrResumeSession
+                          : _openWorkoutDetail),
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFFDD0426),
                   foregroundColor: Colors.white,
@@ -215,30 +284,119 @@ class _WorkoutProgramDetailScreenState
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                child: const Text(
-                  'Start workout session',
-                  style: TextStyle(
-                    fontFamily: 'Barlow',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                  ),
-                ),
+                child: _isStartingSession
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        _usesBackendWorkout
+                            ? 'Start workout session'
+                            : 'Open workout details',
+                        style: const TextStyle(
+                          fontFamily: 'Barlow',
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
               ),
             ),
           ),
           AppBottomNav(
             currentIndex: 1,
             onChanged: (index) {
-              Navigator.of(context).pushAndRemoveUntil(
-                softFadeSlideRoute(DashboardScreen(initialIndex: index)),
-                (route) => false,
-              );
+              DashboardScreen.switchToExistingTab(context, index);
             },
           ),
         ],
       ),
     );
   }
+
+  List<_ProgramExerciseEntry> get _visibleExercises {
+    final query = _searchController.text.trim().toLowerCase();
+    return _exerciseEntries.where((entry) {
+      final haystack = [
+        entry.summary.name,
+        entry.summary.category ?? '',
+        entry.summary.equipment ?? '',
+        entry.summary.level ?? '',
+      ].join(' ').toLowerCase();
+      final matchesQuery = query.isEmpty || haystack.contains(query);
+      return matchesQuery && _matchesFilters(entry.summary);
+    }).toList();
+  }
+
+  bool _matchesFilters(ExerciseSummary exercise) {
+    final difficultyFilter = _filters.difficulty?.toLowerCase();
+    final exerciseDifficulty = (exercise.level ?? '').toLowerCase();
+    final matchesDifficulty =
+        difficultyFilter == null || exerciseDifficulty == difficultyFilter;
+
+    final matchesCategory =
+        _filters.categories.isEmpty ||
+        _filters.categories.any((category) {
+          final normalized = category.toLowerCase();
+          return (exercise.category ?? '').toLowerCase().contains(normalized) ||
+              (exercise.equipment ?? '').toLowerCase().contains(normalized) ||
+              exercise.name.toLowerCase().contains(normalized);
+        });
+
+    return matchesDifficulty && matchesCategory;
+  }
+
+  String get _title => _workoutDetail?.title ?? widget.program.title;
+
+  String get _description =>
+      _workoutDetail?.description ?? widget.program.description;
+
+  String get _authorName {
+    if (_workoutDetail != null) {
+      final createdBy = _workoutDetail!.createdBy;
+      return createdBy > 0 ? 'Coach #$createdBy' : widget.program.authorName;
+    }
+    return widget.program.authorName;
+  }
+
+  String get _caloriesLabel {
+    final workout = _workoutDetail;
+    if (workout == null) return widget.program.caloriesLabel;
+    return '${workout.caloriesBurned} kcal';
+  }
+
+  String get _durationLabel {
+    final workout = _workoutDetail;
+    if (workout == null) return widget.program.durationLabel;
+    return '${workout.durationMin} min';
+  }
+
+  String get _levelLabel {
+    final workout = _workoutDetail;
+    if (workout == null) return widget.program.levelLabel;
+    return _prettyLabel(workout.difficulty);
+  }
+
+  List<String> get _currentTags {
+    final workout = _workoutDetail;
+    if (workout == null) return widget.program.tags;
+
+    final tags = <String>[
+      _prettyLabel(workout.category),
+      _prettyLabel(workout.difficulty),
+      '${workout.exercises.length} exercises',
+      if (workout.published) 'Public',
+    ];
+    return tags.where((tag) => tag.trim().isNotEmpty).toList();
+  }
+
+  int get _likeCount => _workoutDetail?.likeCount ?? widget.program.likeCount;
+
+  int get _dislikeCount =>
+      _workoutDetail?.dislikeCount ?? widget.program.dislikeCount;
 
   Widget _buildHeader() {
     return Row(
@@ -254,7 +412,7 @@ class _WorkoutProgramDetailScreenState
         const SizedBox(width: 12),
         Expanded(
           child: Text(
-            widget.program.title.toUpperCase(),
+            _title.toUpperCase(),
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -276,7 +434,7 @@ class _WorkoutProgramDetailScreenState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          widget.program.title.toUpperCase(),
+          _title.toUpperCase(),
           style: const TextStyle(
             fontFamily: 'Barlow',
             fontSize: 24,
@@ -286,7 +444,7 @@ class _WorkoutProgramDetailScreenState
         ),
         const SizedBox(height: 10),
         Text(
-          widget.program.description,
+          _description,
           style: const TextStyle(
             fontFamily: 'Barlow',
             fontSize: 13,
@@ -312,7 +470,7 @@ class _WorkoutProgramDetailScreenState
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                widget.program.authorName,
+                _authorName,
                 style: const TextStyle(
                   fontFamily: 'Barlow',
                   fontWeight: FontWeight.w700,
@@ -321,9 +479,15 @@ class _WorkoutProgramDetailScreenState
                 ),
               ),
             ),
-            _SocialStat(icon: Icons.thumb_up_alt_outlined, value: '36'),
+            _SocialStat(
+              icon: Icons.thumb_up_alt_outlined,
+              value: _likeCount.toString(),
+            ),
             const SizedBox(width: 10),
-            _SocialStat(icon: Icons.comment_outlined, value: '18'),
+            _SocialStat(
+              icon: Icons.thumb_down_alt_outlined,
+              value: _dislikeCount.toString(),
+            ),
           ],
         ),
       ],
@@ -349,7 +513,7 @@ class _WorkoutProgramDetailScreenState
             Expanded(
               child: _ProgramStatCard(
                 icon: Icons.local_fire_department_outlined,
-                value: widget.program.caloriesLabel,
+                value: _caloriesLabel,
                 label: 'Calories Burn',
               ),
             ),
@@ -357,7 +521,7 @@ class _WorkoutProgramDetailScreenState
             Expanded(
               child: _ProgramStatCard(
                 icon: Icons.watch_later_outlined,
-                value: widget.program.durationLabel,
+                value: _durationLabel,
                 label: 'Workout Time',
               ),
             ),
@@ -365,7 +529,7 @@ class _WorkoutProgramDetailScreenState
             Expanded(
               child: _ProgramStatCard(
                 icon: Icons.workspace_premium_outlined,
-                value: widget.program.levelLabel,
+                value: _levelLabel,
                 label: 'Level',
               ),
             ),
@@ -436,7 +600,7 @@ class _WorkoutProgramDetailScreenState
     );
   }
 
-  Widget _buildExerciseSliver(List<ExerciseSummary> visibleExercises) {
+  Widget _buildExerciseSliver(List<_ProgramExerciseEntry> visibleExercises) {
     if (_isLoading) {
       return const SliverFillRemaining(
         hasScrollBody: false,
@@ -486,11 +650,14 @@ class _WorkoutProgramDetailScreenState
         itemCount: visibleExercises.length,
         separatorBuilder: (context, index) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
-          final exercise = visibleExercises[index];
+          final entry = visibleExercises[index];
           return ExerciseListTile(
-            exercise: exercise,
-            subtitle: exercise.category ?? widget.program.levelLabel,
-            durationLabel: '6 min',
+            exercise: entry.summary,
+            subtitle:
+                entry.workoutExercise?.equipment ??
+                entry.summary.category ??
+                _levelLabel,
+            durationLabel: entry.workoutExercise?.setAndRepLabel ?? '6 min',
             trailing: Container(
               width: 28,
               height: 28,
@@ -499,30 +666,86 @@ class _WorkoutProgramDetailScreenState
                 color: Colors.white.withValues(alpha: 0.10),
               ),
               child: const Icon(
-                Icons.play_arrow_rounded,
+                Icons.chevron_right_rounded,
                 size: 18,
                 color: Colors.white,
               ),
             ),
-            onTap: () => _openExerciseDetail(exercise, visibleExercises),
+            onTap: () => _openExerciseDetail(entry.summary),
           );
         },
       ),
     );
   }
 
-  void _openExerciseDetail(
-    ExerciseSummary exercise,
-    List<ExerciseSummary> sessionExercises,
-  ) {
+  void _openExerciseDetail(ExerciseSummary exercise) {
+    Navigator.of(
+      context,
+    ).push(softFadeSlideRoute(WorkoutExerciseDetailScreen(exercise: exercise)));
+  }
+
+  void _openWorkoutDetail() {
+    final workout = _workoutDetail;
+    if (workout != null) {
+      Navigator.of(context).push(
+        softFadeSlideRoute(
+          WorkoutDetailScreen(
+            workoutId: workout.id,
+            displayTitle: workout.title,
+            initialWorkout: workout,
+          ),
+        ),
+      );
+      return;
+    }
+
     Navigator.of(context).push(
       softFadeSlideRoute(
-        WorkoutSessionDetailScreen(
-          exercise: exercise,
-          sessionExercises: sessionExercises,
+        WorkoutDetailScreen(
+          category: widget.program.categoryQuery,
+          displayTitle: widget.program.title,
+          categoryQuery: widget.program.categoryQuery,
+          initialQuery: _searchController.text,
         ),
       ),
     );
+  }
+
+  Future<void> _startOrResumeSession() async {
+    final workoutId = widget.program.workoutId ?? _workoutDetail?.id;
+    if (workoutId == null) return;
+
+    setState(() => _isStartingSession = true);
+    try {
+      final result = await ApiService.startWorkoutSession(workoutId);
+      final activeSession = await ApiService.getActiveWorkoutSession();
+      if (!mounted) return;
+
+      final session = activeSession.session;
+      if (!activeSession.hasActiveSession || session == null) {
+        throw Exception(
+          result.message ?? 'Unable to start or resume workout session.',
+        );
+      }
+
+      Navigator.of(context).push(
+        softFadeSlideRoute(
+          WorkoutSessionDetailScreen(
+            sessionId: session.sessionId,
+            workoutId: session.workoutId ?? workoutId,
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      if (mounted) {
+        setState(() => _isStartingSession = false);
+      }
+    }
   }
 
   Future<void> _openFilterSheet() async {
@@ -533,6 +756,24 @@ class _WorkoutProgramDetailScreenState
     if (next == null || !mounted) return;
     setState(() => _filters = next);
   }
+
+  String _prettyLabel(String raw) {
+    return raw
+        .split('_')
+        .where((part) => part.isNotEmpty)
+        .map(
+          (part) =>
+              '${part[0].toUpperCase()}${part.substring(1).toLowerCase()}',
+        )
+        .join(' ');
+  }
+}
+
+class _ProgramExerciseEntry {
+  final ExerciseSummary summary;
+  final WorkoutDetailExercise? workoutExercise;
+
+  const _ProgramExerciseEntry({required this.summary, this.workoutExercise});
 }
 
 class _SocialStat extends StatelessWidget {

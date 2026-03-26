@@ -17,6 +17,8 @@ enum SignupVerifyOtpStatus { initial, inProgress, success, failure }
 
 enum SignupResendOtpStatus { initial, inProgress, success, failure }
 
+enum SignupEmailCheckStatus { initial, inProgress, success, failure }
+
 enum SignupGoogleStatus { initial, inProgress, success, failure }
 
 class PasswordCriteria {
@@ -56,6 +58,7 @@ class SignupState {
   final SignupRequestOtpStatus requestOtpStatus;
   final SignupVerifyOtpStatus verifyOtpStatus;
   final SignupResendOtpStatus resendOtpStatus;
+  final SignupEmailCheckStatus emailCheckStatus;
   final SignupGoogleStatus googleSignupStatus;
   final String? message;
   final String? firstNameError;
@@ -78,6 +81,7 @@ class SignupState {
     this.requestOtpStatus = SignupRequestOtpStatus.initial,
     this.verifyOtpStatus = SignupVerifyOtpStatus.initial,
     this.resendOtpStatus = SignupResendOtpStatus.initial,
+    this.emailCheckStatus = SignupEmailCheckStatus.initial,
     this.googleSignupStatus = SignupGoogleStatus.initial,
     this.message,
     this.firstNameError,
@@ -105,6 +109,9 @@ class SignupState {
   bool get isResendingOtp =>
       resendOtpStatus == SignupResendOtpStatus.inProgress;
 
+  bool get isCheckingEmailAvailability =>
+      emailCheckStatus == SignupEmailCheckStatus.inProgress;
+
   bool get isCompletingGoogleSignup =>
       googleSignupStatus == SignupGoogleStatus.inProgress;
 
@@ -114,6 +121,7 @@ class SignupState {
       isRequestingOtp ||
       isVerifyingOtp ||
       isResendingOtp ||
+      isCheckingEmailAvailability ||
       isCompletingGoogleSignup;
 
   SignupState copyWith({
@@ -123,6 +131,7 @@ class SignupState {
     SignupRequestOtpStatus? requestOtpStatus,
     SignupVerifyOtpStatus? verifyOtpStatus,
     SignupResendOtpStatus? resendOtpStatus,
+    SignupEmailCheckStatus? emailCheckStatus,
     SignupGoogleStatus? googleSignupStatus,
     String? message,
     Object? firstNameError = _unset,
@@ -146,6 +155,7 @@ class SignupState {
       requestOtpStatus: requestOtpStatus ?? this.requestOtpStatus,
       verifyOtpStatus: verifyOtpStatus ?? this.verifyOtpStatus,
       resendOtpStatus: resendOtpStatus ?? this.resendOtpStatus,
+      emailCheckStatus: emailCheckStatus ?? this.emailCheckStatus,
       googleSignupStatus: googleSignupStatus ?? this.googleSignupStatus,
       message: clearMessage ? null : (message ?? this.message),
       firstNameError: identical(firstNameError, _unset)
@@ -154,25 +164,33 @@ class SignupState {
       lastNameError: identical(lastNameError, _unset)
           ? this.lastNameError
           : lastNameError as String?,
-      emailError:
-          identical(emailError, _unset) ? this.emailError : emailError as String?,
+      emailError: identical(emailError, _unset)
+          ? this.emailError
+          : emailError as String?,
       passwordError: identical(passwordError, _unset)
           ? this.passwordError
           : passwordError as String?,
       confirmError: identical(confirmError, _unset)
           ? this.confirmError
           : confirmError as String?,
-      otpError: identical(otpError, _unset) ? this.otpError : otpError as String?,
-      genderError:
-          identical(genderError, _unset) ? this.genderError : genderError as String?,
+      otpError: identical(otpError, _unset)
+          ? this.otpError
+          : otpError as String?,
+      genderError: identical(genderError, _unset)
+          ? this.genderError
+          : genderError as String?,
       birthdayError: identical(birthdayError, _unset)
           ? this.birthdayError
           : birthdayError as String?,
-      weightError:
-          identical(weightError, _unset) ? this.weightError : weightError as String?,
-      heightError:
-          identical(heightError, _unset) ? this.heightError : heightError as String?,
-      goalError: identical(goalError, _unset) ? this.goalError : goalError as String?,
+      weightError: identical(weightError, _unset)
+          ? this.weightError
+          : weightError as String?,
+      heightError: identical(heightError, _unset)
+          ? this.heightError
+          : heightError as String?,
+      goalError: identical(goalError, _unset)
+          ? this.goalError
+          : goalError as String?,
       passwordCriteria: passwordCriteria ?? this.passwordCriteria,
     );
   }
@@ -187,16 +205,16 @@ class SignupCubit extends Cubit<SignupState> {
     String? firstName,
     String? lastName,
   }) : super(
-          SignupState.initial().copyWith(
-            mode: SignupMode.google,
-            data: SignupData.initial().copyWith(
-              email: email,
-              googleSignupToken: signupToken,
-              firstName: firstName,
-              lastName: lastName,
-            ),
-          ),
-        );
+         SignupState.initial().copyWith(
+           mode: SignupMode.google,
+           data: SignupData.initial().copyWith(
+             email: email,
+             googleSignupToken: signupToken,
+             firstName: firstName,
+             lastName: lastName,
+           ),
+         ),
+       );
 
   static const int minPasswordLength = 8;
   final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
@@ -291,26 +309,26 @@ class SignupCubit extends Cubit<SignupState> {
     final firstNameError = trimmedFirst.isEmpty
         ? 'First name is required'
         : (_nameRegex.hasMatch(trimmedFirst)
-            ? null
-            : 'Use letters only, no spaces or symbols.');
+              ? null
+              : 'Use letters only, no spaces or symbols.');
     final lastNameError = trimmedLast.isEmpty
         ? 'Last name is required'
         : (_nameRegex.hasMatch(trimmedLast)
-            ? null
-            : 'Use letters only, no spaces or symbols.');
+              ? null
+              : 'Use letters only, no spaces or symbols.');
     final emailError = trimmedEmail.contains(' ')
         ? 'Email cannot contain spaces.'
         : (_emailRegex.hasMatch(trimmedEmail)
-            ? null
-            : 'Please enter a valid email.');
+              ? null
+              : 'Please enter a valid email.');
     final passwordError = trimmedPassword.contains(' ')
         ? 'Password cannot contain spaces.'
         : (_passwordError(criteria));
     final confirmError = trimmedConfirm.contains(' ')
         ? 'Password cannot contain spaces.'
         : (trimmedPassword == trimmedConfirm && trimmedConfirm.isNotEmpty
-            ? null
-            : 'Passwords do not match.');
+              ? null
+              : 'Passwords do not match.');
 
     final hasError = [
       firstNameError,
@@ -341,6 +359,71 @@ class SignupCubit extends Cubit<SignupState> {
     return !hasError;
   }
 
+  Future<bool> validateAccountInfo({
+    required String firstName,
+    required String lastName,
+    required String email,
+    required String password,
+    required String confirmPassword,
+  }) async {
+    final isLocallyValid = saveAccountInfo(
+      firstName: firstName,
+      lastName: lastName,
+      email: email,
+      password: password,
+      confirmPassword: confirmPassword,
+    );
+    if (!isLocallyValid) return false;
+
+    emit(
+      state.copyWith(
+        emailCheckStatus: SignupEmailCheckStatus.inProgress,
+        emailError: null,
+        clearMessage: true,
+      ),
+    );
+
+    try {
+      final result = await ApiService.checkEmailAvailability(email.trim());
+      if (!result.isAvailable) {
+        final message = result.message ?? 'This email is already registered.';
+        emit(
+          state.copyWith(
+            emailCheckStatus: SignupEmailCheckStatus.failure,
+            emailError: message,
+            message: message,
+          ),
+        );
+        return false;
+      }
+
+      emit(
+        state.copyWith(
+          emailCheckStatus: SignupEmailCheckStatus.success,
+          emailError: null,
+          message: result.message,
+        ),
+      );
+      return true;
+    } on ApiException catch (error) {
+      emit(
+        state.copyWith(
+          emailCheckStatus: SignupEmailCheckStatus.failure,
+          message: friendlyErrorMessage(error),
+        ),
+      );
+      return false;
+    } catch (error) {
+      emit(
+        state.copyWith(
+          emailCheckStatus: SignupEmailCheckStatus.failure,
+          message: friendlyErrorMessage(error),
+        ),
+      );
+      return false;
+    }
+  }
+
   bool saveBodyProfile({
     required String firstName,
     required String lastName,
@@ -360,28 +443,26 @@ class SignupCubit extends Cubit<SignupState> {
     final firstNameError = trimmedFirst.isEmpty
         ? 'First name is required'
         : (_nameRegex.hasMatch(trimmedFirst)
-            ? null
-            : 'Use letters only, no spaces or symbols.');
+              ? null
+              : 'Use letters only, no spaces or symbols.');
     final lastNameError = trimmedLast.isEmpty
         ? 'Last name is required'
         : (_nameRegex.hasMatch(trimmedLast)
-            ? null
-            : 'Use letters only, no spaces or symbols.');
+              ? null
+              : 'Use letters only, no spaces or symbols.');
     final genderError = gender == null ? 'Please choose gender' : null;
-    final birthdayError =
-        birthday == null ? 'Please pick your birthday' : null;
+    final birthdayError = birthday == null ? 'Please pick your birthday' : null;
     final weightError = weight == null
         ? 'Weight is required'
         : (weight < 30 || weight > 300
-            ? 'Enter weight between 30-300 kg'
-            : null);
+              ? 'Enter weight between 30-300 kg'
+              : null);
     final heightError = height == null
         ? 'Height is required'
         : (height < 120 || height > 250
-            ? 'Enter height between 120-250 cm'
-            : null);
-    final goalError =
-        goals.isEmpty ? 'Please choose at least one goal' : null;
+              ? 'Enter height between 120-250 cm'
+              : null);
+    final goalError = goals.isEmpty ? 'Please choose at least one goal' : null;
 
     final hasError = [
       firstNameError,
@@ -419,11 +500,7 @@ class SignupCubit extends Cubit<SignupState> {
   }
 
   void setActiveType(String activeType) {
-    emit(
-      _withEditedSignupData(
-        state.data.copyWith(activeType: activeType),
-      ),
-    );
+    emit(_withEditedSignupData(state.data.copyWith(activeType: activeType)));
   }
 
   Future<void> requestSignupOtp() async {
@@ -435,6 +512,7 @@ class SignupCubit extends Cubit<SignupState> {
         requestOtpStatus: SignupRequestOtpStatus.inProgress,
         verifyOtpStatus: SignupVerifyOtpStatus.initial,
         resendOtpStatus: SignupResendOtpStatus.initial,
+        emailCheckStatus: SignupEmailCheckStatus.success,
         emailError: null,
         otpError: null,
         clearMessage: true,
@@ -654,7 +732,10 @@ class SignupCubit extends Cubit<SignupState> {
       final authResult = await GoogleAuthService.authenticate();
       switch (authResult) {
         case GoogleAuthExistingUserResult():
-          ApiService.setAuthToken(authResult.token);
+          ApiService.setAuthSession(
+            accessToken: authResult.token,
+            refreshToken: authResult.refreshToken,
+          );
           final profile = await ApiService.fetchUserProfile();
           if (profile != null) {
             AiPersonalizationService.hydrateFromSignup(profile);
@@ -731,6 +812,7 @@ class SignupCubit extends Cubit<SignupState> {
       requestOtpStatus: SignupRequestOtpStatus.initial,
       verifyOtpStatus: SignupVerifyOtpStatus.initial,
       resendOtpStatus: SignupResendOtpStatus.initial,
+      emailCheckStatus: SignupEmailCheckStatus.initial,
       googleSignupStatus: SignupGoogleStatus.initial,
       firstNameError: firstNameError,
       lastNameError: lastNameError,

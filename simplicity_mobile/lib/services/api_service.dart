@@ -1,10 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/exercise.dart';
 import '../models/nutrition.dart';
 import '../models/signup_data.dart';
+import '../models/workout.dart';
+import '../models/workout_session.dart';
 import '../utils/api_config.dart';
 
 class ApiException implements Exception {
@@ -17,27 +22,110 @@ class ApiException implements Exception {
   String toString() => 'ApiException($statusCode): $message';
 }
 
+class EmailAvailabilityResult {
+  final bool isAvailable;
+  final String? message;
+
+  const EmailAvailabilityResult({required this.isAvailable, this.message});
+}
+
+class UploadUrlResult {
+  final String uploadUrl;
+  final String publicUrl;
+
+  const UploadUrlResult({required this.uploadUrl, required this.publicUrl});
+}
+
 class ApiService {
   static final Map<String, String> _jsonHeaders = {
     'Content-Type': 'application/json',
   };
+  static const Duration _requestTimeout = Duration(seconds: 12);
+  static const Duration _uploadTimeout = Duration(seconds: 60);
   static String? _token;
+  static String? _refreshToken;
+  static Future<bool>? _refreshRequest;
   static SignupData? _cachedUserProfile;
   static Future<SignupData?>? _profileRequest;
+  static final ValueNotifier<int> _profileVersion = ValueNotifier<int>(0);
+  static final ValueNotifier<int> _nutritionVersion = ValueNotifier<int>(0);
   static final Map<String, List<ExerciseSummary>> _exerciseSearchCache = {};
-  static final Map<String, Future<List<ExerciseSummary>>> _exerciseSearchRequests =
-      {};
+  static final Map<String, Future<List<ExerciseSummary>>>
+  _exerciseSearchRequests = {};
   static final Map<String, ExerciseDetail> _exerciseDetailCache = {};
   static final Map<String, Future<ExerciseDetail>> _exerciseDetailRequests = {};
+  static final Map<String, List<FoodSearchItem>> _foodSearchCache = {};
+  static final Map<String, Future<List<FoodSearchItem>>> _foodSearchRequests =
+      {};
+  static final Map<String, List<WorkoutSummary>> _workoutListCache = {};
+  static final Map<String, Future<List<WorkoutSummary>>> _workoutListRequests =
+      {};
+  static final Map<int, WorkoutDetail> _workoutDetailCache = {};
+  static final Map<int, Future<WorkoutDetail>> _workoutDetailRequests = {};
+  static final Map<String, List<NutritionMealPlan>> _mealPlanListCache = {};
+  static final Map<String, Future<List<NutritionMealPlan>>>
+  _mealPlanListRequests = {};
+  static final Map<int, NutritionMealPlan> _mealPlanDetailCache = {};
+  static final Map<int, Future<NutritionMealPlan>> _mealPlanDetailRequests = {};
 
-  static void setAuthToken(String token) {
-    _token = token;
+  static void setAuthToken(String token, {String? refreshToken}) {
+    setAuthSession(accessToken: token, refreshToken: refreshToken);
+  }
+
+  static void setAuthSession({
+    required String accessToken,
+    String? refreshToken,
+    bool clearCaches = true,
+  }) {
+    _token = accessToken;
+    if (refreshToken != null) {
+      _refreshToken = refreshToken;
+    }
+    if (clearCaches) {
+      _clearDataCaches();
+    }
+  }
+
+  static void clearAuthSession({bool clearCaches = true}) {
+    _token = null;
+    _refreshToken = null;
+    _refreshRequest = null;
+    if (clearCaches) {
+      _clearDataCaches();
+    }
+  }
+
+  static void _clearDataCaches() {
     _cachedUserProfile = null;
     _profileRequest = null;
     _exerciseSearchCache.clear();
     _exerciseSearchRequests.clear();
     _exerciseDetailCache.clear();
     _exerciseDetailRequests.clear();
+    _foodSearchCache.clear();
+    _foodSearchRequests.clear();
+    _workoutListCache.clear();
+    _workoutListRequests.clear();
+    _workoutDetailCache.clear();
+    _workoutDetailRequests.clear();
+    _mealPlanListCache.clear();
+    _mealPlanListRequests.clear();
+    _mealPlanDetailCache.clear();
+    _mealPlanDetailRequests.clear();
+    _notifyProfileChanged();
+    _notifyNutritionChanged();
+  }
+
+  static ValueListenable<int> get profileChanges => _profileVersion;
+  static ValueListenable<int> get nutritionChanges => _nutritionVersion;
+  static SignupData? get cachedUserProfile => _cachedUserProfile;
+
+  static void _notifyProfileChanged() {
+    _profileVersion.value++;
+  }
+
+  static void _notifyNutritionChanged() {
+    _nutritionVersion.value++;
   }
 
   static Map<String, String> _authHeaders() {
@@ -48,12 +136,61 @@ class ApiService {
     return headers;
   }
 
+  static String _networkErrorMessage(Uri uri, {bool timedOut = false}) {
+    final action = timedOut ? 'timed out' : 'failed';
+    return 'Network request $action for $uri. Current API host: $apiHost. '
+        'If you are running on the Android emulator, start the backend on '
+        '0.0.0.0:8080 and use 10.0.2.2:8080.';
+  }
+
+  static Future<T> _runRequest<T>(Uri uri, Future<T> Function() request) async {
+    try {
+      return await request().timeout(_requestTimeout);
+    } on TimeoutException {
+      throw ApiException(408, _networkErrorMessage(uri, timedOut: true));
+    } on SocketException {
+      throw ApiException(503, _networkErrorMessage(uri));
+    } on http.ClientException catch (error) {
+      final message = error.message.trim();
+      throw ApiException(
+        503,
+        message.isEmpty
+            ? _networkErrorMessage(uri)
+            : '${_networkErrorMessage(uri)} Details: $message',
+      );
+    }
+  }
+
+  static Future<http.Response> _get(
+    Uri uri, {
+    required Map<String, String> headers,
+  }) => _runRequest(uri, () => http.get(uri, headers: headers));
+
+  static Future<http.Response> _post(
+    Uri uri, {
+    required Map<String, String> headers,
+    required String body,
+  }) => _runRequest(uri, () => http.post(uri, headers: headers, body: body));
+
+  static Future<http.Response> _put(
+    Uri uri, {
+    required Map<String, String> headers,
+    required String body,
+  }) => _runRequest(uri, () => http.put(uri, headers: headers, body: body));
+
+  static Future<http.Response> _sendMultipart(
+    http.MultipartRequest request,
+  ) async {
+    final streamed = await _runRequest(request.url, () => request.send());
+    return _runRequest(request.url, () => http.Response.fromStream(streamed));
+  }
+
   static Future<String> login({
     required String email,
     required String password,
   }) async {
     final uri = Uri.parse('$apiBaseUrl/login');
-    final resp = await http.post(
+    final resp = await _post(
       uri,
       headers: _jsonHeaders,
       body: jsonEncode({'email': email, 'password': password}),
@@ -62,16 +199,184 @@ class ApiService {
     final json = jsonDecode(resp.body) as Map<String, dynamic>;
     final data = json['data'] as Map<String, dynamic>?;
     final token = data?['token'] as String?;
+    final refreshToken = data?['refresh_token'] as String?;
     if (token == null || token.isEmpty) {
       throw Exception('Token is not valid from server');
     }
-    setAuthToken(token);
+    setAuthSession(accessToken: token, refreshToken: refreshToken);
     return token;
+  }
+
+  static Future<String?> logout() async {
+    final currentRefreshToken = _refreshToken;
+    try {
+      if (currentRefreshToken == null || currentRefreshToken.isEmpty) {
+        return null;
+      }
+      final uri = Uri.parse('$apiBaseUrl/logout');
+      final resp = await _postAuthorized(
+        uri,
+        body: jsonEncode({'refresh_token': currentRefreshToken}),
+      );
+      if (resp.statusCode == 401) {
+        return null;
+      }
+      _throwIfFailed(resp);
+      return _readResponseMessage(resp);
+    } finally {
+      clearAuthSession();
+    }
+  }
+
+  static Future<String?> deleteUser(int userId) async {
+    final uri = Uri.parse('$apiBaseUrl/user/$userId');
+    final resp = await _sendAuthorized(
+      (headers) => _runRequest(uri, () => http.delete(uri, headers: headers)),
+      uri: uri,
+    );
+    _throwIfFailed(resp);
+    clearAuthSession();
+    return _readResponseMessage(resp);
+  }
+
+  static Future<String> refreshSession() async {
+    final refreshed = await _refreshAccessTokenIfPossible();
+    if (!refreshed || _token == null || _token!.isEmpty) {
+      throw const ApiException(401, 'Session expired. Please sign in again.');
+    }
+    return _token!;
+  }
+
+  static Future<EmailAvailabilityResult> checkEmailAvailability(
+    String email,
+  ) async {
+    final uri = Uri.parse('$apiBaseUrl/checkemail');
+    final resp = await _post(
+      uri,
+      headers: _jsonHeaders,
+      body: jsonEncode({'email': email.trim()}),
+    );
+
+    if (resp.statusCode >= 200 && resp.statusCode < 300) {
+      return EmailAvailabilityResult(
+        isAvailable: true,
+        message: _readResponseMessage(resp),
+      );
+    }
+
+    final payload = _tryDecodeMap(resp.body);
+    final message =
+        payload?['message']?.toString() ??
+        payload?['error']?.toString() ??
+        resp.reasonPhrase;
+
+    if (resp.statusCode == 400 && message != null) {
+      return EmailAvailabilityResult(isAvailable: false, message: message);
+    }
+
+    _throwIfFailed(resp);
+    throw const ApiException(500, 'Email availability request failed.');
+  }
+
+  static Future<String?> updateUserProfile({
+    required SignupData profile,
+    double? latitude,
+    double? longitude,
+    String? profilePictureUrl,
+  }) async {
+    final userId = profile.id;
+    if (userId == null) {
+      throw const ApiException(
+        400,
+        'Missing user id. Fetch the current profile before updating it.',
+      );
+    }
+
+    final uri = Uri.parse('$apiBaseUrl/user/update/$userId');
+    final resp = await _postAuthorized(
+      uri,
+      body: jsonEncode(
+        profile.toProfileUpdatePayload(
+          latitude: latitude,
+          longitude: longitude,
+          profilePictureUrl: profilePictureUrl,
+        ),
+      ),
+    );
+    _throwIfFailed(resp);
+    _cachedUserProfile = null;
+    _profileRequest = null;
+    return _readResponseMessage(resp);
+  }
+
+  static Future<UploadUrlResult> requestUploadUrl({
+    required String filename,
+    required String fileType,
+    String uploadType = 'avatar',
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/get_upload_url').replace(
+      queryParameters: {
+        'filename': filename,
+        'file_type': fileType,
+        'upload_type': uploadType,
+      },
+    );
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+
+    final payload = _tryDecodeMap(resp.body);
+    final uploadUrl = payload?['upload_url']?.toString();
+    final publicUrl = payload?['public_url']?.toString();
+    if (uploadUrl == null ||
+        uploadUrl.isEmpty ||
+        publicUrl == null ||
+        publicUrl.isEmpty) {
+      throw const ApiException(500, 'Invalid upload URL response.');
+    }
+    return UploadUrlResult(uploadUrl: uploadUrl, publicUrl: publicUrl);
+  }
+
+  static Future<void> uploadBinary({
+    required String uploadUrl,
+    required List<int> bytes,
+    required String fileType,
+  }) async {
+    final uri = Uri.parse(uploadUrl);
+    late http.Response resp;
+    try {
+      resp = await http
+          .put(uri, headers: {'Content-Type': fileType}, body: bytes)
+          .timeout(_uploadTimeout);
+    } on TimeoutException {
+      throw ApiException(
+        408,
+        'Upload timed out for $uri. The presigned upload host did not respond within ${_uploadTimeout.inSeconds} seconds.',
+      );
+    } on SocketException {
+      throw ApiException(
+        503,
+        'Upload failed for $uri. The device could not reach the presigned upload host.',
+      );
+    } on http.ClientException catch (error) {
+      final message = error.message.trim();
+      throw ApiException(
+        503,
+        message.isEmpty
+            ? 'Upload failed for $uri.'
+            : 'Upload failed for $uri. Details: $message',
+      );
+    }
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw ApiException(
+        resp.statusCode,
+        _readResponseMessage(resp) ?? 'Upload failed.',
+      );
+    }
   }
 
   static Future<String?> requestSignupOtp(SignupData signup) async {
     final uri = Uri.parse('$apiBaseUrl/signup/otp');
-    final resp = await http.post(
+    final resp = await _post(
       uri,
       headers: _jsonHeaders,
       body: jsonEncode(signup.toSignupOtpPayload()),
@@ -85,7 +390,7 @@ class ApiService {
     required String otp,
   }) async {
     final uri = Uri.parse('$apiBaseUrl/signup/verify');
-    final resp = await http.post(
+    final resp = await _post(
       uri,
       headers: _jsonHeaders,
       body: jsonEncode({'email': email, 'otp': otp}),
@@ -96,7 +401,7 @@ class ApiService {
 
   static Future<String?> completeGoogleSignup(SignupData signup) async {
     final uri = Uri.parse('$apiHost/auth/google/signup');
-    final resp = await http.post(
+    final resp = await _post(
       uri,
       headers: _jsonHeaders,
       body: jsonEncode(signup.toGoogleSignupPayload()),
@@ -161,7 +466,7 @@ class ApiService {
     final uri = Uri.parse(
       '$apiBaseUrl/exercises/search',
     ).replace(queryParameters: params);
-    final resp = await http.get(uri, headers: _authHeaders());
+    final resp = await _getAuthorized(uri);
     _throwIfFailed(resp);
     final json = jsonDecode(resp.body) as Map<String, dynamic>;
     final data = json['data'] as Map<String, dynamic>?;
@@ -169,6 +474,73 @@ class ApiService {
     return list
         .whereType<Map<String, dynamic>>()
         .map(ExerciseSummary.fromMap)
+        .toList();
+  }
+
+  static Future<List<FoodSearchItem>> searchFoods({
+    String query = '',
+    String category = '',
+    int page = 1,
+    int limit = 20,
+  }) async {
+    final normalizedQuery = query.trim();
+    final normalizedCategory = category.trim();
+    final cacheKey = [
+      normalizedQuery.toLowerCase(),
+      normalizedCategory.toLowerCase(),
+      page,
+      limit,
+    ].join('|');
+    final cached = _foodSearchCache[cacheKey];
+    if (cached != null) return cached;
+    final pending = _foodSearchRequests[cacheKey];
+    if (pending != null) return pending;
+
+    final request = _searchFoodsInternal(
+      query: normalizedQuery,
+      category: normalizedCategory,
+      page: page,
+      limit: limit,
+    );
+    _foodSearchRequests[cacheKey] = request;
+    try {
+      final foods = await request;
+      _foodSearchCache[cacheKey] = foods;
+      return foods;
+    } finally {
+      if (identical(_foodSearchRequests[cacheKey], request)) {
+        _foodSearchRequests.remove(cacheKey);
+      }
+    }
+  }
+
+  static Future<List<FoodSearchItem>> _searchFoodsInternal({
+    required String query,
+    required String category,
+    required int page,
+    required int limit,
+  }) async {
+    final params = <String, String>{
+      'page': page.toString(),
+      'limit': limit.toString(),
+    };
+    if (query.isNotEmpty) {
+      params['q'] = query;
+    }
+    if (category.isNotEmpty) {
+      params['category'] = category;
+    }
+    final uri = Uri.parse(
+      '$apiBaseUrl/foods/search',
+    ).replace(queryParameters: params);
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final json = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = json['data'] as Map<String, dynamic>?;
+    final list = data?['foods'] as List<dynamic>? ?? const [];
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(FoodSearchItem.fromMap)
         .toList();
   }
 
@@ -194,7 +566,7 @@ class ApiService {
 
   static Future<ExerciseDetail> _getExerciseDetailInternal(String id) async {
     final uri = Uri.parse('$apiBaseUrl/exercises/$id/detail');
-    final resp = await http.get(uri, headers: _authHeaders());
+    final resp = await _getAuthorized(uri);
     _throwIfFailed(resp);
     final json = jsonDecode(resp.body) as Map<String, dynamic>;
     final data = json['data'] as Map<String, dynamic>?;
@@ -203,7 +575,262 @@ class ApiService {
     return ExerciseDetail.fromMap(exercise);
   }
 
-  static Future<void> createWorkout({
+  static Future<List<WorkoutSummary>> getWorkouts({
+    int page = 1,
+    int pageSize = 10,
+    bool isPublished = true,
+    String sortBy = 'newest',
+    String? difficulty,
+    String? category,
+    int? minCalories,
+    int? maxCalories,
+    int? createdFor,
+  }) async {
+    final cacheKey = [
+      page,
+      pageSize,
+      isPublished,
+      sortBy,
+      difficulty ?? '',
+      category ?? '',
+      minCalories?.toString() ?? '',
+      maxCalories?.toString() ?? '',
+      createdFor?.toString() ?? '',
+    ].join('|');
+    final cached = _workoutListCache[cacheKey];
+    if (cached != null) return cached;
+    final pending = _workoutListRequests[cacheKey];
+    if (pending != null) return pending;
+
+    final request = _getWorkoutsInternal(
+      page: page,
+      pageSize: pageSize,
+      isPublished: isPublished,
+      sortBy: sortBy,
+      difficulty: difficulty,
+      category: category,
+      minCalories: minCalories,
+      maxCalories: maxCalories,
+      createdFor: createdFor,
+    );
+    _workoutListRequests[cacheKey] = request;
+    try {
+      final workouts = await request;
+      _workoutListCache[cacheKey] = workouts;
+      return workouts;
+    } finally {
+      if (identical(_workoutListRequests[cacheKey], request)) {
+        _workoutListRequests.remove(cacheKey);
+      }
+    }
+  }
+
+  static Future<List<WorkoutSummary>> _getWorkoutsInternal({
+    required int page,
+    required int pageSize,
+    required bool isPublished,
+    required String sortBy,
+    String? difficulty,
+    String? category,
+    int? minCalories,
+    int? maxCalories,
+    int? createdFor,
+  }) async {
+    final params = <String, String>{
+      'page_id': page.toString(),
+      'page_size': pageSize.toString(),
+      'is_published': isPublished.toString(),
+      'sort_by': sortBy,
+    };
+    if (difficulty != null && difficulty.isNotEmpty) {
+      params['difficulty'] = difficulty;
+    }
+    if (category != null && category.isNotEmpty) {
+      params['category'] = category;
+    }
+    if (minCalories != null) {
+      params['min_calories'] = minCalories.toString();
+    }
+    if (maxCalories != null) {
+      params['max_calories'] = maxCalories.toString();
+    }
+    if (createdFor != null) {
+      params['created_for'] = createdFor.toString();
+    }
+
+    final uri = Uri.parse(
+      '$apiBaseUrl/workout',
+    ).replace(queryParameters: params);
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+
+    final decoded = jsonDecode(resp.body);
+    final list = decoded is List
+        ? decoded
+        : (decoded is Map<String, dynamic>
+              ? decoded['workouts'] as List?
+              : null);
+    return (list ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(WorkoutSummary.fromMap)
+        .toList();
+  }
+
+  static Future<WorkoutDetail> getWorkoutDetail(int id) async {
+    final cached = _workoutDetailCache[id];
+    if (cached != null) return cached;
+    final pending = _workoutDetailRequests[id];
+    if (pending != null) return pending;
+
+    final request = _getWorkoutDetailInternal(id);
+    _workoutDetailRequests[id] = request;
+    try {
+      final workout = await request;
+      _workoutDetailCache[id] = workout;
+      return workout;
+    } finally {
+      if (identical(_workoutDetailRequests[id], request)) {
+        _workoutDetailRequests.remove(id);
+      }
+    }
+  }
+
+  static Future<WorkoutDetail> _getWorkoutDetailInternal(int id) async {
+    final uri = Uri.parse('$apiBaseUrl/workout/$id');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+
+    final decoded = jsonDecode(resp.body);
+    if (decoded is! Map<String, dynamic>) {
+      throw const ApiException(500, 'Invalid workout detail response.');
+    }
+    return WorkoutDetail.fromMap(decoded);
+  }
+
+  static Future<StartWorkoutSessionResult> startWorkoutSession(
+    int workoutId,
+  ) async {
+    final uri = Uri.parse('$apiBaseUrl/session/start');
+    final resp = await _postAuthorized(
+      uri,
+      body: jsonEncode({'workout_id': workoutId}),
+    );
+
+    if (resp.statusCode == 409) {
+      final decoded = _tryDecodeMap(resp.body);
+      return StartWorkoutSessionResult(
+        started: false,
+        activeSessionId: _tryParseInt(decoded?['active_session_id']),
+        message:
+            decoded?['error']?.toString() ??
+            decoded?['message']?.toString() ??
+            'You already have an active session.',
+      );
+    }
+
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final session = decoded?['session'];
+    final sessionMap = session is Map<String, dynamic> ? session : null;
+    return StartWorkoutSessionResult(
+      started: true,
+      sessionId: _tryParseInt(sessionMap?['id']),
+    );
+  }
+
+  static Future<WorkoutActiveSession> getActiveWorkoutSession() async {
+    final uri = Uri.parse('$apiBaseUrl/session/me');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid active session response.');
+    }
+    return WorkoutActiveSession.fromMap(decoded);
+  }
+
+  static Future<LogWorkoutSetResult> logWorkoutSet({
+    required int sessionId,
+    required double weightKg,
+    required int repsCompleted,
+    required int timeTakenSeconds,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/workout/logs');
+    final resp = await _postAuthorized(
+      uri,
+      body: jsonEncode({
+        'session_id': sessionId,
+        'weight_kg': weightKg,
+        'reps_completed': repsCompleted,
+        'time_taken_seconds': timeTakenSeconds,
+      }),
+    );
+    _throwIfFailed(resp);
+
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid log set response.');
+    }
+    return LogWorkoutSetResult.fromMap(decoded);
+  }
+
+  static Future<void> finishWorkoutSession(int sessionId) async {
+    final uri = Uri.parse('$apiBaseUrl/sessions/$sessionId/finish');
+    final resp = await _postAuthorized(uri, body: '{}');
+    _throwIfFailed(resp);
+  }
+
+  static Future<WorkoutSessionSummary> getWorkoutSessionSummary(
+    int sessionId,
+  ) async {
+    final uri = Uri.parse('$apiBaseUrl/session/$sessionId/summary');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+
+    final decoded = _tryDecodeMap(resp.body);
+    final data = decoded?['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const ApiException(500, 'Invalid workout summary response.');
+    }
+    return WorkoutSessionSummary.fromMap(data);
+  }
+
+  static Future<List<WorkoutHistoryItem>> getWorkoutHistory() async {
+    final uri = Uri.parse('$apiBaseUrl/workout/history');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+
+    final decoded = jsonDecode(resp.body);
+    if (decoded == null) {
+      return const [];
+    }
+    final list = _extractWorkoutHistoryList(decoded);
+    if (list == null) {
+      throw const ApiException(500, 'Invalid workout history response.');
+    }
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(WorkoutHistoryItem.fromMap)
+        .toList();
+  }
+
+  static Future<WorkoutHistoryDetail> getWorkoutHistoryDetail(
+    int sessionId,
+  ) async {
+    final uri = Uri.parse('$apiBaseUrl/workout/history/$sessionId');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+
+    final decoded = _tryDecodeMap(resp.body);
+    final payload = _extractWorkoutHistoryDetailPayload(decoded);
+    if (payload == null) {
+      throw const ApiException(500, 'Invalid workout history detail response.');
+    }
+    return WorkoutHistoryDetail.fromMap(payload);
+  }
+
+  static Future<WorkoutSummary> createWorkout({
     required String title,
     required String description,
     required String difficulty,
@@ -217,9 +844,8 @@ class ApiService {
     final fallbackImage =
         'https://via.placeholder.com/800x600.png?text=Workout';
     final uri = Uri.parse('$apiBaseUrl/workout/create');
-    final resp = await http.post(
+    final resp = await _postAuthorized(
       uri,
-      headers: _authHeaders(),
       body: jsonEncode({
         'title': title,
         'description': description,
@@ -233,11 +859,73 @@ class ApiService {
       }),
     );
     _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid create workout response.');
+    }
+    return WorkoutSummary.fromMap(decoded);
+  }
+
+  static const _defaultFoodImageHost = 'https://simplicityfitness.site';
+  static const _defaultExerciseImageHost = 'https://simplicityfitness.site';
+
+  static String? resolveExerciseImageUrl(String? rawUrl) {
+    if (rawUrl == null || rawUrl.trim().isEmpty) return null;
+    final trimmed = rawUrl.trim();
+
+    final normalized = _resolveKnownImageUrl(trimmed);
+    if (normalized != null) {
+      return _proxyExerciseImageUrlIfNeeded(normalized);
+    }
+
+    final normalizedPath = trimmed.startsWith('/') ? trimmed : '/$trimmed';
+    if (normalizedPath.startsWith('/static/exercises/')) {
+      return _proxyExerciseImageUrl(
+        '$_defaultExerciseImageHost$normalizedPath',
+      );
+    }
+
+    return '$apiHost/static/exercise/$trimmed';
+  }
+
+  static String? resolveFoodImageUrl(String? rawUrl) {
+    if (rawUrl == null || rawUrl.trim().isEmpty) return null;
+    final trimmed = rawUrl.trim();
+
+    final normalized = _resolveKnownImageUrl(trimmed);
+    if (normalized != null) {
+      return _proxyFoodImageUrlIfNeeded(normalized);
+    }
+
+    final normalizedPath = trimmed.startsWith('/') ? trimmed : '/$trimmed';
+    if (normalizedPath.startsWith('/static/food/')) {
+      return _proxyFoodImageUrl('$_defaultFoodImageHost$normalizedPath');
+    }
+
+    return null;
   }
 
   static String? resolveImageUrl(String? rawUrl) {
+    return resolveExerciseImageUrl(rawUrl);
+  }
+
+  static String? resolveWorkoutImageUrl(String? rawUrl) {
     if (rawUrl == null || rawUrl.trim().isEmpty) return null;
     final trimmed = rawUrl.trim();
+
+    final normalized = _resolveKnownImageUrl(trimmed);
+    if (normalized != null) {
+      return normalized;
+    }
+
+    final normalizedPath = trimmed.startsWith('/')
+        ? trimmed.substring(1)
+        : trimmed;
+    return '$apiHost/$normalizedPath';
+  }
+
+  static String? _resolveKnownImageUrl(String trimmed) {
+    if (trimmed.isEmpty) return null;
 
     // Some backend records contain a nested absolute URL inside a malformed
     // local path like `0.0.0.0:8080/static/exercise/https://...`.
@@ -253,14 +941,28 @@ class ApiService {
     }
 
     // Normalize host-only URLs missing a scheme, e.g. `0.0.0.0:8080/foo.jpg`.
-    if (trimmed.startsWith('0.0.0.0') || trimmed.startsWith('localhost')) {
+    final hostPathMatch = RegExp(
+      r'^([A-Za-z0-9.-]+(?::\d+)?)(/.*)$',
+    ).firstMatch(trimmed);
+    if (hostPathMatch != null &&
+        !trimmed.startsWith('static/') &&
+        !trimmed.startsWith('user/') &&
+        !trimmed.startsWith('uploads/')) {
+      final authority = hostPathMatch.group(1)!;
+      final path = hostPathMatch.group(2)!;
       final hostUri = Uri.parse(apiHost);
-      return '${hostUri.scheme}://$trimmed';
+      final hostOnly = authority.split(':').first.toLowerCase();
+      if (_isLocalImageHost(hostOnly)) {
+        return hostUri
+            .replace(path: path, query: null, fragment: null)
+            .toString();
+      }
+      return 'https://$trimmed';
     }
 
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       final uri = Uri.parse(trimmed);
-      if (uri.host == '0.0.0.0' || uri.host == 'localhost') {
+      if (_isLocalImageHost(uri.host.toLowerCase())) {
         final hostUri = Uri.parse(apiHost);
         return uri
             .replace(
@@ -272,10 +974,74 @@ class ApiService {
       }
       return trimmed;
     }
-    return '$apiHost/static/exercise/$trimmed';
+
+    if (trimmed.startsWith('/')) {
+      return '$apiHost$trimmed';
+    }
+
+    if (trimmed.startsWith('static/') ||
+        trimmed.startsWith('user/') ||
+        trimmed.startsWith('uploads/')) {
+      return '$apiHost/$trimmed';
+    }
+
+    return null;
   }
 
-  static Future<SignupData?> fetchUserProfile({bool forceRefresh = false}) async {
+  static bool _isLocalImageHost(String host) {
+    return host == '0.0.0.0' ||
+        host == 'localhost' ||
+        host == '127.0.0.1' ||
+        host == '10.0.2.2';
+  }
+
+  static String _proxyFoodImageUrlIfNeeded(String normalizedUrl) {
+    final uri = Uri.tryParse(normalizedUrl);
+    if (uri == null) return normalizedUrl;
+    final host = uri.host.toLowerCase();
+    if ((host == 'simplicityfitness.site' ||
+            host == 'www.simplicityfitness.site') &&
+        uri.path.startsWith('/static/food/')) {
+      return _proxyFoodImageUrl(normalizedUrl);
+    }
+    return normalizedUrl;
+  }
+
+  static String _proxyExerciseImageUrlIfNeeded(String normalizedUrl) {
+    final uri = Uri.tryParse(normalizedUrl);
+    if (uri == null) return normalizedUrl;
+    final host = uri.host.toLowerCase();
+    if ((host == 'simplicityfitness.site' ||
+            host == 'www.simplicityfitness.site') &&
+        uri.path.startsWith('/static/exercises/')) {
+      return _proxyExerciseImageUrl(normalizedUrl);
+    }
+    return normalizedUrl;
+  }
+
+  static String _proxyFoodImageUrl(String sourceUrl) {
+    return Uri.parse(
+      '$apiBaseUrl/foods/image_proxy',
+    ).replace(queryParameters: {'source': sourceUrl}).toString();
+  }
+
+  static String _proxyExerciseImageUrl(String sourceUrl) {
+    return Uri.parse(
+      '$apiBaseUrl/exercises/image_proxy',
+    ).replace(queryParameters: {'source': sourceUrl}).toString();
+  }
+
+  static String guessImageMimeType(String filename) {
+    final lower = filename.toLowerCase();
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.avif')) return 'image/avif';
+    return 'image/jpeg';
+  }
+
+  static Future<SignupData?> fetchUserProfile({
+    bool forceRefresh = false,
+  }) async {
     if (!forceRefresh && _cachedUserProfile != null) {
       return _cachedUserProfile;
     }
@@ -288,6 +1054,7 @@ class ApiService {
     try {
       final profile = await request;
       _cachedUserProfile = profile;
+      _notifyProfileChanged();
       return profile;
     } finally {
       if (identical(_profileRequest, request)) {
@@ -298,7 +1065,7 @@ class ApiService {
 
   static Future<SignupData?> _fetchUserProfileInternal() async {
     final uri = Uri.parse('$apiBaseUrl/user_info');
-    final resp = await http.get(uri, headers: _authHeaders());
+    final resp = await _getAuthorized(uri);
     if (resp.statusCode == 401) return null;
     _throwIfFailed(resp);
     final decoded = jsonDecode(resp.body);
@@ -355,6 +1122,7 @@ class ApiService {
     }
 
     return SignupData(
+      id: _tryParseInt(data['id']),
       email: data['email']?.toString() ?? '',
       password: '',
       firstName: data['first_name']?.toString(),
@@ -370,6 +1138,10 @@ class ApiService {
       location: parseLocation(),
       createdAt: parseDate(data['created_at']),
       updatedAt: parseDate(data['updated_at']),
+      role: stringOrNull(data['role']),
+      latitude: parseDouble('latitude'),
+      longitude: parseDouble('longitude'),
+      profilePictureUrl: stringOrNull(data['profile_picture_url']),
     );
   }
 
@@ -380,7 +1152,7 @@ class ApiService {
     final uri = Uri.parse(
       '$apiBaseUrl/exercises',
     ).replace(queryParameters: {'page': '$page', 'limit': '$limit'});
-    final resp = await http.get(uri, headers: _authHeaders());
+    final resp = await _getAuthorized(uri);
     _throwIfFailed(resp);
     final json = jsonDecode(resp.body) as Map<String, dynamic>;
     final data = json['data'] as Map<String, dynamic>?;
@@ -402,8 +1174,7 @@ class ApiService {
       http.MultipartFile.fromBytes('file', bytes, filename: filename),
     );
 
-    final streamed = await request.send();
-    final resp = await http.Response.fromStream(streamed);
+    final resp = await _sendMultipart(request);
     _throwIfFailed(resp);
     final json = jsonDecode(resp.body);
     if (json is! Map<String, dynamic>) {
@@ -412,13 +1183,151 @@ class ApiService {
     return NutritionPhotoAnalysis.fromMap(json);
   }
 
+  static Future<NutritionMealPlan> createMealPlan(
+    CreateNutritionMealPlanRequest request,
+  ) async {
+    final uri = Uri.parse('$apiBaseUrl/nutrition/meal_plan');
+    final resp = await _postAuthorized(uri, body: jsonEncode(request.toMap()));
+    _throwIfFailed(resp);
+    _clearNutritionPlanCaches();
+    final json = jsonDecode(resp.body);
+    if (json is! Map<String, dynamic>) {
+      throw const ApiException(500, 'Invalid meal plan create response');
+    }
+    return NutritionMealPlan.fromMap(json);
+  }
+
+  static Future<List<NutritionMealPlan>> listMealPlans({
+    int pageSize = 10,
+    int pageNumber = 1,
+    bool? isPublic,
+    int? minCalories,
+    int? maxCalories,
+  }) async {
+    final cacheKey = [
+      pageSize,
+      pageNumber,
+      isPublic?.toString() ?? '',
+      minCalories?.toString() ?? '',
+      maxCalories?.toString() ?? '',
+    ].join('|');
+    final cached = _mealPlanListCache[cacheKey];
+    if (cached != null) return cached;
+    final pending = _mealPlanListRequests[cacheKey];
+    if (pending != null) return pending;
+
+    final request = _listMealPlansInternal(
+      pageSize: pageSize,
+      pageNumber: pageNumber,
+      isPublic: isPublic,
+      minCalories: minCalories,
+      maxCalories: maxCalories,
+    );
+    _mealPlanListRequests[cacheKey] = request;
+    try {
+      final mealPlans = await request;
+      _mealPlanListCache[cacheKey] = mealPlans;
+      return mealPlans;
+    } finally {
+      if (identical(_mealPlanListRequests[cacheKey], request)) {
+        _mealPlanListRequests.remove(cacheKey);
+      }
+    }
+  }
+
+  static Future<List<NutritionMealPlan>> _listMealPlansInternal({
+    required int pageSize,
+    required int pageNumber,
+    required bool? isPublic,
+    required int? minCalories,
+    required int? maxCalories,
+  }) async {
+    final queryParameters = <String, String>{
+      'page_size': '$pageSize',
+      'page_number': '$pageNumber',
+    };
+    if (isPublic != null) {
+      queryParameters['is_public'] = '$isPublic';
+    }
+    if (minCalories != null) {
+      queryParameters['min_calories'] = '$minCalories';
+    }
+    if (maxCalories != null) {
+      queryParameters['max_calories'] = '$maxCalories';
+    }
+
+    final uri = Uri.parse(
+      '$apiBaseUrl/nutrition/meal_plan',
+    ).replace(queryParameters: queryParameters);
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final json = jsonDecode(resp.body);
+    if (json is! List) {
+      throw const ApiException(500, 'Invalid meal plan list response');
+    }
+    return json
+        .whereType<Map>()
+        .map(
+          (item) => NutritionMealPlan.fromMap(
+            item.map((key, value) => MapEntry(key.toString(), value)),
+          ),
+        )
+        .toList();
+  }
+
+  static Future<NutritionMealPlan> getMealPlanDetail(int mealPlanId) async {
+    final cached = _mealPlanDetailCache[mealPlanId];
+    if (cached != null) return cached;
+    final pending = _mealPlanDetailRequests[mealPlanId];
+    if (pending != null) return pending;
+
+    final request = _getMealPlanDetailInternal(mealPlanId);
+    _mealPlanDetailRequests[mealPlanId] = request;
+    try {
+      final detail = await request;
+      _mealPlanDetailCache[mealPlanId] = detail;
+      return detail;
+    } finally {
+      if (identical(_mealPlanDetailRequests[mealPlanId], request)) {
+        _mealPlanDetailRequests.remove(mealPlanId);
+      }
+    }
+  }
+
+  static Future<NutritionMealPlan> _getMealPlanDetailInternal(
+    int mealPlanId,
+  ) async {
+    final uri = Uri.parse('$apiBaseUrl/nutrition/meal_plan/$mealPlanId');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final json = jsonDecode(resp.body);
+    if (json is! Map<String, dynamic>) {
+      throw const ApiException(500, 'Invalid meal plan detail response');
+    }
+    return NutritionMealPlan.fromMap(json);
+  }
+
+  static Future<String?> applyMealPlan({
+    required int mealPlanId,
+    required DateTime startDate,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/nutrition/meal_plan/$mealPlanId/apply');
+    final resp = await _putAuthorized(
+      uri,
+      body: jsonEncode({'start_date': _formatDate(startDate)}),
+    );
+    _throwIfFailed(resp);
+    _clearNutritionPlanCaches();
+    return _readResponseMessage(resp);
+  }
+
   static Future<DailyNutritionDiary> getDailyNutritionDiary({
     required DateTime date,
   }) async {
     final uri = Uri.parse(
       '$apiBaseUrl/nutrition/diary',
     ).replace(queryParameters: {'date': _formatDate(date)});
-    final resp = await http.get(uri, headers: _authHeaders());
+    final resp = await _getAuthorized(uri);
     _throwIfFailed(resp);
     final json = jsonDecode(resp.body);
     if (json is! Map<String, dynamic>) {
@@ -427,16 +1336,25 @@ class ApiService {
     return DailyNutritionDiary.fromMap(json);
   }
 
+  static Future<NutritionLogEntry> consumePlannedLog(int logId) async {
+    final uri = Uri.parse('$apiBaseUrl/nutrition/consume/$logId');
+    final resp = await _putAuthorized(uri, body: '{}');
+    _throwIfFailed(resp);
+    _clearNutritionPlanCaches();
+    final json = jsonDecode(resp.body);
+    if (json is! Map<String, dynamic>) {
+      throw const ApiException(500, 'Invalid consume planned log response');
+    }
+    return NutritionLogEntry.fromMap(json);
+  }
+
   static Future<NutritionLogEntry> logFood(
     ManualNutritionLogRequest request,
   ) async {
     final uri = Uri.parse('$apiBaseUrl/nutrition/log_food');
-    final resp = await http.post(
-      uri,
-      headers: _authHeaders(),
-      body: jsonEncode(request.toMap()),
-    );
+    final resp = await _postAuthorized(uri, body: jsonEncode(request.toMap()));
     _throwIfFailed(resp);
+    _clearNutritionPlanCaches();
     final json = jsonDecode(resp.body);
     if (json is! Map<String, dynamic>) {
       throw Exception('Invalid nutrition log response');
@@ -452,6 +1370,129 @@ class ApiService {
     return headers;
   }
 
+  static Future<http.Response> _getAuthorized(
+    Uri uri, {
+    bool retryOnUnauthorized = true,
+  }) {
+    return _sendAuthorized(
+      (headers) => _get(uri, headers: headers),
+      uri: uri,
+      retryOnUnauthorized: retryOnUnauthorized,
+    );
+  }
+
+  static Future<http.Response> _postAuthorized(
+    Uri uri, {
+    required String body,
+    bool retryOnUnauthorized = true,
+  }) {
+    return _sendAuthorized(
+      (headers) => _post(uri, headers: headers, body: body),
+      uri: uri,
+      retryOnUnauthorized: retryOnUnauthorized,
+    );
+  }
+
+  static Future<http.Response> _putAuthorized(
+    Uri uri, {
+    required String body,
+    bool retryOnUnauthorized = true,
+  }) {
+    return _sendAuthorized(
+      (headers) => _put(uri, headers: headers, body: body),
+      uri: uri,
+      retryOnUnauthorized: retryOnUnauthorized,
+    );
+  }
+
+  static void _clearNutritionPlanCaches() {
+    _mealPlanListCache.clear();
+    _mealPlanListRequests.clear();
+    _mealPlanDetailCache.clear();
+    _mealPlanDetailRequests.clear();
+    _notifyNutritionChanged();
+  }
+
+  static Future<http.Response> _sendAuthorized(
+    Future<http.Response> Function(Map<String, String> headers) request, {
+    required Uri uri,
+    bool retryOnUnauthorized = true,
+  }) async {
+    final response = await request(_authHeaders());
+    if (response.statusCode != 401 || !retryOnUnauthorized) {
+      return response;
+    }
+
+    final refreshed = await _refreshAccessTokenIfPossible();
+    if (!refreshed) {
+      return response;
+    }
+
+    return request(_authHeaders());
+  }
+
+  static Future<bool> _refreshAccessTokenIfPossible() async {
+    final currentRefreshToken = _refreshToken;
+    if (currentRefreshToken == null || currentRefreshToken.isEmpty) {
+      return false;
+    }
+
+    final pendingRefresh = _refreshRequest;
+    if (pendingRefresh != null) {
+      return pendingRefresh;
+    }
+
+    final request = _refreshAccessTokenInternal(currentRefreshToken);
+    _refreshRequest = request;
+    try {
+      return await request;
+    } finally {
+      if (identical(_refreshRequest, request)) {
+        _refreshRequest = null;
+      }
+    }
+  }
+
+  static Future<bool> _refreshAccessTokenInternal(
+    String currentRefreshToken,
+  ) async {
+    final uri = Uri.parse('$apiBaseUrl/refresh');
+    final resp = await _post(
+      uri,
+      headers: _jsonHeaders,
+      body: jsonEncode({'refresh_token': currentRefreshToken}),
+    );
+
+    if (resp.statusCode == 401) {
+      clearAuthSession();
+      return false;
+    }
+
+    _throwIfFailed(resp);
+
+    final decoded = _tryDecodeMap(resp.body);
+    final data = decoded?['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const ApiException(500, 'Invalid refresh response.');
+    }
+
+    final accessToken = data['access_token']?.toString();
+    final nextRefreshToken = data['refresh_token']?.toString();
+    if (accessToken == null || accessToken.isEmpty) {
+      throw const ApiException(
+        500,
+        'Refresh response did not include an access token.',
+      );
+    }
+
+    setAuthSession(
+      accessToken: accessToken,
+      refreshToken: nextRefreshToken,
+      clearCaches: false,
+    );
+    return true;
+  }
+
   static String _formatDate(DateTime value) {
     final year = value.year.toString().padLeft(4, '0');
     final month = value.month.toString().padLeft(2, '0');
@@ -461,7 +1502,7 @@ class ApiService {
 
   static String? _readResponseMessage(http.Response resp) {
     if (resp.body.isEmpty) return null;
-    final decoded = jsonDecode(resp.body);
+    final decoded = _tryDecodeMap(resp.body);
     if (decoded is! Map<String, dynamic>) return null;
     final message = decoded['message'];
     if (message is String && message.isNotEmpty) {
@@ -470,18 +1511,82 @@ class ApiService {
     return null;
   }
 
+  static Map<String, dynamic>? _tryDecodeMap(String body) {
+    if (body.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(body);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static int? _tryParseInt(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    return int.tryParse(value.toString());
+  }
+
+  static List<dynamic>? _extractWorkoutHistoryList(dynamic decoded) {
+    if (decoded is List) return decoded;
+    if (decoded is! Map<String, dynamic>) return null;
+
+    final directListCandidates = [
+      decoded['history'],
+      decoded['workouts'],
+      decoded['items'],
+      decoded['sessions'],
+    ];
+    for (final candidate in directListCandidates) {
+      if (candidate is List) return candidate;
+    }
+
+    final data = decoded['data'];
+    if (data is List) return data;
+    if (data is Map<String, dynamic>) {
+      final nestedCandidates = [
+        data['history'],
+        data['workouts'],
+        data['items'],
+        data['sessions'],
+      ];
+      for (final candidate in nestedCandidates) {
+        if (candidate is List) return candidate;
+      }
+    }
+
+    return null;
+  }
+
+  static Map<String, dynamic>? _extractWorkoutHistoryDetailPayload(
+    Map<String, dynamic>? decoded,
+  ) {
+    if (decoded == null) return null;
+
+    final data = decoded['data'];
+    if (data is Map<String, dynamic>) {
+      final nestedCandidates = [
+        data,
+        data['history_detail'],
+        data['history'],
+        data['session'],
+      ];
+      for (final candidate in nestedCandidates) {
+        if (candidate is Map<String, dynamic>) return candidate;
+      }
+    }
+
+    return decoded;
+  }
+
   static void _throwIfFailed(http.Response resp) {
     if (resp.statusCode >= 200 && resp.statusCode < 300) return;
-    try {
-      final json = jsonDecode(resp.body) as Map<String, dynamic>;
-      final message = json['message'] ?? json['error'] ?? resp.reasonPhrase;
-      throw ApiException(resp.statusCode, '$message');
-    } catch (_) {
-      final fallbackBody = resp.body.isNotEmpty ? resp.body : '';
-      throw ApiException(
-        resp.statusCode,
-        resp.reasonPhrase ?? 'request failed $fallbackBody',
-      );
-    }
+    final json = _tryDecodeMap(resp.body);
+    final message =
+        json?['message']?.toString() ??
+        json?['error']?.toString() ??
+        resp.reasonPhrase ??
+        (resp.body.isNotEmpty ? resp.body : 'Request failed');
+    throw ApiException(resp.statusCode, message);
   }
 }

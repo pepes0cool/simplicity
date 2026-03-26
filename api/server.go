@@ -98,6 +98,13 @@ func (server *Server) SetUpRouter() {
 		ExposeHeaders:    []string{"Content-Length"},
 		AllowCredentials: true,
 	}))
+	router.Use(func(ctx *gin.Context) {
+		if ctx.Request.Method == "GET" && ctx.Request.URL != nil && len(ctx.Request.URL.Path) >= len("/static/exercise/") &&
+			ctx.Request.URL.Path[:len("/static/exercise/")] == "/static/exercise/" {
+			ctx.Header("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400")
+		}
+		ctx.Next()
+	})
 	authLimiter := RateLimitMiddleware(server, "auth", 20, time.Minute)
 	authGroup := router.Group("/", AuthMiddleware(server), authLimiter)
 	adminGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleADMIN))
@@ -119,6 +126,8 @@ func (server *Server) SetUpRouter() {
 	router.GET("/auth/google/login", server.GoogleLogin)
 	router.GET("/auth/google/callback", server.GoogleCallback)
 	router.POST("/auth/google/signup", server.CreateUserGoogle)
+	router.GET("/api/foods/image_proxy", server.ProxyFoodImage)
+	router.GET("/api/exercises/image_proxy", server.ProxyExerciseImage)
 	router.POST("/api/checkemail", authLimiter, server.CheckEmailAvailability)
 	router.POST("/api/login", publicLimiter, server.LoginUser)
 	router.POST("/api/refresh", publicLimiter, server.RefreshToken)
@@ -137,6 +146,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/post/:post_id/comments", server.GetCommentByPost)
 	authGroup.GET("/api/exercises", server.ListExercise)
 	authGroup.GET("/api/exercises/search", server.SearchExercises)
+	authGroup.GET("/api/foods/search", server.SearchFoods)
 	authGroup.GET("/api/exercises/:id", server.GetExerciseInfo)
 	authGroup.GET("/api/exercises/:id/detail", server.GetExerciseDetail)
 	authGroup.GET("/api/exercises/:id/images", server.GetExerciseGif)

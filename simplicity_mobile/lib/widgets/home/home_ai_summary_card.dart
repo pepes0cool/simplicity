@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/ai_plan.dart';
+import 'package:simplicity_mobile/models/nutrition.dart';
 import 'package:simplicity_mobile/screens/ai_onboarding_screen.dart';
 import 'package:simplicity_mobile/screens/ai_plan_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
@@ -17,14 +18,23 @@ class HomeAiSummaryCard extends StatefulWidget {
 
 class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
   bool _loading = false;
+  DailyNutritionSummary? _diarySummary;
 
   @override
   void initState() {
     super.initState();
+    ApiService.nutritionChanges.addListener(_handleNutritionChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _ensurePlan();
+      _loadDiarySummary();
     });
+  }
+
+  @override
+  void dispose() {
+    ApiService.nutritionChanges.removeListener(_handleNutritionChanged);
+    super.dispose();
   }
 
   Future<void> _ensurePlan() async {
@@ -40,6 +50,23 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
     if (!mounted) return;
     setState(() => _loading = false);
     // plan cached; summary will render without forcing user action.
+  }
+
+  Future<void> _loadDiarySummary() async {
+    try {
+      final diary = await ApiService.getDailyNutritionDiary(
+        date: DateTime.now(),
+      );
+      if (!mounted) return;
+      setState(() => _diarySummary = diary.summary);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _diarySummary = null);
+    }
+  }
+
+  void _handleNutritionChanged() {
+    _loadDiarySummary();
   }
 
   Future<void> _startOrGenerate() async {
@@ -60,9 +87,9 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
         ),
       );
     } else {
-      Navigator.of(context).push(
-        softFadeSlideRoute(const AiOnboardingScreen()),
-      );
+      Navigator.of(
+        context,
+      ).push(softFadeSlideRoute(const AiOnboardingScreen()));
     }
   }
 
@@ -178,24 +205,33 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
   }
 
   Widget _buildSummary(BuildContext context, AiPlan plan) {
+    final plannedCalories = _diarySummary?.caloriesPlanned ?? 0;
+    final plannedProtein = _diarySummary?.proteinPlanned ?? 0;
+    final displayedCalories = plannedCalories > 0
+        ? plannedCalories.round().toString()
+        : plan.targets.calories.toString();
+    final displayedProtein = plannedProtein > 0
+        ? '${plannedProtein.round()}g'
+        : '${plan.targets.protein}g';
+
     return GestureDetector(
       onTap: () {
-        Navigator.of(context).push(
-          softFadeSlideRoute(AiPlanScreen(plan: plan)),
-        );
+        Navigator.of(
+          context,
+        ).push(softFadeSlideRoute(AiPlanScreen(plan: plan)));
       },
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: widget.cardColor,
           borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.32),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.32),
+              blurRadius: 12,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -216,33 +252,38 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
               ],
             ),
             const SizedBox(height: 10),
-            ...plan.insights.take(3).map(
-              (text) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('• ', style: TextStyle(color: Colors.white70)),
-                    Expanded(
-                      child: Text(
-                        text,
-                        style: const TextStyle(
-                          fontFamily: 'Barlow',
-                          color: Colors.white70,
-                          fontSize: 13,
+            ...plan.insights
+                .take(3)
+                .map(
+                  (text) => Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '• ',
+                          style: TextStyle(color: Colors.white70),
                         ),
-                      ),
+                        Expanded(
+                          child: Text(
+                            text,
+                            style: const TextStyle(
+                              fontFamily: 'Barlow',
+                              color: Colors.white70,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
             const SizedBox(height: 10),
             Row(
               children: [
-                _kpi('kcal', plan.targets.calories.toString()),
+                _kpi('kcal', displayedCalories),
                 const SizedBox(width: 10),
-                _kpi('protein', '${plan.targets.protein}g'),
+                _kpi('protein', displayedProtein),
                 const SizedBox(width: 10),
                 _kpi('sessions', plan.weeklyPlan.length.toString()),
                 const Spacer(),

@@ -1,200 +1,246 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:simplicity_mobile/models/exercise.dart';
+import 'package:simplicity_mobile/models/workout_session.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
-import 'package:simplicity_mobile/utils/route_transitions.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
-import 'package:simplicity_mobile/widgets/workout/exercise_list_tile.dart';
 
-class WorkoutSummaryItem {
-  final ExerciseSummary exercise;
-  final int sets;
-  final int reps;
+class WorkoutSummaryScreen extends StatefulWidget {
+  final int sessionId;
 
-  const WorkoutSummaryItem({
-    required this.exercise,
-    required this.sets,
-    required this.reps,
-  });
+  const WorkoutSummaryScreen({super.key, required this.sessionId});
+
+  @override
+  State<WorkoutSummaryScreen> createState() => _WorkoutSummaryScreenState();
 }
 
-class WorkoutSummaryScreen extends StatelessWidget {
-  final Duration workoutTime;
-  final DateTime completedAt;
-  final List<WorkoutSummaryItem> items;
+class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
+  late Future<_WorkoutSummaryPayload> _payloadFuture;
 
-  const WorkoutSummaryScreen({
-    super.key,
-    required this.workoutTime,
-    required this.completedAt,
-    required this.items,
-  });
+  @override
+  void initState() {
+    super.initState();
+    _payloadFuture = _loadSummary();
+  }
+
+  Future<_WorkoutSummaryPayload> _loadSummary() async {
+    final results = await Future.wait([
+      ApiService.getWorkoutSessionSummary(widget.sessionId),
+      ApiService.getWorkoutHistoryDetail(widget.sessionId),
+    ]);
+    return _WorkoutSummaryPayload(
+      summary: results[0] as WorkoutSessionSummary,
+      history: results[1] as WorkoutHistoryDetail,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF111315),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-          child: Container(
-            decoration: BoxDecoration(
-              color: const Color(0xFF1A1C20),
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-              child: Column(
-                children: [
-                  const Text(
-                    'NICE WORKOUT!',
-                    style: TextStyle(
-                      fontFamily: 'Barlow',
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  _WorkoutDonut(itemCount: items.length),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _SummaryMeta(
-                          label: 'Workout time',
-                          value: _formatDuration(workoutTime),
-                        ),
-                      ),
-                      Container(width: 1, height: 34, color: Colors.white24),
-                      Expanded(
-                        child: _SummaryMeta(
-                          label: 'Date',
-                          value: _formatDate(completedAt),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Expanded(
-                    child: ListView.separated(
-                      physics: const BouncingScrollPhysics(),
-                      itemCount: items.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(height: 12),
-                      itemBuilder: (context, index) {
-                        final item = items[index];
-                        return Container(
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF232529),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Column(
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.all(10),
-                                child: ExerciseListTile(
-                                  exercise: item.exercise,
-                                  subtitle: item.exercise.category ?? 'Core',
-                                  durationLabel: '6 min',
-                                  trailing: const SizedBox.shrink(),
-                                  onTap: () {},
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
-                                  vertical: 10,
-                                ),
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFF35363A),
-                                  borderRadius: BorderRadius.vertical(
-                                    bottom: Radius.circular(14),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        '${item.sets} set',
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(
-                                          fontFamily: 'Barlow',
-                                          fontSize: 13,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                    Container(
-                                      width: 1,
-                                      height: 18,
-                                      color: Colors.white24,
-                                    ),
-                                    Expanded(
-                                      child: Text(
-                                        '${item.reps} rep',
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(
-                                          fontFamily: 'Barlow',
-                                          fontSize: 13,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: () {
-                        Navigator.of(context).pushAndRemoveUntil(
-                          softFadeSlideRoute(
-                            const DashboardScreen(initialIndex: 1),
-                          ),
-                          (route) => false,
-                        );
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFDD0426),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      child: const Text(
-                        'Done',
-                        style: TextStyle(
-                          fontFamily: 'Barlow',
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        child: FutureBuilder<_WorkoutSummaryPayload>(
+          future: _payloadFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(
+                child: CircularProgressIndicator(color: Color(0xFFDD0426)),
+              );
+            }
+            if (snapshot.hasError) {
+              return _buildError(snapshot.error.toString());
+            }
+            return _buildContent(snapshot.data!);
+          },
         ),
       ),
       bottomNavigationBar: AppBottomNav(
         currentIndex: 1,
         onChanged: (index) {
-          Navigator.of(context).pushAndRemoveUntil(
-            softFadeSlideRoute(DashboardScreen(initialIndex: index)),
-            (route) => false,
-          );
+          DashboardScreen.switchToExistingTab(context, index);
         },
+      ),
+    );
+  }
+
+  Widget _buildError(String message) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Center(
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: 14,
+            color: Colors.white70,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContent(_WorkoutSummaryPayload payload) {
+    final summary = payload.summary;
+    final history = payload.history;
+    final workoutTime = Duration(
+      minutes: summary.durationMinutes,
+      seconds: summary.durationSeconds,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF1A1C20),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+          child: Column(
+            children: [
+              const Text(
+                'NICE WORKOUT!',
+                style: TextStyle(
+                  fontFamily: 'Barlow',
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                summary.workoutTitle,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: 'Barlow',
+                  fontSize: 14,
+                  color: Colors.white70,
+                ),
+              ),
+              const SizedBox(height: 18),
+              _WorkoutDonut(itemCount: history.exercises.length),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: _SummaryMeta(
+                      label: 'Workout time',
+                      value: _formatDuration(workoutTime),
+                    ),
+                  ),
+                  Container(width: 1, height: 34, color: Colors.white24),
+                  Expanded(
+                    child: _SummaryMeta(
+                      label: 'Date',
+                      value: _formatDate(summary.endTime ?? summary.startTime),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: _SummaryStatCard(
+                      label: 'Calories',
+                      value: '${summary.totalCaloriesBurned.round()} kcal',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _SummaryStatCard(
+                      label: 'Volume',
+                      value: '${summary.totalVolumeKg.toStringAsFixed(1)} kg',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _SummaryStatCard(
+                      label: 'Sets',
+                      value: summary.totalSetsCompleted.toString(),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Expanded(
+                child: ListView.separated(
+                  physics: const BouncingScrollPhysics(),
+                  itemCount: history.exercises.length,
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final item = history.exercises[index];
+                    return Container(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF232529),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.exerciseName,
+                              style: const TextStyle(
+                                fontFamily: 'Barlow',
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: item.sets
+                                  .map(
+                                    (set) => _SetChip(
+                                      label:
+                                          'Set ${set.setNumber}: ${set.repsCompleted} reps'
+                                          '${set.weightKg > 0 ? ' • ${set.weightKg.toStringAsFixed(1)} kg' : ''}',
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () {
+                    DashboardScreen.switchToExistingTab(context, 1);
+                  },
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFDD0426),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const Text(
+                    'Done',
+                    style: TextStyle(
+                      fontFamily: 'Barlow',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -205,7 +251,8 @@ class WorkoutSummaryScreen extends StatelessWidget {
     return '$minutes:$seconds';
   }
 
-  static String _formatDate(DateTime value) {
+  static String _formatDate(DateTime? value) {
+    if (value == null) return '--/--/----';
     final month = value.month.toString().padLeft(2, '0');
     final day = value.day.toString().padLeft(2, '0');
     final year = value.year.toString();
@@ -213,6 +260,13 @@ class WorkoutSummaryScreen extends StatelessWidget {
     final minute = value.minute.toString().padLeft(2, '0');
     return '$month/$day/$year $hour:$minute';
   }
+}
+
+class _WorkoutSummaryPayload {
+  final WorkoutSessionSummary summary;
+  final WorkoutHistoryDetail history;
+
+  const _WorkoutSummaryPayload({required this.summary, required this.history});
 }
 
 class _SummaryMeta extends StatelessWidget {
@@ -244,6 +298,72 @@ class _SummaryMeta extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SummaryStatCard extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _SummaryStatCard({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 12,
+              color: Colors.white70,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SetChip extends StatelessWidget {
+  final String label;
+
+  const _SetChip({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF35363A),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontFamily: 'Barlow',
+          fontSize: 12,
+          color: Colors.white,
+        ),
+      ),
     );
   }
 }

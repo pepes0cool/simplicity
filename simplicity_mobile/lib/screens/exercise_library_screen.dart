@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
-import 'package:simplicity_mobile/screens/workout_session_detail_screen.dart';
+import 'package:simplicity_mobile/screens/workout_exercise_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/workout/exercise_list_tile.dart';
@@ -185,14 +185,9 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   }
 
   void _openExerciseDetail(ExerciseSummary exercise) {
-    Navigator.of(context).push(
-      softFadeSlideRoute(
-        WorkoutSessionDetailScreen(
-          exercise: exercise,
-          sessionExercises: _filters.apply(_allExercises),
-        ),
-      ),
-    );
+    Navigator.of(
+      context,
+    ).push(softFadeSlideRoute(WorkoutExerciseDetailScreen(exercise: exercise)));
   }
 
   Future<void> _openFilterSheet() async {

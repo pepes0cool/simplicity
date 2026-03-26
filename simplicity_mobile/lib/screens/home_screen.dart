@@ -8,7 +8,9 @@ import 'package:simplicity_mobile/widgets/home/home_design.dart';
 import 'package:simplicity_mobile/widgets/home/home_weekly_activity_card.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final VoidCallback? onOpenMeals;
+
+  const HomeScreen({super.key, this.onOpenMeals});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -70,18 +72,21 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: EdgeInsets.fromLTRB(16, 12, 16, 24 + padding.bottom),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
+                    children: [
                       SizedBox(height: 6),
-                      HomeGreetingCard(),
-                      SizedBox(height: 14),
-                      HomeAiSummaryCard(cardColor: _aiCardColor),
-                      SizedBox(height: 14),
-                      HomeProgramCard(cardColor: homeCardColor),
-                      SizedBox(height: 12),
-                      HomeWeeklyActivityCard(cardColor: homeCardColor),
-                      SizedBox(height: 12),
-                      HomeSummaryCard(cardColor: homeCardColor),
-                      SizedBox(height: 12),
+                      const HomeGreetingCard(),
+                      const SizedBox(height: 14),
+                      const HomeAiSummaryCard(cardColor: _aiCardColor),
+                      const SizedBox(height: 14),
+                      const HomeProgramCard(cardColor: homeCardColor),
+                      const SizedBox(height: 12),
+                      const HomeWeeklyActivityCard(cardColor: homeCardColor),
+                      const SizedBox(height: 12),
+                      HomeSummaryCard(
+                        cardColor: homeCardColor,
+                        onLogFoodTap: widget.onOpenMeals,
+                      ),
+                      const SizedBox(height: 12),
                     ],
                   ),
                 ),

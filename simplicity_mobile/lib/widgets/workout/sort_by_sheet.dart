@@ -82,7 +82,11 @@ class _SortBySheetState extends State<_SortBySheet> {
     'Forearms',
   ];
 
-  static const _difficulties = ['Beginner', 'Intermediate', 'Advance'];
+  static const _difficulties = <(String, String)>[
+    ('Beginner', 'Beginner'),
+    ('Intermediate', 'Intermediate'),
+    ('Advance', 'Advanced'),
+  ];
 
   late WorkoutExerciseFilters _draft;
 
@@ -186,13 +190,15 @@ class _SortBySheetState extends State<_SortBySheet> {
                               right: difficulty == _difficulties.last ? 0 : 10,
                             ),
                             child: _FilterPill(
-                              label: difficulty,
-                              selected: _draft.difficulty == difficulty,
+                              label: difficulty.$2,
+                              selected: _draft.difficulty == difficulty.$1,
                               onTap: () {
                                 setState(() {
-                                  _draft = _draft.difficulty == difficulty
+                                  _draft = _draft.difficulty == difficulty.$1
                                       ? _draft.copyWith(clearDifficulty: true)
-                                      : _draft.copyWith(difficulty: difficulty);
+                                      : _draft.copyWith(
+                                          difficulty: difficulty.$1,
+                                        );
                                 });
                               },
                               compact: false,
@@ -386,10 +392,13 @@ class _FilterPill extends StatelessWidget {
           ),
           child: Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            softWrap: false,
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontFamily: 'Barlow',
-              fontSize: 14,
+              fontSize: 13,
               color: Colors.white,
             ),
           ),
