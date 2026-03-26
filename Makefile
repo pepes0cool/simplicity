@@ -28,3 +28,29 @@ seed:
 meili:
 	docker run -d --name meili-dev -p 7700:7700 -e MEILI_MASTER_KEY=masterKey -v meili_dev_data:/meili_data getmeili/meilisearch:v1.12
 .PHONY: testall migratedown migrateup createdb dropdb postgres sqlc server migratedown1 migrateup1 composeup uml seed_ex meili
+
+-include dev.local.mk
+
+MOBILE_DIR ?= $(CURDIR)/simplicity_mobile
+INFERENCE_DIR ?= $(CURDIR)/../inference_service
+
+API_HOST ?= http://192.168.1.8:8080
+GOOGLE_AUTH_API_HOST ?= https://your-ngrok-domain.ngrok-free.app
+GOOGLE_AUTH_CLIENT_URL ?= simplicitymobile://callback
+
+runbe:
+	go run main.go
+
+runinf:
+	cd $(INFERENCE_DIR) && docker compose up -d --build api
+
+healthinf:
+	curl http://localhost:8000/healthz
+
+runsim:
+	cd $(MOBILE_DIR) && flutter clean && flutter pub get && flutter run \
+		--dart-define=API_HOST=$(API_HOST) \
+		--dart-define=GOOGLE_AUTH_API_HOST=$(GOOGLE_AUTH_API_HOST) \
+		--dart-define=GOOGLE_AUTH_CLIENT_URL=$(GOOGLE_AUTH_CLIENT_URL)
+
+.PHONY: runbe runinf healthinf runsim

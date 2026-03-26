@@ -27,6 +27,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       label: 'Workouts',
       headerTitle: 'WORKOUT LIST',
       builder: (context) => const WorkoutScreen(),
+      showHeader: false,
     ),
     _NavDestination(
       label: 'Meal plans',
@@ -45,6 +46,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       showHeader: false,
     ),
   ];
+  late final List<Widget?> _pages;
 
   int _currentIndex = 0;
 
@@ -53,42 +55,64 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
     StatusBarHelper.show();
     _currentIndex = widget.initialIndex.clamp(0, _destinations.length - 1);
+    _pages = List<Widget?>.filled(_destinations.length, null, growable: false);
+    _pages[_currentIndex] = _buildPage(_currentIndex);
   }
 
   @override
   Widget build(BuildContext context) {
-    final current = _destinations[_currentIndex];
-    final bool showHeader = current.showHeader;
     return Scaffold(
       backgroundColor: const Color(0xFF0E0F11),
-      body: showHeader
-          ? SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-                    child: Center(
-                      child: Text(
-                        current.headerTitle,
-                        style: const TextStyle(
-                          fontFamily: 'Barlow',
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Expanded(child: current.builder(context)),
-                ],
-              ),
-            )
-          : current.builder(context),
+      body: IndexedStack(
+        index: _currentIndex,
+        children: List<Widget>.generate(
+          _destinations.length,
+          (index) => _pageFor(index),
+          growable: false,
+        ),
+      ),
       bottomNavigationBar: AppBottomNav(
         currentIndex: _currentIndex,
-        onChanged: (index) => setState(() => _currentIndex = index),
+        onChanged: (index) {
+          setState(() {
+            _currentIndex = index;
+            _pages[index] ??= _buildPage(index);
+          });
+        },
+      ),
+    );
+  }
+
+  Widget _pageFor(int index) {
+    return _pages[index] ?? const SizedBox.shrink();
+  }
+
+  Widget _buildPage(int index) {
+    final destination = _destinations[index];
+    if (!destination.showHeader) {
+      return destination.builder(context);
+    }
+    return SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+            child: Center(
+              child: Text(
+                destination.headerTitle,
+                style: const TextStyle(
+                  fontFamily: 'Barlow',
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Expanded(child: destination.builder(context)),
+        ],
       ),
     );
   }

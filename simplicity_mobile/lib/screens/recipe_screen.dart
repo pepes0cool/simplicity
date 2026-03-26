@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/recipe_item.dart';
@@ -15,6 +17,8 @@ class _RecipeScreenState extends State<RecipeScreen> {
   final TextEditingController _searchController = TextEditingController();
   final List<String> _filters = ['All', 'Breakfast', 'Lunch', 'Dinner', 'Snack'];
   int _selectedFilter = 0;
+  String _searchQuery = '';
+  Timer? _searchDebounce;
 
   late final List<RecipeItem> _recipes;
 
@@ -105,12 +109,13 @@ class _RecipeScreenState extends State<RecipeScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
   List<RecipeItem> get _filteredRecipes {
-    final query = _searchController.text.toLowerCase();
+    final query = _searchQuery;
     return _recipes.where((recipe) {
       final matchesFilter = _selectedFilter == 0 ||
           recipe.category.toLowerCase() ==
@@ -118,6 +123,14 @@ class _RecipeScreenState extends State<RecipeScreen> {
       final matchesSearch = recipe.name.toLowerCase().contains(query);
       return matchesFilter && matchesSearch;
     }).toList();
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 180), () {
+      if (!mounted) return;
+      setState(() => _searchQuery = value.toLowerCase().trim());
+    });
   }
 
   @override
@@ -139,7 +152,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 physics: const BouncingScrollPhysics(),
                 itemCount: _filteredRecipes.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 12),
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
                 itemBuilder: (context, index) {
                   final recipe = _filteredRecipes[index];
                   return GestureDetector(
@@ -222,7 +235,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
             Expanded(
               child: TextField(
                 controller: _searchController,
-                onChanged: (_) => setState(() {}),
+                onChanged: _onSearchChanged,
                 decoration: const InputDecoration(
                   hintText: 'Search....',
                   hintStyle: TextStyle(
@@ -253,7 +266,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         scrollDirection: Axis.horizontal,
         itemCount: _filters.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final selected = index == _selectedFilter;
           return GestureDetector(

@@ -7,6 +7,7 @@ import 'package:simplicity_mobile/screens/dashboard_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
+import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
 class WorkoutExerciseDetailScreen extends StatefulWidget {
   final ExerciseSummary exercise;
@@ -197,6 +198,8 @@ class _WorkoutExerciseDetailScreenState
   }
 
   Widget _buildHeroImage(String? imageUrl) {
+    final heroWidth = MediaQuery.sizeOf(context).width - 32;
+    final heroHeight = heroWidth * (9 / 16);
     return GestureDetector(
       onTap: _toggleControls,
       child: ClipRRect(
@@ -205,16 +208,14 @@ class _WorkoutExerciseDetailScreenState
           children: [
             AspectRatio(
               aspectRatio: 16 / 9,
-              child: imageUrl == null
-                  ? Assets.images.workout.workout.svg(fit: BoxFit.cover)
-                  : Image.network(
-                      imageUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                          Assets.images.workout.workout.svg(
-                        fit: BoxFit.cover,
-                      ),
-                    ),
+              child: AppNetworkImage(
+                imageUrl: imageUrl,
+                cacheWidth: heroWidth,
+                cacheHeight: heroHeight,
+                fallback: Assets.images.workout.workout.svg(
+                  fit: BoxFit.cover,
+                ),
+              ),
             ),
             Positioned.fill(
               child: Center(

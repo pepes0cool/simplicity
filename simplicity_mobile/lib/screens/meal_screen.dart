@@ -8,6 +8,7 @@ import 'package:simplicity_mobile/screens/meal_photo_analysis_screen.dart';
 import 'package:simplicity_mobile/screens/recipe_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
+import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
 class MealScreen extends StatefulWidget {
   const MealScreen({super.key});
@@ -766,21 +767,13 @@ class _MealImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final image = imageUrl;
-    if (image != null && image.isNotEmpty) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Image.network(
-          image,
-          width: 68,
-          height: 68,
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) =>
-              const _MealImageFallback(),
-        ),
-      );
-    }
-    return const _MealImageFallback();
+    return AppNetworkImage(
+      imageUrl: imageUrl,
+      width: 68,
+      height: 68,
+      borderRadius: BorderRadius.circular(12),
+      fallback: const _MealImageFallback(),
+    );
   }
 }
 

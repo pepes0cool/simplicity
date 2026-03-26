@@ -10,10 +10,16 @@ import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 
 class WorkoutDetailScreen extends StatefulWidget {
   final String category;
+  final String? displayTitle;
+  final String? categoryQuery;
+  final String initialQuery;
 
   const WorkoutDetailScreen({
     super.key,
     required this.category,
+    this.displayTitle,
+    this.categoryQuery,
+    this.initialQuery = '',
   });
 
   @override
@@ -31,7 +37,8 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
   void initState() {
     super.initState();
     StatusBarHelper.show();
-    _fetchExercises();
+    _searchController.text = widget.initialQuery;
+    _fetchExercises(query: widget.initialQuery);
   }
 
   @override
@@ -48,7 +55,8 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
     });
     try {
       final exercises = await ApiService.searchExercises(
-        category: widget.category.toLowerCase(),
+        category: (widget.categoryQuery ?? widget.category.toLowerCase())
+            .trim(),
         query: query,
       );
       if (!mounted) return;
@@ -127,7 +135,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       physics: const BouncingScrollPhysics(),
       itemCount: _exercises.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 16),
+      separatorBuilder: (context, index) => const SizedBox(height: 16),
       itemBuilder: (context, index) {
         return _WorkoutCard(
           exercise: _exercises[index],
@@ -160,7 +168,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '${widget.category.toUpperCase()} WORKOUT',
+              widget.displayTitle ?? '${widget.category.toUpperCase()} WORKOUT',
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -246,9 +254,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
             ),
           ),
           const SizedBox(width: 12),
-          _buildSquareButton(
-            const Icon(Icons.tune, color: Colors.white70),
-          ),
+          _buildSquareButton(const Icon(Icons.tune, color: Colors.white70)),
         ],
       ),
     );
@@ -267,11 +273,9 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
   }
 
   void _openExerciseDetail(ExerciseSummary exercise) {
-    Navigator.of(context).push(
-      softFadeSlideRoute(
-        WorkoutExerciseDetailScreen(exercise: exercise),
-      ),
-    );
+    Navigator.of(
+      context,
+    ).push(softFadeSlideRoute(WorkoutExerciseDetailScreen(exercise: exercise)));
   }
 }
 
@@ -311,22 +315,20 @@ class _WorkoutCard extends StatelessWidget {
                           Image.network(
                             imageUrl,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
-                                Assets.images.workout.workout
-                                    .svg(fit: BoxFit.cover),
+                            errorBuilder: (context, error, stackTrace) => Assets
+                                .images
+                                .workout
+                                .workout
+                                .svg(fit: BoxFit.cover),
                           )
                         else
-                          Assets.images.workout.workout
-                              .svg(fit: BoxFit.cover),
+                          Assets.images.workout.workout.svg(fit: BoxFit.cover),
                         Container(
                           decoration: const BoxDecoration(
                             gradient: LinearGradient(
                               begin: Alignment.bottomCenter,
                               end: Alignment.topCenter,
-                              colors: [
-                                Colors.black54,
-                                Colors.transparent,
-                              ],
+                              colors: [Colors.black54, Colors.transparent],
                             ),
                           ),
                         ),
@@ -358,10 +360,7 @@ class _WorkoutCard extends StatelessWidget {
                   top: 8,
                   child: IconButton(
                     onPressed: () {},
-                    icon: const Icon(
-                      Icons.more_horiz,
-                      color: Colors.white,
-                    ),
+                    icon: const Icon(Icons.more_horiz, color: Colors.white),
                   ),
                 ),
               ],
@@ -417,10 +416,7 @@ class _InfoPill extends StatelessWidget {
   final SvgGenImage asset;
   final String label;
 
-  const _InfoPill({
-    required this.asset,
-    required this.label,
-  });
+  const _InfoPill({required this.asset, required this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -429,10 +425,7 @@ class _InfoPill extends StatelessWidget {
         asset.svg(
           width: 16,
           height: 16,
-          colorFilter: const ColorFilter.mode(
-            Colors.white,
-            BlendMode.srcIn,
-          ),
+          colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn),
         ),
         const SizedBox(width: 4),
         Text(

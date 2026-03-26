@@ -16,3 +16,4 @@ app.docker.env
 .config/
 
 ARCHITECTURE.md
+dev.local.mk

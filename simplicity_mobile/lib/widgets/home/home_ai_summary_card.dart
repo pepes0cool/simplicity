@@ -21,7 +21,10 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
   @override
   void initState() {
     super.initState();
-    _ensurePlan();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _ensurePlan();
+    });
   }
 
   Future<void> _ensurePlan() async {
@@ -49,6 +52,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
       return;
     }
     await _ensurePlan();
+    if (!mounted) return;
     if (AiPersonalizationService.cachedPlan != null) {
       Navigator.of(context).push(
         softFadeSlideRoute(
@@ -80,7 +84,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.32),
+            color: Colors.black.withValues(alpha: 0.32),
             blurRadius: 12,
             offset: const Offset(0, 6),
           ),
@@ -118,7 +122,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.32),
+            color: Colors.black.withValues(alpha: 0.32),
             blurRadius: 12,
             offset: const Offset(0, 6),
           ),
@@ -185,13 +189,13 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
         decoration: BoxDecoration(
           color: widget.cardColor,
           borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.32),
-              blurRadius: 12,
-              offset: const Offset(0, 6),
-            ),
-          ],
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.32),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
+          ),
+        ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -255,7 +259,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.08),
+        color: Colors.white.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Column(
