@@ -1,0 +1,23 @@
+meta {
+  name: InitiateConnection
+  type: http
+  seq: 49
+}
+
+post {
+  url: http://localhost:8080/api/connections/request
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "target_id":1,
+    "connection_type":"FRIEND",
+    "notes":"Im here to help you build muscle"
+  }
+}

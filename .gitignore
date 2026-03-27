@@ -18,3 +18,4 @@ app.docker.env
 ARCHITECTURE.md
 dev.local.mk
 
+AGENTS.md

@@ -1,0 +1,15 @@
+meta {
+  name: RejectConnectionRequest
+  type: http
+  seq: 52
+}
+
+put {
+  url: http://localhost:8080/api/connections/1/reject
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

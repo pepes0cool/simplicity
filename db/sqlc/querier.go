@@ -19,6 +19,10 @@ type Querier interface {
 	CountNearbyUsers(ctx context.Context, arg CountNearbyUsersParams) (int64, error)
 	CountUnreadNotifications(ctx context.Context, userID int32) (int64, error)
 	CreateComment(ctx context.Context, arg CreateCommentParams) (ForumComment, error)
+	// Sharing flags are derived from connection_type:
+	//   TRAINER_CLIENT    → both users share workouts
+	//   NUTRITIONIST_CLIENT → both users share nutrition
+	//   FRIEND            → no sharing by default
 	CreateConnectionRequest(ctx context.Context, arg CreateConnectionRequestParams) (UserConnection, error)
 	CreateForum(ctx context.Context, arg CreateForumParams) (Forum, error)
 	CreateManualNutritionLog(ctx context.Context, arg CreateManualNutritionLogParams) (UserNutritionLog, error)
@@ -40,6 +44,7 @@ type Querier interface {
 	// Find users with similar goals within a certain distance
 	FindNearbyUsersByGoals(ctx context.Context, arg FindNearbyUsersByGoalsParams) ([]FindNearbyUsersByGoalsRow, error)
 	GetActiveSession(ctx context.Context, userID int32) (GetActiveSessionRow, error)
+	GetConnection(ctx context.Context, arg GetConnectionParams) (UserConnection, error)
 	GetDailyNutritionDiary(ctx context.Context, arg GetDailyNutritionDiaryParams) ([]UserNutritionLog, error)
 	GetExerciseImagesById(ctx context.Context, exerciseID string) ([]GetExerciseImagesByIdRow, error)
 	GetExerciseInfo(ctx context.Context, exerciseID string) (GetExerciseInfoRow, error)
@@ -49,10 +54,14 @@ type Querier interface {
 	GetNotificationDetailByID(ctx context.Context, id int32) (GetNotificationDetailByIDRow, error)
 	// Only return blueprints where they haven't finished all the sets yet
 	GetNextSessionStep(ctx context.Context, sessionID int32) (GetNextSessionStepRow, error)
+	GetPendingConnectionRequests(ctx context.Context, userID int32) ([]GetPendingConnectionRequestsRow, error)
 	GetPostById(ctx context.Context, id int32) (ForumPost, error)
+	GetRandomFoods(ctx context.Context, limit int64) ([]GetRandomFoodsRow, error)
+	GetRandomHighProteinFoods(ctx context.Context, limit int64) ([]GetRandomHighProteinFoodsRow, error)
 	GetSessionSummary(ctx context.Context, arg GetSessionSummaryParams) (GetSessionSummaryRow, error)
 	GetUserById(ctx context.Context, id int32) (User, error)
 	GetUserByMail(ctx context.Context, email string) (User, error)
+	GetUserConnections(ctx context.Context, userID int32) ([]GetUserConnectionsRow, error)
 	// Get distance between two users
 	GetUserDistance(ctx context.Context, arg GetUserDistanceParams) (sql.NullFloat64, error)
 	// Get user's latitude and longitude from their location
@@ -77,6 +86,7 @@ type Querier interface {
 	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (Notification, error)
 	MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) (int64, error)
 	RegisterDevicePushToken(ctx context.Context, arg RegisterDevicePushTokenParams) (DevicePushToken, error)
+	UpdateConnectionStatus(ctx context.Context, arg UpdateConnectionStatusParams) (UserConnection, error)
 	UpdateForum(ctx context.Context, arg UpdateForumParams) (Forum, error)
 	UpdateMealPlanTotalCalories(ctx context.Context, dollar_1 sql.NullInt32) (MealPlan, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error)

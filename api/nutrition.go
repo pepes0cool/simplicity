@@ -1032,3 +1032,207 @@ func (server *Server) CreateManualNutritionLog(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, log)
 }
+
+func (server *Server) GenerateMealPlan(ctx *gin.Context) {
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	var goal string
+	if len(payload.User.Goals) > 0 {
+		goal = string(payload.User.Goals[0])
+	} else {
+		goal = string(db.UserGoalHEALTHMANAGEMENT)
+	}
+
+	age := time.Now().Year() - payload.User.DateOfBirth.Year()
+
+	// Mifflin-St Jeor Equation
+	var bmr float64
+	if payload.User.Gender == "MALE" || payload.User.Gender == "male" {
+		bmr = 10*payload.User.WeightKg + 6.25*payload.User.HeightCm - 5*float64(age) + 5
+	} else {
+		bmr = 10*payload.User.WeightKg + 6.25*payload.User.HeightCm - 5*float64(age) - 161
+	}
+
+	activityLevel := 1.2
+	switch payload.User.ActiveType {
+	case db.ActiveTypeNOTVERYACTIVE:
+		activityLevel = 1.2
+	case db.ActiveTypeLIGHTLYACTIVE:
+		activityLevel = 1.375
+	case db.ActiveTypeMODERATELYACTIVE:
+		activityLevel = 1.55
+	case db.ActiveTypeVERYACTIVE:
+		activityLevel = 1.725
+	}
+
+	tdee := bmr * activityLevel
+	var targetCals float64
+
+	switch goal {
+	case string(db.UserGoalWEIGHTLOSS):
+		targetCals = tdee - 500
+	case string(db.UserGoalMUSCLEGAIN):
+		targetCals = tdee + 500
+	default: // MAINTAIN or basically others
+		targetCals = tdee
+	}
+
+	if targetCals < 1200 {
+		targetCals = 1200
+	}
+
+	randomFoods, err := server.store.GetRandomFoods(ctx, 14)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+	highProteinFoods, err := server.store.GetRandomHighProteinFoods(ctx, 14)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	if len(randomFoods) == 0 || len(highProteinFoods) == 0 {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Not enough food in database. Ensure the seed data is present."})
+		return
+	}
+
+	var items []db.CreateMealPlanItemParams
+
+	for day := 1; day <= 7; day++ {
+		bfFood := randomFoods[(day*2-2)%len(randomFoods)]
+		snFood := randomFoods[(day*2-1)%len(randomFoods)]
+
+		luFood := highProteinFoods[(day*2-2)%len(highProteinFoods)]
+		dnFood := highProteinFoods[(day*2-1)%len(highProteinFoods)]
+
+		// Scaling: Breakfast 25%, Snack 15%, Lunch 30%, Dinner 30%
+		bfTarget := targetCals * 0.25
+		snTarget := targetCals * 0.15
+		luTarget := targetCals * 0.30
+		dnTarget := targetCals * 0.30
+
+		bfMult := 1.0
+		if bfFood.Calories.Valid && bfFood.Calories.Float64 > 0 {
+			bfMult = bfTarget / bfFood.Calories.Float64
+		}
+		snMult := 1.0
+		if snFood.Calories.Valid && snFood.Calories.Float64 > 0 {
+			snMult = snTarget / snFood.Calories.Float64
+		}
+		luMult := 1.0
+		if luFood.Calories.Valid && luFood.Calories.Float64 > 0 {
+			luMult = luTarget / luFood.Calories.Float64
+		}
+		dnMult := 1.0
+		if dnFood.Calories.Valid && dnFood.Calories.Float64 > 0 {
+			dnMult = dnTarget / dnFood.Calories.Float64
+		}
+
+		items = append(items, db.CreateMealPlanItemParams{
+			FoodID:             bfFood.ID,
+			DayNumber:          sql.NullInt32{Int32: int32(day), Valid: true},
+			MealTime:           db.MealTimeBREAKFAST,
+			QuantityMultiplier: sql.NullFloat64{Float64: bfMult, Valid: true},
+			OrderNo:            1,
+		})
+		items = append(items, db.CreateMealPlanItemParams{
+			FoodID:             luFood.ID,
+			DayNumber:          sql.NullInt32{Int32: int32(day), Valid: true},
+			MealTime:           db.MealTimeLUNCH,
+			QuantityMultiplier: sql.NullFloat64{Float64: luMult, Valid: true},
+			OrderNo:            2,
+		})
+		items = append(items, db.CreateMealPlanItemParams{
+			FoodID:             snFood.ID,
+			DayNumber:          sql.NullInt32{Int32: int32(day), Valid: true},
+			MealTime:           db.MealTimeSNACK,
+			QuantityMultiplier: sql.NullFloat64{Float64: snMult, Valid: true},
+			OrderNo:            3,
+		})
+		items = append(items, db.CreateMealPlanItemParams{
+			FoodID:             dnFood.ID,
+			DayNumber:          sql.NullInt32{Int32: int32(day), Valid: true},
+			MealTime:           db.MealTimeDINNER,
+			QuantityMultiplier: sql.NullFloat64{Float64: dnMult, Valid: true},
+			OrderNo:            4,
+		})
+	}
+
+	arg := db.CreateMealPlanTxParams{
+		Title:       "7-Day Personalized Template",
+		Description: sql.NullString{String: "Auto-generated based on your current goal and metrics.", Valid: true},
+		CreatorID:   payload.User.ID,
+		CreatedFor:  sql.NullInt32{Int32: payload.User.ID, Valid: true},
+		IsPublic:    sql.NullBool{Bool: false, Valid: true},
+		DietTags:    []db.DietType{},
+		ImageURL:    sql.NullString{String: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQbNBAQT9G2Q_fGwc-YkuknpEFEjj8JjMY-qg&s", Valid: true}, // arbitrary valid placeholder link
+		Items:       items,
+	}
+
+	txResult, err := server.store.CreateMealPlanTx(ctx, arg)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	planResp := MealPlanResponse{
+		ID:        txResult.MealPlan.ID,
+		Title:     txResult.MealPlan.Title,
+		CreatorID: txResult.MealPlan.CreatorID,
+		CreatedAt: txResult.MealPlan.CreatedAt.Time,
+		UpdatedAt: txResult.MealPlan.UpdatedAt.Time,
+	}
+
+	if txResult.MealPlan.Description.Valid {
+		planResp.Description = &txResult.MealPlan.Description.String
+	}
+	if txResult.MealPlan.IsPublic.Valid {
+		planResp.IsPublic = &txResult.MealPlan.IsPublic.Bool
+	}
+	if txResult.MealPlan.TotalCalories.Valid {
+		planResp.TotalCalories = &txResult.MealPlan.TotalCalories.Int32
+	}
+	if txResult.MealPlan.ImageUrl.Valid {
+		planResp.ImageURL = &txResult.MealPlan.ImageUrl.String
+	}
+
+	for _, tag := range txResult.MealPlan.DietTags {
+		planResp.DietTags = append(planResp.DietTags, string(tag))
+	}
+	if planResp.DietTags == nil {
+		planResp.DietTags = []string{}
+	}
+
+	var itemsResp []MealPlanItemResponse
+	for _, item := range txResult.Items {
+		iResp := MealPlanItemResponse{
+			ID:         item.ID,
+			MealPlanID: item.MealPlanID,
+			FoodID:     item.FoodID,
+			MealTime:   string(item.MealTime),
+			OrderNo:    item.OrderNo,
+		}
+
+		if item.DayNumber.Valid {
+			iResp.DayNumber = &item.DayNumber.Int32
+		}
+		if item.QuantityMultiplier.Valid {
+			iResp.QuantityMultiplier = &item.QuantityMultiplier.Float64
+		}
+
+		itemsResp = append(itemsResp, iResp)
+	}
+
+	if itemsResp == nil {
+		itemsResp = []MealPlanItemResponse{}
+	}
+
+	planResp.Items = itemsResp
+
+	ctx.JSON(http.StatusOK, planResp)
+}

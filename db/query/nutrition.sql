@@ -144,3 +144,15 @@ SELECT
 FROM foods f
 WHERE f.id = sqlc.arg('food_id')
     RETURNING *;
+
+-- name: GetRandomFoods :many
+SELECT id, name, calories, protein_g, carbs_g, fat_g, category, image_url
+FROM foods
+WHERE is_public = true
+ORDER BY RANDOM() LIMIT $1;
+
+-- name: GetRandomHighProteinFoods :many
+SELECT id, name, calories, protein_g, carbs_g, fat_g, category, image_url
+FROM foods
+WHERE is_public = true AND protein_g > 20
+ORDER BY RANDOM() LIMIT $1;

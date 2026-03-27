@@ -2,6 +2,9 @@ package api
 
 import (
 	"fmt"
+	"log"
+	"time"
+
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -14,10 +17,8 @@ import (
 	"github.com/pepes0cool/simplicity/util"
 	validator2 "github.com/pepes0cool/simplicity/validator"
 	"github.com/redis/go-redis/v9"
-	"github.com/swaggo/files"
-	"github.com/swaggo/gin-swagger"
-	"log"
-	"time"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
 type Util struct {
@@ -171,6 +172,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/workout/history", server.GetWorkoutHistory)
 	authGroup.GET("/api/workout/history/:id", server.GetWorkoutHistoryDetail)
 	authGroup.POST("/api/nutrition/meal_plan", server.CreateMealPlan)
+	authGroup.POST("/api/meal_plans/generate", server.GenerateMealPlan)
 	authGroup.GET("/api/nutrition/meal_plan", server.ListMealPlans)
 	authGroup.GET("/api/nutrition/meal_plan/:id", server.GetMealPlanDetail)
 	authGroup.PUT("/api/nutrition/meal_plan/:id/apply", server.ApplyMealPlan)
@@ -178,11 +180,26 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/nutrition/diary", server.GetDailyDiary)
 	authGroup.PUT("/api/nutrition/consume/:id", server.ConsumePlannedLog)
 	authGroup.POST("/api/nutrition/log_food", server.CreateManualNutritionLog)
+
+	authGroup.GET("/api/connections", server.GetConnections)
+	authGroup.GET("/api/connections/requests", server.GetPendingRequests)
+	authGroup.POST("/api/connections/request", server.InitiateConnection)
+	authGroup.PUT("/api/connections/:user_id/accept", server.AcceptConnection)
+	authGroup.PUT("/api/connections/:user_id/reject", server.RejectConnection)
+
 	server.router = router
 }
 
 func (server *Server) Start(address string) error {
 	return server.router.Run(address)
+}
+
+func (server *Server) Router() *gin.Engine {
+	return server.router
+}
+
+func (server *Server) TokenMaker() token.Maker {
+	return server.tokenMaker
 }
 
 func (server *Server) emailWorker() {
