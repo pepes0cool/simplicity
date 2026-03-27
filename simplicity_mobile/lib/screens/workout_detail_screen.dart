@@ -3,17 +3,30 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
+import 'package:simplicity_mobile/models/workout.dart';
 import 'package:simplicity_mobile/screens/workout_exercise_detail_screen.dart';
+import 'package:simplicity_mobile/screens/workout_session_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
+import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
 class WorkoutDetailScreen extends StatefulWidget {
   final String category;
+  final String? displayTitle;
+  final String? categoryQuery;
+  final String initialQuery;
+  final int? workoutId;
+  final WorkoutDetail? initialWorkout;
 
   const WorkoutDetailScreen({
     super.key,
-    required this.category,
+    this.category = '',
+    this.displayTitle,
+    this.categoryQuery,
+    this.initialQuery = '',
+    this.workoutId,
+    this.initialWorkout,
   });
 
   @override
@@ -24,14 +37,25 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
   final TextEditingController _searchController = TextEditingController();
   Timer? _searchDebounce;
   List<ExerciseSummary> _exercises = const [];
+  WorkoutDetail? _workout;
   bool _isLoading = true;
+  bool _isStartingSession = false;
   String? _errorMessage;
+
+  bool get _usesWorkoutDetail =>
+      widget.workoutId != null || widget.initialWorkout != null;
 
   @override
   void initState() {
     super.initState();
     StatusBarHelper.show();
-    _fetchExercises();
+    _searchController.text = widget.initialQuery;
+    _workout = widget.initialWorkout;
+    if (_usesWorkoutDetail) {
+      _fetchWorkout();
+    } else {
+      _fetchExercises(query: widget.initialQuery);
+    }
   }
 
   @override
@@ -41,6 +65,46 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
     super.dispose();
   }
 
+  Future<void> _fetchWorkout() async {
+    final initialWorkout = widget.initialWorkout;
+    if (initialWorkout != null) {
+      setState(() {
+        _workout = initialWorkout;
+        _isLoading = false;
+        _errorMessage = null;
+      });
+      return;
+    }
+
+    final workoutId = widget.workoutId;
+    if (workoutId == null) {
+      setState(() {
+        _errorMessage = 'Workout is not available.';
+        _isLoading = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final workout = await ApiService.getWorkoutDetail(workoutId);
+      if (!mounted) return;
+      setState(() {
+        _workout = workout;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = error.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
   Future<void> _fetchExercises({String query = ''}) async {
     setState(() {
       _isLoading = true;
@@ -48,7 +112,8 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
     });
     try {
       final exercises = await ApiService.searchExercises(
-        category: widget.category.toLowerCase(),
+        category: (widget.categoryQuery ?? widget.category.toLowerCase())
+            .trim(),
         query: query,
       );
       if (!mounted) return;
@@ -68,6 +133,12 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
   void _onSearchChanged(String value) {
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (_usesWorkoutDetail) {
+        if (mounted) {
+          setState(() {});
+        }
+        return;
+      }
       _fetchExercises(query: value.trim());
     });
   }
@@ -89,6 +160,47 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
           ],
         ),
       ),
+      bottomNavigationBar: _usesWorkoutDetail && _workout != null
+          ? SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: _isLoading || _isStartingSession
+                        ? null
+                        : _startOrResumeSession,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFDD0426),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: _isStartingSession
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Start workout session',
+                            style: TextStyle(
+                              fontFamily: 'Barlow',
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+            )
+          : null,
     );
   }
 
@@ -111,6 +223,46 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
         ),
       );
     }
+
+    final workoutExercises = _visibleWorkoutExercises;
+    if (_usesWorkoutDetail && _workout != null) {
+      if (workoutExercises.isEmpty) {
+        return const Center(
+          child: Text(
+            'No exercises found',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 14,
+              color: Colors.white70,
+            ),
+          ),
+        );
+      }
+
+      return ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        physics: const BouncingScrollPhysics(),
+        itemCount: workoutExercises.length,
+        separatorBuilder: (context, index) => const SizedBox(height: 16),
+        itemBuilder: (context, index) {
+          final exercise = workoutExercises[index];
+          return _WorkoutCard(
+            title: exercise.name,
+            imageUrl: ApiService.resolveImageUrl(exercise.firstImageUrl),
+            primaryLabel: exercise.setAndRepLabel,
+            secondaryLabel: exercise.equipment ?? 'Exercise',
+            tertiaryLabel: '${exercise.restSeconds}s rest',
+            onTap: () => _openExerciseDetail(
+              exercise.toExerciseSummary(
+                workoutDifficulty: _workout!.difficulty,
+                workoutCategory: _workout!.category,
+              ),
+            ),
+          );
+        },
+      );
+    }
+
     if (_exercises.isEmpty) {
       return const Center(
         child: Text(
@@ -123,18 +275,40 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
         ),
       );
     }
+
     return ListView.separated(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       physics: const BouncingScrollPhysics(),
       itemCount: _exercises.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 16),
+      separatorBuilder: (context, index) => const SizedBox(height: 16),
       itemBuilder: (context, index) {
+        final exercise = _exercises[index];
         return _WorkoutCard(
-          exercise: _exercises[index],
-          onTap: () => _openExerciseDetail(_exercises[index]),
+          title: exercise.name,
+          imageUrl: ApiService.resolveImageUrl(exercise.imageUrl),
+          primaryLabel: _displayValue(exercise.level, 'Level'),
+          secondaryLabel: _displayValue(exercise.category, 'Category'),
+          tertiaryLabel: _displayValue(exercise.equipment, 'Equipment'),
+          onTap: () => _openExerciseDetail(exercise),
         );
       },
     );
+  }
+
+  List<WorkoutDetailExercise> get _visibleWorkoutExercises {
+    final workout = _workout;
+    if (workout == null) return const [];
+    final query = _searchController.text.trim().toLowerCase();
+    return workout.exercises.where((exercise) {
+      if (query.isEmpty) return true;
+      final haystack = [
+        exercise.name,
+        exercise.equipment ?? '',
+        exercise.tempo ?? '',
+        exercise.setAndRepLabel,
+      ].join(' ').toLowerCase();
+      return haystack.contains(query);
+    }).toList()..sort((left, right) => left.orderNo.compareTo(right.orderNo));
   }
 
   Widget _buildHeader(BuildContext context) {
@@ -160,7 +334,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '${widget.category.toUpperCase()} WORKOUT',
+              _headerTitle,
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -193,6 +367,14 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
     );
   }
 
+  String get _headerTitle {
+    final workout = _workout;
+    if (workout != null) {
+      return (widget.displayTitle ?? workout.title).toUpperCase();
+    }
+    return widget.displayTitle ?? '${widget.category.toUpperCase()} WORKOUT';
+  }
+
   Widget _buildControlRow() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -220,9 +402,11 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                         fontSize: 14,
                         color: Colors.white,
                       ),
-                      decoration: const InputDecoration(
-                        hintText: 'Search....',
-                        hintStyle: TextStyle(
+                      decoration: InputDecoration(
+                        hintText: _usesWorkoutDetail
+                            ? 'Search workout exercises...'
+                            : 'Search....',
+                        hintStyle: const TextStyle(
                           fontFamily: 'Barlow',
                           fontSize: 14,
                           color: Color(0xFF8C9198),
@@ -246,9 +430,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
             ),
           ),
           const SizedBox(width: 12),
-          _buildSquareButton(
-            const Icon(Icons.tune, color: Colors.white70),
-          ),
+          _buildSquareButton(const Icon(Icons.tune, color: Colors.white70)),
         ],
       ),
     );
@@ -266,24 +448,73 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
     );
   }
 
+  String _displayValue(String? value, String fallback) {
+    if (value == null || value.isEmpty) return fallback;
+    return value;
+  }
+
   void _openExerciseDetail(ExerciseSummary exercise) {
-    Navigator.of(context).push(
-      softFadeSlideRoute(
-        WorkoutExerciseDetailScreen(exercise: exercise),
-      ),
-    );
+    Navigator.of(
+      context,
+    ).push(softFadeSlideRoute(WorkoutExerciseDetailScreen(exercise: exercise)));
+  }
+
+  Future<void> _startOrResumeSession() async {
+    final workoutId = widget.workoutId ?? _workout?.id;
+    if (workoutId == null) return;
+
+    setState(() => _isStartingSession = true);
+    try {
+      final result = await ApiService.startWorkoutSession(workoutId);
+      final activeSession = await ApiService.getActiveWorkoutSession();
+      final session = activeSession.session;
+      if (!mounted) return;
+      if (!activeSession.hasActiveSession || session == null) {
+        throw Exception(
+          result.message ?? 'Unable to start or resume workout session.',
+        );
+      }
+
+      Navigator.of(context).push(
+        softFadeSlideRoute(
+          WorkoutSessionDetailScreen(
+            sessionId: session.sessionId,
+            workoutId: session.workoutId ?? workoutId,
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      if (mounted) {
+        setState(() => _isStartingSession = false);
+      }
+    }
   }
 }
 
 class _WorkoutCard extends StatelessWidget {
-  final ExerciseSummary exercise;
+  final String title;
+  final String? imageUrl;
+  final String primaryLabel;
+  final String secondaryLabel;
+  final String tertiaryLabel;
   final VoidCallback onTap;
 
-  const _WorkoutCard({required this.exercise, required this.onTap});
+  const _WorkoutCard({
+    required this.title,
+    required this.imageUrl,
+    required this.primaryLabel,
+    required this.secondaryLabel,
+    required this.tertiaryLabel,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final imageUrl = ApiService.resolveImageUrl(exercise.imageUrl);
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -308,25 +539,23 @@ class _WorkoutCard extends StatelessWidget {
                       fit: StackFit.expand,
                       children: [
                         if (imageUrl != null)
-                          Image.network(
-                            imageUrl,
+                          AppNetworkImage(
+                            imageUrl: imageUrl,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
-                                Assets.images.workout.workout
-                                    .svg(fit: BoxFit.cover),
+                            cacheWidth: 320,
+                            cacheHeight: 180,
+                            fallback: Assets.images.workout.workout.svg(
+                              fit: BoxFit.cover,
+                            ),
                           )
                         else
-                          Assets.images.workout.workout
-                              .svg(fit: BoxFit.cover),
+                          Assets.images.workout.workout.svg(fit: BoxFit.cover),
                         Container(
                           decoration: const BoxDecoration(
                             gradient: LinearGradient(
                               begin: Alignment.bottomCenter,
                               end: Alignment.topCenter,
-                              colors: [
-                                Colors.black54,
-                                Colors.transparent,
-                              ],
+                              colors: [Colors.black54, Colors.transparent],
                             ),
                           ),
                         ),
@@ -353,17 +582,6 @@ class _WorkoutCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                Positioned(
-                  right: 8,
-                  top: 8,
-                  child: IconButton(
-                    onPressed: () {},
-                    icon: const Icon(
-                      Icons.more_horiz,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
               ],
             ),
             Padding(
@@ -372,7 +590,7 @@ class _WorkoutCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    exercise.name,
+                    title,
                     style: const TextStyle(
                       fontFamily: 'Barlow',
                       fontSize: 16,
@@ -386,15 +604,15 @@ class _WorkoutCard extends StatelessWidget {
                     children: [
                       _InfoPill(
                         asset: Assets.images.workout.duration,
-                        label: _displayValue(exercise.level, 'Level'),
+                        label: primaryLabel,
                       ),
                       _InfoPill(
                         asset: Assets.images.workout.human,
-                        label: _displayValue(exercise.category, 'Category'),
+                        label: secondaryLabel,
                       ),
                       _InfoPill(
                         asset: Assets.images.workout.calories,
-                        label: _displayValue(exercise.equipment, 'Equipment'),
+                        label: tertiaryLabel,
                       ),
                     ],
                   ),
@@ -406,45 +624,40 @@ class _WorkoutCard extends StatelessWidget {
       ),
     );
   }
-
-  String _displayValue(String? value, String fallback) {
-    if (value == null || value.isEmpty) return fallback;
-    return value;
-  }
 }
 
 class _InfoPill extends StatelessWidget {
   final SvgGenImage asset;
   final String label;
 
-  const _InfoPill({
-    required this.asset,
-    required this.label,
-  });
+  const _InfoPill({required this.asset, required this.label});
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        asset.svg(
-          width: 16,
-          height: 16,
-          colorFilter: const ColorFilter.mode(
-            Colors.white,
-            BlendMode.srcIn,
+    return Flexible(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          asset.svg(
+            width: 16,
+            height: 16,
+            colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn),
           ),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: const TextStyle(
-            fontFamily: 'Barlow',
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-            color: Color(0xFFCFD2D8),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFFCFD2D8),
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -1,0 +1,409 @@
+import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/models/exercise.dart';
+
+enum WorkoutPublication { any, public, friendsOnly, privateOnly }
+
+class WorkoutExerciseFilters {
+  final WorkoutPublication publication;
+  final RangeValues caloriesRange;
+  final String? difficulty;
+  final Set<String> categories;
+
+  const WorkoutExerciseFilters({
+    this.publication = WorkoutPublication.any,
+    this.caloriesRange = const RangeValues(0, 100),
+    this.difficulty,
+    this.categories = const <String>{},
+  });
+
+  WorkoutExerciseFilters copyWith({
+    WorkoutPublication? publication,
+    RangeValues? caloriesRange,
+    String? difficulty,
+    Set<String>? categories,
+    bool clearDifficulty = false,
+  }) {
+    return WorkoutExerciseFilters(
+      publication: publication ?? this.publication,
+      caloriesRange: caloriesRange ?? this.caloriesRange,
+      difficulty: clearDifficulty ? null : (difficulty ?? this.difficulty),
+      categories: categories ?? this.categories,
+    );
+  }
+
+  List<ExerciseSummary> apply(List<ExerciseSummary> exercises) {
+    return exercises.where((exercise) {
+      final matchesDifficulty =
+          difficulty == null ||
+          (exercise.level ?? '').toLowerCase() == difficulty!.toLowerCase();
+      final matchesCategory =
+          categories.isEmpty ||
+          categories.any(
+            (category) =>
+                (exercise.category ?? '').toLowerCase() ==
+                category.toLowerCase(),
+          );
+
+      return matchesDifficulty && matchesCategory;
+    }).toList();
+  }
+}
+
+Future<WorkoutExerciseFilters?> showWorkoutSortBySheet(
+  BuildContext context, {
+  required WorkoutExerciseFilters initialFilters,
+}) {
+  return showModalBottomSheet<WorkoutExerciseFilters>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    builder: (context) => _SortBySheet(initialFilters: initialFilters),
+  );
+}
+
+class _SortBySheet extends StatefulWidget {
+  final WorkoutExerciseFilters initialFilters;
+
+  const _SortBySheet({required this.initialFilters});
+
+  @override
+  State<_SortBySheet> createState() => _SortBySheetState();
+}
+
+class _SortBySheetState extends State<_SortBySheet> {
+  static const _categories = [
+    'Chest',
+    'Shoulder',
+    'Back',
+    'Legs',
+    'Triceps',
+    'Biceps',
+    'Cardio',
+    'Forearms',
+  ];
+
+  static const _difficulties = <(String, String)>[
+    ('Beginner', 'Beginner'),
+    ('Intermediate', 'Intermediate'),
+    ('Advance', 'Advanced'),
+  ];
+
+  late WorkoutExerciseFilters _draft;
+
+  @override
+  void initState() {
+    super.initState();
+    _draft = widget.initialFilters;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(12, 0, 12, bottomInset + 12),
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFF111113),
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close, color: Colors.white),
+                    ),
+                    const Expanded(
+                      child: Text(
+                        'SORT BY',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: 'Barlow',
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 40),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _buildSectionTitle('Published'),
+                const SizedBox(height: 10),
+                _buildRadioCard<WorkoutPublication>(
+                  values: const [
+                    (WorkoutPublication.public, 'Public'),
+                    (WorkoutPublication.friendsOnly, 'Friends Only'),
+                    (WorkoutPublication.privateOnly, 'Private'),
+                  ],
+                  selected: _draft.publication,
+                  onChanged: (value) => setState(
+                    () => _draft = _draft.copyWith(publication: value),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    _buildSectionTitle('Calories burnt'),
+                    const Spacer(),
+                    Text(
+                      '${_draft.caloriesRange.start.round()} - ${_draft.caloriesRange.end.round()}',
+                      style: const TextStyle(
+                        fontFamily: 'Barlow',
+                        fontSize: 14,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                RangeSlider(
+                  values: _draft.caloriesRange,
+                  min: 0,
+                  max: 100,
+                  activeColor: const Color(0xFFDD0426),
+                  inactiveColor: Colors.white24,
+                  onChanged: (values) {
+                    setState(
+                      () => _draft = _draft.copyWith(caloriesRange: values),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                _buildSectionTitle('Difficulty'),
+                const SizedBox(height: 10),
+                Row(
+                  children: _difficulties
+                      .map(
+                        (difficulty) => Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              right: difficulty == _difficulties.last ? 0 : 10,
+                            ),
+                            child: _FilterPill(
+                              label: difficulty.$2,
+                              selected: _draft.difficulty == difficulty.$1,
+                              onTap: () {
+                                setState(() {
+                                  _draft = _draft.difficulty == difficulty.$1
+                                      ? _draft.copyWith(clearDifficulty: true)
+                                      : _draft.copyWith(
+                                          difficulty: difficulty.$1,
+                                        );
+                                });
+                              },
+                              compact: false,
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+                const SizedBox(height: 18),
+                _buildSectionTitle('Category'),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: _categories
+                      .map(
+                        (category) => _FilterPill(
+                          label: category,
+                          selected: _draft.categories.contains(category),
+                          onTap: () {
+                            final next = Set<String>.from(_draft.categories);
+                            if (!next.add(category)) {
+                              next.remove(category);
+                            }
+                            setState(
+                              () => _draft = _draft.copyWith(categories: next),
+                            );
+                          },
+                          compact: true,
+                        ),
+                      )
+                      .toList(),
+                ),
+                const SizedBox(height: 22),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => setState(() {
+                          _draft = const WorkoutExerciseFilters();
+                        }),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white70,
+                          side: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.10),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text(
+                          'Reset',
+                          style: TextStyle(
+                            fontFamily: 'Barlow',
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => Navigator.pop(context, _draft),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFDD0426),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: const Icon(Icons.check_rounded, size: 18),
+                        label: const Text(
+                          'Apply filter',
+                          style: TextStyle(
+                            fontFamily: 'Barlow',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionTitle(String title) {
+    return Text(
+      title,
+      style: const TextStyle(
+        fontFamily: 'Barlow',
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        color: Colors.white,
+      ),
+    );
+  }
+
+  Widget _buildRadioCard<T>({
+    required List<(T, String)> values,
+    required T selected,
+    required ValueChanged<T> onChanged,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF1D1D20),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: values.asMap().entries.map((entry) {
+          final item = entry.value;
+          final showDivider = entry.key != values.length - 1;
+          return InkWell(
+            onTap: () => onChanged(item.$1),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        item.$2,
+                        style: const TextStyle(
+                          fontFamily: 'Barlow',
+                          fontSize: 15,
+                          color: Colors.white70,
+                        ),
+                      ),
+                      const Spacer(),
+                      Icon(
+                        selected == item.$1
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off,
+                        size: 20,
+                        color: Colors.white70,
+                      ),
+                    ],
+                  ),
+                  if (showDivider)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: Colors.white.withValues(alpha: 0.08),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+}
+
+class _FilterPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final bool compact;
+
+  const _FilterPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required this.compact,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? const Color(0xFF4A4A4D) : const Color(0xFF3A3A3D),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 14 : 12,
+            vertical: compact ? 10 : 18,
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            softWrap: false,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 13,
+              color: Colors.white,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

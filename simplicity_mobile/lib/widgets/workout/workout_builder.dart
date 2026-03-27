@@ -5,10 +5,7 @@ class WorkoutDraft {
   final String title;
   final List<WorkoutExerciseInput> exercises;
 
-  const WorkoutDraft({
-    required this.title,
-    required this.exercises,
-  });
+  const WorkoutDraft({required this.title, required this.exercises});
 }
 
 class WorkoutExerciseInput {
@@ -16,11 +13,7 @@ class WorkoutExerciseInput {
   int sets;
   int reps;
 
-  WorkoutExerciseInput({
-    required this.exercise,
-    this.sets = 3,
-    this.reps = 12,
-  });
+  WorkoutExerciseInput({required this.exercise, this.sets = 3, this.reps = 12});
 
   Map<String, dynamic> toPayload(int orderNo) {
     final minReps = reps - 2 < 1 ? 1 : reps - 2;
@@ -95,11 +88,18 @@ class SelectedExerciseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white12),
+        color: const Color(0xFF17191D),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.18),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -113,12 +113,23 @@ class SelectedExerciseCard extends StatelessWidget {
                     fontFamily: 'Barlow',
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
+                    fontSize: 15,
                   ),
                 ),
               ),
-              IconButton(
-                onPressed: onRemove,
-                icon: const Icon(Icons.close, color: Colors.white70),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.06),
+                  shape: BoxShape.circle,
+                ),
+                child: IconButton(
+                  onPressed: onRemove,
+                  padding: EdgeInsets.zero,
+                  iconSize: 18,
+                  icon: const Icon(Icons.close, color: Colors.white70),
+                ),
               ),
             ],
           ),
@@ -164,11 +175,11 @@ class StepCounter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF131416),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white12),
+        color: const Color(0xFF111317),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -178,34 +189,52 @@ class StepCounter extends StatelessWidget {
             style: const TextStyle(
               fontFamily: 'Barlow',
               color: Colors.white70,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(width: 8),
-          IconButton(
-            onPressed: onDecrement,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-            iconSize: 18,
-            icon: const Icon(Icons.remove, color: Colors.white70),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            value.toString(),
-            style: const TextStyle(
-              fontFamily: 'Barlow',
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
+          _CounterActionButton(icon: Icons.remove, onPressed: onDecrement),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 24,
+            child: Text(
+              value.toString(),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-          const SizedBox(width: 6),
-          IconButton(
-            onPressed: onIncrement,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-            iconSize: 18,
-            icon: const Icon(Icons.add, color: Colors.white70),
-          ),
+          const SizedBox(width: 8),
+          _CounterActionButton(icon: Icons.add, onPressed: onIncrement),
         ],
+      ),
+    );
+  }
+}
+
+class _CounterActionButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  const _CounterActionButton({required this.icon, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(8),
+      child: Ink(
+        width: 24,
+        height: 24,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Icon(icon, size: 14, color: Colors.white70),
       ),
     );
   }
@@ -214,10 +243,7 @@ class StepCounter extends StatelessWidget {
 class ExerciseChip extends StatelessWidget {
   final String label;
 
-  const ExerciseChip({
-    super.key,
-    required this.label,
-  });
+  const ExerciseChip({super.key, required this.label});
 
   @override
   Widget build(BuildContext context) {

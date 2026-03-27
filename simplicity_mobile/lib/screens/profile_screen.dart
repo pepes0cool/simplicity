@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/screens/signin_screen.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
+import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -15,7 +20,11 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  final ImagePicker _imagePicker = ImagePicker();
   bool _loading = true;
+  bool _isLoggingOut = false;
+  bool _isUploadingAvatar = false;
+  bool _isDeletingAccount = false;
   SignupData? _profile;
   String? _error;
 
@@ -49,10 +58,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final Size screenSize = MediaQuery.of(context).size;
-    final double avatarSize =
-        (screenSize.width * 0.32).clamp(96.0, 120.0).toDouble();
-    final double sectionSpacing =
-        (screenSize.height * 0.02).clamp(14.0, 20.0).toDouble();
+    final double avatarSize = (screenSize.width * 0.32)
+        .clamp(96.0, 120.0)
+        .toDouble();
+    final double sectionSpacing = (screenSize.height * 0.02)
+        .clamp(14.0, 20.0)
+        .toDouble();
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -99,11 +110,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 SizedBox(height: sectionSpacing - 2),
                 _ProfileSection(
                   items: const [
-                    _ProfileItemData(icon: Icons.fitness_center, label: 'Workout setting'),
-                    _ProfileItemData(icon: Icons.settings, label: 'General setting'),
-                    _ProfileItemData(icon: Icons.language, label: 'Language option'),
-                    _ProfileItemData(icon: Icons.credit_card, label: 'Subscription'),
-                    _ProfileItemData(icon: Icons.security, label: 'Privacy & security'),
+                    _ProfileItemData(
+                      icon: Icons.fitness_center,
+                      label: 'Workout setting',
+                    ),
+                    _ProfileItemData(
+                      icon: Icons.settings,
+                      label: 'General setting',
+                    ),
+                    _ProfileItemData(
+                      icon: Icons.language,
+                      label: 'Language option',
+                    ),
+                    _ProfileItemData(
+                      icon: Icons.credit_card,
+                      label: 'Subscription',
+                    ),
+                    _ProfileItemData(
+                      icon: Icons.security,
+                      label: 'Privacy & security',
+                    ),
                   ],
                 ),
               ],
@@ -133,18 +159,105 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
         IconButton(
-          onPressed: () {},
-          icon: const Icon(Icons.logout, color: Colors.white),
+          onPressed: _isLoggingOut ? null : _handleLogout,
+          icon: _isLoggingOut
+              ? const SizedBox(
+                  height: 18,
+                  width: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Icon(Icons.logout, color: Colors.white),
           splashRadius: 20,
         ),
       ],
     );
   }
 
-  void _onChangeAvatar() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Avatar update coming soon.')),
+  Future<void> _handleLogout() async {
+    if (_isLoggingOut) return;
+    setState(() => _isLoggingOut = true);
+
+    try {
+      await ApiService.logout();
+    } catch (_) {
+      // Local sign-out still proceeds even if the revoke call fails.
+    }
+
+    AiPersonalizationService.clearCache();
+
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      softFadeSlideRoute(const SigninScreen()),
+      (route) => false,
     );
+  }
+
+  Future<void> _onChangeAvatar() async {
+    if (_isUploadingAvatar || _profile == null) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 88,
+        maxWidth: 1600,
+      );
+      if (picked == null || !mounted) return;
+
+      final originalBytes = await picked.readAsBytes();
+      if (originalBytes.isEmpty) {
+        throw const ApiException(400, 'Selected image is empty.');
+      }
+
+      final uploadPayload = _prepareAvatarUploadPayload(
+        rawName: picked.name,
+        rawBytes: originalBytes,
+      );
+      final confirmed = await _showAvatarPreview(uploadPayload.bytes);
+      if (confirmed != true || !mounted) return;
+
+      setState(() => _isUploadingAvatar = true);
+
+      final upload = await ApiService.requestUploadUrl(
+        filename: uploadPayload.filename,
+        fileType: uploadPayload.fileType,
+        uploadType: 'avatar',
+      );
+
+      await ApiService.uploadBinary(
+        uploadUrl: upload.uploadUrl,
+        bytes: uploadPayload.bytes,
+        fileType: uploadPayload.fileType,
+      );
+
+      await ApiService.updateUserProfile(
+        profile: _profile!,
+        latitude: _profile!.latitude,
+        longitude: _profile!.longitude,
+        profilePictureUrl: upload.publicUrl,
+      );
+
+      final refreshed = await ApiService.fetchUserProfile(forceRefresh: true);
+      if (!mounted) return;
+      setState(() {
+        _profile = refreshed;
+      });
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Avatar updated successfully.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text(_friendlyErrorMessage(error))),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isUploadingAvatar = false);
+      }
+    }
   }
 
   Future<void> _openMyProfile() async {
@@ -157,8 +270,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       builder: (context) {
         final maxHeight = MediaQuery.of(context).size.height * 0.85;
-        final avatarSize =
-            (MediaQuery.of(context).size.width * 0.28).clamp(80.0, 110.0).toDouble();
+        final avatarSize = (MediaQuery.of(context).size.width * 0.28)
+            .clamp(80.0, 110.0)
+            .toDouble();
         return SafeArea(
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: maxHeight),
@@ -217,7 +331,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   const SizedBox(height: 10),
                   TextButton.icon(
-                    onPressed: _onChangeAvatar,
+                    onPressed: _isUploadingAvatar ? null : _onChangeAvatar,
                     icon: const Icon(Icons.edit, color: Colors.white, size: 18),
                     label: const Text(
                       'Change avatar',
@@ -230,6 +344,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 6),
                   _buildProfileInfoCard(),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton(
+                      onPressed: _isDeletingAccount
+                          ? null
+                          : _showDeleteAccountDialog,
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFFF56B6B),
+                      ),
+                      child: _isDeletingAccount
+                          ? const SizedBox(
+                              height: 18,
+                              width: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Color(0xFFF56B6B),
+                              ),
+                            )
+                          : const Text(
+                              'Delete account',
+                              style: TextStyle(
+                                fontFamily: ProfileScreen._fontFamily,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -240,6 +382,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildAvatar(BuildContext context, double size) {
+    final avatarUrl = ApiService.resolveWorkoutImageUrl(
+      _profile?.profilePictureUrl,
+    );
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -251,13 +396,303 @@ class _ProfileScreenState extends State<ProfileScreen> {
             border: Border.all(color: Colors.white24, width: 1),
           ),
         ),
-        CircleAvatar(
-          radius: size / 2,
-          backgroundImage: AssetImage(Assets.images.avatar.path),
-          backgroundColor: const Color(0xFF2C2C2C),
+        SizedBox.square(
+          dimension: size,
+          child: ClipOval(
+            child: AppNetworkImage(
+              imageUrl: avatarUrl,
+              width: size,
+              height: size,
+              fallback: Image.asset(
+                Assets.images.avatar.path,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+              ),
+            ),
+          ),
         ),
+        if (_isUploadingAvatar)
+          Container(
+            width: size,
+            height: size,
+            decoration: const BoxDecoration(
+              color: Color(0x88000000),
+              shape: BoxShape.circle,
+            ),
+            child: const Center(
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
       ],
     );
+  }
+
+  String _normalizedUploadFileName(String rawName) {
+    final trimmed = rawName.trim();
+    if (trimmed.isEmpty) {
+      return 'avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    }
+    if (trimmed.contains('.')) {
+      return trimmed;
+    }
+    return '$trimmed.jpg';
+  }
+
+  Future<bool?> _showAvatarPreview(List<int> bytes) {
+    const previewSize = 172.0;
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: const Color(0xFF1B1D1F),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Preview avatar',
+                  style: TextStyle(
+                    fontFamily: ProfileScreen._fontFamily,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'This circular crop is how your avatar will appear in the app.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: ProfileScreen._fontFamily,
+                    fontSize: 13,
+                    height: 1.45,
+                    color: Colors.white70,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: previewSize + 10,
+                      height: previewSize + 10,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white24, width: 1),
+                      ),
+                    ),
+                    SizedBox.square(
+                      dimension: previewSize,
+                      child: ClipOval(
+                        child: Image.memory(
+                          Uint8List.fromList(bytes),
+                          width: previewSize,
+                          height: previewSize,
+                          fit: BoxFit.cover,
+                          filterQuality: FilterQuality.medium,
+                          gaplessPlayback: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(false),
+                        child: const Text(
+                          'Keep current',
+                          style: TextStyle(
+                            fontFamily: ProfileScreen._fontFamily,
+                            color: Colors.white70,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(true),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFF8133C),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text(
+                          'Save',
+                          style: TextStyle(
+                            fontFamily: ProfileScreen._fontFamily,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  ({List<int> bytes, String filename, String fileType})
+  _prepareAvatarUploadPayload({
+    required String rawName,
+    required List<int> rawBytes,
+  }) {
+    final decoded = img.decodeImage(Uint8List.fromList(rawBytes));
+    if (decoded == null) {
+      final filename = _normalizedUploadFileName(rawName);
+      return (
+        bytes: rawBytes,
+        filename: filename,
+        fileType: ApiService.guessImageMimeType(filename),
+      );
+    }
+
+    final normalized = img.bakeOrientation(decoded);
+    final filename = 'avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    return (
+      bytes: img.encodeJpg(normalized, quality: 88),
+      filename: filename,
+      fileType: 'image/jpeg',
+    );
+  }
+
+  String _friendlyErrorMessage(Object error) {
+    if (error is ApiException) {
+      return error.message;
+    }
+    return 'Unable to update avatar right now.';
+  }
+
+  Future<void> _showDeleteAccountDialog() async {
+    final profile = _profile;
+    if (profile == null) return;
+    final profileId = profile.id;
+    if (profileId == null) return;
+
+    final controller = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final canDelete = controller.text.trim().toUpperCase() == 'DELETE';
+            return AlertDialog(
+              backgroundColor: const Color(0xFF1B1D1F),
+              title: const Text(
+                'Delete account',
+                style: TextStyle(
+                  fontFamily: ProfileScreen._fontFamily,
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'This permanently deletes your account for ${profile.email}. Type DELETE to confirm.',
+                    style: const TextStyle(
+                      fontFamily: ProfileScreen._fontFamily,
+                      color: Colors.white70,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: controller,
+                    onChanged: (_) => setDialogState(() {}),
+                    style: const TextStyle(
+                      fontFamily: ProfileScreen._fontFamily,
+                      color: Colors.white,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'Type DELETE',
+                      hintStyle: const TextStyle(color: Colors.white38),
+                      filled: true,
+                      fillColor: const Color(0xFF111315),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(
+                      fontFamily: ProfileScreen._fontFamily,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: canDelete
+                      ? () => Navigator.of(dialogContext).pop(true)
+                      : null,
+                  child: const Text(
+                    'Delete',
+                    style: TextStyle(
+                      fontFamily: ProfileScreen._fontFamily,
+                      color: Color(0xFFF56B6B),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    controller.dispose();
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isDeletingAccount = true);
+    try {
+      await ApiService.deleteUser(profileId);
+      AiPersonalizationService.clearCache();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        softFadeSlideRoute(const SigninScreen()),
+        (route) => false,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(_friendlyErrorMessage(error))));
+    } finally {
+      if (mounted) {
+        setState(() => _isDeletingAccount = false);
+      }
+    }
   }
 
   Widget _buildProfileInfoCard() {
@@ -341,16 +776,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
       items.add(_ProfileInfoItem(label: 'Gender', value: gender));
     }
     if (profile.heightCm != null) {
-      items.add(_ProfileInfoItem(
-        label: 'Height',
-        value: '${profile.heightCm!.toStringAsFixed(0)} cm',
-      ));
+      items.add(
+        _ProfileInfoItem(
+          label: 'Height',
+          value: '${profile.heightCm!.toStringAsFixed(0)} cm',
+        ),
+      );
     }
     if (profile.weightKg != null) {
-      items.add(_ProfileInfoItem(
-        label: 'Weight',
-        value: '${profile.weightKg!.toStringAsFixed(0)} kg',
-      ));
+      items.add(
+        _ProfileInfoItem(
+          label: 'Weight',
+          value: '${profile.weightKg!.toStringAsFixed(0)} kg',
+        ),
+      );
     }
     if (activeType != null) {
       items.add(_ProfileInfoItem(label: 'Activity', value: activeType));
@@ -362,23 +801,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       items.add(_ProfileInfoItem(label: 'Location', value: profile.location!));
     }
     items.add(
-      _ProfileInfoItem(
-        label: 'Member since',
-        value: memberSince ?? '—',
-      ),
+      _ProfileInfoItem(label: 'Member since', value: memberSince ?? '—'),
     );
-    items.add(
-      _ProfileInfoItem(
-        label: 'Sessions/week',
-        value: sessions ?? '—',
-      ),
-    );
-    items.add(
-      _ProfileInfoItem(
-        label: 'Calories/day',
-        value: calories ?? '—',
-      ),
-    );
+    items.add(_ProfileInfoItem(label: 'Sessions/week', value: sessions ?? '—'));
+    items.add(_ProfileInfoItem(label: 'Calories/day', value: calories ?? '—'));
     return items;
   }
 
@@ -483,10 +909,7 @@ class _ProfileInfoItem {
   final String label;
   final String value;
 
-  const _ProfileInfoItem({
-    required this.label,
-    required this.value,
-  });
+  const _ProfileInfoItem({required this.label, required this.value});
 }
 
 class _ProfileInfoCard extends StatelessWidget {
@@ -552,11 +975,7 @@ class _ProfileItemData {
   final String label;
   final VoidCallback? onTap;
 
-  const _ProfileItemData({
-    required this.icon,
-    required this.label,
-    this.onTap,
-  });
+  const _ProfileItemData({required this.icon, required this.label, this.onTap});
 }
 
 class _ProfileItem extends StatelessWidget {

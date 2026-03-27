@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/recipe_item.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
-import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
 
 class RecipeDetailScreen extends StatelessWidget {
@@ -40,10 +39,7 @@ class RecipeDetailScreen extends StatelessWidget {
       bottomNavigationBar: AppBottomNav(
         currentIndex: 2,
         onChanged: (index) {
-          Navigator.of(context).pushAndRemoveUntil(
-            softFadeSlideRoute(DashboardScreen(initialIndex: index)),
-            (route) => false,
-          );
+          DashboardScreen.switchToExistingTab(context, index);
         },
       ),
     );

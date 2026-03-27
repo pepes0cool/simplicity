@@ -1,0 +1,12 @@
+# Android emulator
+EMULATOR_API_HOST = http://10.0.2.2:8080
+
+# Physical Android device on the same Wi-Fi as your Mac
+MAC_IP = 192.168.1.100
+DEVICE_API_HOST = http://$(MAC_IP):8080
+
+GOOGLE_AUTH_API_HOST = https://your-ngrok-domain.ngrok-free.app
+GOOGLE_AUTH_CLIENT_URL = simplicitymobile://callback
+
+# Optional: target a specific Flutter device id from `flutter devices`
+# FLUTTER_DEVICE = REDMI_Turbo_4_Pro

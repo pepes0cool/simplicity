@@ -1,6 +1,8 @@
 class SignupData {
+  final int? id;
   final String email;
   final String password;
+  final String? googleSignupToken;
   final String? firstName;
   final String? lastName;
   final String? gender;
@@ -12,10 +14,16 @@ class SignupData {
   final String? location;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+  final String? role;
+  final double? latitude;
+  final double? longitude;
+  final String? profilePictureUrl;
 
   const SignupData({
+    this.id,
     required this.email,
     required this.password,
+    this.googleSignupToken,
     this.firstName,
     this.lastName,
     this.gender,
@@ -27,16 +35,19 @@ class SignupData {
     this.location,
     this.createdAt,
     this.updatedAt,
+    this.role,
+    this.latitude,
+    this.longitude,
+    this.profilePictureUrl,
   });
 
-  factory SignupData.initial() => const SignupData(
-        email: '',
-        password: '',
-      );
+  factory SignupData.initial() => const SignupData(email: '', password: '');
 
   SignupData copyWith({
+    int? id,
     String? email,
     String? password,
+    String? googleSignupToken,
     String? firstName,
     String? lastName,
     String? gender,
@@ -48,10 +59,16 @@ class SignupData {
     String? location,
     DateTime? createdAt,
     DateTime? updatedAt,
+    String? role,
+    double? latitude,
+    double? longitude,
+    String? profilePictureUrl,
   }) {
     return SignupData(
+      id: id ?? this.id,
       email: email ?? this.email,
       password: password ?? this.password,
+      googleSignupToken: googleSignupToken ?? this.googleSignupToken,
       firstName: firstName ?? this.firstName,
       lastName: lastName ?? this.lastName,
       gender: gender ?? this.gender,
@@ -63,10 +80,14 @@ class SignupData {
       location: location ?? this.location,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      role: role ?? this.role,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      profilePictureUrl: profilePictureUrl ?? this.profilePictureUrl,
     );
   }
 
-  Map<String, dynamic> toRegisterPayload() {
+  Map<String, dynamic> toSignupOtpPayload() {
     return {
       'first_name': firstName,
       'last_name': lastName,
@@ -77,10 +98,43 @@ class SignupData {
       'date_of_birth': dateOfBirth?.toUtc().toIso8601String(),
       'height_cm': heightCm,
       'weight_kg': weightKg,
-      'role': 'USER',
       'goals': goals.map(_goalToApi).toList(),
       'active_type': activeType,
       'location': location ?? '',
+    };
+  }
+
+  Map<String, dynamic> toGoogleSignupPayload() {
+    return {
+      'signup_token': googleSignupToken,
+      'first_name': firstName,
+      'last_name': lastName,
+      'gender': gender,
+      'date_of_birth': dateOfBirth?.toUtc().toIso8601String(),
+      'height_cm': heightCm,
+      'weight_kg': weightKg,
+      'goals': goals.map(_goalToApi).toList(),
+      'active_type': activeType,
+      'location': location ?? '',
+    };
+  }
+
+  Map<String, dynamic> toProfileUpdatePayload({
+    double? latitude,
+    double? longitude,
+    String? profilePictureUrl,
+  }) {
+    return {
+      'first_name': firstName ?? '',
+      'last_name': lastName ?? '',
+      'gender': gender ?? '',
+      'date_of_birth': dateOfBirth?.toUtc().toIso8601String(),
+      'height_cm': heightCm ?? 0,
+      'weight_kg': weightKg ?? 0,
+      'goals': goals.map(_goalToApi).toList(),
+      'latitude': latitude,
+      'longitude': longitude,
+      'profile_picture_url': profilePictureUrl ?? '',
     };
   }
 }

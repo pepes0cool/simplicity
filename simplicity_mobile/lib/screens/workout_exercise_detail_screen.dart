@@ -5,8 +5,8 @@ import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
-import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
+import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
 class WorkoutExerciseDetailScreen extends StatefulWidget {
   final ExerciseSummary exercise;
@@ -73,10 +73,7 @@ class _WorkoutExerciseDetailScreenState
       bottomNavigationBar: AppBottomNav(
         currentIndex: 1,
         onChanged: (index) {
-          Navigator.of(context).pushAndRemoveUntil(
-            softFadeSlideRoute(DashboardScreen(initialIndex: index)),
-            (route) => false,
-          );
+          DashboardScreen.switchToExistingTab(context, index);
         },
       ),
     );
@@ -176,10 +173,7 @@ class _WorkoutExerciseDetailScreenState
             alignment: Alignment.centerLeft,
             child: GestureDetector(
               onTap: () => Navigator.pop(context),
-              child: const Icon(
-                Icons.arrow_back_ios_new,
-                color: Colors.white,
-              ),
+              child: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
             ),
           ),
           Text(
@@ -197,6 +191,8 @@ class _WorkoutExerciseDetailScreenState
   }
 
   Widget _buildHeroImage(String? imageUrl) {
+    final heroWidth = MediaQuery.sizeOf(context).width - 32;
+    final heroHeight = heroWidth * (9 / 16);
     return GestureDetector(
       onTap: _toggleControls,
       child: ClipRRect(
@@ -205,16 +201,12 @@ class _WorkoutExerciseDetailScreenState
           children: [
             AspectRatio(
               aspectRatio: 16 / 9,
-              child: imageUrl == null
-                  ? Assets.images.workout.workout.svg(fit: BoxFit.cover)
-                  : Image.network(
-                      imageUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                          Assets.images.workout.workout.svg(
-                        fit: BoxFit.cover,
-                      ),
-                    ),
+              child: AppNetworkImage(
+                imageUrl: imageUrl,
+                cacheWidth: heroWidth,
+                cacheHeight: heroHeight,
+                fallback: Assets.images.workout.workout.svg(fit: BoxFit.cover),
+              ),
             ),
             Positioned.fill(
               child: Center(
@@ -291,9 +283,9 @@ class _WorkoutExerciseDetailScreenState
 
   String? _pickImage(ExerciseDetail detail, int index) {
     if (detail.images.length > index) {
-      return ApiService.resolveImageUrl(detail.images[index]);
+      return ApiService.resolveExerciseImageUrl(detail.images[index]);
     }
-    return ApiService.resolveImageUrl(detail.imageUrl);
+    return ApiService.resolveExerciseImageUrl(detail.imageUrl);
   }
 }
 
@@ -320,10 +312,7 @@ class _MetricCard extends StatelessWidget {
         ),
         child: Column(
           children: [
-            const CircleAvatar(
-              radius: 18,
-              backgroundColor: Color(0xFF303437),
-            ),
+            const CircleAvatar(radius: 18, backgroundColor: Color(0xFF303437)),
             const SizedBox(height: 12),
             RichText(
               text: TextSpan(

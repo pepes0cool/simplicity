@@ -15,7 +15,9 @@ type Querier interface {
 	CheckActiveConnection(ctx context.Context, arg CheckActiveConnectionParams) (bool, error)
 	CompleteWorkoutSession(ctx context.Context, arg CompleteWorkoutSessionParams) (WorkoutSession, error)
 	ConsumePlannedLog(ctx context.Context, arg ConsumePlannedLogParams) (UserNutritionLog, error)
+	CountNotifications(ctx context.Context, arg CountNotificationsParams) (int64, error)
 	CountNearbyUsers(ctx context.Context, arg CountNearbyUsersParams) (int64, error)
+	CountUnreadNotifications(ctx context.Context, userID int32) (int64, error)
 	CreateComment(ctx context.Context, arg CreateCommentParams) (ForumComment, error)
 	// Sharing flags are derived from connection_type:
 	//   TRAINER_CLIENT    → both users share workouts
@@ -26,6 +28,7 @@ type Querier interface {
 	CreateManualNutritionLog(ctx context.Context, arg CreateManualNutritionLogParams) (UserNutritionLog, error)
 	CreateMealPlan(ctx context.Context, arg CreateMealPlanParams) (MealPlan, error)
 	CreateMealPlanItem(ctx context.Context, arg CreateMealPlanItemParams) (MealPlanItem, error)
+	CreateNotification(ctx context.Context, arg CreateNotificationParams) (Notification, error)
 	CreateNutritionLog(ctx context.Context, arg CreateNutritionLogParams) (UserNutritionLog, error)
 	CreatePost(ctx context.Context, arg CreatePostParams) (ForumPost, error)
 	CreateSessionExerciseBlueprint(ctx context.Context, arg CreateSessionExerciseBlueprintParams) (SessionExercisesBlueprint, error)
@@ -36,6 +39,7 @@ type Querier interface {
 	DeleteFuturePlannedLogs(ctx context.Context, arg DeleteFuturePlannedLogsParams) error
 	DeletePlannedMealPlanLogsInRange(ctx context.Context, arg DeletePlannedMealPlanLogsInRangeParams) error
 	DeleteUser(ctx context.Context, id int32) error
+	DeactivateDevicePushToken(ctx context.Context, arg DeactivateDevicePushTokenParams) (int64, error)
 	FindNearbyUsers(ctx context.Context, arg FindNearbyUsersParams) ([]FindNearbyUsersRow, error)
 	// Find users with similar goals within a certain distance
 	FindNearbyUsersByGoals(ctx context.Context, arg FindNearbyUsersByGoalsParams) ([]FindNearbyUsersByGoalsRow, error)
@@ -46,6 +50,8 @@ type Querier interface {
 	GetExerciseInfo(ctx context.Context, exerciseID string) (GetExerciseInfoRow, error)
 	GetForumById(ctx context.Context, id int32) (Forum, error)
 	GetMealPlan(ctx context.Context, id int32) (MealPlan, error)
+	GetNotificationByID(ctx context.Context, id int32) (Notification, error)
+	GetNotificationDetailByID(ctx context.Context, id int32) (GetNotificationDetailByIDRow, error)
 	// Only return blueprints where they haven't finished all the sets yet
 	GetNextSessionStep(ctx context.Context, sessionID int32) (GetNextSessionStepRow, error)
 	GetPendingConnectionRequests(ctx context.Context, userID int32) ([]GetPendingConnectionRequestsRow, error)
@@ -71,10 +77,15 @@ type Querier interface {
 	ListMealPlanItemsWithFood(ctx context.Context, mealPlanID int32) ([]ListMealPlanItemsWithFoodRow, error)
 	ListMyMealPlans(ctx context.Context, arg ListMyMealPlansParams) ([]ListMyMealPlansRow, error)
 	ListMyWorkouts(ctx context.Context, arg ListMyWorkoutsParams) ([]ListMyWorkoutsRow, error)
+	ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error)
 	ListPostInForum(ctx context.Context, arg ListPostInForumParams) ([]ListPostInForumRow, error)
 	ListPublicMealPlans(ctx context.Context, arg ListPublicMealPlansParams) ([]ListPublicMealPlansRow, error)
 	ListPublicWorkouts(ctx context.Context, arg ListPublicWorkoutsParams) ([]ListPublicWorkoutsRow, error)
 	LogWorkoutSet(ctx context.Context, arg LogWorkoutSetParams) (WorkoutExerciseSessionSet, error)
+	MarkAllNotificationsRead(ctx context.Context, userID int32) (int64, error)
+	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (Notification, error)
+	MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) (int64, error)
+	RegisterDevicePushToken(ctx context.Context, arg RegisterDevicePushTokenParams) (DevicePushToken, error)
 	UpdateConnectionStatus(ctx context.Context, arg UpdateConnectionStatusParams) (UserConnection, error)
 	UpdateForum(ctx context.Context, arg UpdateForumParams) (Forum, error)
 	UpdateMealPlanTotalCalories(ctx context.Context, dollar_1 sql.NullInt32) (MealPlan, error)

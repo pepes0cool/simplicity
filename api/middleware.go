@@ -32,13 +32,13 @@ func AuthMiddleware(server *Server) gin.HandlerFunc {
 			accessToken = c.Query("token")
 		}
 		if accessToken == "" {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "No access token provided"})
+			writeCatalogError(c, http.StatusUnauthorized, "AUTH_ACCESS_TOKEN_MISSING", "You need to sign in to continue.")
 			c.AbortWithStatus(http.StatusUnauthorized)
 			return
 		}
 		payload, err := tokenMaker.VerifyToken(accessToken)
 		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error verify token": err.Error()})
+			writeResolvedError(c, http.StatusUnauthorized, err)
 			c.AbortWithStatus(http.StatusUnauthorized)
 			return
 		}
@@ -51,13 +51,13 @@ func RoleMiddleware(roles ...db.UserRole) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		value, exist := c.Get(authorizationPayloadKey)
 		if !exist {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "No access token provided"})
+			writeCatalogError(c, http.StatusUnauthorized, "AUTH_ACCESS_TOKEN_MISSING", "You need to sign in to continue.")
 			c.AbortWithStatus(http.StatusUnauthorized)
 			return
 		}
 		payload, ok := value.(*token2.Payload)
 		if !ok {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Can't get payload"})
+			writeCatalogError(c, http.StatusUnauthorized, "AUTH_ACCESS_TOKEN_INVALID", "Your session is invalid. Please sign in again.")
 			c.AbortWithStatus(http.StatusUnauthorized)
 			return
 		}
@@ -67,7 +67,10 @@ func RoleMiddleware(roles ...db.UserRole) gin.HandlerFunc {
 				return
 			}
 		}
-		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "access denied"})
+		c.AbortWithStatusJSON(http.StatusForbidden, buildCatalogErrorPayload(catalogErrorSpec{
+			Code:    "FORBIDDEN",
+			Message: "You do not have permission to perform this action.",
+		}, requestIDFromContext(c)))
 		return
 	}
 }
@@ -81,16 +84,17 @@ func RateLimitMiddleware(server *Server, prefix string, limit int, window time.D
 			Period: window,
 		})
 		if err != nil {
-			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error rate limiting"})
+			writeCatalogError(ctx, http.StatusInternalServerError, "SERVICE_UNAVAILABLE", "This service is temporarily unavailable.", withRetryable(true))
 			ctx.AbortWithStatus(http.StatusInternalServerError)
 			return
 		}
 		if res.Allowed == 0 {
 			ctx.Header("Retry-After", fmt.Sprintf("%.0f", res.RetryAfter.Seconds()))
-			ctx.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
-				"error": "Too many requests. Please try again later.",
-				"time":  fmt.Sprintf("%.0f seconds", res.RetryAfter.Seconds()),
-			})
+			ctx.AbortWithStatusJSON(http.StatusTooManyRequests, buildCatalogErrorPayload(catalogErrorSpec{
+				Code:      "RATE_LIMITED",
+				Message:   "Too many requests. Please try again later.",
+				Retryable: true,
+			}, requestIDFromContext(ctx)))
 			return
 		}
 		ctx.Next()

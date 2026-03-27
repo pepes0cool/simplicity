@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/screens/onboarding2_screen.dart';
 
@@ -15,6 +14,17 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen>
     with SingleTickerProviderStateMixin {
+  static const _backgroundColor = Color(0xFFF8133C);
+  static const _logoSize = 40.0;
+  static const _logoGap = 10.0;
+  static const _wordmarkStyle = TextStyle(
+    fontFamily: 'Barlow',
+    fontSize: 40,
+    fontWeight: FontWeight.w900,
+    height: 1.2,
+    color: Colors.white,
+  );
+
   Timer? _statusBarTimer;
   Timer? _navigationTimer;
   late final AnimationController _controller;
@@ -34,10 +44,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       curve: Curves.easeInOut, // A smoother curve
     );
 
-    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-    ));
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+      ),
+    );
 
     // Increased delay before starting the animation
     _navigationTimer = Timer(const Duration(seconds: 3), () {
@@ -46,14 +58,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         if (!mounted) return;
         Navigator.of(context).pushReplacement(
           PageRouteBuilder(
-            pageBuilder: (_, __, ___) => const Onboarding2Screen(),
+            pageBuilder: (context, animation, secondaryAnimation) =>
+                const Onboarding2Screen(),
             transitionDuration: const Duration(milliseconds: 800),
-            transitionsBuilder: (_, animation, __, child) {
-              return FadeTransition(
-                opacity: animation,
-                child: child,
-              );
-            },
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) {
+                  return FadeTransition(opacity: animation, child: child);
+                },
           ),
         );
       });
@@ -64,26 +75,31 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     final Size size = MediaQuery.of(context).size;
     final double cornerSize = 50.0;
 
-    final bool isTopLeft = details.globalPosition.dx < cornerSize &&
+    final bool isTopLeft =
+        details.globalPosition.dx < cornerSize &&
         details.globalPosition.dy < cornerSize;
     final bool isTopRight =
         details.globalPosition.dx > size.width - cornerSize &&
-            details.globalPosition.dy < cornerSize;
+        details.globalPosition.dy < cornerSize;
     final bool isBottomLeft =
         details.globalPosition.dx < cornerSize &&
-            details.globalPosition.dy > size.height - cornerSize;
+        details.globalPosition.dy > size.height - cornerSize;
     final bool isBottomRight =
         details.globalPosition.dx > size.width - cornerSize &&
-            details.globalPosition.dy > size.height - cornerSize;
+        details.globalPosition.dy > size.height - cornerSize;
 
     if (isTopLeft || isTopRight || isBottomLeft || isBottomRight) {
       _statusBarTimer?.cancel();
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
-          overlays: SystemUiOverlay.values);
-      SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-      ));
+      SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.manual,
+        overlays: SystemUiOverlay.values,
+      );
+      SystemChrome.setSystemUIOverlayStyle(
+        const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
+        ),
+      );
       _statusBarTimer = Timer(const Duration(seconds: 2), () {
         if (mounted) {
           SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -103,7 +119,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFDD0426),
+      backgroundColor: _backgroundColor,
       body: GestureDetector(
         onTapDown: _handleTap,
         child: AnimatedBuilder(
@@ -119,27 +135,19 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           },
           child: Center(
             child: Row(
+              mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Assets.images.logo.svg(
-                  width: 36,
-                  height: 36,
+                  width: _logoSize,
+                  height: _logoSize,
                   colorFilter: const ColorFilter.mode(
                     Colors.white,
                     BlendMode.srcIn,
                   ),
                 ),
-                const SizedBox(width: 10),
-                const Text(
-                  'SIMPLICITY',
-                  style: TextStyle(
-                    fontFamily: 'Barlow',
-                    fontSize: 46,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                    letterSpacing: 1.0,
-                  ),
-                ),
+                const SizedBox(width: _logoGap),
+                const Text('SIMPLICITY', style: _wordmarkStyle),
               ],
             ),
           ),

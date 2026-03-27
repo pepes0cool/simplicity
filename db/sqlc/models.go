@@ -1195,3 +1195,33 @@ type WorkoutVisibility struct {
 	WorkoutID int32 `json:"workout_id"`
 	UserID    int32 `json:"user_id"`
 }
+
+type DevicePushToken struct {
+	ID         int32          `json:"id"`
+	UserID     int32          `json:"user_id"`
+	Platform   string         `json:"platform"`
+	PushToken  string         `json:"push_token"`
+	DeviceID   sql.NullString `json:"device_id"`
+	AppVersion sql.NullString `json:"app_version"`
+	IsActive   bool           `json:"is_active"`
+	LastSeenAt time.Time      `json:"last_seen_at"`
+	CreatedAt  time.Time      `json:"created_at"`
+	UpdatedAt  time.Time      `json:"updated_at"`
+}
+
+type Notification struct {
+	ID          int32          `json:"id"`
+	UserID      int32          `json:"user_id"`
+	Type        string         `json:"type"`
+	Title       string         `json:"title"`
+	Body        string         `json:"body"`
+	Priority    string         `json:"priority"`
+	ActorUserID sql.NullInt32  `json:"actor_user_id"`
+	EntityType  sql.NullString `json:"entity_type"`
+	EntityID    sql.NullInt32  `json:"entity_id"`
+	DeepLink    sql.NullString `json:"deep_link"`
+	ImageUrl    sql.NullString `json:"image_url"`
+	IsRead      bool           `json:"is_read"`
+	ReadAt      sql.NullTime   `json:"read_at"`
+	CreatedAt   time.Time      `json:"created_at"`
+}

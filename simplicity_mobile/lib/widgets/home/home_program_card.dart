@@ -1,5 +1,7 @@
-import 'package:fl_chart/fl_chart.dart';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/widgets/home/home_design.dart';
 
 class HomeProgramCard extends StatelessWidget {
   final Color cardColor;
@@ -8,128 +10,138 @@ class HomeProgramCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.35),
-            blurRadius: 16,
-            offset: const Offset(0, 10),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final isCompact = width < 360;
+        final metricSpacing = isCompact ? 8.0 : 12.0;
+        final ringSize = ((width - (metricSpacing * 2)) / 3).clamp(72.0, 93.0);
+        final metrics = [
+          const _ProgramMetric(
+            color: Color(0xFF1D88FE),
+            progress: 0.75,
+            valueText: '12',
+            label: 'Programs',
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Current',
-            style: TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 13,
-              color: Colors.white70,
-            ),
+          _ProgramMetric(
+            color: const Color(0xFFFF5A65),
+            progress: 0.80,
+            valueText: '20.000+',
+            label: isCompact ? 'Kcal' : 'Kcal burned',
           ),
-          const SizedBox(height: 6),
-          const Text(
-            '3 active programs',
-            style: TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-            ),
+          _ProgramMetric(
+            color: const Color(0xFF05C168),
+            progress: 0.62,
+            valueText: '1.125 min',
+            label: isCompact ? 'Minutes' : 'Workout',
           ),
-          const SizedBox(height: 12),
-          Divider(color: Colors.white.withOpacity(0.14), thickness: 1),
-          const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: const [
-              _SquareButton(icon: Icons.chevron_left),
-              _MonthPill(),
-              _SquareButton(icon: Icons.chevron_right),
-            ],
+        ];
+
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: cardColor,
+            borderRadius: BorderRadius.circular(15),
           ),
-          const SizedBox(height: 18),
-          Row(
-            children: const [
-              Expanded(
-                child: _RingStat(
-                  color: Color(0xFF2F8DFF),
-                  progress: 0.75,
-                  icon: Icons.fitness_center,
-                  valueText: '12',
-                  label: 'Programs',
-                ),
-              ),
-              SizedBox(width: 16),
-              Expanded(
-                child: _RingStat(
-                  color: Color(0xFFFF6D7A),
-                  progress: 0.8,
-                  icon: Icons.local_fire_department,
-                  valueText: '20.000+',
-                  label: 'Kcal burned',
-                ),
-              ),
-              SizedBox(width: 16),
-              Expanded(
-                child: _RingStat(
-                  color: Color(0xFF1FCC6C),
-                  progress: 0.62,
-                  icon: Icons.timer,
-                  valueText: '1.125 min',
-                  label: 'Workout',
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Divider(color: Colors.white.withOpacity(0.14), thickness: 1),
-          const SizedBox(height: 18),
-          Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Expanded(
-                child: _ActionLink(
-                  label: 'Pause program',
-                  icon: Icons.pause_circle_filled,
-                ),
+              Text(
+                'Current',
+                style: homeTextStyle(size: 12, color: homeMutedTextColor),
               ),
-              Container(
-                width: 1,
-                height: 18,
-                color: Colors.white.withOpacity(0.2),
+              const SizedBox(height: 5),
+              Text(
+                '3 active programs',
+                style: homeTextStyle(size: 14, weight: FontWeight.w600),
               ),
-              const Expanded(
-                child: _ActionLink(
-                  label: 'Change program',
-                  icon: Icons.loop,
-                ),
+              const SizedBox(height: 12),
+              const Divider(color: homeDividerColor, thickness: 1, height: 1),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const _SquareButton(icon: Icons.keyboard_arrow_left_rounded),
+                  SizedBox(width: isCompact ? 8 : 16),
+                  _MonthPill(compact: isCompact),
+                  SizedBox(width: isCompact ? 8 : 16),
+                  const _SquareButton(icon: Icons.keyboard_arrow_right_rounded),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < metrics.length; i++) ...[
+                    Expanded(
+                      child: _RingStat(
+                        metric: metrics[i],
+                        ringSize: ringSize,
+                        compact: isCompact,
+                      ),
+                    ),
+                    if (i != metrics.length - 1) SizedBox(width: metricSpacing),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Divider(color: homeDividerColor, thickness: 1, height: 1),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ActionLink(
+                      label: 'Pause plan',
+                      compact: isCompact,
+                    ),
+                  ),
+                  SizedBox(
+                    height: 40,
+                    child: VerticalDivider(
+                      color: homeDividerColor,
+                      thickness: 1,
+                      width: isCompact ? 10 : 16,
+                    ),
+                  ),
+                  Expanded(
+                    child: _ActionLink(
+                      label: isCompact ? 'Switch plan' : 'Change plan',
+                      compact: isCompact,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
-class _RingStat extends StatelessWidget {
+class _ProgramMetric {
   final Color color;
   final double progress;
-  final IconData icon;
   final String valueText;
   final String label;
 
-  const _RingStat({
+  const _ProgramMetric({
     required this.color,
     required this.progress,
-    required this.icon,
     required this.valueText,
     required this.label,
+  });
+}
+
+class _RingStat extends StatelessWidget {
+  final _ProgramMetric metric;
+  final double ringSize;
+  final bool compact;
+
+  const _RingStat({
+    required this.metric,
+    required this.ringSize,
+    required this.compact,
   });
 
   @override
@@ -137,86 +149,117 @@ class _RingStat extends StatelessWidget {
     return Column(
       children: [
         SizedBox(
-          width: 68,
-          height: 68,
+          width: ringSize,
+          height: ringSize,
           child: Stack(
             alignment: Alignment.center,
             children: [
-              PieChart(
-                PieChartData(
-                  startDegreeOffset: -90,
-                  sectionsSpace: 0,
-                  centerSpaceRadius: 17,
-                  sections: [
-                    PieChartSectionData(
-                      value: progress,
-                      color: color,
-                      radius: 26,
-                      showTitle: false,
-                    ),
-                    PieChartSectionData(
-                      value: (1 - progress).clamp(0.0, 1.0),
-                      color: color.withOpacity(0.16),
-                      radius: 26,
-                      showTitle: false,
-                    ),
-                  ],
+              CustomPaint(
+                size: Size.square(ringSize),
+                painter: _RingPainter(
+                  color: metric.color,
+                  progress: metric.progress,
                 ),
               ),
-              Icon(icon, color: Colors.white, size: 22),
+              const Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: Colors.white,
+                size: 24,
+              ),
             ],
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Text(
-          valueText,
+          metric.valueText,
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontFamily: 'Barlow',
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: Colors.white,
-          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: homeTextStyle(size: 14, weight: FontWeight.w700, height: 1.4),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         Text(
-          label,
+          metric.label,
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontFamily: 'Barlow',
-            fontSize: 11,
-            color: Colors.white70,
-          ),
+          maxLines: compact ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: homeTextStyle(size: compact ? 13 : 14),
         ),
       ],
     );
   }
 }
 
+class _RingPainter extends CustomPainter {
+  final Color color;
+  final double progress;
+
+  const _RingPainter({required this.color, required this.progress});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const strokeWidth = 12.0;
+    final center = size.center(Offset.zero);
+    final radius = (size.width - strokeWidth) / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final basePaint = Paint()
+      ..color = Color.alphaBlend(
+        color.withValues(alpha: 0.16),
+        const Color(0xFF393939),
+      )
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+    final activePaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawCircle(center, radius, basePaint);
+    canvas.drawArc(
+      rect,
+      -math.pi / 2,
+      (math.pi * 2) * progress.clamp(0.0, 1.0),
+      false,
+      activePaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingPainter oldDelegate) {
+    return oldDelegate.color != color || oldDelegate.progress != progress;
+  }
+}
+
 class _ActionLink extends StatelessWidget {
   final String label;
-  final IconData icon;
+  final bool compact;
 
-  const _ActionLink({required this.label, required this.icon});
+  const _ActionLink({required this.label, this.compact = false});
 
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 18, color: Colors.white70),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: compact ? 16 : 18,
               color: Colors.white,
             ),
-          ),
-        ],
+            SizedBox(width: compact ? 4 : 8),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: homeTextStyle(size: compact ? 13 : 14),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -230,42 +273,46 @@ class _SquareButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 44,
-      height: 44,
+      width: 40,
+      height: 40,
       decoration: BoxDecoration(
-        color: const Color(0xFF2C2C2C),
-        borderRadius: BorderRadius.circular(12),
+        color: const Color(0xFF393939),
+        borderRadius: BorderRadius.circular(10),
       ),
-      child: Icon(icon, color: Colors.white70, size: 22),
+      child: Icon(icon, color: Colors.white, size: 20),
     );
   }
 }
 
 class _MonthPill extends StatelessWidget {
-  const _MonthPill();
+  final bool compact;
+
+  const _MonthPill({required this.compact});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+      height: 40,
+      padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16),
       decoration: BoxDecoration(
-        color: const Color(0xFF3B3B3B),
-        borderRadius: BorderRadius.circular(14),
+        color: const Color(0xFF393939),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        children: const [
+        children: [
           Text(
-            'For the month',
-            style: TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: Colors.white,
-            ),
+            compact ? 'This month' : 'For the month',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: homeTextStyle(size: compact ? 13 : 14),
           ),
-          SizedBox(width: 6),
-          Icon(Icons.keyboard_arrow_down, color: Colors.white70),
+          const SizedBox(width: 8),
+          const Icon(
+            Icons.keyboard_arrow_down_rounded,
+            color: Colors.white,
+            size: 18,
+          ),
         ],
       ),
     );

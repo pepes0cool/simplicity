@@ -36,6 +36,8 @@ type Server struct {
 	tokenMaker token.Maker
 	router     *gin.Engine
 	meili      *MeiliClient
+	inference  *InferenceClient
+	foodLookup *FoodLookupService
 	Cloud      *CloudOps
 	util       *Util
 }
@@ -46,6 +48,8 @@ func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 		return nil, fmt.Errorf("can not create a token maker: %w", err)
 	}
 	meili := NewMeiliClient(config.MeiliHost, config.MeiliAPIKey)
+	inference := NewInferenceClient(config.InferenceServiceURL)
+	foodLookup := NewFoodLookupService(store)
 	opt, err := redis.ParseURL(config.RedisUrl)
 	if err != nil {
 		return nil, fmt.Errorf("can not parse redis url: %w", err)
@@ -62,6 +66,8 @@ func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
 		store:      store,
 		tokenMaker: tokenMaker,
 		meili:      meili,
+		inference:  inference,
+		foodLookup: foodLookup,
 		Cloud: &CloudOps{
 			redis:     redisClient,
 			limiter:   limiter,
@@ -93,6 +99,13 @@ func (server *Server) SetUpRouter() {
 		ExposeHeaders:    []string{"Content-Length"},
 		AllowCredentials: true,
 	}))
+	router.Use(func(ctx *gin.Context) {
+		if ctx.Request.Method == "GET" && ctx.Request.URL != nil && len(ctx.Request.URL.Path) >= len("/static/exercise/") &&
+			ctx.Request.URL.Path[:len("/static/exercise/")] == "/static/exercise/" {
+			ctx.Header("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400")
+		}
+		ctx.Next()
+	})
 	authLimiter := RateLimitMiddleware(server, "auth", 20, time.Minute)
 	authGroup := router.Group("/", AuthMiddleware(server), authLimiter)
 	adminGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleADMIN))
@@ -114,6 +127,8 @@ func (server *Server) SetUpRouter() {
 	router.GET("/auth/google/login", server.GoogleLogin)
 	router.GET("/auth/google/callback", server.GoogleCallback)
 	router.POST("/auth/google/signup", server.CreateUserGoogle)
+	router.GET("/api/foods/image_proxy", server.ProxyFoodImage)
+	router.GET("/api/exercises/image_proxy", server.ProxyExerciseImage)
 	router.POST("/api/checkemail", authLimiter, server.CheckEmailAvailability)
 	router.POST("/api/login", publicLimiter, server.LoginUser)
 	router.POST("/api/refresh", publicLimiter, server.RefreshToken)
@@ -132,6 +147,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/post/:post_id/comments", server.GetCommentByPost)
 	authGroup.GET("/api/exercises", server.ListExercise)
 	authGroup.GET("/api/exercises/search", server.SearchExercises)
+	authGroup.GET("/api/foods/search", server.SearchFoods)
 	authGroup.GET("/api/exercises/:id", server.GetExerciseInfo)
 	authGroup.GET("/api/exercises/:id/detail", server.GetExerciseDetail)
 	authGroup.GET("/api/exercises/:id/images", server.GetExerciseGif)
@@ -139,6 +155,13 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/workout", server.listWorkouts)
 	authGroup.GET("/api/workout/:id", server.getWorkoutDetail)
 	authGroup.GET("/api/nearby", server.FindNearbyUsers)
+	authGroup.POST("/api/notifications/devices", server.RegisterPushToken)
+	authGroup.DELETE("/api/notifications/devices", server.DeletePushToken)
+	authGroup.GET("/api/notifications", server.ListNotifications)
+	authGroup.GET("/api/notifications/unread_count", server.GetUnreadNotificationCount)
+	authGroup.POST("/api/notifications/:id/read", server.MarkNotificationRead)
+	authGroup.POST("/api/notifications/read", server.MarkNotificationsRead)
+	authGroup.POST("/api/notifications/read_all", server.MarkAllNotificationsRead)
 	authGroup.POST("/api/logout", server.Logout)
 	authGroup.GET("/api/get_upload_url", server.GeneratePresignedURLForUpload)
 	authGroup.POST("/api/session/start", server.StartWorkoutSession)
@@ -153,6 +176,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/nutrition/meal_plan", server.ListMealPlans)
 	authGroup.GET("/api/nutrition/meal_plan/:id", server.GetMealPlanDetail)
 	authGroup.PUT("/api/nutrition/meal_plan/:id/apply", server.ApplyMealPlan)
+	authGroup.POST("/api/nutrition/analyze_photo", server.AnalyzeNutritionPhoto)
 	authGroup.GET("/api/nutrition/diary", server.GetDailyDiary)
 	authGroup.PUT("/api/nutrition/consume/:id", server.ConsumePlannedLog)
 	authGroup.POST("/api/nutrition/log_food", server.CreateManualNutritionLog)
@@ -164,10 +188,6 @@ func (server *Server) SetUpRouter() {
 	authGroup.PUT("/api/connections/:user_id/reject", server.RejectConnection)
 
 	server.router = router
-}
-
-func errorResponse(err error) gin.H {
-	return gin.H{"error": err.Error()}
 }
 
 func (server *Server) Start(address string) error {

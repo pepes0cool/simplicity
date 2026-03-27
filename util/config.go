@@ -13,6 +13,7 @@ type Config struct {
 	AccessTokenDuration    time.Duration `mapstructure:"ACCESS_TOKEN_DURATION"`
 	MeiliHost              string        `mapstructure:"MEILI_HOST"`
 	MeiliAPIKey            string        `mapstructure:"MEILI_MASTER_KEY"`
+	InferenceServiceURL    string        `mapstructure:"INFERENCE_SERVICE_URL"`
 	RefreshTokenDuration   time.Duration `mapstructure:"REFRESH_TOKEN_DURATION"`
 	RedisUrl               string        `mapstructure:"REDIS_URL"`
 	SmtpSenderName         string        `mapstructure:"EMAIL_SENDER_NAME"`

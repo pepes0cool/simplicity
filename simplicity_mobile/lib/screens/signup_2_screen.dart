@@ -165,7 +165,10 @@ class _Signup2ScreenState extends State<Signup2Screen> {
           child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
         ),
         const Spacer(),
-        const SignupProgressBar(progress: 2 / 3),
+        SignupProgressBar(
+          progress:
+              context.read<SignupCubit>().state.isGoogleFlow ? 0.5 : 2 / 4,
+        ),
         const Spacer(),
         const SizedBox(width: 22),
       ],
@@ -189,8 +192,6 @@ class _Signup2ScreenState extends State<Signup2Screen> {
       ],
     );
   }
-
-  Widget _buildProgressIndicator() => const SizedBox.shrink();
 
   Widget _buildNameFields() {
     return BlocBuilder<SignupCubit, SignupState>(
@@ -365,7 +366,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
           borderRadius: BorderRadius.circular(12),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFFDD0426).withOpacity(0.35),
+              color: const Color(0xFFDD0426).withValues(alpha: 0.35),
               blurRadius: 12,
               offset: const Offset(0, 6),
             ),
@@ -464,6 +465,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
       },
     );
 
+    if (!mounted) return;
     if (picked != null) {
       setState(() {
         _selectedBirthday = picked;

@@ -29,7 +29,7 @@ func (server *Server) SearchExercises(ctx *gin.Context) {
 
 	result, err := server.meili.SearchExercises(ctx, query, category, limit, offset)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to search exercises", "details": err.Error()})
+		writeCatalogError(ctx, http.StatusInternalServerError, "EXERCISE_SEARCH_FAILED", "Unable to search exercises right now.", withRetryable(true))
 		return
 	}
 
@@ -57,10 +57,10 @@ func (server *Server) GetExerciseDetail(ctx *gin.Context) {
 	doc, err := server.meili.GetExerciseDocument(ctx, id)
 	if err != nil {
 		if errors.Is(err, errMeiliNotFound) {
-			ctx.JSON(http.StatusNotFound, gin.H{"error": "exercise not found"})
+			writeCatalogError(ctx, http.StatusNotFound, "EXERCISE_NOT_FOUND", "Exercise was not found.")
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch exercise", "details": err.Error()})
+		writeCatalogError(ctx, http.StatusInternalServerError, "EXERCISE_SEARCH_FAILED", "Unable to search exercises right now.", withRetryable(true))
 		return
 	}
 	ctx.JSON(http.StatusOK, ResponseAPI{

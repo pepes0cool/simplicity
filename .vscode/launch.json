@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Simplicity Mobile (Google SSO)",
+      "request": "launch",
+      "type": "dart",
+      "program": "simplicity_mobile/lib/main.dart",
+      "toolArgs": [
+        "--dart-define=API_HOST=http://192.168.1.8:8080",
+        "--dart-define=GOOGLE_AUTH_API_HOST=http://192.168.1.8:8080",
+        "--dart-define=GOOGLE_AUTH_CLIENT_URL=simplicitymobile://callback"
+      ]
+    }
+  ]
+}

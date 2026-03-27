@@ -1,0 +1,884 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/models/exercise.dart';
+import 'package:simplicity_mobile/models/workout.dart';
+import 'package:simplicity_mobile/screens/dashboard_screen.dart';
+import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
+import 'package:simplicity_mobile/screens/workout_exercise_detail_screen.dart';
+import 'package:simplicity_mobile/screens/workout_session_detail_screen.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
+import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
+import 'package:simplicity_mobile/widgets/app_network_image.dart';
+import 'package:simplicity_mobile/widgets/workout/exercise_list_tile.dart';
+import 'package:simplicity_mobile/widgets/workout/sort_by_sheet.dart';
+
+class WorkoutProgramViewData {
+  final int? workoutId;
+  final String title;
+  final String description;
+  final String authorName;
+  final String? heroImageUrl;
+  final String categoryQuery;
+  final String initialQuery;
+  final String caloriesLabel;
+  final String durationLabel;
+  final String levelLabel;
+  final List<String> tags;
+  final int likeCount;
+  final int dislikeCount;
+
+  const WorkoutProgramViewData({
+    this.workoutId,
+    required this.title,
+    required this.description,
+    required this.authorName,
+    required this.heroImageUrl,
+    required this.categoryQuery,
+    required this.initialQuery,
+    required this.caloriesLabel,
+    required this.durationLabel,
+    required this.levelLabel,
+    this.tags = const [],
+    this.likeCount = 0,
+    this.dislikeCount = 0,
+  });
+}
+
+class WorkoutProgramDetailScreen extends StatefulWidget {
+  final WorkoutProgramViewData program;
+
+  const WorkoutProgramDetailScreen({super.key, required this.program});
+
+  @override
+  State<WorkoutProgramDetailScreen> createState() =>
+      _WorkoutProgramDetailScreenState();
+}
+
+class _WorkoutProgramDetailScreenState
+    extends State<WorkoutProgramDetailScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
+  List<_ProgramExerciseEntry> _exerciseEntries = const [];
+  WorkoutDetail? _workoutDetail;
+  bool _isLoading = true;
+  bool _isStartingSession = false;
+  String? _errorMessage;
+  WorkoutExerciseFilters _filters = const WorkoutExerciseFilters();
+  int _requestEpoch = 0;
+
+  bool get _usesBackendWorkout => widget.program.workoutId != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController.text = widget.program.initialQuery;
+    _loadProgram();
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadProgram({String query = ''}) async {
+    if (_usesBackendWorkout) {
+      await _fetchWorkoutDetail();
+      return;
+    }
+    await _fetchLegacyExercises(query: query);
+  }
+
+  Future<void> _fetchWorkoutDetail() async {
+    final workoutId = widget.program.workoutId;
+    if (workoutId == null) return;
+
+    final requestEpoch = ++_requestEpoch;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final workout = await ApiService.getWorkoutDetail(workoutId);
+      if (!mounted || requestEpoch != _requestEpoch) return;
+      setState(() {
+        _workoutDetail = workout;
+        _exerciseEntries = workout.exercises
+            .map(
+              (exercise) => _ProgramExerciseEntry(
+                summary: exercise.toExerciseSummary(
+                  workoutDifficulty: workout.difficulty,
+                  workoutCategory: workout.category,
+                ),
+                workoutExercise: exercise,
+              ),
+            )
+            .toList();
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted || requestEpoch != _requestEpoch) return;
+      setState(() {
+        _errorMessage = error.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _fetchLegacyExercises({String query = ''}) async {
+    final requestEpoch = ++_requestEpoch;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final exercises = await ApiService.searchExercises(
+        category: widget.program.categoryQuery.trim(),
+        query: query.trim(),
+      );
+      if (!mounted || requestEpoch != _requestEpoch) return;
+      setState(() {
+        _exerciseEntries = exercises
+            .map((exercise) => _ProgramExerciseEntry(summary: exercise))
+            .toList();
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted || requestEpoch != _requestEpoch) return;
+      setState(() {
+        _errorMessage = error.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (_usesBackendWorkout) {
+        if (mounted) {
+          setState(() {});
+        }
+        return;
+      }
+      _fetchLegacyExercises(query: value);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final heroImageUrl = _usesBackendWorkout
+        ? ApiService.resolveWorkoutImageUrl(
+            _workoutDetail?.imageUrl ?? widget.program.heroImageUrl,
+          )
+        : ApiService.resolveImageUrl(widget.program.heroImageUrl);
+    final heroWidth = MediaQuery.sizeOf(context).width - 32;
+    final heroHeight = heroWidth * (10 / 16);
+    final visibleExercises = _visibleExercises;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF111315),
+      body: SafeArea(
+        child: CustomScrollView(
+          physics: const BouncingScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: _buildHeader(),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: AspectRatio(
+                    aspectRatio: 16 / 10,
+                    child: AppNetworkImage(
+                      imageUrl: heroImageUrl,
+                      cacheWidth: heroWidth,
+                      cacheHeight: heroHeight,
+                      fallback: Image.asset(
+                        'assets/images/workout_list.png',
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: _buildProgramIntro(),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+                child: _buildProgramStats(),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _currentTags
+                      .map((tag) => _TagChip(label: tag))
+                      .toList(),
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+                child: _buildSearchRow(),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
+                child: const Text(
+                  'EXERCISE LIST',
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+            _buildExerciseSliver(visibleExercises),
+            const SliverToBoxAdapter(child: SizedBox(height: 16)),
+          ],
+        ),
+      ),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed:
+                    _isLoading || _errorMessage != null || _isStartingSession
+                    ? null
+                    : (_usesBackendWorkout
+                          ? _startOrResumeSession
+                          : _openWorkoutDetail),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFDD0426),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: _isStartingSession
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        _usesBackendWorkout
+                            ? 'Start workout session'
+                            : 'Open workout details',
+                        style: const TextStyle(
+                          fontFamily: 'Barlow',
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+          AppBottomNav(
+            currentIndex: 1,
+            onChanged: (index) {
+              DashboardScreen.switchToExistingTab(context, index);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<_ProgramExerciseEntry> get _visibleExercises {
+    final query = _searchController.text.trim().toLowerCase();
+    return _exerciseEntries.where((entry) {
+      final haystack = [
+        entry.summary.name,
+        entry.summary.category ?? '',
+        entry.summary.equipment ?? '',
+        entry.summary.level ?? '',
+      ].join(' ').toLowerCase();
+      final matchesQuery = query.isEmpty || haystack.contains(query);
+      return matchesQuery && _matchesFilters(entry.summary);
+    }).toList();
+  }
+
+  bool _matchesFilters(ExerciseSummary exercise) {
+    final difficultyFilter = _filters.difficulty?.toLowerCase();
+    final exerciseDifficulty = (exercise.level ?? '').toLowerCase();
+    final matchesDifficulty =
+        difficultyFilter == null || exerciseDifficulty == difficultyFilter;
+
+    final matchesCategory =
+        _filters.categories.isEmpty ||
+        _filters.categories.any((category) {
+          final normalized = category.toLowerCase();
+          return (exercise.category ?? '').toLowerCase().contains(normalized) ||
+              (exercise.equipment ?? '').toLowerCase().contains(normalized) ||
+              exercise.name.toLowerCase().contains(normalized);
+        });
+
+    return matchesDifficulty && matchesCategory;
+  }
+
+  String get _title => _workoutDetail?.title ?? widget.program.title;
+
+  String get _description =>
+      _workoutDetail?.description ?? widget.program.description;
+
+  String get _authorName {
+    if (_workoutDetail != null) {
+      final createdBy = _workoutDetail!.createdBy;
+      return createdBy > 0 ? 'Coach #$createdBy' : widget.program.authorName;
+    }
+    return widget.program.authorName;
+  }
+
+  String get _caloriesLabel {
+    final workout = _workoutDetail;
+    if (workout == null) return widget.program.caloriesLabel;
+    return '${workout.caloriesBurned} kcal';
+  }
+
+  String get _durationLabel {
+    final workout = _workoutDetail;
+    if (workout == null) return widget.program.durationLabel;
+    return '${workout.durationMin} min';
+  }
+
+  String get _levelLabel {
+    final workout = _workoutDetail;
+    if (workout == null) return widget.program.levelLabel;
+    return _prettyLabel(workout.difficulty);
+  }
+
+  List<String> get _currentTags {
+    final workout = _workoutDetail;
+    if (workout == null) return widget.program.tags;
+
+    final tags = <String>[
+      _prettyLabel(workout.category),
+      _prettyLabel(workout.difficulty),
+      '${workout.exercises.length} exercises',
+      if (workout.published) 'Public',
+    ];
+    return tags.where((tag) => tag.trim().isNotEmpty).toList();
+  }
+
+  int get _likeCount => _workoutDetail?.likeCount ?? widget.program.likeCount;
+
+  int get _dislikeCount =>
+      _workoutDetail?.dislikeCount ?? widget.program.dislikeCount;
+
+  Widget _buildHeader() {
+    return Row(
+      children: [
+        GestureDetector(
+          onTap: () => Navigator.pop(context),
+          child: const Icon(
+            Icons.arrow_back_ios_new,
+            color: Colors.white,
+            size: 20,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            _title.toUpperCase(),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(width: 32),
+      ],
+    );
+  }
+
+  Widget _buildProgramIntro() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _title.toUpperCase(),
+          style: const TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: 24,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          _description,
+          style: const TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: 13,
+            height: 1.5,
+            color: Colors.white70,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withValues(alpha: 0.10),
+                image: const DecorationImage(
+                  image: AssetImage('assets/images/avatar.png'),
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                _authorName,
+                style: const TextStyle(
+                  fontFamily: 'Barlow',
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            _SocialStat(
+              icon: Icons.thumb_up_alt_outlined,
+              value: _likeCount.toString(),
+            ),
+            const SizedBox(width: 10),
+            _SocialStat(
+              icon: Icons.thumb_down_alt_outlined,
+              value: _dislikeCount.toString(),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildProgramStats() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'ABOUT THE PROGRAM',
+          style: TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _ProgramStatCard(
+                icon: Icons.local_fire_department_outlined,
+                value: _caloriesLabel,
+                label: 'Calories Burn',
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _ProgramStatCard(
+                icon: Icons.watch_later_outlined,
+                value: _durationLabel,
+                label: 'Workout Time',
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _ProgramStatCard(
+                icon: Icons.workspace_premium_outlined,
+                value: _levelLabel,
+                label: 'Level',
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSearchRow() {
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            height: 46,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF31353A)),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                const Icon(Icons.search, color: Colors.white70),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: _onSearchChanged,
+                    style: const TextStyle(
+                      fontFamily: 'Barlow',
+                      fontSize: 14,
+                      color: Colors.white,
+                    ),
+                    decoration: const InputDecoration(
+                      hintText: 'Search...',
+                      hintStyle: TextStyle(
+                        fontFamily: 'Barlow',
+                        fontSize: 14,
+                        color: Color(0xFF8C9198),
+                      ),
+                      border: InputBorder.none,
+                      isCollapsed: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        GestureDetector(
+          onTap: _openFilterSheet,
+          child: Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF31353A)),
+            ),
+            child: const Icon(
+              Icons.tune_rounded,
+              color: Colors.white70,
+              size: 20,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildExerciseSliver(List<_ProgramExerciseEntry> visibleExercises) {
+    if (_isLoading) {
+      return const SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: CircularProgressIndicator(color: Color(0xFFDD0426)),
+        ),
+      );
+    }
+    if (_errorMessage != null) {
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(
+              _errorMessage!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 14,
+                color: Colors.white70,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (visibleExercises.isEmpty) {
+      return const SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: Text(
+            'No exercises found',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 14,
+              color: Colors.white70,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      sliver: SliverList.separated(
+        itemCount: visibleExercises.length,
+        separatorBuilder: (context, index) => const SizedBox(height: 10),
+        itemBuilder: (context, index) {
+          final entry = visibleExercises[index];
+          return ExerciseListTile(
+            exercise: entry.summary,
+            subtitle:
+                entry.workoutExercise?.equipment ??
+                entry.summary.category ??
+                _levelLabel,
+            durationLabel: entry.workoutExercise?.setAndRepLabel ?? '6 min',
+            trailing: Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withValues(alpha: 0.10),
+              ),
+              child: const Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: Colors.white,
+              ),
+            ),
+            onTap: () => _openExerciseDetail(entry.summary),
+          );
+        },
+      ),
+    );
+  }
+
+  void _openExerciseDetail(ExerciseSummary exercise) {
+    Navigator.of(
+      context,
+    ).push(softFadeSlideRoute(WorkoutExerciseDetailScreen(exercise: exercise)));
+  }
+
+  void _openWorkoutDetail() {
+    final workout = _workoutDetail;
+    if (workout != null) {
+      Navigator.of(context).push(
+        softFadeSlideRoute(
+          WorkoutDetailScreen(
+            workoutId: workout.id,
+            displayTitle: workout.title,
+            initialWorkout: workout,
+          ),
+        ),
+      );
+      return;
+    }
+
+    Navigator.of(context).push(
+      softFadeSlideRoute(
+        WorkoutDetailScreen(
+          category: widget.program.categoryQuery,
+          displayTitle: widget.program.title,
+          categoryQuery: widget.program.categoryQuery,
+          initialQuery: _searchController.text,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _startOrResumeSession() async {
+    final workoutId = widget.program.workoutId ?? _workoutDetail?.id;
+    if (workoutId == null) return;
+
+    setState(() => _isStartingSession = true);
+    try {
+      final result = await ApiService.startWorkoutSession(workoutId);
+      final activeSession = await ApiService.getActiveWorkoutSession();
+      if (!mounted) return;
+
+      final session = activeSession.session;
+      if (!activeSession.hasActiveSession || session == null) {
+        throw Exception(
+          result.message ?? 'Unable to start or resume workout session.',
+        );
+      }
+
+      Navigator.of(context).push(
+        softFadeSlideRoute(
+          WorkoutSessionDetailScreen(
+            sessionId: session.sessionId,
+            workoutId: session.workoutId ?? workoutId,
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      if (mounted) {
+        setState(() => _isStartingSession = false);
+      }
+    }
+  }
+
+  Future<void> _openFilterSheet() async {
+    final next = await showWorkoutSortBySheet(
+      context,
+      initialFilters: _filters,
+    );
+    if (next == null || !mounted) return;
+    setState(() => _filters = next);
+  }
+
+  String _prettyLabel(String raw) {
+    return raw
+        .split('_')
+        .where((part) => part.isNotEmpty)
+        .map(
+          (part) =>
+              '${part[0].toUpperCase()}${part.substring(1).toLowerCase()}',
+        )
+        .join(' ');
+  }
+}
+
+class _ProgramExerciseEntry {
+  final ExerciseSummary summary;
+  final WorkoutDetailExercise? workoutExercise;
+
+  const _ProgramExerciseEntry({required this.summary, this.workoutExercise});
+}
+
+class _SocialStat extends StatelessWidget {
+  final IconData icon;
+  final String value;
+
+  const _SocialStat({required this.icon, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        color: Colors.white.withValues(alpha: 0.06),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: Colors.white70),
+          const SizedBox(width: 4),
+          Text(
+            value,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Colors.white70,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProgramStatCard extends StatelessWidget {
+  final IconData icon;
+  final String value;
+  final String label;
+
+  const _ProgramStatCard({
+    required this.icon,
+    required this.value,
+    required this.label,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A1C20),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: Colors.white70),
+          const SizedBox(height: 14),
+          Text(
+            value,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 11,
+              color: Colors.white60,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TagChip extends StatelessWidget {
+  final String label;
+
+  const _TagChip({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: const Color(0xFF8E2032)),
+        color: const Color(0x22DD0426),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontFamily: 'Barlow',
+          fontSize: 11,
+          color: Colors.white70,
+        ),
+      ),
+    );
+  }
+}

@@ -21,7 +21,7 @@ import (
 // @Failure      500  {object}  documentModel.ErrorServer "Internal server error"
 // @Router       /api/exercise [get]
 func (server *Server) ListExercise(ctx *gin.Context) {
-	baseUrl := server.util.config.ServerAddress + "/static/exercise/"
+	baseUrl := "/static/exercise/"
 	pageStr := ctx.Query("page")
 	page, err := strconv.ParseInt(pageStr, 10, 64)
 	if err != nil || page <= 0 {
@@ -37,10 +37,7 @@ func (server *Server) ListExercise(ctx *gin.Context) {
 
 	exercises, err := server.store.ListExercises(ctx, arg)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"error":   "failed to list exercises",
-			"details": err.Error(),
-		})
+		writeCatalogError(ctx, http.StatusInternalServerError, "EXERCISE_SEARCH_FAILED", "Unable to search exercises right now.", withRetryable(true))
 		return
 	}
 	for i := range exercises {
@@ -90,10 +87,10 @@ func (server *Server) GetExerciseInfo(ctx *gin.Context) {
 	exercise, err := server.store.GetExerciseInfo(ctx, id)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			ctx.JSON(http.StatusNotFound, gin.H{"error": "exercise not found"})
+			writeCatalogError(ctx, http.StatusNotFound, "EXERCISE_NOT_FOUND", "Exercise was not found.")
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeCatalogError(ctx, http.StatusInternalServerError, "EXERCISE_SEARCH_FAILED", "Unable to search exercises right now.", withRetryable(true))
 		return
 	}
 
@@ -160,12 +157,12 @@ func (server *Server) GetExerciseGif(ctx *gin.Context) {
 
 	images, err := server.store.GetExerciseImagesById(ctx, id)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeCatalogError(ctx, http.StatusInternalServerError, "EXERCISE_SEARCH_FAILED", "Unable to search exercises right now.", withRetryable(true))
 		return
 	}
 
 	if len(images) == 0 {
-		ctx.JSON(http.StatusNotFound, gin.H{"error": "no images found"})
+		writeCatalogError(ctx, http.StatusNotFound, "EXERCISE_IMAGES_NOT_FOUND", "Exercise images were not found.")
 		return
 	}
 	ctx.JSON(http.StatusOK, images)

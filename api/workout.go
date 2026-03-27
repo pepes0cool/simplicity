@@ -736,7 +736,7 @@ func (server *Server) GetWorkoutHistory(ctx *gin.Context) {
 	var resp []WorkoutHistoryResponse
 	payload, err := server.GetPayload(ctx)
 	if err != nil {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		writeResolvedError(ctx, http.StatusUnauthorized, err)
 		return
 	}
 	workoutHistory, err := server.store.GetWorkoutHistory(ctx, payload.User.ID)
