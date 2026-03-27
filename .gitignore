@@ -8,7 +8,7 @@ app.docker.env
 *.fls
 *.log
 *.out
-*.tocg
+*.toc
 *.synctex.gz
 
 *.pdf
@@ -17,5 +17,19 @@ app.docker.env
 
 ARCHITECTURE.md
 dev.local.mk
-
 AGENTS.md
+
+# Flutter generated
+**/.flutter-plugins-dependencies
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+
+# accidental duplicate files on macOS
+**/ios/Flutter/Generated *.xcconfig
+**/ios/Flutter/flutter_export_environment *.sh
+
+# Flutter iOS generated files
+simplicity_mobile/.flutter-plugins-dependencies
+simplicity_mobile/ios/Flutter/Generated*.xcconfig
+simplicity_mobile/ios/Flutter/flutter_export_environment*.sh
+simplicity_mobile/.flutter-plugins-dependencies *
