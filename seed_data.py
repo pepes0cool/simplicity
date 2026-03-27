@@ -239,8 +239,8 @@ def seed_foods():
                 nutrition_data = parse_json_field(row.get('nutritional_profile', '{}'))
 
                 calories = float(nutrition_data.get('calories_kcal', nutrition_data.get('calories', 0)))
-                protein = float(nutrition_data.get('protein_g', nutrition_data.get('protein_g', 0)))
-                fat = float(nutrition_data.get('fat_g', nutrition_data.get('fat_g', 0)))
+                protein = float(nutrition_data.get('protein_g', 0))
+                fat = float(nutrition_data.get('fat_g', 0))
                 carbs = float(nutrition_data.get('carbohydrate_g', nutrition_data.get('carbs_g', 0)))
 
                 record = (
@@ -261,7 +261,10 @@ def seed_foods():
                                 "image_url": original_data[1],
                                 "category": original_data[2],
                                 "ingredients": original_data[3],
-                                "calories": original_data[5]
+                                "calories": original_data[5],
+                                "protein_g": original_data[6],
+                                "fat_g": original_data[7],
+                                "carbs_g": original_data[8]
                             }
                             current_meili_batch.append(doc)
 
@@ -283,7 +286,10 @@ def seed_foods():
                             "image_url": original_data[1],
                             "category": original_data[2],
                             "ingredients": original_data[3],
-                            "calories": original_data[5]
+                            "calories": original_data[5],
+                            "protein_g": original_data[6],
+                            "fat_g": original_data[7],
+                            "carbs_g": original_data[8]
                         }
                         current_meili_batch.append(doc)
                     meili.index('foods').add_documents(current_meili_batch)
