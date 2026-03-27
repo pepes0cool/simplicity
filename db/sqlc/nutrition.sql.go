@@ -376,6 +376,106 @@ func (q *Queries) GetMealPlan(ctx context.Context, id int32) (MealPlan, error) {
 	return i, err
 }
 
+const getRandomFoods = `-- name: GetRandomFoods :many
+SELECT id, name, calories, protein_g, carbs_g, fat_g, category, image_url
+FROM foods
+WHERE is_public = true
+ORDER BY RANDOM() LIMIT $1
+`
+
+type GetRandomFoodsRow struct {
+	ID       int32            `json:"id"`
+	Name     string           `json:"name"`
+	Calories sql.NullFloat64  `json:"calories"`
+	ProteinG sql.NullFloat64  `json:"protein_g"`
+	CarbsG   sql.NullFloat64  `json:"carbs_g"`
+	FatG     sql.NullFloat64  `json:"fat_g"`
+	Category NullFoodCategory `json:"category"`
+	ImageUrl sql.NullString   `json:"image_url"`
+}
+
+func (q *Queries) GetRandomFoods(ctx context.Context, limit int64) ([]GetRandomFoodsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getRandomFoods, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetRandomFoodsRow{}
+	for rows.Next() {
+		var i GetRandomFoodsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Calories,
+			&i.ProteinG,
+			&i.CarbsG,
+			&i.FatG,
+			&i.Category,
+			&i.ImageUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getRandomHighProteinFoods = `-- name: GetRandomHighProteinFoods :many
+SELECT id, name, calories, protein_g, carbs_g, fat_g, category, image_url
+FROM foods
+WHERE is_public = true AND protein_g > 20
+ORDER BY RANDOM() LIMIT $1
+`
+
+type GetRandomHighProteinFoodsRow struct {
+	ID       int32            `json:"id"`
+	Name     string           `json:"name"`
+	Calories sql.NullFloat64  `json:"calories"`
+	ProteinG sql.NullFloat64  `json:"protein_g"`
+	CarbsG   sql.NullFloat64  `json:"carbs_g"`
+	FatG     sql.NullFloat64  `json:"fat_g"`
+	Category NullFoodCategory `json:"category"`
+	ImageUrl sql.NullString   `json:"image_url"`
+}
+
+func (q *Queries) GetRandomHighProteinFoods(ctx context.Context, limit int64) ([]GetRandomHighProteinFoodsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getRandomHighProteinFoods, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetRandomHighProteinFoodsRow{}
+	for rows.Next() {
+		var i GetRandomHighProteinFoodsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Calories,
+			&i.ProteinG,
+			&i.CarbsG,
+			&i.FatG,
+			&i.Category,
+			&i.ImageUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMealPlanItemsWithFood = `-- name: ListMealPlanItemsWithFood :many
 SELECT
     mpi.id, mpi.meal_plan_id, mpi.food_id, mpi.day_number, mpi.meal_time, mpi.quantity_multiplier, mpi.order_no,
