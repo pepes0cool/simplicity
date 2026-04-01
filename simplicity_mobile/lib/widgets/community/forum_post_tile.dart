@@ -4,6 +4,7 @@ import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_text_styles.dart';
+import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
 class ForumPostTile extends StatelessWidget {
   final ForumPostItem post;
@@ -23,6 +24,10 @@ class ForumPostTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final author = _displayAuthor(post.authorName);
+    final timeText = _relativeTime(post.createdAt);
+    final hasImages = post.images.isNotEmpty;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -30,33 +35,123 @@ class ForumPostTile extends StatelessWidget {
         onTap: onTap,
         child: Ink(
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF1C1E22), Color(0xFF15171A)],
+            ),
             borderRadius: BorderRadius.circular(AppRadii.xl),
-            border: Border.all(color: AppColors.border.withValues(alpha: 0.65)),
+            border: Border.all(color: AppColors.border.withValues(alpha: 0.72)),
           ),
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.16),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: Text(
+                        _authorInitial(author),
+                        style: AppTextStyles.caption.copyWith(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            author,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.caption.copyWith(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (timeText.isNotEmpty)
+                            Text(
+                              timeText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.caption.copyWith(
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (hasImages)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.xs,
+                          vertical: AppSpacing.xxs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(AppRadii.pill),
+                          border: Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.55),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.photo_library_outlined,
+                              size: 12,
+                              color: AppColors.primary,
+                            ),
+                            const SizedBox(width: AppSpacing.xxs),
+                            Text(
+                              '${post.images.length}',
+                              style: AppTextStyles.caption.copyWith(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   post.title.isEmpty ? 'Untitled Post' : post.title,
-                  maxLines: 2,
+                  maxLines: hasImages ? 1 : 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.bodyStrong.copyWith(
                     fontWeight: FontWeight.w700,
-                    fontSize: 15,
+                    fontSize: 16,
                   ),
                 ),
+                if (hasImages) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  _PostImagePreview(url: post.images.first),
+                ],
                 if (post.content.trim().isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     post.content.trim(),
-                    maxLines: 3,
+                    maxLines: hasImages ? 1 : 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.body.copyWith(
-                      color: Colors.white.withValues(alpha: 0.78),
-                      height: 1.35,
+                      color: Colors.white.withValues(alpha: 0.76),
+                      height: 1.4,
                     ),
                   ),
                 ],
@@ -76,38 +171,79 @@ class ForumPostTile extends StatelessWidget {
                       selected: post.userReaction == CommunityReaction.dislike,
                       onTap: reactionBusy ? null : onDislikeTap,
                     ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        _metaLabel(
-                          authorName: post.authorName,
-                          createdAt: post.createdAt,
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.xs,
+                        vertical: AppSpacing.xxs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
+                        border: Border.all(
+                          color: AppColors.border.withValues(alpha: 0.7),
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.caption.copyWith(
-                          color: AppColors.textMuted,
-                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.mode_comment_outlined,
+                            color: AppColors.primary,
+                            size: 14,
+                          ),
+                          const SizedBox(width: AppSpacing.xxs),
+                          Text(
+                            '${post.commentCount}',
+                            style: AppTextStyles.caption.copyWith(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: AppSpacing.xs),
                     const Icon(
-                      Icons.mode_comment_outlined,
-                      color: AppColors.primary,
-                      size: 16,
-                    ),
-                    const SizedBox(width: AppSpacing.xxs),
-                    Text(
-                      '${post.commentCount}',
-                      style: AppTextStyles.caption.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      Icons.arrow_forward_ios_rounded,
+                      size: 14,
+                      color: Colors.white60,
                     ),
                   ],
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PostImagePreview extends StatelessWidget {
+  final String url;
+
+  const _PostImagePreview({required this.url});
+
+  @override
+  Widget build(BuildContext context) {
+    return AppNetworkImage(
+      imageUrl: url,
+      width: double.infinity,
+      height: 148,
+      borderRadius: BorderRadius.circular(AppRadii.lg),
+      fallback: Container(
+        height: 148,
+        decoration: BoxDecoration(
+          color: AppColors.panel,
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          border: Border.all(color: AppColors.border.withValues(alpha: 0.65)),
+        ),
+        child: const Center(
+          child: Icon(
+            Icons.image_not_supported_outlined,
+            color: Colors.white54,
+            size: 20,
           ),
         ),
       ),
@@ -164,13 +300,16 @@ class _ReactionButton extends StatelessWidget {
   }
 }
 
-String _metaLabel({String? authorName, DateTime? createdAt}) {
-  final author = (authorName ?? '').trim();
-  final timeText = _relativeTime(createdAt);
-  if (author.isEmpty && timeText.isEmpty) return 'Community';
-  if (author.isEmpty) return timeText;
-  if (timeText.isEmpty) return author;
-  return '$author • $timeText';
+String _displayAuthor(String? value) {
+  final author = (value ?? '').trim();
+  if (author.isNotEmpty) return author;
+  return 'Community user';
+}
+
+String _authorInitial(String author) {
+  final clean = author.trim();
+  if (clean.isEmpty) return 'C';
+  return clean.substring(0, 1).toUpperCase();
 }
 
 String _relativeTime(DateTime? dateTime) {

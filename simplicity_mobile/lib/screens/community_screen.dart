@@ -40,6 +40,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   bool _challengeLoading = false;
   String? _challengeError;
   List<ChallengeSummary> _challenges = const [];
+  bool _showChallenges = false;
   final Set<int> _joiningChallengeIds = <int>{};
   final Set<int> _checkinChallengeIds = <int>{};
   final Set<int> _progressChallengeIds = <int>{};
@@ -819,6 +820,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
           AppSpacing.md,
         ),
         children: [
+          _buildForumHeroCard(),
+          const SizedBox(height: AppSpacing.sm),
           _buildForumHeaderControls(),
           const SizedBox(height: AppSpacing.sm),
           _buildChallengesSection(),
@@ -827,6 +830,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
             _buildChallengeCard(_challengeForum!),
           ],
           const SizedBox(height: AppSpacing.md),
+          _buildForumPostSectionHeader(),
+          const SizedBox(height: AppSpacing.sm),
           if (_postsLoading && _posts.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 32),
@@ -912,73 +917,195 @@ class _CommunityScreenState extends State<CommunityScreen> {
     );
   }
 
+  Widget _buildForumHeroCard() {
+    final selected = _selectedForum;
+    final forumName = selected?.name.trim().isNotEmpty == true
+        ? selected!.name.trim()
+        : 'Community Forum';
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF301014), Color(0xFF17171B)],
+        ),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.2),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.forum_outlined,
+                  size: 18,
+                  color: AppColors.primary,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Text(
+                  forumName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.sectionTitle.copyWith(fontSize: 18),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xs,
+                  vertical: AppSpacing.xxs,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.surface.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                  border: Border.all(
+                    color: AppColors.border.withValues(alpha: 0.65),
+                  ),
+                ),
+                child: Text(
+                  '${selected?.postCount ?? 0} posts',
+                  style: AppTextStyles.caption.copyWith(
+                    color: Colors.white70,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            'Fast updates from members',
+            style: AppTextStyles.caption.copyWith(color: Colors.white60),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildForumHeaderControls() {
     final selected = _selectedForum;
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.68)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.panel,
+                    borderRadius: BorderRadius.circular(AppRadii.lg),
+                    border: Border.all(
+                      color: AppColors.border.withValues(alpha: 0.65),
+                    ),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<int>(
+                      value: selected?.id,
+                      isExpanded: true,
+                      dropdownColor: AppColors.surface,
+                      iconEnabledColor: Colors.white70,
+                      style: AppTextStyles.body.copyWith(color: Colors.white),
+                      items: _forums
+                          .map(
+                            (forum) => DropdownMenuItem<int>(
+                              value: forum.id,
+                              child: Text(
+                                forum.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.body.copyWith(
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(growable: false),
+                      onChanged: (forumId) {
+                        if (forumId == null) return;
+                        final forum = _forums.firstWhere(
+                          (item) => item.id == forumId,
+                          orElse: () => _forums.first,
+                        );
+                        _selectForum(forum);
+                      },
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              TextButton.icon(
+                onPressed: selected == null ? null : _openCreatePostSheet,
+                style: TextButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.lg),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: AppSpacing.s10,
+                  ),
+                ),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text(
+                  'New post',
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildForumPostSectionHeader() {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(AppRadii.lg),
-              border: Border.all(
-                color: AppColors.border.withValues(alpha: 0.65),
-              ),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<int>(
-                value: selected?.id,
-                isExpanded: true,
-                dropdownColor: AppColors.surface,
-                iconEnabledColor: Colors.white70,
-                style: AppTextStyles.body.copyWith(color: Colors.white),
-                items: _forums
-                    .map(
-                      (forum) => DropdownMenuItem<int>(
-                        value: forum.id,
-                        child: Text(
-                          forum.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.body.copyWith(
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    )
-                    .toList(growable: false),
-                onChanged: (forumId) {
-                  if (forumId == null) return;
-                  final forum = _forums.firstWhere(
-                    (item) => item.id == forumId,
-                    orElse: () => _forums.first,
-                  );
-                  _selectForum(forum);
-                },
-              ),
-            ),
-          ),
+        Text(
+          'Latest conversations',
+          style: AppTextStyles.sectionTitle.copyWith(fontSize: 15),
         ),
-        const SizedBox(width: AppSpacing.xs),
-        TextButton.icon(
-          onPressed: selected == null ? null : _openCreatePostSheet,
-          style: TextButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadii.lg),
-            ),
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm,
-              vertical: AppSpacing.s10,
-            ),
-          ),
-          icon: const Icon(Icons.add, size: 18),
-          label: const Text(
-            'New post',
-            style: TextStyle(fontFamily: 'Barlow', fontWeight: FontWeight.w700),
+        const Spacer(),
+        InkWell(
+          onTap: () {
+            final selected = _selectedForum;
+            if (selected == null) return;
+            _loadForumPosts(
+              forumId: selected.id,
+              reset: true,
+              showLoading: true,
+            );
+          },
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          child: const Padding(
+            padding: EdgeInsets.all(4),
+            child: Icon(Icons.refresh_rounded, size: 16, color: Colors.white70),
           ),
         ),
       ],
@@ -986,6 +1113,49 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Widget _buildChallengesSection() {
+    if (!_showChallenges) {
+      return InkWell(
+        onTap: () => setState(() => _showChallenges = true),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        child: Ink(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadii.xl),
+            border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.emoji_events_outlined,
+                color: AppColors.primary,
+                size: 18,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Text(
+                  'Challenges',
+                  style: AppTextStyles.sectionTitle.copyWith(fontSize: 16),
+                ),
+              ),
+              Text(
+                '${_challenges.length}',
+                style: AppTextStyles.caption.copyWith(
+                  color: Colors.white70,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xxs),
+              const Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: Colors.white70,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     if (_challengeLoading && _challenges.isEmpty) {
       return Container(
         padding: const EdgeInsets.all(AppSpacing.md),
@@ -1069,6 +1239,19 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 style: AppTextStyles.sectionTitle.copyWith(fontSize: 16),
               ),
               const Spacer(),
+              InkWell(
+                onTap: () => setState(() => _showChallenges = false),
+                borderRadius: BorderRadius.circular(AppRadii.lg),
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(
+                    Icons.keyboard_arrow_up_rounded,
+                    size: 18,
+                    color: Colors.white70,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xxs),
               if (_challengeLoading)
                 const SizedBox(
                   width: 14,
@@ -1131,14 +1314,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
           ),
           if ((challenge.description ?? '').trim().isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xxs),
-            Text(
-              challenge.description!.trim(),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.caption.copyWith(color: Colors.white60),
-            ),
           ],
-          const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: AppSpacing.xxs),
           Wrap(
             spacing: AppSpacing.xs,
             runSpacing: AppSpacing.xxs,

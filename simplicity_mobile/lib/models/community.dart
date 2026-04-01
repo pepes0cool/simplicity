@@ -550,6 +550,31 @@ String _stringFromAny(List<dynamic> values) {
 
 String? _stringOrNullFromAny(List<dynamic> values) {
   for (final value in values) {
+    if (value is Map) {
+      final map = value.map((k, v) => MapEntry(k.toString(), v));
+      final hasValidFlag = map.containsKey('valid') || map.containsKey('Valid');
+      final isValid = _boolFromAny([
+        map['valid'],
+        map['Valid'],
+      ], fallback: true);
+      if (hasValidFlag && !isValid) {
+        continue;
+      }
+      final nested = _stringOrNullFromAny([
+        map['String'],
+        map['string'],
+        map['value'],
+        map['Value'],
+        map['text'],
+        map['name'],
+        map['description'],
+        map['url'],
+      ]);
+      if (nested != null && nested.isNotEmpty) {
+        return nested;
+      }
+      continue;
+    }
     final text = value?.toString().trim();
     if (text != null && text.isNotEmpty) {
       return text;
@@ -586,9 +611,14 @@ CommunityReaction? _reactionFromAny(List<dynamic> values) {
     if (value == null) continue;
     if (value is CommunityReaction) return value;
     if (value is Map) {
-      final valid = _boolFromAny([value['valid']], fallback: true);
+      final valid = _boolFromAny([
+        value['valid'],
+        value['Valid'],
+      ], fallback: true);
       if (!valid) continue;
       final nested = _stringOrNullFromAny([
+        value['String'],
+        value['string'],
         value['reaction_type'],
         value['reaction'],
       ]);
