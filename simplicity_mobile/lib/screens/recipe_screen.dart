@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/recipe_item.dart';
 import 'package:simplicity_mobile/screens/recipe_detail_screen.dart';
@@ -15,7 +18,13 @@ class RecipeScreen extends StatefulWidget {
 
 class _RecipeScreenState extends State<RecipeScreen> {
   final TextEditingController _searchController = TextEditingController();
-  final List<String> _filters = ['All', 'Breakfast', 'Lunch', 'Dinner', 'Snack'];
+  final List<String> _filters = [
+    'All',
+    'Breakfast',
+    'Lunch',
+    'Dinner',
+    'Snack',
+  ];
   int _selectedFilter = 0;
   String _searchQuery = '';
   Timer? _searchDebounce;
@@ -52,22 +61,13 @@ class _RecipeScreenState extends State<RecipeScreen> {
         name: 'Fruit Mixed Salad',
         category: 'Snack',
         image: Assets.images.meal.fruitMixedSaladPng,
-        ingredients: const [
-          'Mixed berries',
-          'Kiwi slices',
-          'Greek yogurt',
-        ],
+        ingredients: const ['Mixed berries', 'Kiwi slices', 'Greek yogurt'],
       ),
       RecipeItem(
         name: 'Strawberry Detox Smoothie',
         category: 'Breakfast',
         image: Assets.images.meal.strawberryDetoxPng,
-        ingredients: const [
-          'Strawberries',
-          'Banana',
-          'Almond milk',
-          'Honey',
-        ],
+        ingredients: const ['Strawberries', 'Banana', 'Almond milk', 'Honey'],
       ),
       RecipeItem(
         name: 'Protein Oat Bowl',
@@ -117,7 +117,8 @@ class _RecipeScreenState extends State<RecipeScreen> {
   List<RecipeItem> get _filteredRecipes {
     final query = _searchQuery;
     return _recipes.where((recipe) {
-      final matchesFilter = _selectedFilter == 0 ||
+      final matchesFilter =
+          _selectedFilter == 0 ||
           recipe.category.toLowerCase() ==
               _filters[_selectedFilter].toLowerCase();
       final matchesSearch = recipe.name.toLowerCase().contains(query);
@@ -136,23 +137,24 @@ class _RecipeScreenState extends State<RecipeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF111315),
+      backgroundColor: AppColors.screenBackground,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildHeader(context),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             _buildSearchBar(),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             _buildFilterChips(),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             Expanded(
               child: ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                 physics: const BouncingScrollPhysics(),
                 itemCount: _filteredRecipes.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: AppSpacing.sm),
                 itemBuilder: (context, index) {
                   final recipe = _filteredRecipes[index];
                   return GestureDetector(
@@ -166,13 +168,11 @@ class _RecipeScreenState extends State<RecipeScreen> {
                 },
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xxs),
             Center(
               child: TextButton.icon(
                 onPressed: () {},
-                style: TextButton.styleFrom(
-                  foregroundColor: Colors.white,
-                ),
+                style: TextButton.styleFrom(foregroundColor: Colors.white),
                 icon: const Icon(Icons.expand_more, color: Colors.white),
                 label: const Text(
                   'Load more',
@@ -184,7 +184,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xxs),
           ],
         ),
       ),
@@ -193,7 +193,10 @@ class _RecipeScreenState extends State<RecipeScreen> {
 
   Widget _buildHeader(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -220,18 +223,18 @@ class _RecipeScreenState extends State<RecipeScreen> {
 
   Widget _buildSearchBar() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       child: Container(
         height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadii.lg),
           border: Border.all(color: const Color(0xFF51565B)),
         ),
         child: Row(
           children: [
             const Icon(Icons.search, color: Colors.white70),
-            const SizedBox(width: 8),
+            const SizedBox(width: AppSpacing.xs),
             Expanded(
               child: TextField(
                 controller: _searchController,
@@ -263,16 +266,16 @@ class _RecipeScreenState extends State<RecipeScreen> {
     return SizedBox(
       height: 40,
       child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
         scrollDirection: Axis.horizontal,
         itemCount: _filters.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
         itemBuilder: (context, index) {
           final selected = index == _selectedFilter;
           return GestureDetector(
             onTap: () => setState(() => _selectedFilter = index),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
               decoration: BoxDecoration(
                 color: selected ? const Color(0xFF4A4E57) : Colors.transparent,
                 border: Border.all(
@@ -280,7 +283,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
                       ? Colors.transparent
                       : const Color(0xFF4A4E57),
                 ),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppRadii.sm),
               ),
               child: Center(
                 child: Text(
@@ -309,22 +312,18 @@ class _RecipeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.r16),
       ),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(32),
-                child: recipe.image.image(
-                  width: 64,
-                  height: 64,
-                  fit: BoxFit.cover,
-                ),
-              ),
-          const SizedBox(width: 12),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadii.r32),
+            child: recipe.image.image(width: 64, height: 64, fit: BoxFit.cover),
+          ),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,7 +337,7 @@ class _RecipeCard extends StatelessWidget {
                     color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.xs),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -380,7 +379,7 @@ class _RecipeStat extends StatelessWidget {
     return Row(
       children: [
         icon.svg(width: 16, height: 16),
-        const SizedBox(width: 4),
+        const SizedBox(width: AppSpacing.xxs),
         Text(
           label,
           style: const TextStyle(

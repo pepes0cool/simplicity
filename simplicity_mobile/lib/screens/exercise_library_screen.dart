@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
 import 'package:simplicity_mobile/screens/workout_exercise_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
@@ -63,7 +66,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     final exercises = _filters.apply(_allExercises);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF111315),
+      backgroundColor: AppColors.screenBackground,
       body: SafeArea(
         child: Column(
           children: [
@@ -103,7 +106,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                       width: 32,
                       height: 32,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(AppRadii.md),
                         color: Colors.white.withValues(alpha: 0.06),
                       ),
                       child: const Icon(
@@ -126,13 +129,13 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   Widget _buildBody(List<ExerciseSummary> exercises) {
     if (_isLoading) {
       return const Center(
-        child: CircularProgressIndicator(color: Color(0xFFDD0426)),
+        child: CircularProgressIndicator(color: AppColors.primary),
       );
     }
     if (_errorMessage != null) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
           child: Text(
             _errorMessage!,
             textAlign: TextAlign.center,
@@ -162,7 +165,8 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
       itemCount: exercises.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 10),
+      separatorBuilder: (context, index) =>
+          const SizedBox(height: AppSpacing.s10),
       itemBuilder: (context, index) {
         final exercise = exercises[index];
         return ExerciseListTile(

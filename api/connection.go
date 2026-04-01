@@ -122,7 +122,7 @@ func nullStringPtr(ns sql.NullString) *string {
 // @Accept json
 // @Produce json
 // @Param type query string false "Connection Type Filter" Enums(FRIEND, TRAINER_CLIENT, NUTRITIONIST_CLIENT)
-// @Success 200 {array} connectedUserResponse
+// @Success 200 {object} ResponseAPI
 // @Failure 400 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /api/connections [get]
@@ -152,7 +152,13 @@ func (server *Server) GetConnections(ctx *gin.Context) {
 		}
 	}
 
-	ctx.JSON(http.StatusOK, result)
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Data: map[string]interface{}{
+			"items":       result,
+			"connections": result,
+		},
+	})
 }
 
 // GetPendingRequests godoc
@@ -161,7 +167,7 @@ func (server *Server) GetConnections(ctx *gin.Context) {
 // @Tags connection
 // @Accept json
 // @Produce json
-// @Success 200 {array} pendingRequestResponse
+// @Success 200 {object} ResponseAPI
 // @Failure 500 {object} map[string]string
 // @Router /api/connections/requests [get]
 func (server *Server) GetPendingRequests(ctx *gin.Context) {
@@ -182,7 +188,13 @@ func (server *Server) GetPendingRequests(ctx *gin.Context) {
 		result = append(result, mapPendingRequestResponse(row))
 	}
 
-	ctx.JSON(http.StatusOK, result)
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Data: map[string]interface{}{
+			"items":    result,
+			"requests": result,
+		},
+	})
 }
 
 // InitiateConnection godoc
@@ -192,7 +204,7 @@ func (server *Server) GetPendingRequests(ctx *gin.Context) {
 // @Accept json
 // @Produce json
 // @Param req body initiateConnectionReq true "Initiate Connection Request"
-// @Success 201 {object} connectionResponse
+// @Success 201 {object} ResponseAPI
 // @Failure 400 {object} map[string]string
 // @Failure 404 {object} map[string]string
 // @Failure 500 {object} map[string]string
@@ -289,7 +301,14 @@ func (server *Server) InitiateConnection(ctx *gin.Context) {
 		return
 	}
 
-	ctx.JSON(http.StatusCreated, mapConnectionResponse(connection))
+	mapped := mapConnectionResponse(connection)
+	ctx.JSON(http.StatusCreated, ResponseAPI{
+		Success: true,
+		Message: "Connection request sent successfully",
+		Data: map[string]interface{}{
+			"connection": mapped,
+		},
+	})
 }
 
 // AcceptConnection godoc
@@ -298,7 +317,7 @@ func (server *Server) InitiateConnection(ctx *gin.Context) {
 // @Tags connection
 // @Produce json
 // @Param user_id path int true "User ID"
-// @Success 200 {object} connectionResponse
+// @Success 200 {object} ResponseAPI
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string
 // @Failure 404 {object} map[string]string
@@ -314,7 +333,7 @@ func (server *Server) AcceptConnection(ctx *gin.Context) {
 // @Tags connection
 // @Produce json
 // @Param user_id path int true "User ID"
-// @Success 200 {object} connectionResponse
+// @Success 200 {object} ResponseAPI
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string
 // @Failure 404 {object} map[string]string
@@ -372,5 +391,11 @@ func (server *Server) updateConnectionStatus(ctx *gin.Context, status db.Connect
 		return
 	}
 
-	ctx.JSON(http.StatusOK, mapConnectionResponse(updated))
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Connection status updated successfully",
+		Data: map[string]interface{}{
+			"connection": mapConnectionResponse(updated),
+		},
+	})
 }

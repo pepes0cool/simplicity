@@ -1,6 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_text_styles.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/nutrition.dart';
@@ -279,8 +283,8 @@ class _MealScreenState extends State<MealScreen> {
         return Theme(
           data: theme.copyWith(
             colorScheme: const ColorScheme.dark(
-              primary: Color(0xFFDD0426),
-              surface: Color(0xFF1B1D1F),
+              primary: AppColors.primary,
+              surface: AppColors.surface,
             ),
             dialogTheme: const DialogThemeData(
               backgroundColor: Color(0xFF15181B),
@@ -312,14 +316,17 @@ class _MealScreenState extends State<MealScreen> {
     final activeMealPlanIds = _mealPlanIdsFromDiary(diary);
 
     return RefreshIndicator(
-      color: const Color(0xFFDD0426),
-      backgroundColor: const Color(0xFF1B1D1F),
+      color: AppColors.primary,
+      backgroundColor: AppColors.surface,
       onRefresh: () => _loadMealArea(showLoading: false),
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.md,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -327,20 +334,20 @@ class _MealScreenState extends State<MealScreen> {
               const _SummarySkeletonCard()
             else
               _buildSummaryCard(diary?.summary),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             _buildActionsRow(),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             _buildMealPlanSection(activeMealPlanIds),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             _buildScanEntry(),
             if (_errorMessage != null) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               _buildSectionErrorCard(
                 title: 'Diary unavailable',
                 message: _errorMessage!,
               ),
             ],
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.xl),
             const Text(
               'Today meals',
               style: TextStyle(
@@ -350,7 +357,7 @@ class _MealScreenState extends State<MealScreen> {
                 color: Colors.white,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             if (_loading && diary == null)
               ...List.generate(
                 3,
@@ -372,7 +379,7 @@ class _MealScreenState extends State<MealScreen> {
                   ),
                 );
               }),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
           ],
         ),
       ),
@@ -388,8 +395,8 @@ class _MealScreenState extends State<MealScreen> {
             child: Container(
               height: 48,
               decoration: BoxDecoration(
-                color: const Color(0xFFDD0426),
-                borderRadius: BorderRadius.circular(8),
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(AppRadii.sm),
               ),
               child: Center(
                 child: Text(
@@ -405,7 +412,7 @@ class _MealScreenState extends State<MealScreen> {
             ),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: GestureDetector(
             onTap: () {
@@ -417,7 +424,7 @@ class _MealScreenState extends State<MealScreen> {
               height: 48,
               decoration: BoxDecoration(
                 color: const Color(0xFF2A2D31),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppRadii.sm),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -430,7 +437,7 @@ class _MealScreenState extends State<MealScreen> {
                       BlendMode.srcIn,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.xs),
                   const Text(
                     'View recipe',
                     style: TextStyle(
@@ -470,9 +477,7 @@ class _MealScreenState extends State<MealScreen> {
             ),
             TextButton.icon(
               onPressed: _applyingMealPlan ? null : _openMealPlanBuilder,
-              style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFFDD0426),
-              ),
+              style: TextButton.styleFrom(foregroundColor: AppColors.primary),
               icon: const Icon(Icons.add, size: 18),
               label: const Text(
                 'Create',
@@ -485,13 +490,13 @@ class _MealScreenState extends State<MealScreen> {
           ],
         ),
         if (_mealPlanErrorMessage != null && mealPlans.isNotEmpty) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.sm),
           _buildSectionErrorCard(
             title: 'Meal plans limited',
             message: _mealPlanErrorMessage!,
           ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.sm),
         if (_loading && _mealPlans.isEmpty)
           ...List.generate(
             2,
@@ -522,7 +527,7 @@ class _MealScreenState extends State<MealScreen> {
             }),
           ),
         if (_mealPlanErrorMessage != null && mealPlans.isEmpty) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.sm),
           _buildSectionErrorCard(
             title: 'Meal plans unavailable',
             message: _mealPlanErrorMessage!,
@@ -535,10 +540,10 @@ class _MealScreenState extends State<MealScreen> {
   Widget _buildMealPlanEmptyState() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(14),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
       ),
       child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -552,7 +557,7 @@ class _MealScreenState extends State<MealScreen> {
               color: Colors.white,
             ),
           ),
-          SizedBox(height: 8),
+          SizedBox(height: AppSpacing.xs),
           Text(
             'When a meal plan is assigned to you or created for your account, it will appear here and can be scheduled into your diary.',
             style: TextStyle(
@@ -572,16 +577,16 @@ class _MealScreenState extends State<MealScreen> {
       onTap: _openPhotoAnalysis,
       child: Container(
         height: 52,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
         decoration: BoxDecoration(
           color: const Color(0xFF15181B),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadii.lg),
           border: Border.all(color: const Color(0xFF2A2D31)),
         ),
         child: const Row(
           children: [
-            Icon(Icons.camera_alt_outlined, color: Color(0xFFDD0426), size: 20),
-            SizedBox(width: 10),
+            Icon(Icons.camera_alt_outlined, color: AppColors.primary, size: 20),
+            SizedBox(width: AppSpacing.s10),
             Expanded(
               child: Text(
                 'Analyze a meal photo',
@@ -606,10 +611,10 @@ class _MealScreenState extends State<MealScreen> {
   }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: const Color(0xFF2A1619),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadii.r16),
         border: Border.all(color: const Color(0xFF63343B)),
       ),
       child: Column(
@@ -623,7 +628,7 @@ class _MealScreenState extends State<MealScreen> {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             message,
             style: const TextStyle(
@@ -641,10 +646,10 @@ class _MealScreenState extends State<MealScreen> {
   Widget _buildEmptyState() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(14),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
       ),
       child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -658,7 +663,7 @@ class _MealScreenState extends State<MealScreen> {
               color: Colors.white,
             ),
           ),
-          SizedBox(height: 8),
+          SizedBox(height: AppSpacing.xs),
           Text(
             'Apply a meal plan, scan a meal photo, or log food from the nutrition flow to populate today\'s diary.',
             style: TextStyle(
@@ -689,10 +694,10 @@ class _MealScreenState extends State<MealScreen> {
     final consumedFactor = caloriesConsumed / barBaseline;
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.r16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -706,23 +711,23 @@ class _MealScreenState extends State<MealScreen> {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           Row(
             children: [
               Assets.images.meal.caloriesRed.svg(width: 18, height: 18),
-              const SizedBox(width: 6),
+              const SizedBox(width: AppSpacing.s6),
               const Text(
                 'Calories',
                 style: TextStyle(
                   fontFamily: 'Barlow',
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFFDD0426),
+                  color: AppColors.primary,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.s10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -773,14 +778,14 @@ class _MealScreenState extends State<MealScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.sm),
           Stack(
             children: [
               Container(
                 height: 10,
                 decoration: BoxDecoration(
                   color: const Color(0xFF2D3034),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(AppRadii.xxl),
                 ),
               ),
               FractionallySizedBox(
@@ -789,7 +794,7 @@ class _MealScreenState extends State<MealScreen> {
                   height: 10,
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(AppRadii.xxl),
                   ),
                 ),
               ),
@@ -798,16 +803,16 @@ class _MealScreenState extends State<MealScreen> {
                 child: Container(
                   height: 10,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFDD0426),
-                    borderRadius: BorderRadius.circular(20),
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(AppRadii.xxl),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           const Divider(color: Color(0xFF2D3034)),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           const Text(
             'Macronutrients',
             style: TextStyle(
@@ -817,7 +822,7 @@ class _MealScreenState extends State<MealScreen> {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           Row(
             children: [
               Expanded(
@@ -828,14 +833,14 @@ class _MealScreenState extends State<MealScreen> {
                     consumed: summary?.carbsConsumed ?? 0,
                     planned: summary?.carbsPlanned ?? 0,
                   ),
-                  color: const Color(0xFF66D167),
+                  color: AppColors.success,
                   progress: _macroProgress(
                     consumed: summary?.carbsConsumed ?? 0,
                     planned: summary?.carbsPlanned ?? 0,
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: _MacroColumn(
                   icon: 'assets/images/meal/Protein.svg',
@@ -851,7 +856,7 @@ class _MealScreenState extends State<MealScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: _MacroColumn(
                   icon: 'assets/images/meal/Fat.svg',
@@ -910,7 +915,7 @@ class _MacroColumn extends StatelessWidget {
         Row(
           children: [
             _SvgIcon(asset: icon, size: 18),
-            const SizedBox(width: 6),
+            const SizedBox(width: AppSpacing.s6),
             Text(
               label,
               style: TextStyle(
@@ -922,7 +927,7 @@ class _MacroColumn extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.xs),
         Text(
           value,
           style: const TextStyle(
@@ -931,14 +936,14 @@ class _MacroColumn extends StatelessWidget {
             color: Colors.white,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.xs),
         Stack(
           children: [
             Container(
               height: 8,
               decoration: BoxDecoration(
                 color: Colors.white12,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadii.lg),
               ),
             ),
             FractionallySizedBox(
@@ -947,7 +952,7 @@ class _MacroColumn extends StatelessWidget {
                 height: 8,
                 decoration: BoxDecoration(
                   color: color,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppRadii.lg),
                 ),
               ),
             ),
@@ -982,10 +987,10 @@ class _MealPlanCard extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(14),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -997,16 +1002,8 @@ class _MealPlanCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      plan.title,
-                      style: const TextStyle(
-                        fontFamily: 'Barlow',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
+                    Text(plan.title, style: AppTextStyles.buttonLabel),
+                    const SizedBox(height: AppSpacing.s6),
                     Text(
                       calories != null
                           ? '${calories.round()} kcal plan'
@@ -1025,13 +1022,13 @@ class _MealPlanCard extends StatelessWidget {
                     ? 'Today'
                     : (plan.isPublic ? 'Public' : 'Private'),
                 color: isTodayPlan
-                    ? const Color(0xFFDD0426)
+                    ? AppColors.primary
                     : const Color(0xFF2D3034),
               ),
             ],
           ),
           if (subtitle != null && subtitle.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.s10),
             Text(
               subtitle,
               maxLines: 2,
@@ -1045,7 +1042,7 @@ class _MealPlanCard extends StatelessWidget {
             ),
           ],
           if (plan.dietTags.isNotEmpty) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -1055,7 +1052,7 @@ class _MealPlanCard extends StatelessWidget {
                   .toList(),
             ),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.s14),
           Row(
             children: [
               Expanded(
@@ -1065,11 +1062,11 @@ class _MealPlanCard extends StatelessWidget {
                   onTap: isLoadingDetail ? null : onView,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: _ActionButton(
                   label: isApplying ? 'Scheduling...' : 'Apply',
-                  backgroundColor: const Color(0xFFDD0426),
+                  backgroundColor: AppColors.primary,
                   onTap: isApplying ? null : onApply,
                 ),
               ),
@@ -1102,7 +1099,7 @@ class _ActionButton extends StatelessWidget {
           height: 42,
           decoration: BoxDecoration(
             color: backgroundColor,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(AppRadii.md),
           ),
           child: Center(
             child: Text(
@@ -1130,10 +1127,13 @@ class _PlanStatePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.s6,
+      ),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
       child: Text(
         label,
@@ -1156,10 +1156,13 @@ class _TagChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.s6,
+      ),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
       child: Text(
         label,
@@ -1193,10 +1196,10 @@ class _MealCategoryCard extends StatelessWidget {
     );
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(14),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1205,12 +1208,7 @@ class _MealCategoryCard extends StatelessWidget {
             children: [
               Text(
                 _mealTimeLabel(category.mealTime),
-                style: const TextStyle(
-                  fontFamily: 'Barlow',
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
+                style: AppTextStyles.buttonLabel,
               ),
               const Spacer(),
               Text(
@@ -1224,7 +1222,7 @@ class _MealCategoryCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.sm),
           Column(
             children: List.generate(category.items.length, (index) {
               final meal = category.items[index];
@@ -1267,7 +1265,7 @@ class _MealRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _MealImage(imageUrl: imageUrl),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1276,21 +1274,13 @@ class _MealRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: Text(
-                      meal.name,
-                      style: const TextStyle(
-                        fontFamily: 'Barlow',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
+                    child: Text(meal.name, style: AppTextStyles.buttonLabel),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.xs),
                   _StatusPill(status: meal.status),
                 ],
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppSpacing.xxs),
               Text(
                 '${meal.calories.round()} kcal • ${_formatPortion(meal.portionConsumed)}x portion',
                 style: const TextStyle(
@@ -1299,7 +1289,7 @@ class _MealRow extends StatelessWidget {
                   color: Colors.white70,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: AppSpacing.s6),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -1310,19 +1300,19 @@ class _MealRow extends StatelessWidget {
                 ],
               ),
               if (onConsume != null) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.s10),
                 GestureDetector(
                   onTap: isConsuming ? null : onConsume,
                   child: Opacity(
                     opacity: isConsuming ? 0.7 : 1,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
+                        horizontal: AppSpacing.s10,
+                        vertical: AppSpacing.xs,
                       ),
                       decoration: BoxDecoration(
                         color: const Color(0xFF173B22),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(AppRadii.md),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1344,7 +1334,7 @@ class _MealRow extends StatelessWidget {
                               size: 14,
                               color: Color(0xFF87E59D),
                             ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: AppSpacing.xs),
                           Text(
                             isConsuming ? 'Logging...' : 'Mark eaten',
                             style: const TextStyle(
@@ -1387,10 +1377,13 @@ class _NutritionTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: AppSpacing.xxs,
+      ),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadii.sm),
       ),
       child: Text(
         '$label $value',
@@ -1415,7 +1408,7 @@ class _MealImage extends StatelessWidget {
       imageUrl: imageUrl,
       width: 68,
       height: 68,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadii.lg),
       fallback: const _MealImageFallback(),
     );
   }
@@ -1431,7 +1424,7 @@ class _MealImageFallback extends StatelessWidget {
       height: 68,
       decoration: BoxDecoration(
         color: const Color(0xFF24272B),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
       ),
       child: const Icon(Icons.restaurant_menu, color: Colors.white70, size: 26),
     );
@@ -1447,10 +1440,13 @@ class _StatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final isLogged = status == 'LOGGED';
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: AppSpacing.s5,
+      ),
       decoration: BoxDecoration(
         color: isLogged ? const Color(0xFF173B22) : const Color(0xFF32353A),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
       child: Text(
         isLogged ? 'Logged' : 'Planned',
@@ -1480,20 +1476,22 @@ class _MealPlanDetailSheet extends StatelessWidget {
       child: Container(
         height: MediaQuery.of(context).size.height * 0.88,
         decoration: const BoxDecoration(
-          color: Color(0xFF111315),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          color: AppColors.screenBackground,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadii.xxxl),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             Center(
               child: Container(
                 width: 46,
                 height: 5,
                 decoration: BoxDecoration(
                   color: Colors.white24,
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
                 ),
               ),
             ),
@@ -1515,7 +1513,7 @@ class _MealPlanDetailSheet extends StatelessWidget {
                             color: Colors.white,
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: AppSpacing.s6),
                         Text(
                           plan.totalCalories != null
                               ? '${plan.totalCalories!.round()} kcal total'
@@ -1538,7 +1536,7 @@ class _MealPlanDetailSheet extends StatelessWidget {
             ),
             if (plan.description != null && plan.description!.trim().isNotEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                 child: Text(
                   plan.description!,
                   style: const TextStyle(
@@ -1550,9 +1548,9 @@ class _MealPlanDetailSheet extends StatelessWidget {
                 ),
               ),
             if (plan.dietTags.isNotEmpty) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.sm),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                 child: Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -1563,7 +1561,7 @@ class _MealPlanDetailSheet extends StatelessWidget {
                 ),
               ),
             ],
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -1585,7 +1583,7 @@ class _MealPlanDetailSheet extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: _ActionButton(
                 label: 'Apply to diary',
-                backgroundColor: const Color(0xFFDD0426),
+                backgroundColor: AppColors.primary,
                 onTap: onApply,
               ),
             ),
@@ -1628,10 +1626,10 @@ class _PlanEmptyDetailState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(14),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
       ),
       child: const Text(
         'This meal plan does not include any meal items yet.',
@@ -1663,10 +1661,10 @@ class _MealPlanDayCard extends StatelessWidget {
     );
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.r16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1675,12 +1673,7 @@ class _MealPlanDayCard extends StatelessWidget {
             children: [
               Text(
                 'Day ${dayBlock.dayNumber}',
-                style: const TextStyle(
-                  fontFamily: 'Barlow',
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
+                style: AppTextStyles.buttonLabel,
               ),
               const Spacer(),
               Text(
@@ -1693,7 +1686,7 @@ class _MealPlanDayCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.sm),
           ...List.generate(dayBlock.meals.length, (index) {
             final mealBlock = dayBlock.meals[index];
             return Padding(
@@ -1709,10 +1702,10 @@ class _MealPlanDayCard extends StatelessWidget {
                       fontFamily: 'Barlow',
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFFDD0426),
+                      color: AppColors.primary,
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: AppSpacing.s10),
                   ...List.generate(mealBlock.items.length, (mealIndex) {
                     final item = mealBlock.items[mealIndex];
                     return Padding(
@@ -1753,10 +1746,10 @@ class _MealPlanItemRow extends StatelessWidget {
           imageUrl: imageUrl,
           width: 58,
           height: 58,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadii.lg),
           fallback: const _MealImageFallback(),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1770,7 +1763,7 @@ class _MealPlanItemRow extends StatelessWidget {
                   color: Colors.white,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppSpacing.xxs),
               Text(
                 '${item.plannedCalories.round()} kcal • ${_formatMultiplier(item.quantityMultiplier)}x portion',
                 style: const TextStyle(
@@ -1779,7 +1772,7 @@ class _MealPlanItemRow extends StatelessWidget {
                   color: Colors.white70,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: AppSpacing.s6),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -1799,7 +1792,7 @@ class _MealPlanItemRow extends StatelessWidget {
                 ],
               ),
               if (portionDescriptions.isNotEmpty) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpacing.s6),
                 Text(
                   portionDescriptions.first,
                   style: const TextStyle(
@@ -1837,32 +1830,32 @@ class _SummarySkeletonCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.r16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: const [
           _SkeletonBar(width: 130, height: 14),
-          SizedBox(height: 18),
+          SizedBox(height: AppSpacing.s18),
           _SkeletonBar(width: 90, height: 14),
-          SizedBox(height: 16),
+          SizedBox(height: AppSpacing.md),
           _SkeletonBar(width: 180, height: 32),
-          SizedBox(height: 14),
+          SizedBox(height: AppSpacing.s14),
           _SkeletonBar(width: double.infinity, height: 10, radius: 20),
-          SizedBox(height: 18),
+          SizedBox(height: AppSpacing.s18),
           Divider(color: Color(0xFF2D3034)),
-          SizedBox(height: 18),
+          SizedBox(height: AppSpacing.s18),
           _SkeletonBar(width: 120, height: 14),
-          SizedBox(height: 16),
+          SizedBox(height: AppSpacing.md),
           Row(
             children: [
               Expanded(child: _SkeletonMetricColumn()),
-              SizedBox(width: 12),
+              SizedBox(width: AppSpacing.sm),
               Expanded(child: _SkeletonMetricColumn()),
-              SizedBox(width: 12),
+              SizedBox(width: AppSpacing.sm),
               Expanded(child: _SkeletonMetricColumn()),
             ],
           ),
@@ -1878,10 +1871,10 @@ class _MealPlanCardSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(14),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
       ),
       child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1889,21 +1882,21 @@ class _MealPlanCardSkeleton extends StatelessWidget {
           Row(
             children: [
               Expanded(child: _SkeletonBar(width: 180, height: 16)),
-              SizedBox(width: 12),
+              SizedBox(width: AppSpacing.sm),
               _SkeletonBar(width: 60, height: 26, radius: 999),
             ],
           ),
-          SizedBox(height: 10),
+          SizedBox(height: AppSpacing.s10),
           _SkeletonBar(width: 110, height: 12),
-          SizedBox(height: 10),
+          SizedBox(height: AppSpacing.s10),
           _SkeletonBar(width: double.infinity, height: 12),
-          SizedBox(height: 6),
+          SizedBox(height: AppSpacing.s6),
           _SkeletonBar(width: 220, height: 12),
-          SizedBox(height: 14),
+          SizedBox(height: AppSpacing.s14),
           Row(
             children: [
               Expanded(child: _SkeletonBar(width: double.infinity, height: 42)),
-              SizedBox(width: 12),
+              SizedBox(width: AppSpacing.sm),
               Expanded(child: _SkeletonBar(width: double.infinity, height: 42)),
             ],
           ),
@@ -1922,9 +1915,9 @@ class _SkeletonMetricColumn extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _SkeletonBar(width: 70, height: 12),
-        SizedBox(height: 8),
+        SizedBox(height: AppSpacing.xs),
         _SkeletonBar(width: 60, height: 12),
-        SizedBox(height: 8),
+        SizedBox(height: AppSpacing.xs),
         _SkeletonBar(width: double.infinity, height: 8, radius: 12),
       ],
     );
@@ -1965,10 +1958,10 @@ class _SkeletonMealCard extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(bottom: isLast ? 0 : 14),
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: const Color(0xFF1B1D1F),
-          borderRadius: BorderRadius.circular(14),
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppRadii.xl),
         ),
         child: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1980,26 +1973,26 @@ class _SkeletonMealCard extends StatelessWidget {
                 _SkeletonBar(width: 72, height: 14),
               ],
             ),
-            SizedBox(height: 14),
+            SizedBox(height: AppSpacing.s14),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _SkeletonBar(width: 68, height: 68, radius: 12),
-                SizedBox(width: 12),
+                SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _SkeletonBar(width: 170, height: 14),
-                      SizedBox(height: 8),
+                      SizedBox(height: AppSpacing.xs),
                       _SkeletonBar(width: 120, height: 12),
-                      SizedBox(height: 8),
+                      SizedBox(height: AppSpacing.xs),
                       Row(
                         children: [
                           _SkeletonBar(width: 44, height: 22),
-                          SizedBox(width: 6),
+                          SizedBox(width: AppSpacing.s6),
                           _SkeletonBar(width: 44, height: 22),
-                          SizedBox(width: 6),
+                          SizedBox(width: AppSpacing.s6),
                           _SkeletonBar(width: 44, height: 22),
                         ],
                       ),

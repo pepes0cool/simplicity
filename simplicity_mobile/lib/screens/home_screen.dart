@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:flutter/services.dart';
 import 'package:simplicity_mobile/widgets/home/home_greeting_card.dart';
 import 'package:simplicity_mobile/widgets/home/home_program_card.dart';
@@ -20,7 +22,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static const _bgGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [Color(0xFF8B0A1D), Color(0xFF2A090E), Color(0xFF121213)],
+    colors: [Color(0xFF8B0A1D), Color(0xFF2A090E), AppColors.scaffold],
     stops: [0.0, 0.38, 0.78],
   );
 
@@ -73,20 +75,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SizedBox(height: 6),
+                      SizedBox(height: AppSpacing.s6),
                       const HomeGreetingCard(),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: AppSpacing.s14),
                       const HomeAiSummaryCard(cardColor: _aiCardColor),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: AppSpacing.s14),
                       const HomeProgramCard(cardColor: homeCardColor),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpacing.sm),
                       const HomeWeeklyActivityCard(cardColor: homeCardColor),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpacing.sm),
                       HomeSummaryCard(
                         cardColor: homeCardColor,
                         onLogFoodTap: widget.onOpenMeals,
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpacing.sm),
                     ],
                   ),
                 ),

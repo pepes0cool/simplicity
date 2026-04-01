@@ -4,6 +4,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/signup_2_screen.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_gradients.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_text_styles.dart';
 import 'package:simplicity_mobile/widgets/signup_progress_bar.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/animated_input_field.dart';
@@ -25,23 +30,6 @@ class _Signup1ScreenState extends State<Signup1Screen> {
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
 
-  static const TextStyle _bigTitleStyle = TextStyle(
-    fontFamily: 'Barlow',
-    fontWeight: FontWeight.w900,
-    fontSize: 32,
-    height: 1.5,
-    letterSpacing: 0,
-    color: Colors.white,
-  );
-
-  static const TextStyle _smallTextStyle = TextStyle(
-    fontFamily: 'FS PF BeauSans Pro',
-    fontWeight: FontWeight.w400,
-    fontSize: 16,
-    height: 1.5,
-    letterSpacing: 0,
-    color: Color(0xFFA5A5A5),
-  );
   @override
   void initState() {
     super.initState();
@@ -70,12 +58,12 @@ class _Signup1ScreenState extends State<Signup1Screen> {
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(color: Color(0xFF121213)),
+        decoration: const BoxDecoration(color: AppColors.scaffold),
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
               return SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: constraints.maxHeight),
                   child: IntrinsicHeight(
@@ -84,19 +72,19 @@ class _Signup1ScreenState extends State<Signup1Screen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         _buildTopRow(context),
-                        const SizedBox(height: 32),
+                        const SizedBox(height: AppSpacing.xxl),
                         _buildHeaderSection(),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: AppSpacing.lg),
                         _buildNameFields(),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: AppSpacing.sm),
                         _buildEmailField(),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: AppSpacing.sm),
                         _buildPasswordField(),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: AppSpacing.sm),
                         _buildConfirmPasswordField(),
-                        const SizedBox(height: 28),
+                        const SizedBox(height: AppSpacing.s28),
                         _buildActionButtons(),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: AppSpacing.lg),
                       ],
                     ),
                   ),
@@ -119,7 +107,7 @@ class _Signup1ScreenState extends State<Signup1Screen> {
         const Spacer(),
         const SignupProgressBar(progress: 1 / 4),
         const Spacer(),
-        const SizedBox(width: 22),
+        const SizedBox(width: AppSpacing.s22),
       ],
     );
   }
@@ -128,11 +116,11 @@ class _Signup1ScreenState extends State<Signup1Screen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: const [
-        Text('ACCOUNT SETUP', style: _bigTitleStyle),
-        SizedBox(height: 10),
+        Text('ACCOUNT SETUP', style: AppTextStyles.authHeroTitle),
+        SizedBox(height: AppSpacing.s10),
         Text(
           'Enter your information to begin your personalized fitness journey today.',
-          style: _smallTextStyle,
+          style: AppTextStyles.authBody,
           textAlign: TextAlign.center,
         ),
       ],
@@ -164,7 +152,7 @@ class _Signup1ScreenState extends State<Signup1Screen> {
                 },
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: AnimatedInputField(
                 controller: _lastNameController,
@@ -243,7 +231,7 @@ class _Signup1ScreenState extends State<Signup1Screen> {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.xs),
             if (showCriteria) ...[
               _buildCriteriaRow(
                 'At least ${SignupCubit.minPasswordLength} characters',
@@ -310,13 +298,11 @@ class _Signup1ScreenState extends State<Signup1Screen> {
             child: Container(
               height: 52,
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFFF3366), Color(0xFFDD0426)],
-                ),
-                borderRadius: BorderRadius.circular(12),
+                gradient: AppGradients.primaryButton,
+                borderRadius: BorderRadius.circular(AppRadii.lg),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFFDD0426).withValues(alpha: 0.35),
+                    color: AppColors.primary.withValues(alpha: 0.35),
                     blurRadius: 12,
                     offset: const Offset(0, 6),
                   ),
@@ -332,15 +318,7 @@ class _Signup1ScreenState extends State<Signup1Screen> {
                           color: Colors.white,
                         ),
                       )
-                    : const Text(
-                        'Next',
-                        style: TextStyle(
-                          fontFamily: 'Barlow',
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
+                    : const Text('Next', style: AppTextStyles.buttonLabel),
               ),
             ),
           ),
@@ -351,15 +329,15 @@ class _Signup1ScreenState extends State<Signup1Screen> {
 
   Widget _buildCriteriaRow(String text, bool met) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.s2),
       child: Row(
         children: [
           Icon(
             met ? Icons.check_circle : Icons.radio_button_unchecked,
             size: 16,
-            color: met ? const Color(0xFF66D167) : Colors.white38,
+            color: met ? AppColors.success : Colors.white38,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: AppSpacing.s6),
           Text(
             text,
             style: TextStyle(

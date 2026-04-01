@@ -11,6 +11,11 @@ import 'package:simplicity_mobile/screens/signup_2_screen.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/services/google_auth_service.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_gradients.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_text_styles.dart';
 import 'package:simplicity_mobile/utils/error_popup.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
@@ -28,21 +33,6 @@ class _SigninScreenState extends State<SigninScreen> {
   final TextEditingController _passwordController = TextEditingController();
   bool _isPasswordVisible = false;
   bool _isGoogleLoading = false;
-
-  static const TextStyle _heroTitle = TextStyle(
-    fontFamily: 'Barlow',
-    fontSize: 32,
-    fontWeight: FontWeight.w900,
-    color: Colors.white,
-  );
-
-  static const TextStyle _bodyText = TextStyle(
-    fontFamily: 'Barlow',
-    fontSize: 16,
-    fontWeight: FontWeight.w400,
-    height: 1.5,
-    color: Color(0xFFA5A5A5),
-  );
 
   @override
   void initState() {
@@ -118,7 +108,7 @@ class _SigninScreenState extends State<SigninScreen> {
         listener: _handleState,
         child: Scaffold(
           body: Container(
-            color: const Color(0xFF121213),
+            color: AppColors.scaffold,
             child: SafeArea(
               child: Column(
                 children: [
@@ -135,19 +125,19 @@ class _SigninScreenState extends State<SigninScreen> {
                             child: Center(
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
+                                  horizontal: AppSpacing.md,
                                 ),
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     _buildHero(),
-                                    const SizedBox(height: 28),
+                                    const SizedBox(height: AppSpacing.s28),
                                     _buildForm(),
-                                    const SizedBox(height: 28),
+                                    const SizedBox(height: AppSpacing.s28),
                                     _buildDivider(),
-                                    const SizedBox(height: 16),
+                                    const SizedBox(height: AppSpacing.md),
                                     _buildSocialButtons(),
-                                    const SizedBox(height: 24),
+                                    const SizedBox(height: AppSpacing.xl),
                                     _buildSignUpPrompt(),
                                   ],
                                 ),
@@ -169,7 +159,12 @@ class _SigninScreenState extends State<SigninScreen> {
 
   Widget _buildHeader(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        20,
+        AppSpacing.md,
+        AppSpacing.sm,
+      ),
       child: Align(
         alignment: Alignment.centerLeft,
         child: GestureDetector(
@@ -182,13 +177,17 @@ class _SigninScreenState extends State<SigninScreen> {
 
   Widget _buildHero() {
     return Column(
-      children: const [
-        Text('WELCOME BACK', textAlign: TextAlign.center, style: _heroTitle),
-        SizedBox(height: 12),
+      children: [
+        const Text(
+          'WELCOME BACK',
+          textAlign: TextAlign.center,
+          style: AppTextStyles.authHeroTitle,
+        ),
+        const SizedBox(height: AppSpacing.sm),
         Text(
           'Log in to continue your progress, track your goals, and stay consistent on your journey to a stronger, healthier you.',
           textAlign: TextAlign.center,
-          style: _bodyText,
+          style: AppTextStyles.authBody,
         ),
       ],
     );
@@ -218,7 +217,7 @@ class _SigninScreenState extends State<SigninScreen> {
                 );
               },
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.lg),
             BlocBuilder<SigninCubit, SigninState>(
               buildWhen: (p, c) => p.passwordError != c.passwordError,
               builder: (context, state) {
@@ -248,7 +247,7 @@ class _SigninScreenState extends State<SigninScreen> {
                 );
               },
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.xl),
             _buildPrimaryAction(innerContext),
           ],
         );
@@ -284,12 +283,12 @@ class _SigninScreenState extends State<SigninScreen> {
                       minWidth: 140,
                       maxWidth: 180,
                     ),
-                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s28,
+                    ),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFFF3366), Color(0xFFDD0426)],
-                      ),
-                      borderRadius: BorderRadius.circular(12),
+                      gradient: AppGradients.primaryButton,
+                      borderRadius: BorderRadius.circular(AppRadii.lg),
                     ),
                     child: Center(
                       child: isLoading
@@ -303,19 +302,14 @@ class _SigninScreenState extends State<SigninScreen> {
                             )
                           : const Text(
                               'Sign in',
-                              style: TextStyle(
-                                fontFamily: 'Barlow',
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                              ),
+                              style: AppTextStyles.buttonLabelStrong,
                             ),
                     ),
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Align(
                 alignment: Alignment.centerLeft,
@@ -326,12 +320,7 @@ class _SigninScreenState extends State<SigninScreen> {
                     child: const Text(
                       'Forgot password?',
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'Barlow',
-                        fontSize: 14,
-                        color: Colors.white,
-                        decoration: TextDecoration.underline,
-                      ),
+                      style: AppTextStyles.link,
                     ),
                   ),
                 ),
@@ -345,13 +334,18 @@ class _SigninScreenState extends State<SigninScreen> {
 
   Widget _buildDivider() {
     return Row(
-      children: const [
-        Expanded(child: Divider(color: Color(0xFF454C53))),
+      children: [
+        const Expanded(child: Divider(color: AppColors.borderStrong)),
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: 12),
-          child: Text('Or with', style: TextStyle(color: Color(0xFFA5A5A5))),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+          child: Text(
+            'Or with',
+            style: AppTextStyles.caption.copyWith(
+              color: const Color(0xFFA5A5A5),
+            ),
+          ),
         ),
-        Expanded(child: Divider(color: Color(0xFF454C53))),
+        const Expanded(child: Divider(color: AppColors.borderStrong)),
       ],
     );
   }
@@ -374,7 +368,7 @@ class _SigninScreenState extends State<SigninScreen> {
                 isLoading: _isGoogleLoading,
               ),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: _SocialButton(
                 asset: const AssetGenImage('assets/images/apple.png'),
@@ -396,18 +390,18 @@ class _SigninScreenState extends State<SigninScreen> {
           context,
         ).pushReplacement(softFadeSlideRoute(const SignupScreen()));
       },
-      child: const Row(
+      child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
             "Don't have an account?",
-            style: TextStyle(color: Color(0xFFA5A5A5)),
+            style: AppTextStyles.body.copyWith(color: const Color(0xFFA5A5A5)),
           ),
-          SizedBox(width: 8),
-          Text(
+          const SizedBox(width: AppSpacing.xs),
+          const Text(
             'Sign up',
             style: TextStyle(
-              color: Color(0xFFDD0426),
+              color: AppColors.primary,
               decoration: TextDecoration.underline,
             ),
           ),
@@ -450,8 +444,8 @@ class _SocialButton extends StatelessWidget {
       child: Container(
         height: 48,
         decoration: BoxDecoration(
-          border: Border.all(color: const Color(0xFF454C53)),
-          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: AppColors.borderStrong),
+          borderRadius: BorderRadius.circular(AppRadii.xs),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -467,8 +461,8 @@ class _SocialButton extends StatelessWidget {
               )
             else ...[
               asset.image(width: 24, height: 24, fit: BoxFit.contain),
-              const SizedBox(width: 10),
-              Text(label, style: const TextStyle(color: Colors.white)),
+              const SizedBox(width: AppSpacing.s10),
+              Text(label, style: AppTextStyles.buttonLabel),
             ],
           ],
         ),

@@ -6,7 +6,11 @@ import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/notification_center_service.dart';
 import 'package:simplicity_mobile/screens/signin_screen.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
@@ -72,7 +76,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         statusBarBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: const Color(0xFF0E0F11),
+        backgroundColor: AppColors.inputBackground,
         body: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
@@ -80,9 +84,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Column(
               children: [
                 _buildHeader(),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppSpacing.lg),
                 _buildAvatar(context, avatarSize),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   _displayName(_profile),
                   style: const TextStyle(
@@ -143,7 +147,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildHeader() {
     return Row(
       children: [
-        const SizedBox(width: 40),
+        const SizedBox(width: AppSpacing.s40),
         const Expanded(
           child: Center(
             child: Text(
@@ -179,6 +183,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _handleLogout() async {
     if (_isLoggingOut) return;
     setState(() => _isLoggingOut = true);
+
+    try {
+      await NotificationCenterService.instance.deactivatePushTokenOnLogout();
+    } catch (_) {
+      // Logout still continues even if push token cleanup fails.
+    }
 
     try {
       await ApiService.logout();
@@ -264,9 +274,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF1B1D1F),
+      backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.r16)),
       ),
       builder: (context) {
         final maxHeight = MediaQuery.of(context).size.height * 0.85;
@@ -305,9 +315,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.xs),
                   _buildAvatar(context, avatarSize),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpacing.sm),
                   Text(
                     _displayName(_profile),
                     style: const TextStyle(
@@ -318,7 +328,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.s6),
                   if (_profile?.email.isNotEmpty == true)
                     Text(
                       _profile!.email,
@@ -329,7 +339,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       textAlign: TextAlign.center,
                     ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: AppSpacing.s10),
                   TextButton.icon(
                     onPressed: _isUploadingAvatar ? null : _onChangeAvatar,
                     icon: const Icon(Icons.edit, color: Colors.white, size: 18),
@@ -342,9 +352,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.s6),
                   _buildProfileInfoCard(),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpacing.sm),
                   SizedBox(
                     width: double.infinity,
                     child: TextButton(
@@ -352,7 +362,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ? null
                           : _showDeleteAccountDialog,
                       style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFFF56B6B),
+                        foregroundColor: AppColors.danger,
                       ),
                       child: _isDeletingAccount
                           ? const SizedBox(
@@ -360,7 +370,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               width: 18,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Color(0xFFF56B6B),
+                                color: AppColors.danger,
                               ),
                             )
                           : const Text(
@@ -452,9 +462,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context: context,
       builder: (dialogContext) {
         return Dialog(
-          backgroundColor: const Color(0xFF1B1D1F),
+          backgroundColor: AppColors.surface,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(AppRadii.xxl),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
@@ -470,7 +480,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.xs),
                 const Text(
                   'This circular crop is how your avatar will appear in the app.',
                   textAlign: TextAlign.center,
@@ -481,7 +491,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     color: Colors.white70,
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: AppSpacing.s18),
                 Stack(
                   alignment: Alignment.center,
                   children: [
@@ -508,7 +518,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.md),
                 Row(
                   children: [
                     Expanded(
@@ -524,15 +534,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: AppSpacing.s10),
                     Expanded(
                       child: ElevatedButton(
                         onPressed: () => Navigator.of(dialogContext).pop(true),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFF8133C),
+                          backgroundColor: AppColors.primaryAccent,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(AppRadii.lg),
                           ),
                         ),
                         child: const Text(
@@ -599,7 +609,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           builder: (context, setDialogState) {
             final canDelete = controller.text.trim().toUpperCase() == 'DELETE';
             return AlertDialog(
-              backgroundColor: const Color(0xFF1B1D1F),
+              backgroundColor: AppColors.surface,
               title: const Text(
                 'Delete account',
                 style: TextStyle(
@@ -619,7 +629,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       color: Colors.white70,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpacing.sm),
                   TextField(
                     controller: controller,
                     onChanged: (_) => setDialogState(() {}),
@@ -631,9 +641,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       hintText: 'Type DELETE',
                       hintStyle: const TextStyle(color: Colors.white38),
                       filled: true,
-                      fillColor: const Color(0xFF111315),
+                      fillColor: AppColors.screenBackground,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
                         borderSide: BorderSide.none,
                       ),
                     ),
@@ -659,7 +669,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     'Delete',
                     style: TextStyle(
                       fontFamily: ProfileScreen._fontFamily,
-                      color: Color(0xFFF56B6B),
+                      color: AppColors.danger,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -676,6 +686,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     setState(() => _isDeletingAccount = true);
     try {
+      await NotificationCenterService.instance.deactivatePushTokenOnLogout();
       await ApiService.deleteUser(profileId);
       AiPersonalizationService.clearCache();
       if (!mounted) return;
@@ -698,7 +709,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildProfileInfoCard() {
     if (_loading) {
       return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
+        padding: EdgeInsets.symmetric(vertical: AppSpacing.xs),
         child: SizedBox(
           height: 20,
           width: 20,
@@ -718,7 +729,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               color: Colors.white54,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpacing.s6),
           TextButton(
             onPressed: _loadProfile,
             child: const Text(
@@ -889,7 +900,7 @@ class _ProfileSection extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFF161718),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
         border: Border.all(color: Colors.white12),
       ),
       child: Column(
@@ -923,14 +934,17 @@ class _ProfileInfoCard extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         color: const Color(0xFF161718),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
         border: Border.all(color: Colors.white12),
       ),
       child: Column(
         children: [
           for (int i = 0; i < items.length; i++) ...[
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -943,7 +957,7 @@ class _ProfileInfoCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: AppSpacing.sm),
                   Flexible(
                     child: Text(
                       items[i].value,
@@ -988,11 +1002,14 @@ class _ProfileItem extends StatelessWidget {
     return InkWell(
       onTap: item.onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.s13,
+        ),
         child: Row(
           children: [
             Icon(item.icon, color: Colors.white70, size: 22),
-            const SizedBox(width: 14),
+            const SizedBox(width: AppSpacing.s14),
             Expanded(
               child: Text(
                 item.label,

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:flutter/services.dart';
 import 'package:simplicity_mobile/models/ai_plan.dart';
 import 'package:simplicity_mobile/screens/ai_analysis_screen.dart';
@@ -54,14 +57,14 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
           iconTheme: const IconThemeData(color: Colors.white),
         ),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.md),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildHeader(),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.md),
                 _buildNumberField(
                   label: 'Height (cm)',
                   controller: _heightController,
@@ -73,7 +76,7 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm),
                 _buildNumberField(
                   label: 'Weight (kg)',
                   controller: _weightController,
@@ -85,7 +88,7 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm),
                 _buildDropdown(
                   label: 'Goal',
                   value: _goal,
@@ -97,7 +100,7 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
                   ],
                   onChanged: (v) => setState(() => _goal = v ?? _goal),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm),
                 _buildDropdown(
                   label: 'Activity frequency (sessions/week)',
                   value: _sessionsPerWeek.value.toString(),
@@ -107,21 +110,22 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
                     if (parsed != null) _sessionsPerWeek.value = parsed;
                   },
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm),
                 _buildDropdown(
                   label: 'Training location',
                   value: _location,
                   items: const ['Gym', 'Home', 'Outdoor'],
                   onChanged: (v) => setState(() => _location = v ?? _location),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm),
                 _buildDropdown(
                   label: 'Experience level',
                   value: _experience,
                   items: const ['Beginner', 'Intermediate', 'Advanced'],
-                  onChanged: (v) => setState(() => _experience = v ?? _experience),
+                  onChanged: (v) =>
+                      setState(() => _experience = v ?? _experience),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm),
                 _buildDropdown(
                   label: 'Activity baseline',
                   value: _activity,
@@ -132,7 +136,7 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
                   ],
                   onChanged: (v) => setState(() => _activity = v ?? _activity),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppSpacing.lg),
                 ValueListenableBuilder<int>(
                   valueListenable: _sessionsPerWeek,
                   builder: (context, value, _) {
@@ -162,15 +166,15 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
                     );
                   },
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: AppSpacing.xl),
                 SizedBox(
                   width: double.infinity,
                   height: 52,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFDD0426),
+                      backgroundColor: AppColors.primary,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
                       ),
                     ),
                     onPressed: _submitting ? null : _submit,
@@ -214,7 +218,7 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
             color: Colors.white,
           ),
         ),
-        SizedBox(height: 6),
+        SizedBox(height: AppSpacing.s6),
         Text(
           'We will create an adaptive plan with AI that fits your schedule and recovery.',
           style: TextStyle(
@@ -243,7 +247,7 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
             color: Colors.white70,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpacing.s6),
         TextFormField(
           controller: controller,
           validator: validator,
@@ -253,11 +257,13 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
             filled: true,
             fillColor: const Color(0xFF1F2124),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadii.md),
               borderSide: BorderSide.none,
             ),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: AppSpacing.s14,
+            ),
           ),
         ),
       ],
@@ -281,29 +287,24 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
             color: Colors.white70,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpacing.s6),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
           decoration: BoxDecoration(
             color: const Color(0xFF1F2124),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(AppRadii.md),
           ),
           child: DropdownButton<String>(
             value: value,
             isExpanded: true,
             underline: const SizedBox.shrink(),
             dropdownColor: const Color(0xFF1F2124),
-            style: const TextStyle(
-              fontFamily: 'Barlow',
-              color: Colors.white,
-            ),
+            style: const TextStyle(fontFamily: 'Barlow', color: Colors.white),
             icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white70),
             items: items
                 .map(
-                  (item) => DropdownMenuItem<String>(
-                    value: item,
-                    child: Text(item),
-                  ),
+                  (item) =>
+                      DropdownMenuItem<String>(value: item, child: Text(item)),
                 )
                 .toList(),
             onChanged: onChanged,
@@ -330,10 +331,8 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
     await AiPersonalizationService.saveProfile(profile);
     if (!mounted) return;
     setState(() => _submitting = false);
-    Navigator.of(context).pushReplacement(
-      softFadeSlideRoute(
-        AiAnalysisScreen(profile: profile),
-      ),
-    );
+    Navigator.of(
+      context,
+    ).pushReplacement(softFadeSlideRoute(AiAnalysisScreen(profile: profile)));
   }
 }

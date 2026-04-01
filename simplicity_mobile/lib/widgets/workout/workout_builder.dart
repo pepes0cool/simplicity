@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 
 class WorkoutDraft {
   final String title;
@@ -97,14 +100,16 @@ class SelectedExerciseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.s14),
       decoration: BoxDecoration(
-        color: const Color(0xFF17191D),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+        color: AppColors.surfaceAlt,
+        borderRadius: BorderRadius.circular(AppRadii.r18),
+        border: Border.all(
+          color: AppColors.textPrimary.withValues(alpha: 0.06),
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.18),
+            color: AppColors.black.withValues(alpha: 0.18),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -120,7 +125,7 @@ class SelectedExerciseCard extends StatelessWidget {
                   name,
                   style: const TextStyle(
                     fontFamily: 'Barlow',
-                    color: Colors.white,
+                    color: AppColors.textPrimary,
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
                   ),
@@ -130,19 +135,19 @@ class SelectedExerciseCard extends StatelessWidget {
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.06),
+                  color: AppColors.textPrimary.withValues(alpha: 0.06),
                   shape: BoxShape.circle,
                 ),
                 child: IconButton(
                   onPressed: onRemove,
                   padding: EdgeInsets.zero,
                   iconSize: 18,
-                  icon: const Icon(Icons.close, color: Colors.white70),
+                  icon: const Icon(Icons.close, color: AppColors.textSecondary),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpacing.s6),
           Wrap(
             spacing: 10,
             runSpacing: 10,
@@ -184,11 +189,16 @@ class StepCounter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.xs,
+      ),
       decoration: BoxDecoration(
-        color: const Color(0xFF111317),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        color: AppColors.panel,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        border: Border.all(
+          color: AppColors.textPrimary.withValues(alpha: 0.08),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -197,14 +207,14 @@ class StepCounter extends StatelessWidget {
             label,
             style: const TextStyle(
               fontFamily: 'Barlow',
-              color: Colors.white70,
+              color: AppColors.textSecondary,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.xs),
           _CounterActionButton(icon: Icons.remove, onPressed: onDecrement),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.xs),
           SizedBox(
             width: 24,
             child: Text(
@@ -212,12 +222,12 @@ class StepCounter extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontFamily: 'Barlow',
-                color: Colors.white,
+                color: AppColors.textPrimary,
                 fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.xs),
           _CounterActionButton(icon: Icons.add, onPressed: onIncrement),
         ],
       ),
@@ -235,15 +245,15 @@ class _CounterActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onPressed,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadii.sm),
       child: Ink(
         width: 24,
         height: 24,
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(8),
+          color: AppColors.textPrimary.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(AppRadii.sm),
         ),
-        child: Icon(icon, size: 14, color: Colors.white70),
+        child: Icon(icon, size: 14, color: AppColors.textSecondary),
       ),
     );
   }
@@ -257,17 +267,22 @@ class ExerciseChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.s6,
+      ),
       decoration: BoxDecoration(
-        color: const Color(0xFF131416),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white12),
+        color: AppColors.chip,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(
+          color: AppColors.textPrimary.withValues(alpha: 0.12),
+        ),
       ),
       child: Text(
         label,
         style: const TextStyle(
           fontFamily: 'Barlow',
-          color: Colors.white,
+          color: AppColors.textPrimary,
           fontWeight: FontWeight.w700,
         ),
       ),

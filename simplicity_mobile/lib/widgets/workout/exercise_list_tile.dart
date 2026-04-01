@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_text_styles.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
 class ExerciseListTile extends StatelessWidget {
@@ -25,16 +28,16 @@ class ExerciseListTile extends StatelessWidget {
 
     return Material(
       color: const Color(0xFF1A1C20),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadii.xl),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
         child: Padding(
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.all(AppSpacing.s10),
           child: Row(
             children: [
               ClipRRect(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadii.md),
                 child: SizedBox(
                   width: 72,
                   height: 56,
@@ -49,7 +52,7 @@ class ExerciseListTile extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -58,14 +61,9 @@ class ExerciseListTile extends StatelessWidget {
                       exercise.name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'Barlow',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
+                      style: AppTextStyles.buttonLabel,
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: AppSpacing.xxs),
                     Text(
                       subtitle,
                       maxLines: 1,
@@ -76,7 +74,7 @@ class ExerciseListTile extends StatelessWidget {
                         color: Colors.white60,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: AppSpacing.s6),
                     Row(
                       children: [
                         const Icon(
@@ -84,7 +82,7 @@ class ExerciseListTile extends StatelessWidget {
                           size: 13,
                           color: Colors.white54,
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: AppSpacing.xxs),
                         Text(
                           durationLabel,
                           style: const TextStyle(
@@ -98,7 +96,7 @@ class ExerciseListTile extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: AppSpacing.s10),
               trailing,
             ],
           ),

@@ -7,6 +7,9 @@ import 'package:simplicity_mobile/models/workout.dart';
 import 'package:simplicity_mobile/screens/workout_exercise_detail_screen.dart';
 import 'package:simplicity_mobile/screens/workout_session_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
@@ -146,17 +149,17 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF111315),
+      backgroundColor: AppColors.screenBackground,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildHeader(context),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.lg),
             _buildControlRow(),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             Expanded(child: _buildBody()),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.xs),
           ],
         ),
       ),
@@ -172,11 +175,13 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                         ? null
                         : _startOrResumeSession,
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFDD0426),
+                      backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.md,
+                      ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(AppRadii.xl),
                       ),
                     ),
                     child: _isStartingSession
@@ -207,7 +212,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
   Widget _buildBody() {
     if (_isLoading) {
       return const Center(
-        child: CircularProgressIndicator(color: Color(0xFFDD0426)),
+        child: CircularProgressIndicator(color: AppColors.primary),
       );
     }
     if (_errorMessage != null) {
@@ -240,10 +245,11 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
       }
 
       return ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
         physics: const BouncingScrollPhysics(),
         itemCount: workoutExercises.length,
-        separatorBuilder: (context, index) => const SizedBox(height: 16),
+        separatorBuilder: (context, index) =>
+            const SizedBox(height: AppSpacing.md),
         itemBuilder: (context, index) {
           final exercise = workoutExercises[index];
           return _WorkoutCard(
@@ -277,10 +283,11 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       physics: const BouncingScrollPhysics(),
       itemCount: _exercises.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 16),
+      separatorBuilder: (context, index) =>
+          const SizedBox(height: AppSpacing.md),
       itemBuilder: (context, index) {
         final exercise = _exercises[index];
         return _WorkoutCard(
@@ -313,7 +320,10 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
 
   Widget _buildHeader(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.xs,
+      ),
       child: Row(
         children: [
           SizedBox(
@@ -331,7 +341,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.xs),
           Expanded(
             child: Text(
               _headerTitle,
@@ -346,12 +356,12 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.xs),
           Container(
             height: 36,
             width: 36,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadii.md),
               color: const Color(0xFF26282B),
             ),
             child: Center(
@@ -377,7 +387,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
 
   Widget _buildControlRow() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       child: Row(
         children: [
           Expanded(
@@ -385,14 +395,14 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
             child: Container(
               height: 48,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFF303437)),
+                borderRadius: BorderRadius.circular(AppRadii.lg),
+                border: Border.all(color: AppColors.border),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
               child: Row(
                 children: [
                   const Icon(Icons.search, color: Colors.white70),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: TextField(
                       controller: _searchController,
@@ -420,7 +430,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.sm),
           _buildSquareButton(
             Image.asset(
               'assets/images/workout/detail.png',
@@ -429,7 +439,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
               color: Colors.white,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.sm),
           _buildSquareButton(const Icon(Icons.tune, color: Colors.white70)),
         ],
       ),
@@ -441,8 +451,8 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
       height: 48,
       width: 48,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF303437)),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: AppColors.border),
       ),
       child: Center(child: child),
     );
@@ -519,8 +529,8 @@ class _WorkoutCard extends StatelessWidget {
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          color: const Color(0xFF1B1D1F),
+          borderRadius: BorderRadius.circular(AppRadii.r16),
+          color: AppColors.surface,
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -532,8 +542,8 @@ class _WorkoutCard extends StatelessWidget {
                   aspectRatio: 16 / 9,
                   child: ClipRRect(
                     borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(16),
-                      topRight: Radius.circular(16),
+                      topLeft: Radius.circular(AppRadii.r16),
+                      topRight: Radius.circular(AppRadii.r16),
                     ),
                     child: Stack(
                       fit: StackFit.expand,
@@ -576,7 +586,7 @@ class _WorkoutCard extends StatelessWidget {
                         child: Assets.images.workout.play.image(
                           width: 20,
                           height: 20,
-                          color: const Color(0xFF111315),
+                          color: AppColors.screenBackground,
                         ),
                       ),
                     ),
@@ -598,7 +608,7 @@ class _WorkoutCard extends StatelessWidget {
                       color: Colors.white,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.xs),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -643,7 +653,7 @@ class _InfoPill extends StatelessWidget {
             height: 16,
             colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: AppSpacing.xxs),
           Flexible(
             child: Text(
               label,

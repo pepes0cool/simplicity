@@ -1,0 +1,15 @@
+meta {
+  name: getChallengeProgress
+  type: http
+  seq: 56
+}
+
+get {
+  url: http://localhost:8080/api/challenges/1/progress
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

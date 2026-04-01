@@ -13,7 +13,7 @@ import (
 )
 
 var (
-	errAuthRequired               = errors.New("auth required")
+	errAuthRequired                = errors.New("auth required")
 	errAuthorizationPayloadInvalid = errors.New("authorization payload invalid")
 )
 

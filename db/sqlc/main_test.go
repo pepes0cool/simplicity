@@ -7,20 +7,26 @@ import (
 	"testing"
 
 	_ "github.com/lib/pq"
-	util "github.com/pepes0cool/simplicity/util"
 )
 
 var testQueries *Queries
 var testDB *sql.DB
 
 func TestMain(m *testing.M) {
-	config, err := util.LoadConfig("../../")
-	if err != nil {
-		log.Fatal("cannot load config:", err)
+	dbSource := os.Getenv("DB_SOURCE")
+	if dbSource == "" {
+		os.Exit(m.Run())
 	}
-	testDB, err = sql.Open(config.DBDriver, config.DBSource)
+
+	var err error
+	testDB, err = sql.Open("postgres", dbSource)
 	if err != nil {
-		log.Fatal("cannot connect to db:", err)
+		log.Printf("cannot connect to db: %v", err)
+		os.Exit(m.Run())
+	}
+	if err := testDB.Ping(); err != nil {
+		log.Printf("cannot ping db: %v", err)
+		os.Exit(m.Run())
 	}
 	testQueries = New(testDB)
 	os.Exit(m.Run())

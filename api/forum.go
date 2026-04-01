@@ -2,11 +2,13 @@ package api
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 type CreateForumRequest struct {
@@ -59,15 +61,32 @@ func (server *Server) ListForums(ctx *gin.Context) {
 		}
 		page = parsedPage
 	}
-	limit := int64(20)
-	offset := (page - 1) * limit
+	pageSize := int64(20)
+	if rawPageSize := ctx.Query("page_size"); rawPageSize != "" {
+		parsedPageSize, err := strconv.ParseInt(rawPageSize, 10, 64)
+		if err != nil || parsedPageSize <= 0 || parsedPageSize > 100 {
+			writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("page_size"))
+			return
+		}
+		pageSize = parsedPageSize
+	}
+	offset := (page - 1) * pageSize
 
-	forum, err := server.store.ListForum(ctx, db.ListForumParams{Limit: limit, Offset: offset})
+	forums, err := server.store.ListForum(ctx, db.ListForumParams{Limit: pageSize, Offset: offset})
 	if err != nil {
 		writeCatalogError(ctx, http.StatusInternalServerError, "FORUM_LIST_FAILED", "Unable to load forums right now.", withRetryable(true))
 		return
 	}
-	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Data: map[string]interface{}{"forum": forum}})
+	total, err := server.store.CountForums(ctx)
+	if err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "FORUM_LIST_FAILED", "Unable to load forums right now.", withRetryable(true))
+		return
+	}
+
+	data := buildPaginatedData(forums, page, pageSize, total)
+	data["forums"] = forums
+	data["forum"] = forums
+	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Data: data})
 }
 
 type UpdateForumRequest struct {
@@ -204,12 +223,51 @@ func (server *Server) CreatePost(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
 	}
+	req.Title = strings.TrimSpace(req.Title)
+	req.Content = strings.TrimSpace(req.Content)
+	req.Images = sanitizeImageURLs(req.Images)
+	if req.Title == "" {
+		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("title"))
+		return
+	}
+	if req.Content == "" {
+		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("content"))
+		return
+	}
 	_, err = server.store.GetUserById(ctx, payload.User.ID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_USER_NOT_FOUND", "Account was not found.")
 			return
 		}
+		writeCatalogError(ctx, http.StatusInternalServerError, "POST_CREATE_FAILED", "Unable to create the post right now.", withRetryable(true))
+		return
+	}
+
+	duplicatePost, duplicateErr := server.store.GetRecentDuplicatePost(ctx, db.GetRecentDuplicatePostParams{
+		ForumID:       int32(forumID),
+		UserID:        payload.User.ID,
+		Title:         req.Title,
+		Content:       req.Content,
+		WithinSeconds: 15,
+	})
+	if duplicateErr == nil {
+		duplicateImages, listErr := server.store.ListImagesByTarget(ctx, db.ListImagesByTargetParams{
+			TargetType: "POST",
+			TargetID:   duplicatePost.ID,
+		})
+		if listErr != nil {
+			writeCatalogError(ctx, http.StatusInternalServerError, "POST_CREATE_FAILED", "Unable to create the post right now.", withRetryable(true))
+			return
+		}
+		ctx.JSON(http.StatusOK, ResponseAPI{
+			Success: true,
+			Message: "post created successfully",
+			Data:    map[string]interface{}{"post": duplicatePost, "images": duplicateImages},
+		})
+		return
+	}
+	if !errors.Is(duplicateErr, sql.ErrNoRows) {
 		writeCatalogError(ctx, http.StatusInternalServerError, "POST_CREATE_FAILED", "Unable to create the post right now.", withRetryable(true))
 		return
 	}
@@ -232,6 +290,38 @@ func (server *Server) CreatePost(ctx *gin.Context) {
 type CreateCommentRequest struct {
 	Content string   `json:"content" binding:"required"`
 	Images  []string `json:"images"`
+}
+
+type upsertReactionRequest struct {
+	Reaction string `json:"reaction" binding:"required,oneof=LIKE DISLIKE"`
+}
+
+type communityPostListItem struct {
+	ID           int32    `json:"id"`
+	ForumID      int32    `json:"forum_id"`
+	UserID       int32    `json:"user_id"`
+	Title        string   `json:"title"`
+	Content      string   `json:"content"`
+	LikeCount    int32    `json:"like_count"`
+	DislikeCount int32    `json:"dislike_count"`
+	CommentCount int32    `json:"comment_count"`
+	CreatedAt    string   `json:"created_at,omitempty"`
+	UpdatedAt    string   `json:"updated_at,omitempty"`
+	UserReaction *string  `json:"user_reaction"`
+	Images       []string `json:"images"`
+}
+
+type communityCommentListItem struct {
+	ID           int32    `json:"id"`
+	PostID       int32    `json:"post_id"`
+	UserID       int32    `json:"user_id"`
+	Content      string   `json:"content"`
+	LikeCount    int32    `json:"like_count"`
+	DislikeCount int32    `json:"dislike_count"`
+	CreatedAt    string   `json:"created_at,omitempty"`
+	UpdatedAt    string   `json:"updated_at,omitempty"`
+	UserReaction *string  `json:"user_reaction"`
+	Images       []string `json:"images"`
 }
 
 // CreateComment creates a new Comment in a post
@@ -272,12 +362,45 @@ func (server *Server) CreateComment(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
 	}
+	req.Content = strings.TrimSpace(req.Content)
+	req.Images = sanitizeImageURLs(req.Images)
+	if req.Content == "" {
+		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("content"))
+		return
+	}
 	_, err = server.store.GetUserById(ctx, payload.User.ID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_USER_NOT_FOUND", "Account was not found.")
 			return
 		}
+		writeCatalogError(ctx, http.StatusInternalServerError, "COMMENT_CREATE_FAILED", "Unable to create the comment right now.", withRetryable(true))
+		return
+	}
+
+	duplicateComment, duplicateErr := server.store.GetRecentDuplicateComment(ctx, db.GetRecentDuplicateCommentParams{
+		PostID:        int32(postID),
+		UserID:        payload.User.ID,
+		Content:       req.Content,
+		WithinSeconds: 15,
+	})
+	if duplicateErr == nil {
+		duplicateImages, listErr := server.store.ListImagesByTarget(ctx, db.ListImagesByTargetParams{
+			TargetType: "COMMENT",
+			TargetID:   duplicateComment.ID,
+		})
+		if listErr != nil {
+			writeCatalogError(ctx, http.StatusInternalServerError, "COMMENT_CREATE_FAILED", "Unable to create the comment right now.", withRetryable(true))
+			return
+		}
+		ctx.JSON(http.StatusOK, ResponseAPI{
+			Success: true,
+			Message: "comment created successfully",
+			Data:    map[string]interface{}{"comment": duplicateComment, "images": duplicateImages},
+		})
+		return
+	}
+	if !errors.Is(duplicateErr, sql.ErrNoRows) {
 		writeCatalogError(ctx, http.StatusInternalServerError, "COMMENT_CREATE_FAILED", "Unable to create the comment right now.", withRetryable(true))
 		return
 	}
@@ -315,6 +438,11 @@ func (server *Server) GetPostByForum(ctx *gin.Context) {
 		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("forum_id"))
 		return
 	}
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		writeResolvedError(ctx, http.StatusUnauthorized, err)
+		return
+	}
 	page := int64(1)
 	if rawPage := ctx.Query("page"); rawPage != "" {
 		parsedPage, parseErr := strconv.ParseInt(rawPage, 10, 64)
@@ -323,6 +451,15 @@ func (server *Server) GetPostByForum(ctx *gin.Context) {
 			return
 		}
 		page = parsedPage
+	}
+	pageSize := int64(20)
+	if rawPageSize := ctx.Query("page_size"); rawPageSize != "" {
+		parsedPageSize, parseErr := strconv.ParseInt(rawPageSize, 10, 64)
+		if parseErr != nil || parsedPageSize <= 0 || parsedPageSize > 100 {
+			writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("page_size"))
+			return
+		}
+		pageSize = parsedPageSize
 	}
 	_, err = server.store.GetForumById(ctx, int32(forumID))
 	if err != nil {
@@ -333,11 +470,12 @@ func (server *Server) GetPostByForum(ctx *gin.Context) {
 		writeCatalogError(ctx, http.StatusInternalServerError, "FORUM_LIST_FAILED", "Unable to load forums right now.", withRetryable(true))
 		return
 	}
-	offset := (page - 1) * 20
+	offset := (page - 1) * pageSize
 
 	arg := db.ListPostInForumParams{
 		ForumID: int32(forumID),
-		Limit:   20,
+		UserID:  payload.User.ID,
+		Limit:   pageSize,
 		Offset:  offset,
 	}
 	posts, err := server.store.ListPostInForum(ctx, arg)
@@ -345,7 +483,33 @@ func (server *Server) GetPostByForum(ctx *gin.Context) {
 		writeCatalogError(ctx, http.StatusInternalServerError, "FORUM_LIST_FAILED", "Unable to load forums right now.", withRetryable(true))
 		return
 	}
-	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Data: map[string]interface{}{"posts": posts}})
+	total, err := server.store.CountPostsInForum(ctx, int32(forumID))
+	if err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "FORUM_LIST_FAILED", "Unable to load forums right now.", withRetryable(true))
+		return
+	}
+
+	postItems := make([]communityPostListItem, 0, len(posts))
+	for _, post := range posts {
+		postItems = append(postItems, communityPostListItem{
+			ID:           post.ID,
+			ForumID:      post.ForumID,
+			UserID:       post.UserID,
+			Title:        post.Title,
+			Content:      strings.TrimSpace(post.Content.String),
+			LikeCount:    post.LikeCount,
+			DislikeCount: post.DislikeCount,
+			CommentCount: post.CommentCount,
+			CreatedAt:    formatNullTime(post.CreatedAt),
+			UpdatedAt:    formatNullTime(post.UpdatedAt),
+			UserReaction: normalizeUserReaction(post.UserReaction.String),
+			Images:       parseImageURLs(post.Images.RawMessage),
+		})
+	}
+
+	data := buildPaginatedData(postItems, page, pageSize, total)
+	data["posts"] = postItems
+	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Data: data})
 }
 
 // GetCommentByPost Get comments in a post
@@ -367,10 +531,24 @@ func (server *Server) GetCommentByPost(ctx *gin.Context) {
 		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("post_id"))
 		return
 	}
-	page, err := strconv.ParseInt(ctx.DefaultQuery("page", "1"), 10, 64)
+	payload, err := server.GetPayload(ctx)
 	if err != nil {
+		writeResolvedError(ctx, http.StatusUnauthorized, err)
+		return
+	}
+	page, err := strconv.ParseInt(ctx.DefaultQuery("page", "1"), 10, 64)
+	if err != nil || page <= 0 {
 		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("page"))
 		return
+	}
+	pageSize := int64(20)
+	if rawPageSize := ctx.Query("page_size"); rawPageSize != "" {
+		parsedPageSize, parseErr := strconv.ParseInt(rawPageSize, 10, 64)
+		if parseErr != nil || parsedPageSize <= 0 || parsedPageSize > 100 {
+			writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("page_size"))
+			return
+		}
+		pageSize = parsedPageSize
 	}
 
 	_, err = server.store.GetPostById(ctx, int32(postId))
@@ -383,10 +561,11 @@ func (server *Server) GetCommentByPost(ctx *gin.Context) {
 		return
 	}
 
-	offset := (page - 1) * 20
+	offset := (page - 1) * pageSize
 	arg := db.ListCommentByPostParams{
 		PostID: int32(postId),
-		Limit:  20,
+		UserID: payload.User.ID,
+		Limit:  pageSize,
 		Offset: offset,
 	}
 	comments, err := server.store.ListCommentByPost(ctx, arg)
@@ -394,5 +573,413 @@ func (server *Server) GetCommentByPost(ctx *gin.Context) {
 		writeCatalogError(ctx, http.StatusInternalServerError, "COMMENT_CREATE_FAILED", "Unable to create the comment right now.", withRetryable(true))
 		return
 	}
-	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Data: map[string]interface{}{"comments": comments}})
+	total, err := server.store.CountCommentsByPost(ctx, int32(postId))
+	if err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "COMMENT_CREATE_FAILED", "Unable to create the comment right now.", withRetryable(true))
+		return
+	}
+
+	commentItems := make([]communityCommentListItem, 0, len(comments))
+	for _, comment := range comments {
+		commentItems = append(commentItems, communityCommentListItem{
+			ID:           comment.ID,
+			PostID:       comment.PostID,
+			UserID:       comment.UserID,
+			Content:      strings.TrimSpace(comment.Content),
+			LikeCount:    comment.LikeCount,
+			DislikeCount: comment.DislikeCount,
+			CreatedAt:    formatNullTime(comment.CreatedAt),
+			UpdatedAt:    formatNullTime(comment.UpdatedAt),
+			UserReaction: normalizeUserReaction(comment.UserReaction.String),
+			Images:       parseImageURLs(comment.Images.RawMessage),
+		})
+	}
+
+	data := buildPaginatedData(commentItems, page, pageSize, total)
+	data["comments"] = commentItems
+	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Data: data})
+}
+
+// ReactPost sets or updates current user reaction on a post.
+// @Summary React to a post
+// @Description Add or update the current user's reaction on a forum post
+// @Tags Forums
+// @Accept json
+// @Produce json
+// @Param post_id path int true "Post ID"
+// @Param request body upsertReactionRequest true "Reaction payload"
+// @Success 200 {object} ResponseAPI
+// @Failure 400 {object} documentModel.ErrorBadRequest
+// @Failure 404 {object} documentModel.ErrorNotFound
+// @Failure 500 {object} documentModel.ErrorServer
+// @Router /api/post/{post_id}/reaction [put]
+func (server *Server) ReactPost(ctx *gin.Context) {
+	postID, err := strconv.ParseInt(ctx.Param("post_id"), 10, 32)
+	if err != nil {
+		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("post_id"))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		writeResolvedError(ctx, http.StatusUnauthorized, err)
+		return
+	}
+
+	var req upsertReactionRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	_, err = server.store.GetPostById(ctx, int32(postID))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeCatalogError(ctx, http.StatusNotFound, "POST_NOT_FOUND", "Post was not found.")
+			return
+		}
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
+		return
+	}
+
+	_, err = server.store.UpsertPostReaction(ctx, db.UpsertPostReactionParams{
+		UserID:   payload.User.ID,
+		TargetID: int32(postID),
+		Reaction: db.ReactionType(req.Reaction),
+	})
+	if err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
+		return
+	}
+
+	summary, err := server.store.GetPostReactionSummary(ctx, db.GetPostReactionSummaryParams{
+		ID:     int32(postID),
+		UserID: payload.User.ID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeCatalogError(ctx, http.StatusNotFound, "POST_NOT_FOUND", "Post was not found.")
+			return
+		}
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Reaction updated successfully.",
+		Data: buildReactionData(
+			summary.TargetType,
+			summary.TargetID,
+			summary.UserReaction.String,
+			summary.LikeCount,
+			summary.DislikeCount,
+		),
+	})
+}
+
+// UnreactPost removes current user reaction from a post.
+// @Summary Remove reaction from a post
+// @Description Remove the current user's reaction on a forum post
+// @Tags Forums
+// @Accept json
+// @Produce json
+// @Param post_id path int true "Post ID"
+// @Success 200 {object} ResponseAPI
+// @Failure 400 {object} documentModel.ErrorBadRequest
+// @Failure 404 {object} documentModel.ErrorNotFound
+// @Failure 500 {object} documentModel.ErrorServer
+// @Router /api/post/{post_id}/reaction [delete]
+func (server *Server) UnreactPost(ctx *gin.Context) {
+	postID, err := strconv.ParseInt(ctx.Param("post_id"), 10, 32)
+	if err != nil {
+		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("post_id"))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		writeResolvedError(ctx, http.StatusUnauthorized, err)
+		return
+	}
+
+	_, err = server.store.GetPostById(ctx, int32(postID))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeCatalogError(ctx, http.StatusNotFound, "POST_NOT_FOUND", "Post was not found.")
+			return
+		}
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
+		return
+	}
+
+	err = server.store.DeletePostReaction(ctx, db.DeletePostReactionParams{
+		UserID:   payload.User.ID,
+		TargetID: int32(postID),
+	})
+	if err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
+		return
+	}
+
+	summary, err := server.store.GetPostReactionSummary(ctx, db.GetPostReactionSummaryParams{
+		ID:     int32(postID),
+		UserID: payload.User.ID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeCatalogError(ctx, http.StatusNotFound, "POST_NOT_FOUND", "Post was not found.")
+			return
+		}
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Reaction removed successfully.",
+		Data: buildReactionData(
+			summary.TargetType,
+			summary.TargetID,
+			summary.UserReaction.String,
+			summary.LikeCount,
+			summary.DislikeCount,
+		),
+	})
+}
+
+// ReactComment sets or updates current user reaction on a comment.
+// @Summary React to a comment
+// @Description Add or update the current user's reaction on a forum comment
+// @Tags Forums
+// @Accept json
+// @Produce json
+// @Param comment_id path int true "Comment ID"
+// @Param request body upsertReactionRequest true "Reaction payload"
+// @Success 200 {object} ResponseAPI
+// @Failure 400 {object} documentModel.ErrorBadRequest
+// @Failure 404 {object} documentModel.ErrorNotFound
+// @Failure 500 {object} documentModel.ErrorServer
+// @Router /api/comment/{comment_id}/reaction [put]
+func (server *Server) ReactComment(ctx *gin.Context) {
+	commentID, err := strconv.ParseInt(ctx.Param("comment_id"), 10, 32)
+	if err != nil {
+		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("comment_id"))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		writeResolvedError(ctx, http.StatusUnauthorized, err)
+		return
+	}
+
+	var req upsertReactionRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	_, err = server.store.GetCommentById(ctx, int32(commentID))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeCatalogError(ctx, http.StatusNotFound, "COMMENT_NOT_FOUND", "Comment was not found.")
+			return
+		}
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
+		return
+	}
+
+	_, err = server.store.UpsertCommentReaction(ctx, db.UpsertCommentReactionParams{
+		UserID:   payload.User.ID,
+		TargetID: int32(commentID),
+		Reaction: db.ReactionType(req.Reaction),
+	})
+	if err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
+		return
+	}
+
+	summary, err := server.store.GetCommentReactionSummary(ctx, db.GetCommentReactionSummaryParams{
+		ID:     int32(commentID),
+		UserID: payload.User.ID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeCatalogError(ctx, http.StatusNotFound, "COMMENT_NOT_FOUND", "Comment was not found.")
+			return
+		}
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Reaction updated successfully.",
+		Data: buildReactionData(
+			summary.TargetType,
+			summary.TargetID,
+			summary.UserReaction.String,
+			summary.LikeCount,
+			summary.DislikeCount,
+		),
+	})
+}
+
+// UnreactComment removes current user reaction from a comment.
+// @Summary Remove reaction from a comment
+// @Description Remove the current user's reaction on a forum comment
+// @Tags Forums
+// @Accept json
+// @Produce json
+// @Param comment_id path int true "Comment ID"
+// @Success 200 {object} ResponseAPI
+// @Failure 400 {object} documentModel.ErrorBadRequest
+// @Failure 404 {object} documentModel.ErrorNotFound
+// @Failure 500 {object} documentModel.ErrorServer
+// @Router /api/comment/{comment_id}/reaction [delete]
+func (server *Server) UnreactComment(ctx *gin.Context) {
+	commentID, err := strconv.ParseInt(ctx.Param("comment_id"), 10, 32)
+	if err != nil {
+		writeCatalogError(ctx, http.StatusBadRequest, "BAD_REQUEST", "The request is invalid.", withField("comment_id"))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		writeResolvedError(ctx, http.StatusUnauthorized, err)
+		return
+	}
+
+	_, err = server.store.GetCommentById(ctx, int32(commentID))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeCatalogError(ctx, http.StatusNotFound, "COMMENT_NOT_FOUND", "Comment was not found.")
+			return
+		}
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
+		return
+	}
+
+	err = server.store.DeleteCommentReaction(ctx, db.DeleteCommentReactionParams{
+		UserID:   payload.User.ID,
+		TargetID: int32(commentID),
+	})
+	if err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
+		return
+	}
+
+	summary, err := server.store.GetCommentReactionSummary(ctx, db.GetCommentReactionSummaryParams{
+		ID:     int32(commentID),
+		UserID: payload.User.ID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeCatalogError(ctx, http.StatusNotFound, "COMMENT_NOT_FOUND", "Comment was not found.")
+			return
+		}
+		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Reaction removed successfully.",
+		Data: buildReactionData(
+			summary.TargetType,
+			summary.TargetID,
+			summary.UserReaction.String,
+			summary.LikeCount,
+			summary.DislikeCount,
+		),
+	})
+}
+
+func buildReactionData(targetType string, targetID int32, userReaction string, likeCount, dislikeCount int32) map[string]interface{} {
+	reaction := normalizeUserReaction(userReaction)
+	var userReactionValue interface{}
+	if reaction != nil {
+		userReactionValue = *reaction
+	}
+
+	return map[string]interface{}{
+		"target_type":   targetType,
+		"target_id":     targetID,
+		"user_reaction": userReactionValue,
+		"like_count":    likeCount,
+		"dislike_count": dislikeCount,
+	}
+}
+
+func normalizeUserReaction(raw string) *string {
+	normalized := strings.ToUpper(strings.TrimSpace(raw))
+	switch normalized {
+	case "LIKE", "DISLIKE":
+		return &normalized
+	default:
+		return nil
+	}
+}
+
+func parseImageURLs(raw json.RawMessage) []string {
+	if len(raw) == 0 {
+		return []string{}
+	}
+
+	var stringItems []string
+	if err := json.Unmarshal(raw, &stringItems); err == nil {
+		images := make([]string, 0, len(stringItems))
+		for _, item := range stringItems {
+			if candidate := strings.TrimSpace(item); candidate != "" {
+				images = append(images, candidate)
+			}
+		}
+		return images
+	}
+
+	var objectItems []map[string]interface{}
+	if err := json.Unmarshal(raw, &objectItems); err != nil {
+		return []string{}
+	}
+
+	images := make([]string, 0, len(objectItems))
+	for _, item := range objectItems {
+		for _, key := range []string{"image_url", "url"} {
+			value, ok := item[key]
+			if !ok || value == nil {
+				continue
+			}
+			text, ok := value.(string)
+			if !ok {
+				continue
+			}
+			candidate := strings.TrimSpace(text)
+			if candidate != "" {
+				images = append(images, candidate)
+			}
+			break
+		}
+	}
+	return images
+}
+
+func sanitizeImageURLs(input []string) []string {
+	if len(input) == 0 {
+		return []string{}
+	}
+	seen := make(map[string]struct{}, len(input))
+	output := make([]string, 0, len(input))
+	for _, raw := range input {
+		candidate := strings.TrimSpace(raw)
+		if candidate == "" {
+			continue
+		}
+		if _, exists := seen[candidate]; exists {
+			continue
+		}
+		seen[candidate] = struct{}{}
+		output = append(output, candidate)
+	}
+	return output
 }

@@ -44,6 +44,10 @@ func (server *Server) GeneratePresignedURLForUpload(ctx *gin.Context) {
 		objectKey = fmt.Sprintf("user/%d/meal_plans/%d_%s", userId, timestamp, filename)
 	case "nutrition_log":
 		objectKey = fmt.Sprintf("user/%d/nutrition_logs/%d_%s", userId, timestamp, filename)
+	case "community_post":
+		objectKey = fmt.Sprintf("user/%d/community/posts/%d_%s", userId, timestamp, filename)
+	case "community_comment":
+		objectKey = fmt.Sprintf("user/%d/community/comments/%d_%s", userId, timestamp, filename)
 	default:
 		writeCatalogError(ctx, http.StatusBadRequest, "UPLOAD_TYPE_INVALID", "Upload type is invalid.", withField("upload_type"))
 		return

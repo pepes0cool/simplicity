@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
@@ -13,52 +14,14 @@ import 'package:simplicity_mobile/services/google_auth_service.dart';
 import 'package:simplicity_mobile/utils/error_popup.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_text_styles.dart';
 
-const _backgroundColor = Color(0xFF121213);
-const _primaryColor = Color(0xFFF8133C);
+const _backgroundColor = AppColors.scaffold;
+const _primaryColor = AppColors.primaryAccent;
 const _borderColor = Color(0xFF393939);
-const _mutedColor = Color(0xFFDEDEDE);
 const _contentMaxWidth = 358.0;
-
-const _headerTitleStyle = TextStyle(
-  fontFamily: 'Barlow',
-  fontWeight: FontWeight.w700,
-  fontSize: 16,
-  height: 1.0,
-  color: Colors.white,
-);
-
-const _heroTitleStyle = TextStyle(
-  fontFamily: 'Barlow',
-  fontWeight: FontWeight.w900,
-  fontSize: 32,
-  height: 1.5,
-  color: Colors.white,
-);
-
-const _descriptionStyle = TextStyle(
-  fontFamily: 'FS PF BeauSans Pro',
-  fontWeight: FontWeight.w400,
-  fontSize: 16,
-  height: 1.5,
-  color: Colors.white,
-);
-
-const _smallTextStyle = TextStyle(
-  fontFamily: 'FS PF BeauSans Pro',
-  fontWeight: FontWeight.w400,
-  fontSize: 14,
-  height: 1.5,
-  color: _mutedColor,
-);
-
-const _buttonTextStyle = TextStyle(
-  fontFamily: 'FS PF BeauSans Pro',
-  fontWeight: FontWeight.w400,
-  fontSize: 14,
-  height: 1.3,
-  color: Colors.white,
-);
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -150,7 +113,9 @@ class _SignupScreenState extends State<SignupScreen> {
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: constraints.maxHeight),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                    ),
                     child: Align(
                       alignment: Alignment.topCenter,
                       child: ConstrainedBox(
@@ -159,11 +124,11 @@ class _SignupScreenState extends State<SignupScreen> {
                         ),
                         child: Column(
                           children: [
-                            const SizedBox(height: 12),
+                            const SizedBox(height: AppSpacing.sm),
                             _buildHeader(context),
-                            const SizedBox(height: 142),
+                            const SizedBox(height: AppSpacing.s142),
                             _buildBody(context),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: AppSpacing.xl),
                           ],
                         ),
                       ),
@@ -196,9 +161,12 @@ class _SignupScreenState extends State<SignupScreen> {
           ),
           const Positioned.fill(
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 32),
+              padding: EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
               child: Center(
-                child: Text('CREATE AN ACCOUNT', style: _headerTitleStyle),
+                child: Text(
+                  'CREATE AN ACCOUNT',
+                  style: AppTextStyles.headerTitle,
+                ),
               ),
             ),
           ),
@@ -210,22 +178,24 @@ class _SignupScreenState extends State<SignupScreen> {
   Widget _buildBody(BuildContext context) {
     return Column(
       children: [
-        const Column(
+        Column(
           children: [
-            Text(
+            const Text(
               'START YOUR JOURNEY',
               textAlign: TextAlign.center,
-              style: _heroTitleStyle,
+              style: AppTextStyles.authHeroTitle,
             ),
-            SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             Text(
               'Create your account to unlock AI workouts, smart nutrition, and a community that keeps you motivated every day.',
               textAlign: TextAlign.center,
-              style: _descriptionStyle,
+              style: AppTextStyles.authBody.copyWith(
+                color: AppColors.textPrimary,
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: AppSpacing.xl),
         GestureDetector(
           onTap: () {
             Navigator.of(context).push(
@@ -242,16 +212,22 @@ class _SignupScreenState extends State<SignupScreen> {
             height: 52,
             decoration: BoxDecoration(
               color: _primaryColor,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadii.md),
             ),
-            child: const Center(
-              child: Text('Get started', style: _buttonTextStyle),
+            child: Center(
+              child: Text(
+                'Get started',
+                style: AppTextStyles.bodyMuted.copyWith(
+                  color: AppColors.textPrimary,
+                  height: 1.3,
+                ),
+              ),
             ),
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: AppSpacing.xl),
         const _DividerLabel(),
-        const SizedBox(height: 24),
+        const SizedBox(height: AppSpacing.xl),
         Row(
           children: [
             Expanded(
@@ -264,7 +240,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 isLoading: _isGoogleLoading,
               ),
             ),
-            SizedBox(width: 16),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: _SocialButton(
                 asset: AssetGenImage('assets/images/apple.png'),
@@ -275,36 +251,26 @@ class _SignupScreenState extends State<SignupScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: AppSpacing.xl),
         GestureDetector(
           onTap: () {
             Navigator.of(
               context,
             ).push(softFadeSlideRoute(const SigninScreen()));
           },
-          child: const Row(
+          child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
                 'Already a member?',
-                style: TextStyle(
-                  fontFamily: 'FS PF BeauSans Pro',
-                  fontWeight: FontWeight.w400,
-                  fontSize: 14,
-                  height: 1.5,
-                  color: Colors.white,
+                style: AppTextStyles.bodyMuted.copyWith(
+                  color: AppColors.textPrimary,
                 ),
               ),
-              SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.sm),
               Text(
                 'Sign in',
-                style: TextStyle(
-                  fontFamily: 'FS PF BeauSans Pro',
-                  fontWeight: FontWeight.w400,
-                  fontSize: 14,
-                  height: 1.5,
-                  color: _primaryColor,
-                ),
+                style: AppTextStyles.bodyMuted.copyWith(color: _primaryColor),
               ),
             ],
           ),
@@ -327,8 +293,8 @@ class _DividerLabel extends StatelessWidget {
           const Divider(color: _borderColor, height: 1),
           Container(
             color: _backgroundColor,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: const Text('Or with', style: _smallTextStyle),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+            child: const Text('Or with', style: AppTextStyles.bodyMuted),
           ),
         ],
       ),
@@ -361,7 +327,7 @@ class _SocialButton extends StatelessWidget {
         height: 48,
         decoration: BoxDecoration(
           border: Border.all(color: _borderColor),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadii.md),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -381,8 +347,8 @@ class _SocialButton extends StatelessWidget {
                 height: iconHeight,
                 fit: BoxFit.contain,
               ),
-              const SizedBox(width: 12),
-              Text(label, style: _smallTextStyle),
+              const SizedBox(width: AppSpacing.sm),
+              Text(label, style: AppTextStyles.bodyMuted),
             ],
           ],
         ),

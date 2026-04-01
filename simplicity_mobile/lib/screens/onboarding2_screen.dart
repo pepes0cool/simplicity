@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_gradients.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_text_styles.dart';
 import 'package:simplicity_mobile/screens/signup_screen.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 
@@ -12,19 +17,11 @@ class Onboarding2Screen extends StatelessWidget {
         width: double.infinity,
         height: double.infinity,
         decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFFB3001F),
-              Color(0xFF0A0A0A),
-            ],
-            stops: [0.0, 0.72],
-          ),
+          gradient: AppGradients.onboardingRedToBlack,
         ),
         child: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final double baseWidth = constraints.maxWidth;
@@ -33,7 +30,7 @@ class Onboarding2Screen extends StatelessWidget {
 
                 return Column(
                   children: [
-                    const SizedBox(height: 12),
+                    const SizedBox(height: AppSpacing.sm),
                     Expanded(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -43,50 +40,40 @@ class Onboarding2Screen extends StatelessWidget {
                             width: narrowWidth,
                             height: 110,
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: AppSpacing.s14),
                           _OnboardingImage(
                             assetPath: 'assets/images/2_onboarding_2.png',
                             width: wideWidth,
                             height: 130,
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: AppSpacing.s14),
                           _OnboardingImage(
                             assetPath: 'assets/images/3_onboarding_2.png',
                             width: narrowWidth,
                             height: 110,
                           ),
-                  const SizedBox(height: 26),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 12),
-                    child: Text(
-                      'WORKOUT THAT GET BETTER AS YOU DO',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: 'Barlow',
-                        fontSize: 32,
-                        fontWeight: FontWeight.w900,
-                        height: 1.5,
-                        letterSpacing: 0,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 24),
-                    child: Text(
-                      'Reach your goals at home or at the gym with over 175+ programs designed for results.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: 'FS PF BeauSans Pro',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w400,
-                        height: 1.5,
-                        letterSpacing: 0,
-                        color: Color(0xFFA5A5A5),
-                      ),
-                    ),
-                  ),
+                          const SizedBox(height: AppSpacing.s26),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                            ),
+                            child: Text(
+                              'WORKOUT THAT GET BETTER AS YOU DO',
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.authHeroTitle,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: AppSpacing.xl,
+                            ),
+                            child: Text(
+                              'Reach your goals at home or at the gym with over 175+ programs designed for results.',
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.authBody,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -103,16 +90,11 @@ class Onboarding2Screen extends StatelessWidget {
                         height: 52,
                         margin: const EdgeInsets.only(bottom: 24),
                         decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [
-                              Color(0xFFFF3366),
-                              Color(0xFFDD0426),
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(12),
+                          gradient: AppGradients.primaryButton,
+                          borderRadius: BorderRadius.circular(AppRadii.lg),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFFDD0426).withValues(alpha: 0.35),
+                              color: AppColors.primary.withValues(alpha: 0.35),
                               blurRadius: 12,
                               offset: const Offset(0, 6),
                             ),
@@ -121,12 +103,7 @@ class Onboarding2Screen extends StatelessWidget {
                         child: const Center(
                           child: Text(
                             'Get started',
-                            style: TextStyle(
-                              fontFamily: 'Barlow',
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
+                            style: AppTextStyles.buttonLabel,
                           ),
                         ),
                       ),
@@ -160,7 +137,7 @@ class _OnboardingImage extends StatelessWidget {
         width: width,
         height: height,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadii.md),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.35),
@@ -170,7 +147,7 @@ class _OnboardingImage extends StatelessWidget {
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadii.md),
           child: Image.asset(
             assetPath,
             fit: BoxFit.cover,

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/models/ai_plan.dart';
 
 class WorkoutCreateSection extends StatelessWidget {
@@ -20,22 +23,24 @@ class WorkoutCreateSection extends StatelessWidget {
       height: 44,
       child: ElevatedButton.icon(
         style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFFDD0426),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          backgroundColor: AppColors.primary,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadii.md),
+          ),
         ),
         onPressed: creating
             ? null
             : () {
                 showModalBottomSheet(
                   context: context,
-                  backgroundColor: const Color(0xFF1B1D1F),
+                  backgroundColor: AppColors.surface,
                   shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(AppRadii.r16),
+                    ),
                   ),
-                  builder: (context) => _CreateSheet(
-                    onAuto: onAuto,
-                    onManual: onManual,
-                  ),
+                  builder: (context) =>
+                      _CreateSheet(onAuto: onAuto, onManual: onManual),
                 );
               },
         icon: creating
@@ -74,7 +79,7 @@ class _CreateSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           const Padding(
-            padding: EdgeInsets.all(16),
+            padding: EdgeInsets.all(AppSpacing.md),
             child: Text(
               'Create workout',
               style: TextStyle(
@@ -107,7 +112,7 @@ class _CreateSheet extends StatelessWidget {
               onManual();
             },
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.sm),
         ],
       ),
     );
@@ -123,8 +128,8 @@ class WorkoutSearchBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(12),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.lg),
       ),
       child: TextField(
         onChanged: onChanged,
@@ -163,10 +168,7 @@ class WorkoutFilterChips extends StatelessWidget {
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(
               selected: isSelected,
-              label: Text(
-                tag,
-                style: const TextStyle(fontFamily: 'Barlow'),
-              ),
+              label: Text(tag, style: const TextStyle(fontFamily: 'Barlow')),
               onSelected: (_) => onSelected(tag),
             ),
           );
@@ -206,7 +208,7 @@ class WorkoutScheduleList extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpacing.s10),
         if (hasPlan)
           ...plan!.weeklyPlan.asMap().entries.map((entry) {
             final i = entry.key;
@@ -214,10 +216,10 @@ class WorkoutScheduleList extends StatelessWidget {
             final day = days[i % days.length];
             return Container(
               margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(AppSpacing.sm),
               decoration: BoxDecoration(
-                color: const Color(0xFF1B1D1F),
-                borderRadius: BorderRadius.circular(12),
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppRadii.lg),
                 border: Border.all(color: Colors.white12),
               ),
               child: Row(
@@ -227,7 +229,7 @@ class WorkoutScheduleList extends StatelessWidget {
                     height: 40,
                     decoration: BoxDecoration(
                       color: const Color(0xFF2B171B),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(AppRadii.md),
                     ),
                     child: Center(
                       child: Text(
@@ -240,7 +242,7 @@ class WorkoutScheduleList extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -253,7 +255,7 @@ class WorkoutScheduleList extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: AppSpacing.s2),
                         Text(
                           session.focus,
                           style: const TextStyle(
@@ -288,7 +290,7 @@ class WorkoutScheduleList extends StatelessWidget {
             );
           }),
         if (createdWorkouts.isNotEmpty) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           const Text(
             'My created workouts',
             style: TextStyle(
@@ -297,20 +299,20 @@ class WorkoutScheduleList extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           ...createdWorkouts.map(
             (title) => Container(
               margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(AppSpacing.sm),
               decoration: BoxDecoration(
-                color: const Color(0xFF1B1D1F),
-                borderRadius: BorderRadius.circular(12),
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppRadii.lg),
                 border: Border.all(color: Colors.white12),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.favorite, color: Color(0xFFDD0426)),
-                  const SizedBox(width: 10),
+                  const Icon(Icons.favorite, color: AppColors.primary),
+                  const SizedBox(width: AppSpacing.s10),
                   Expanded(
                     child: Text(
                       title,
@@ -330,10 +332,7 @@ class WorkoutScheduleList extends StatelessWidget {
         if (!hasPlan && createdWorkouts.isEmpty)
           const Text(
             'No sessions yet. Generate an AI plan or create a workout.',
-            style: TextStyle(
-              fontFamily: 'Barlow',
-              color: Colors.white54,
-            ),
+            style: TextStyle(fontFamily: 'Barlow', color: Colors.white54),
           ),
       ],
     );
@@ -364,7 +363,7 @@ class WorkoutRecommendedList extends StatelessWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpacing.s10),
         SizedBox(
           height: 120,
           child: ListView.separated(
@@ -373,7 +372,7 @@ class WorkoutRecommendedList extends StatelessWidget {
               final name = items[index];
               return _RecommendedChip(label: name, onTap: () => onTap(name));
             },
-            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.s10),
             itemCount: items.length,
           ),
         ),
@@ -405,7 +404,7 @@ class WorkoutGridHeader extends StatelessWidget {
             'View all',
             style: TextStyle(
               fontFamily: 'Barlow',
-              color: Color(0xFFDD0426),
+              color: AppColors.primary,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -430,7 +429,7 @@ class WorkoutSkeletonGrid extends StatelessWidget {
         childAspectRatio: 0.72,
       ),
       itemCount: 4,
-      itemBuilder: (_, __) => const _WorkoutSkeletonCard(),
+      itemBuilder: (_, _) => const _WorkoutSkeletonCard(),
     );
   }
 }
@@ -441,10 +440,8 @@ class _WorkoutSkeletonCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        color: Colors.white10,
-      ),
+      borderRadius: BorderRadius.circular(AppRadii.lg),
+      child: Container(color: Colors.white10),
     );
   }
 }
@@ -462,11 +459,11 @@ class _RecommendedChip extends StatelessWidget {
       child: Container(
         width: 160,
         decoration: BoxDecoration(
-          color: const Color(0xFF1B1D1F),
-          borderRadius: BorderRadius.circular(12),
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppRadii.lg),
           border: Border.all(color: Colors.white12),
         ),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(AppSpacing.sm),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -486,10 +483,7 @@ class _RecommendedChip extends StatelessWidget {
               children: const [
                 Text(
                   'AI picked',
-                  style: TextStyle(
-                    fontFamily: 'Barlow',
-                    color: Colors.white54,
-                  ),
+                  style: TextStyle(fontFamily: 'Barlow', color: Colors.white54),
                 ),
                 Icon(Icons.chevron_right, color: Colors.white54),
               ],

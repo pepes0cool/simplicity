@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
 
 class SignupProgressBar extends StatelessWidget {
   final double progress;
@@ -12,15 +13,16 @@ class SignupProgressBar extends StatelessWidget {
     required this.progress,
     this.height = 8,
     this.backgroundColor = const Color(0xFF2F3035),
-    this.fillColor = const Color(0xFFDD0426),
+    this.fillColor = AppColors.primary,
     this.steps = 3,
   });
 
   @override
   Widget build(BuildContext context) {
     final int totalSteps = steps.clamp(1, 10);
-    final int activeSteps =
-        (progress.clamp(0.0, 1.0) * totalSteps).ceil().clamp(0, totalSteps);
+    final int activeSteps = (progress.clamp(0.0, 1.0) * totalSteps)
+        .ceil()
+        .clamp(0, totalSteps);
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,

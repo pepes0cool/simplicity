@@ -1,5 +1,8 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/models/ai_plan.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 
@@ -34,26 +37,26 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildTargets(plan.targets),
-            const SizedBox(height: 14),
+            const SizedBox(height: AppSpacing.s14),
             _buildInsights(plan.insights, plan.bmi),
-            const SizedBox(height: 14),
+            const SizedBox(height: AppSpacing.s14),
             _buildChart(plan.chart),
-            const SizedBox(height: 14),
+            const SizedBox(height: AppSpacing.s14),
             _buildWeeklyPlan(plan.weeklyPlan),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.lg),
             SizedBox(
               width: double.infinity,
               height: 52,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFDD0426),
+                  backgroundColor: AppColors.primary,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadii.lg),
                   ),
                 ),
                 onPressed: _regenerating ? null : _regenerate,
@@ -86,10 +89,13 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
   Widget _buildTargets(AiTargets targets) {
     Widget chip(String label, String value) {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.s10,
+        ),
         decoration: BoxDecoration(
           color: const Color(0xFF171314),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadii.lg),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -101,7 +107,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
                 color: Colors.white70,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.s6),
             Text(
               value,
               style: const TextStyle(
@@ -119,11 +125,11 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
     return Row(
       children: [
         Expanded(child: chip('Calories', '${targets.calories} kcal')),
-        const SizedBox(width: 10),
+        const SizedBox(width: AppSpacing.s10),
         Expanded(child: chip('Protein', '${targets.protein} g')),
-        const SizedBox(width: 10),
+        const SizedBox(width: AppSpacing.s10),
         Expanded(child: chip('Carbs', '${targets.carbs} g')),
-        const SizedBox(width: 10),
+        const SizedBox(width: AppSpacing.s10),
         Expanded(child: chip('Fat', '${targets.fat} g')),
       ],
     );
@@ -131,10 +137,10 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
 
   Widget _buildInsights(List<String> insights, double bmi) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.s14),
       decoration: BoxDecoration(
         color: const Color(0xFF171314),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -147,10 +153,10 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           ...insights.map(
             (text) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.s6),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -168,7 +174,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             'BMI adjusted: ${bmi.toStringAsFixed(1)}',
             style: const TextStyle(
@@ -186,18 +192,16 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
     final spots = chart
         .asMap()
         .entries
-        .map(
-          (e) => FlSpot(e.key.toDouble(), e.value.value),
-        )
+        .map((e) => FlSpot(e.key.toDouble(), e.value.value))
         .toList();
     final minY = spots.map((s) => s.y).reduce((a, b) => a < b ? a : b) - 80;
     final maxY = spots.map((s) => s.y).reduce((a, b) => a > b ? a : b) + 80;
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.s14),
       decoration: BoxDecoration(
         color: const Color(0xFF171314),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -210,7 +214,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           SizedBox(
             height: 160,
             child: LineChart(
@@ -225,13 +229,13 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
                 lineBarsData: [
                   LineChartBarData(
                     spots: spots,
-                    color: const Color(0xFFDD0426),
+                    color: AppColors.primary,
                     isCurved: true,
                     barWidth: 3,
                     dotData: FlDotData(show: false),
                     belowBarData: BarAreaData(
                       show: true,
-                      color: const Color(0xFFDD0426).withOpacity(0.15),
+                      color: AppColors.primary.withValues(alpha: 0.15),
                     ),
                   ),
                 ],
@@ -251,19 +255,22 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
       final day = days[i % days.length];
       return Container(
         margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(AppSpacing.s14),
         decoration: BoxDecoration(
           color: const Color(0xFF1F1B1C),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadii.lg),
           border: Border.all(color: Colors.white12),
         ),
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.s10,
+                vertical: AppSpacing.xs,
+              ),
               decoration: BoxDecoration(
                 color: const Color(0xFF2B171B),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadii.md),
               ),
               child: Column(
                 children: [
@@ -275,7 +282,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
                       color: Colors.white70,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpacing.xxs),
                   Text(
                     session.duration.replaceAll(' mins', 'm'),
                     style: const TextStyle(
@@ -287,7 +294,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
                 ],
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -300,7 +307,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: AppSpacing.s2),
                   Text(
                     session.focus,
                     style: const TextStyle(
@@ -321,7 +328,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
                     color: Colors.white70,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpacing.xxs),
                 const Icon(Icons.chevron_right, color: Colors.white54),
               ],
             ),
@@ -331,10 +338,10 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
     }).toList();
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.s14),
       decoration: BoxDecoration(
         color: const Color(0xFF171314),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -347,7 +354,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.s10),
           ...tiles,
         ],
       ),
@@ -362,9 +369,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
       _regenerating = false;
     });
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => AiPlanScreen(plan: newPlan),
-      ),
+      MaterialPageRoute(builder: (_) => AiPlanScreen(plan: newPlan)),
     );
   }
 }

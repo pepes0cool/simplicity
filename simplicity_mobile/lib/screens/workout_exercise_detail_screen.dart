@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
@@ -54,7 +57,7 @@ class _WorkoutExerciseDetailScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF111315),
+      backgroundColor: AppColors.screenBackground,
       body: SafeArea(
         child: FutureBuilder<ExerciseDetail>(
           future: _detailFuture,
@@ -85,7 +88,7 @@ class _WorkoutExerciseDetailScreenState
         _buildHeader(widget.exercise.name),
         const Expanded(
           child: Center(
-            child: CircularProgressIndicator(color: Color(0xFFDD0426)),
+            child: CircularProgressIndicator(color: AppColors.primary),
           ),
         ),
       ],
@@ -121,14 +124,17 @@ class _WorkoutExerciseDetailScreenState
         _buildHeader(detail.name),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.xxs,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildHeroImage(primaryImage),
-                const SizedBox(height: 24),
+                const SizedBox(height: AppSpacing.xl),
                 _buildSectionTitle('EXERCISE OVERVIEW'),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm),
                 Row(
                   children: [
                     _MetricCard(
@@ -136,13 +142,13 @@ class _WorkoutExerciseDetailScreenState
                       unit: '',
                       label: 'Level',
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: AppSpacing.sm),
                     _MetricCard(
                       value: detail.category ?? 'N/A',
                       unit: '',
                       label: 'Category',
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: AppSpacing.sm),
                     _MetricCard(
                       value: detail.equipment ?? 'N/A',
                       unit: '',
@@ -150,11 +156,11 @@ class _WorkoutExerciseDetailScreenState
                     ),
                   ],
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: AppSpacing.xl),
                 _buildSectionTitle('MORE IMAGES'),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm),
                 _buildHeroImage(secondaryImage),
-                const SizedBox(height: 24),
+                const SizedBox(height: AppSpacing.xl),
               ],
             ),
           ),
@@ -165,7 +171,10 @@ class _WorkoutExerciseDetailScreenState
 
   Widget _buildHeader(String title) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -196,7 +205,7 @@ class _WorkoutExerciseDetailScreenState
     return GestureDetector(
       onTap: _toggleControls,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadii.r16),
         child: Stack(
           children: [
             AspectRatio(
@@ -225,10 +234,10 @@ class _WorkoutExerciseDetailScreenState
                         ),
                         child: const Icon(
                           Icons.skip_previous,
-                          color: Color(0xFF111315),
+                          color: AppColors.screenBackground,
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: AppSpacing.sm),
                       Container(
                         width: 50,
                         height: 50,
@@ -240,11 +249,11 @@ class _WorkoutExerciseDetailScreenState
                           child: Assets.images.workout.play.image(
                             width: 20,
                             height: 20,
-                            color: const Color(0xFF111315),
+                            color: AppColors.screenBackground,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: AppSpacing.sm),
                       Container(
                         width: 40,
                         height: 40,
@@ -254,7 +263,7 @@ class _WorkoutExerciseDetailScreenState
                         ),
                         child: const Icon(
                           Icons.skip_next,
-                          color: Color(0xFF111315),
+                          color: AppColors.screenBackground,
                         ),
                       ),
                     ],
@@ -305,15 +314,15 @@ class _MetricCard extends StatelessWidget {
     final hasUnit = unit.isNotEmpty;
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
         decoration: BoxDecoration(
-          color: const Color(0xFF1B1D1F),
-          borderRadius: BorderRadius.circular(16),
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppRadii.r16),
         ),
         child: Column(
           children: [
-            const CircleAvatar(radius: 18, backgroundColor: Color(0xFF303437)),
-            const SizedBox(height: 12),
+            const CircleAvatar(radius: 18, backgroundColor: AppColors.border),
+            const SizedBox(height: AppSpacing.sm),
             RichText(
               text: TextSpan(
                 text: value,
@@ -337,7 +346,7 @@ class _MetricCard extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xxs),
             Text(
               label,
               textAlign: TextAlign.center,

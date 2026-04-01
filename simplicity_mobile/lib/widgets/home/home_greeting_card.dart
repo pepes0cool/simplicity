@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
@@ -55,10 +57,10 @@ class _HomeGreetingCardState extends State<HomeGreetingCard> {
       _profile?.profilePictureUrl,
     );
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: homeCardColor,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(AppRadii.r15),
       ),
       child: Row(
         children: [
@@ -75,7 +77,7 @@ class _HomeGreetingCardState extends State<HomeGreetingCard> {
               ),
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: AppSpacing.s14),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -83,7 +85,7 @@ class _HomeGreetingCardState extends State<HomeGreetingCard> {
                 name == null ? 'Hello!' : 'Hello $name!',
                 style: homeTextStyle(size: 16, color: homeSoftTextColor),
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: AppSpacing.s5),
               Text(
                 'Ready to workout?',
                 style: homeTextStyle(size: 18, weight: FontWeight.w600),

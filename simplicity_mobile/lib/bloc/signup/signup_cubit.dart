@@ -307,20 +307,16 @@ class SignupCubit extends Cubit<SignupState> {
     final criteria = _evaluatePassword(trimmedPassword);
 
     final firstNameError = trimmedFirst.isEmpty
-        ? 'First name is required'
-        : (_nameRegex.hasMatch(trimmedFirst)
-              ? null
-              : 'Use letters only, no spaces or symbols.');
+        ? 'First name is required.'
+        : (_nameRegex.hasMatch(trimmedFirst) ? null : 'Use letters only.');
     final lastNameError = trimmedLast.isEmpty
-        ? 'Last name is required'
-        : (_nameRegex.hasMatch(trimmedLast)
-              ? null
-              : 'Use letters only, no spaces or symbols.');
+        ? 'Last name is required.'
+        : (_nameRegex.hasMatch(trimmedLast) ? null : 'Use letters only.');
     final emailError = trimmedEmail.contains(' ')
         ? 'Email cannot contain spaces.'
         : (_emailRegex.hasMatch(trimmedEmail)
               ? null
-              : 'Please enter a valid email.');
+              : 'Enter a valid email address.');
     final passwordError = trimmedPassword.contains(' ')
         ? 'Password cannot contain spaces.'
         : (_passwordError(criteria));
@@ -409,6 +405,7 @@ class SignupCubit extends Cubit<SignupState> {
       emit(
         state.copyWith(
           emailCheckStatus: SignupEmailCheckStatus.failure,
+          emailError: error.field == 'email' ? error.message : null,
           message: friendlyErrorMessage(error),
         ),
       );
@@ -441,28 +438,26 @@ class SignupCubit extends Cubit<SignupState> {
     final height = double.tryParse(heightText.trim());
 
     final firstNameError = trimmedFirst.isEmpty
-        ? 'First name is required'
-        : (_nameRegex.hasMatch(trimmedFirst)
-              ? null
-              : 'Use letters only, no spaces or symbols.');
+        ? 'First name is required.'
+        : (_nameRegex.hasMatch(trimmedFirst) ? null : 'Use letters only.');
     final lastNameError = trimmedLast.isEmpty
-        ? 'Last name is required'
-        : (_nameRegex.hasMatch(trimmedLast)
-              ? null
-              : 'Use letters only, no spaces or symbols.');
-    final genderError = gender == null ? 'Please choose gender' : null;
-    final birthdayError = birthday == null ? 'Please pick your birthday' : null;
+        ? 'Last name is required.'
+        : (_nameRegex.hasMatch(trimmedLast) ? null : 'Use letters only.');
+    final genderError = gender == null ? 'Please select a gender.' : null;
+    final birthdayError = birthday == null
+        ? 'Please select your date of birth.'
+        : null;
     final weightError = weight == null
-        ? 'Weight is required'
+        ? 'Weight is required.'
         : (weight < 30 || weight > 300
-              ? 'Enter weight between 30-300 kg'
+              ? 'Enter a weight between 30 and 300 kg.'
               : null);
     final heightError = height == null
-        ? 'Height is required'
+        ? 'Height is required.'
         : (height < 120 || height > 250
-              ? 'Enter height between 120-250 cm'
+              ? 'Enter a height between 120 and 250 cm.'
               : null);
-    final goalError = goals.isEmpty ? 'Please choose at least one goal' : null;
+    final goalError = goals.isEmpty ? 'Select at least one goal.' : null;
 
     final hasError = [
       firstNameError,
@@ -537,7 +532,9 @@ class SignupCubit extends Cubit<SignupState> {
         state.copyWith(
           phase: SignupPhase.collectingDetails,
           requestOtpStatus: SignupRequestOtpStatus.failure,
-          emailError: _maybeEmailExistsError(error),
+          emailError:
+              _maybeEmailExistsError(error) ??
+              (error.field == 'email' ? error.message : null),
           message: friendlyErrorMessage(error),
         ),
       );
@@ -585,7 +582,9 @@ class SignupCubit extends Cubit<SignupState> {
       emit(
         state.copyWith(
           resendOtpStatus: SignupResendOtpStatus.failure,
-          emailError: _maybeEmailExistsError(error),
+          emailError:
+              _maybeEmailExistsError(error) ??
+              (error.field == 'email' ? error.message : null),
           message: friendlyErrorMessage(error),
         ),
       );
@@ -606,7 +605,7 @@ class SignupCubit extends Cubit<SignupState> {
       emit(
         state.copyWith(
           verifyOtpStatus: SignupVerifyOtpStatus.failure,
-          otpError: 'Request a verification code first.',
+          otpError: 'Enter the 6-digit verification code.',
           message: 'Request a verification code before verifying your email.',
         ),
       );
@@ -845,40 +844,29 @@ class SignupCubit extends Cubit<SignupState> {
   }
 
   String? _maybeEmailExistsError(ApiException error) {
-    final lower = error.message.toLowerCase();
-    if (error.statusCode == 409 ||
-        (lower.contains('email') &&
-            (lower.contains('exist') ||
-                lower.contains('registered') ||
-                lower.contains('used')))) {
+    if (error.errorCode == 'SIGNUP_EMAIL_ALREADY_REGISTERED' ||
+        error.statusCode == 409) {
       return 'This email is already registered.';
     }
     return null;
   }
 
   String? _maybeOtpError(ApiException error) {
-    final lower = error.message.toLowerCase();
-    if (lower.contains('expired')) {
-      return 'This verification code has expired. Request a new code.';
+    if (error.errorCode == 'OTP_EXPIRED') {
+      return 'Verification code has expired.';
     }
-    if ((lower.contains('otp') || lower.contains('code')) &&
-        (lower.contains('invalid') || lower.contains('wrong'))) {
-      return 'The verification code is invalid.';
-    }
-    if (error.statusCode == 401) {
+    if (error.errorCode == 'OTP_INVALID' || error.statusCode == 401) {
       return 'The verification code is invalid.';
     }
     return null;
   }
 
   String? _otpMessage(ApiException error) {
-    final lower = error.message.toLowerCase();
-    if (lower.contains('expired')) {
-      return 'Your verification code has expired. Request a new one and try again.';
+    if (error.errorCode == 'OTP_EXPIRED') {
+      return 'Verification code has expired.';
     }
-    if ((lower.contains('otp') || lower.contains('code')) &&
-        (lower.contains('invalid') || lower.contains('wrong'))) {
-      return 'The verification code is not valid. Please try again.';
+    if (error.errorCode == 'OTP_INVALID') {
+      return 'Verification code is invalid.';
     }
     return null;
   }

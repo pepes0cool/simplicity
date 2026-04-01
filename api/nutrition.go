@@ -758,28 +758,28 @@ type AnalyzePhotoAIResponse struct {
 }
 
 type AnalyzePhotoFoodCandidateResponse struct {
-	FoodID                     int32     `json:"food_id"`
-	Name                       string    `json:"name"`
-	ImageURL                   *string   `json:"image_url"`
-	Category                   *string   `json:"category"`
-	CookingMethod              *string   `json:"cooking_method"`
-	Ingredients                []string  `json:"ingredients"`
-	PortionDescription         []string  `json:"portion_description"`
-	Calories                   *float64  `json:"calories"`
-	ProteinG                   *float64  `json:"protein_g"`
-	CarbsG                     *float64  `json:"carbs_g"`
-	FatG                       *float64  `json:"fat_g"`
-	MatchedLabel               string    `json:"matched_label"`
-	MatchType                  string    `json:"match_type"`
-	RankScore                  float64   `json:"rank_score"`
-	AIScore                    *float64  `json:"ai_score"`
-	SuggestedPortionMultiplier float64   `json:"suggested_portion_multiplier"`
-	SuggestedLoggedCalories    *float64  `json:"suggested_logged_calories"`
-	PortionReason              string    `json:"portion_reason"`
+	FoodID                     int32    `json:"food_id"`
+	Name                       string   `json:"name"`
+	ImageURL                   *string  `json:"image_url"`
+	Category                   *string  `json:"category"`
+	CookingMethod              *string  `json:"cooking_method"`
+	Ingredients                []string `json:"ingredients"`
+	PortionDescription         []string `json:"portion_description"`
+	Calories                   *float64 `json:"calories"`
+	ProteinG                   *float64 `json:"protein_g"`
+	CarbsG                     *float64 `json:"carbs_g"`
+	FatG                       *float64 `json:"fat_g"`
+	MatchedLabel               string   `json:"matched_label"`
+	MatchType                  string   `json:"match_type"`
+	RankScore                  float64  `json:"rank_score"`
+	AIScore                    *float64 `json:"ai_score"`
+	SuggestedPortionMultiplier float64  `json:"suggested_portion_multiplier"`
+	SuggestedLoggedCalories    *float64 `json:"suggested_logged_calories"`
+	PortionReason              string   `json:"portion_reason"`
 }
 
 type AnalyzePhotoResponse struct {
-	Analysis       AnalyzePhotoAIResponse            `json:"analysis"`
+	Analysis       AnalyzePhotoAIResponse              `json:"analysis"`
 	FoodCandidates []AnalyzePhotoFoodCandidateResponse `json:"food_candidates"`
 }
 

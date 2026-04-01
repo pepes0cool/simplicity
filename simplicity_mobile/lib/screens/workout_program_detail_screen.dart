@@ -12,6 +12,9 @@ import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
 import 'package:simplicity_mobile/screens/workout_exercise_detail_screen.dart';
 import 'package:simplicity_mobile/screens/workout_session_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
@@ -205,7 +208,7 @@ class _WorkoutProgramDetailScreenState
     final visibleExercises = _visibleExercises;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF111315),
+      backgroundColor: AppColors.screenBackground,
       body: SafeArea(
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(),
@@ -222,7 +225,7 @@ class _WorkoutProgramDetailScreenState
                 child: Stack(
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(AppRadii.r18),
                       child: AspectRatio(
                         aspectRatio: 16 / 10,
                         child: AppNetworkImage(
@@ -249,11 +252,13 @@ class _WorkoutProgramDetailScreenState
                             foregroundColor: Colors.white,
                             disabledBackgroundColor: const Color(0x99111315),
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
+                              horizontal: AppSpacing.sm,
+                              vertical: AppSpacing.s10,
                             ),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(999),
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
                             ),
                           ),
                           icon: _isUpdatingImage
@@ -328,7 +333,7 @@ class _WorkoutProgramDetailScreenState
               ),
             ),
             _buildExerciseSliver(visibleExercises),
-            const SliverToBoxAdapter(child: SizedBox(height: 16)),
+            const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.md)),
           ],
         ),
       ),
@@ -347,11 +352,11 @@ class _WorkoutProgramDetailScreenState
                           ? _startOrResumeSession
                           : _openWorkoutDetail),
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFDD0426),
+                  backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadii.lg),
                   ),
                 ),
                 child: _isStartingSession
@@ -479,7 +484,7 @@ class _WorkoutProgramDetailScreenState
             size: 20,
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Text(
             _title.toUpperCase(),
@@ -494,7 +499,7 @@ class _WorkoutProgramDetailScreenState
             ),
           ),
         ),
-        const SizedBox(width: 32),
+        const SizedBox(width: AppSpacing.xxl),
       ],
     );
   }
@@ -512,7 +517,7 @@ class _WorkoutProgramDetailScreenState
             color: Colors.white,
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpacing.s10),
         Text(
           _description,
           style: const TextStyle(
@@ -522,7 +527,7 @@ class _WorkoutProgramDetailScreenState
             color: Colors.white70,
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.md),
         Row(
           children: [
             Container(
@@ -537,7 +542,7 @@ class _WorkoutProgramDetailScreenState
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.s10),
             Expanded(
               child: Text(
                 _authorName,
@@ -553,7 +558,7 @@ class _WorkoutProgramDetailScreenState
               icon: Icons.thumb_up_alt_outlined,
               value: _likeCount.toString(),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.s10),
             _SocialStat(
               icon: Icons.thumb_down_alt_outlined,
               value: _dislikeCount.toString(),
@@ -577,7 +582,7 @@ class _WorkoutProgramDetailScreenState
             color: Colors.white,
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.sm),
         Row(
           children: [
             Expanded(
@@ -587,7 +592,7 @@ class _WorkoutProgramDetailScreenState
                 label: 'Calories Burn',
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.s10),
             Expanded(
               child: _ProgramStatCard(
                 icon: Icons.watch_later_outlined,
@@ -595,7 +600,7 @@ class _WorkoutProgramDetailScreenState
                 label: 'Workout Time',
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.s10),
             Expanded(
               child: _ProgramStatCard(
                 icon: Icons.workspace_premium_outlined,
@@ -616,14 +621,14 @@ class _WorkoutProgramDetailScreenState
           child: Container(
             height: 46,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadii.lg),
               border: Border.all(color: const Color(0xFF31353A)),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
             child: Row(
               children: [
                 const Icon(Icons.search, color: Colors.white70),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: TextField(
                     controller: _searchController,
@@ -649,14 +654,14 @@ class _WorkoutProgramDetailScreenState
             ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: AppSpacing.s10),
         GestureDetector(
           onTap: _openFilterSheet,
           child: Container(
             width: 46,
             height: 46,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadii.lg),
               border: Border.all(color: const Color(0xFF31353A)),
             ),
             child: const Icon(
@@ -675,7 +680,7 @@ class _WorkoutProgramDetailScreenState
       return const SliverFillRemaining(
         hasScrollBody: false,
         child: Center(
-          child: CircularProgressIndicator(color: Color(0xFFDD0426)),
+          child: CircularProgressIndicator(color: AppColors.primary),
         ),
       );
     }
@@ -684,7 +689,7 @@ class _WorkoutProgramDetailScreenState
         hasScrollBody: false,
         child: Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
             child: Text(
               _errorMessage!,
               textAlign: TextAlign.center,
@@ -715,10 +720,11 @@ class _WorkoutProgramDetailScreenState
     }
 
     return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       sliver: SliverList.separated(
         itemCount: visibleExercises.length,
-        separatorBuilder: (context, index) => const SizedBox(height: 10),
+        separatorBuilder: (context, index) =>
+            const SizedBox(height: AppSpacing.s10),
         itemBuilder: (context, index) {
           final entry = visibleExercises[index];
           return ExerciseListTile(
@@ -963,15 +969,18 @@ class _SocialStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.xs,
+      ),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
         color: Colors.white.withValues(alpha: 0.06),
       ),
       child: Row(
         children: [
           Icon(icon, size: 16, color: Colors.white70),
-          const SizedBox(width: 4),
+          const SizedBox(width: AppSpacing.xxs),
           Text(
             value,
             style: const TextStyle(
@@ -1001,16 +1010,16 @@ class _ProgramStatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
         color: const Color(0xFF1A1C20),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, size: 18, color: Colors.white70),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.s14),
           Text(
             value,
             style: const TextStyle(
@@ -1020,7 +1029,7 @@ class _ProgramStatCard extends StatelessWidget {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xxs),
           Text(
             label,
             style: const TextStyle(
@@ -1043,9 +1052,12 @@ class _TagChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.s6,
+      ),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
         border: Border.all(color: const Color(0xFF8E2032)),
         color: const Color(0x22DD0426),
       ),

@@ -2,6 +2,9 @@
 SELECT * FROM forums
 LIMIT $1 OFFSET $2;
 
+-- name: CountForums :one
+SELECT COUNT(*) FROM forums;
+
 -- name: CreateForum :one
 INSERT INTO forums (name, description) VALUES ($1, $2) RETURNING *;
 
@@ -26,6 +29,11 @@ SELECT
     p.created_at,
     p.updated_at,
     COALESCE(
+        (SELECT COUNT(*) FROM forum_comments AS fc WHERE fc.post_id = p.id),
+        0
+    )::int AS comment_count,
+    COALESCE(MAX(r.reaction::text), '') AS user_reaction,
+    COALESCE(
             json_agg(json_build_object('id', i.id, 'image_url', i.image_url))
             FILTER (WHERE i.id IS NOT NULL),
             '[]'
@@ -33,20 +41,31 @@ SELECT
 FROM forum_posts AS p
          LEFT JOIN post_comment_images AS i
             ON i.target_type = 'POST' AND i.target_id = p.id
+         LEFT JOIN reactions AS r
+            ON r.target_type = 'POST'
+                AND r.target_id = p.id
+                AND r.user_id = $2
 WHERE p.forum_id = $1
 GROUP BY p.id
 ORDER BY p.created_at DESC
-    LIMIT $2 OFFSET $3;
+    LIMIT $3 OFFSET $4;
+
+-- name: CountPostsInForum :one
+SELECT COUNT(*)
+FROM forum_posts
+WHERE forum_id = $1;
 
 
 -- name: ListCommentByPost :many
     SELECT c.id,
+           c.post_id,
            c.user_id,
            c.content,
            c.like_count,
            c.dislike_count,
            c.created_at,
            c.updated_at,
+           COALESCE(MAX(r.reaction::text), '') AS user_reaction,
            COALESCE(
                 json_agg(json_build_object('id', i.id, 'url',i.image_url))
                 FILTER(WHERE i.id IS NOT NULL),
@@ -55,19 +74,49 @@ ORDER BY p.created_at DESC
     FROM forum_comments as c
     LEFT JOIN post_comment_images AS i
         ON i.target_type = 'COMMENT' AND i.target_id = c.id
+    LEFT JOIN reactions AS r
+        ON r.target_type = 'COMMENT'
+            AND r.target_id = c.id
+            AND r.user_id = $2
     WHERE c.post_id = $1
     GROUP BY c.id
     ORDER BY c.created_at ASC
-    LIMIT $2 OFFSET $3;
+    LIMIT $3 OFFSET $4;
+
+-- name: CountCommentsByPost :one
+SELECT COUNT(*)
+FROM forum_comments
+WHERE post_id = $1;
 
 
 -- name: CreatePost :one
 INSERT INTO forum_posts (forum_id, user_id, title, content) VALUES ($1, $2, $3, $4) RETURNING *;
 
+-- name: GetRecentDuplicatePost :one
+SELECT *
+FROM forum_posts
+WHERE forum_id = sqlc.arg('forum_id')::int
+  AND user_id = sqlc.arg('user_id')::int
+  AND title = sqlc.arg('title')::varchar
+  AND COALESCE(content, '') = sqlc.arg('content')::text
+  AND created_at >= timezone('utc', now()) - make_interval(secs => sqlc.arg('within_seconds')::int)
+ORDER BY id DESC
+LIMIT 1;
+
 -- name: CreateComment :one
 INSERT INTO forum_comments (post_id, user_id, content)
 VALUES ($1, $2, $3)
     RETURNING *;
+
+-- name: GetRecentDuplicateComment :one
+SELECT *
+FROM forum_comments
+WHERE post_id = sqlc.arg('post_id')::int
+  AND user_id = sqlc.arg('user_id')::int
+  AND content = sqlc.arg('content')::text
+  AND created_at >= timezone('utc', now()) - make_interval(secs => sqlc.arg('within_seconds')::int)
+ORDER BY id DESC
+LIMIT 1;
 
 -- name: AddImage :one
 INSERT INTO post_comment_images (target_type, target_id, image_url)
@@ -85,3 +134,84 @@ SELECT * FROM forums WHERE id = $1;
 
 -- name: GetPostById :one
 SELECT * FROM forum_posts WHERE id = $1;
+
+-- name: GetCommentById :one
+SELECT * FROM forum_comments WHERE id = $1;
+
+-- name: UpsertPostReaction :one
+WITH deleted AS (
+    DELETE FROM reactions
+    WHERE user_id = $1
+      AND target_type = 'POST'
+      AND target_id = $2
+    RETURNING 1
+)
+INSERT INTO reactions (user_id, target_type, target_id, reaction)
+SELECT
+    $1,
+    'POST',
+    $2,
+    sqlc.arg('reaction')::reaction_type
+FROM (SELECT 1) AS seed
+LEFT JOIN deleted ON TRUE
+LIMIT 1
+RETURNING *;
+
+-- name: DeletePostReaction :exec
+DELETE FROM reactions
+WHERE user_id = $1
+  AND target_type = 'POST'
+  AND target_id = $2;
+
+-- name: UpsertCommentReaction :one
+WITH deleted AS (
+    DELETE FROM reactions
+    WHERE user_id = $1
+      AND target_type = 'COMMENT'
+      AND target_id = $2
+    RETURNING 1
+)
+INSERT INTO reactions (user_id, target_type, target_id, reaction)
+SELECT
+    $1,
+    'COMMENT',
+    $2,
+    sqlc.arg('reaction')::reaction_type
+FROM (SELECT 1) AS seed
+LEFT JOIN deleted ON TRUE
+LIMIT 1
+RETURNING *;
+
+-- name: DeleteCommentReaction :exec
+DELETE FROM reactions
+WHERE user_id = $1
+  AND target_type = 'COMMENT'
+  AND target_id = $2;
+
+-- name: GetPostReactionSummary :one
+SELECT
+    'POST'::text AS target_type,
+    p.id AS target_id,
+    COALESCE(r.reaction::text, '') AS user_reaction,
+    p.like_count,
+    p.dislike_count
+FROM forum_posts AS p
+LEFT JOIN reactions AS r
+    ON r.target_type = 'POST'
+        AND r.target_id = p.id
+        AND r.user_id = $2
+WHERE p.id = $1;
+
+-- name: GetCommentReactionSummary :one
+SELECT
+    'COMMENT'::text AS target_type,
+    c.id AS target_id,
+    COALESCE(r.reaction::text, '') AS user_reaction,
+    c.like_count,
+    c.dislike_count
+FROM forum_comments AS c
+LEFT JOIN reactions AS r
+    ON r.target_type = 'COMMENT'
+        AND r.target_id = c.id
+        AND r.user_id = $2
+WHERE c.id = $1;

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 
 import '../../models/nutrition.dart';
 
@@ -104,7 +107,7 @@ class _MealLogConfirmationSheetState extends State<MealLogConfirmationSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               candidate.name,
               style: const TextStyle(
@@ -114,7 +117,7 @@ class _MealLogConfirmationSheetState extends State<MealLogConfirmationSheet> {
                 color: Colors.white,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.s6),
             Text(
               'Matched from ${candidate.matchedLabel}',
               style: const TextStyle(
@@ -123,7 +126,7 @@ class _MealLogConfirmationSheetState extends State<MealLogConfirmationSheet> {
                 color: Color(0xFFA5ABB2),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             const Text(
               'Meal time',
               style: TextStyle(
@@ -132,7 +135,7 @@ class _MealLogConfirmationSheetState extends State<MealLogConfirmationSheet> {
                 color: Colors.white,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.s10),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -146,7 +149,7 @@ class _MealLogConfirmationSheetState extends State<MealLogConfirmationSheet> {
                   )
                   .toList(),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: AppSpacing.s18),
             const Text(
               'Portion consumed',
               style: TextStyle(
@@ -155,12 +158,12 @@ class _MealLogConfirmationSheetState extends State<MealLogConfirmationSheet> {
                 color: Colors.white,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.s10),
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(AppSpacing.sm),
               decoration: BoxDecoration(
                 color: const Color(0xFF24272B),
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(AppRadii.r16),
               ),
               child: Row(
                 children: [
@@ -182,7 +185,7 @@ class _MealLogConfirmationSheetState extends State<MealLogConfirmationSheet> {
                             color: Colors.white,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: AppSpacing.xxs),
                         Text(
                           estimatedCalories != null
                               ? '${estimatedCalories.round()} kcal estimated'
@@ -205,11 +208,11 @@ class _MealLogConfirmationSheetState extends State<MealLogConfirmationSheet> {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
                 trackHeight: 4,
-                activeTrackColor: const Color(0xFFDD0426),
+                activeTrackColor: AppColors.primary,
                 inactiveTrackColor: const Color(0xFF34393F),
                 thumbColor: Colors.white,
                 overlayColor: Colors.white10,
@@ -222,7 +225,7 @@ class _MealLogConfirmationSheetState extends State<MealLogConfirmationSheet> {
                 onChanged: _updatePortion,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
@@ -237,11 +240,11 @@ class _MealLogConfirmationSheetState extends State<MealLogConfirmationSheet> {
                   );
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFDD0426),
+                  backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.s14),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppRadii.xl),
                   ),
                 ),
                 child: const Text(
@@ -302,10 +305,13 @@ class _MealTimeChip extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s14,
+          vertical: AppSpacing.s10,
+        ),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFDD0426) : const Color(0xFF24272B),
-          borderRadius: BorderRadius.circular(999),
+          color: selected ? AppColors.primary : const Color(0xFF24272B),
+          borderRadius: BorderRadius.circular(AppRadii.pill),
         ),
         child: Text(
           label,
@@ -337,7 +343,7 @@ class _PortionButton extends StatelessWidget {
           height: 42,
           decoration: BoxDecoration(
             color: const Color(0xFF17191C),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadii.lg),
           ),
           child: Icon(icon, color: Colors.white),
         ),

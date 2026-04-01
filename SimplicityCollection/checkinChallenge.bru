@@ -1,0 +1,22 @@
+meta {
+  name: checkinChallenge
+  type: http
+  seq: 55
+}
+
+post {
+  url: http://localhost:8080/api/challenges/1/checkin
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "value": 1,
+    "note": "Daily check-in from Bruno"
+  }
+}

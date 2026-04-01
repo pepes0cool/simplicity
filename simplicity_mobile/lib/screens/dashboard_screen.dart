@@ -1,10 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/models/notification.dart';
+import 'package:simplicity_mobile/screens/community_screen.dart';
+import 'package:simplicity_mobile/screens/notifications/notifications_inbox_screen.dart';
+import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/notification_center_service.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/screens/workout_screen.dart';
 import 'package:simplicity_mobile/screens/meal_screen.dart';
 import 'package:simplicity_mobile/screens/home_screen.dart';
 import 'package:simplicity_mobile/screens/profile_screen.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
+import 'package:simplicity_mobile/widgets/notifications/in_app_notification_popup_presenter.dart';
 
 class DashboardScreen extends StatefulWidget {
   final int initialIndex;
@@ -26,15 +38,28 @@ class DashboardScreen extends StatefulWidget {
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> {
+class _DashboardScreenState extends State<DashboardScreen>
+    with WidgetsBindingObserver {
+  static const int _workoutsTabIndex = 1;
+  static const int _mealsTabIndex = 2;
+  static const int _communityTabIndex = 3;
+  static const int _profileTabIndex = 4;
+  static const int _inboxTabIndex = 5;
+
   late final List<_NavDestination> _destinations;
   late final List<Widget?> _pages;
+  final InAppNotificationPopupPresenter _popupPresenter =
+      InAppNotificationPopupPresenter();
+  Timer? _notificationPollingTimer;
+  bool _isForeground = true;
+  bool _isPollingNotifications = false;
 
   int _currentIndex = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     StatusBarHelper.show();
     _destinations = [
       _NavDestination(
@@ -57,7 +82,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _NavDestination(
         label: 'Community',
         headerTitle: 'COMMUNITY',
-        builder: (context) => const _PlaceholderTab(label: 'Community'),
+        builder: (context) => const CommunityScreen(),
       ),
       _NavDestination(
         label: 'Profile',
@@ -65,19 +90,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
         builder: (context) => const ProfileScreen(),
         showHeader: false,
       ),
+      _NavDestination(
+        label: 'Inbox',
+        headerTitle: 'NOTIFICATIONS',
+        builder: (context) => NotificationsInboxScreen(
+          onOpenNotification: _openNotificationTarget,
+        ),
+        showHeader: false,
+      ),
     ];
     _currentIndex = widget.initialIndex.clamp(0, _destinations.length - 1);
     _pages = List<Widget?>.filled(_destinations.length, null, growable: false);
     _pages[_currentIndex] = _buildPage(_currentIndex);
     DashboardScreen._requestedTabIndex.addListener(_handleRequestedTabChange);
+    unawaited(_bootstrapNotifications());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     DashboardScreen._requestedTabIndex.removeListener(
       _handleRequestedTabChange,
     );
+    _notificationPollingTimer?.cancel();
+    _popupPresenter.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isForeground = state == AppLifecycleState.resumed;
+    if (_isForeground) {
+      unawaited(_pollForegroundNotificationPopup());
+    }
   }
 
   void _handleRequestedTabChange() {
@@ -94,14 +139,128 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (!mounted || _currentIndex == index) return;
     setState(() {
       _currentIndex = index;
-      _pages[index] ??= _buildPage(index);
+      if (index == _inboxTabIndex) {
+        _pages[index] = _buildPage(index);
+      } else {
+        _pages[index] ??= _buildPage(index);
+      }
     });
+  }
+
+  Future<void> _bootstrapNotifications() async {
+    await NotificationCenterService.instance.bootstrapForAuthenticatedUser();
+    if (!mounted) return;
+    _notificationPollingTimer?.cancel();
+    _notificationPollingTimer = Timer.periodic(
+      const Duration(seconds: 25),
+      (_) => _pollForegroundNotificationPopup(),
+    );
+    await _pollForegroundNotificationPopup();
+  }
+
+  Future<void> _pollForegroundNotificationPopup() async {
+    if (!_isForeground || _currentIndex == _inboxTabIndex) return;
+    if (_isPollingNotifications) return;
+    _isPollingNotifications = true;
+
+    try {
+      final candidate = await NotificationCenterService.instance
+          .pickForegroundPopupCandidate();
+      if (!mounted || candidate == null) return;
+      _popupPresenter.show(
+        context,
+        candidate,
+        onOpen: () {
+          unawaited(_openNotificationTarget(candidate));
+        },
+      );
+    } on ApiException {
+      // Silent failure to keep the dashboard stable.
+    } finally {
+      _isPollingNotifications = false;
+    }
+  }
+
+  Future<void> _openNotificationTarget(AppNotificationItem notification) async {
+    if (!notification.isRead) {
+      try {
+        await NotificationCenterService.instance.markRead(notification.id);
+      } on ApiException {
+        // Ignore mark-read errors and still attempt navigation.
+      }
+    }
+
+    final deepLink = notification.deepLink?.trim();
+    final path = deepLink == null || deepLink.isEmpty
+        ? null
+        : (Uri.tryParse(deepLink)?.path ?? deepLink);
+
+    if (path != null && path.isNotEmpty) {
+      final segments = path
+          .split('/')
+          .where((segment) => segment.trim().isNotEmpty)
+          .toList(growable: false);
+
+      if (segments.isNotEmpty) {
+        final root = segments.first.toLowerCase();
+
+        if (root == 'workouts' || root == 'workout') {
+          final id = segments.length > 1 ? int.tryParse(segments[1]) : null;
+          if (id != null) {
+            if (!mounted) return;
+            await Navigator.of(
+              context,
+            ).push(softFadeSlideRoute(WorkoutDetailScreen(workoutId: id)));
+            return;
+          }
+          _switchToTab(_workoutsTabIndex);
+          return;
+        }
+
+        if (root == 'meal_plans' || root == 'meals' || root == 'nutrition') {
+          _switchToTab(_mealsTabIndex);
+          return;
+        }
+
+        if (root == 'connections' ||
+            root == 'community' ||
+            root == 'forums' ||
+            root == 'posts') {
+          _switchToTab(_communityTabIndex);
+          return;
+        }
+
+        if (root == 'profile' || root == 'account') {
+          _switchToTab(_profileTabIndex);
+          return;
+        }
+      }
+    }
+
+    final entity = notification.entity;
+    if (entity != null) {
+      final type = entity.type.toLowerCase();
+      if (type == 'workout') {
+        if (!mounted) return;
+        await Navigator.of(
+          context,
+        ).push(softFadeSlideRoute(WorkoutDetailScreen(workoutId: entity.id)));
+        return;
+      }
+      if (type == 'meal_plan' || type == 'meal') {
+        _switchToTab(_mealsTabIndex);
+        return;
+      }
+      if (type == 'forum' || type == 'post' || type == 'comment') {
+        _switchToTab(_communityTabIndex);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0E0F11),
+      backgroundColor: AppColors.inputBackground,
       body: IndexedStack(
         index: _currentIndex,
         children: List<Widget>.generate(
@@ -115,7 +274,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         onChanged: (index) {
           setState(() {
             _currentIndex = index;
-            _pages[index] ??= _buildPage(index);
+            if (index == _inboxTabIndex) {
+              _pages[index] = _buildPage(index);
+            } else {
+              _pages[index] ??= _buildPage(index);
+            }
           });
         },
       ),
@@ -149,7 +312,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           Expanded(child: destination.builder(context)),
         ],
       ),
@@ -169,25 +332,4 @@ class _NavDestination {
     required this.builder,
     this.showHeader = true,
   });
-}
-
-class _PlaceholderTab extends StatelessWidget {
-  final String label;
-
-  const _PlaceholderTab({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Text(
-        'Coming soon: $label',
-        style: const TextStyle(
-          fontFamily: 'Barlow',
-          fontSize: 16,
-          fontWeight: FontWeight.w400,
-          color: Color(0xFF9EA4AA),
-        ),
-      ),
-    );
-  }
 }
