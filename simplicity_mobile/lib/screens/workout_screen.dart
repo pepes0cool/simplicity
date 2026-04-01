@@ -1,4 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
 import 'package:simplicity_mobile/models/workout.dart';
 import 'package:simplicity_mobile/models/workout_session.dart';
@@ -24,6 +28,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   static const _cardRadius = 14.0;
   static const _ctaBarHeight = 74.0;
   static const _compactCtaBarHeight = 118.0;
+  final ImagePicker _imagePicker = ImagePicker();
   static const _tiles = [
     _WorkoutListTile(
       title: 'Full Body',
@@ -830,6 +835,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     final titleController = TextEditingController(text: 'Custom workout');
     final searchController = TextEditingController();
     final selected = <WorkoutExerciseInput>[];
+    List<int>? selectedImageBytes;
+    String? selectedImageFilename;
+    String? selectedImageFileType;
     var searchQuery = '';
     final draft = await showModalBottomSheet<WorkoutDraft>(
       context: context,
@@ -864,8 +872,35 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 WorkoutDraft(
                   title: title,
                   exercises: List<WorkoutExerciseInput>.from(selected),
+                  imageBytes: selectedImageBytes == null
+                      ? null
+                      : List<int>.from(selectedImageBytes!),
+                  imageFilename: selectedImageFilename,
+                  imageFileType: selectedImageFileType,
                 ),
               );
+            }
+
+            Future<void> pickWorkoutImage() async {
+              final picked = await _imagePicker.pickImage(
+                source: ImageSource.gallery,
+                imageQuality: 88,
+                maxWidth: 1800,
+              );
+              if (picked == null) return;
+
+              final rawBytes = await picked.readAsBytes();
+              if (rawBytes.isEmpty) return;
+
+              final payload = _prepareWorkoutImageUploadPayload(
+                rawName: picked.name,
+                rawBytes: rawBytes,
+              );
+              setModalState(() {
+                selectedImageBytes = payload.bytes;
+                selectedImageFilename = payload.filename;
+                selectedImageFileType = payload.fileType;
+              });
             }
 
             final filteredExercises = _exercisePool.where((exercise) {
@@ -1063,6 +1098,141 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                 ),
                               ),
                               const SizedBox(height: 16),
+                              _buildSheetSectionHeader(
+                                title: 'Cover image',
+                                subtitle:
+                                    'Optional. Add a hero image for this workout.',
+                              ),
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF17191D),
+                                  borderRadius: BorderRadius.circular(22),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.06),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (selectedImageBytes != null)
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(16),
+                                        child: AspectRatio(
+                                          aspectRatio: 16 / 10,
+                                          child: Image.memory(
+                                            Uint8List.fromList(
+                                              selectedImageBytes!,
+                                            ),
+                                            fit: BoxFit.cover,
+                                            filterQuality: FilterQuality.medium,
+                                            gaplessPlayback: true,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 18,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF101215),
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                          border: Border.all(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.08,
+                                            ),
+                                          ),
+                                        ),
+                                        child: const Row(
+                                          children: [
+                                            Icon(
+                                              Icons.image_outlined,
+                                              color: Colors.white54,
+                                            ),
+                                            SizedBox(width: 12),
+                                            Expanded(
+                                              child: Text(
+                                                'No cover selected. A default workout image will be used.',
+                                                style: TextStyle(
+                                                  fontFamily: 'Barlow',
+                                                  color: Colors.white54,
+                                                  height: 1.35,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    const SizedBox(height: 12),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            onPressed: pickWorkoutImage,
+                                            style: OutlinedButton.styleFrom(
+                                              side: BorderSide(
+                                                color: Colors.white.withValues(
+                                                  alpha: 0.12,
+                                                ),
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 12,
+                                                  ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(14),
+                                              ),
+                                            ),
+                                            icon: const Icon(
+                                              Icons.photo_library_outlined,
+                                              color: Colors.white,
+                                              size: 18,
+                                            ),
+                                            label: Text(
+                                              selectedImageBytes == null
+                                                  ? 'Choose image'
+                                                  : 'Change image',
+                                              style: const TextStyle(
+                                                fontFamily: 'Barlow',
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        if (selectedImageBytes != null) ...[
+                                          const SizedBox(width: 10),
+                                          TextButton(
+                                            onPressed: () {
+                                              setModalState(() {
+                                                selectedImageBytes = null;
+                                                selectedImageFilename = null;
+                                                selectedImageFileType = null;
+                                              });
+                                            },
+                                            child: const Text(
+                                              'Remove',
+                                              style: TextStyle(
+                                                fontFamily: 'Barlow',
+                                                color: Colors.white70,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 18),
                               _buildSheetSectionHeader(
                                 title: 'Selected exercises',
                                 subtitle: selected.isEmpty
@@ -1307,6 +1477,24 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       return entry.value.toPayload(entry.key + 1);
     }).toList();
     try {
+      String? workoutImageUrl;
+      final draftImageBytes = draft.imageBytes;
+      if (draftImageBytes != null && draftImageBytes.isNotEmpty) {
+        final upload = await ApiService.requestUploadUrl(
+          filename:
+              draft.imageFilename ??
+              'workout_${DateTime.now().millisecondsSinceEpoch}.jpg',
+          fileType: draft.imageFileType ?? 'image/jpeg',
+          uploadType: 'workout',
+        );
+        await ApiService.uploadBinary(
+          uploadUrl: upload.uploadUrl,
+          bytes: draftImageBytes,
+          fileType: draft.imageFileType ?? 'image/jpeg',
+        );
+        workoutImageUrl = upload.publicUrl;
+      }
+
       final createdWorkout = await ApiService.createWorkout(
         title: draft.title,
         description: 'Built from your library',
@@ -1315,6 +1503,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         durationMin: 40,
         caloriesBurned: 300,
         exercises: exercises,
+        imageUrl: workoutImageUrl,
       );
       if (!mounted) return;
       final created = CreatedWorkout(
@@ -1336,14 +1525,56 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       ).showSnackBar(const SnackBar(content: Text('Workout created!')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Create failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_friendlyWorkoutImageErrorMessage(e))),
+      );
     } finally {
       if (mounted) {
         setState(() => _creating = false);
       }
     }
+  }
+
+  ({List<int> bytes, String filename, String fileType})
+  _prepareWorkoutImageUploadPayload({
+    required String rawName,
+    required List<int> rawBytes,
+  }) {
+    final decoded = img.decodeImage(Uint8List.fromList(rawBytes));
+    if (decoded == null) {
+      final filename = _normalizedWorkoutUploadFileName(rawName);
+      return (
+        bytes: rawBytes,
+        filename: filename,
+        fileType: ApiService.guessImageMimeType(filename),
+      );
+    }
+
+    final normalized = img.bakeOrientation(decoded);
+    final filename = 'workout_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    return (
+      bytes: img.encodeJpg(normalized, quality: 88),
+      filename: filename,
+      fileType: 'image/jpeg',
+    );
+  }
+
+  String _normalizedWorkoutUploadFileName(String rawName) {
+    final trimmed = rawName.trim();
+    if (trimmed.isEmpty) {
+      return 'workout_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    }
+    if (trimmed.contains('.')) {
+      return trimmed;
+    }
+    return '$trimmed.jpg';
+  }
+
+  String _friendlyWorkoutImageErrorMessage(Object error) {
+    if (error is ApiException) {
+      return error.message;
+    }
+    return 'Unable to save the workout right now.';
   }
 
   Future<void> _showCreatedWorkoutSummary(CreatedWorkout workout) async {

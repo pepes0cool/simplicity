@@ -89,6 +89,7 @@ type Querier interface {
 	UpdateConnectionStatus(ctx context.Context, arg UpdateConnectionStatusParams) (UserConnection, error)
 	UpdateForum(ctx context.Context, arg UpdateForumParams) (Forum, error)
 	UpdateMealPlanTotalCalories(ctx context.Context, dollar_1 sql.NullInt32) (MealPlan, error)
+	UpdateWorkoutImage(ctx context.Context, arg UpdateWorkoutImageParams) (UpdateWorkoutImageRow, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error)
 }
 

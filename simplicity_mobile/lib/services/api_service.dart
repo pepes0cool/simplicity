@@ -863,7 +863,23 @@ class ApiService {
     if (decoded == null) {
       throw const ApiException(500, 'Invalid create workout response.');
     }
-    return WorkoutSummary.fromMap(decoded);
+    final workout = WorkoutSummary.fromMap(decoded);
+    _invalidateWorkoutCaches(workoutId: workout.id);
+    return workout;
+  }
+
+  static Future<String?> updateWorkoutImage({
+    required int workoutId,
+    required String imageUrl,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/workout/$workoutId/image');
+    final resp = await _putAuthorized(
+      uri,
+      body: jsonEncode({'image_url': imageUrl}),
+    );
+    _throwIfFailed(resp);
+    _invalidateWorkoutCaches(workoutId: workoutId);
+    return _readResponseMessage(resp);
   }
 
   static const _defaultFoodImageHost = 'https://simplicityfitness.site';
@@ -1411,6 +1427,18 @@ class ApiService {
     _mealPlanDetailCache.clear();
     _mealPlanDetailRequests.clear();
     _notifyNutritionChanged();
+  }
+
+  static void _invalidateWorkoutCaches({int? workoutId}) {
+    _workoutListCache.clear();
+    _workoutListRequests.clear();
+    if (workoutId == null) {
+      _workoutDetailCache.clear();
+      _workoutDetailRequests.clear();
+      return;
+    }
+    _workoutDetailCache.remove(workoutId);
+    _workoutDetailRequests.remove(workoutId);
   }
 
   static Future<http.Response> _sendAuthorized(

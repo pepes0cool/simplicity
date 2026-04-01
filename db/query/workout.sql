@@ -365,3 +365,10 @@ WHERE w.id = sqlc.arg('workout_id')
         WHERE wv.workout_id = w.id AND wv.user_id = sqlc.arg('user_id')
     )
     );
+
+-- name: UpdateWorkoutImage :one
+UPDATE workouts
+SET image_url = sqlc.arg('image_url'),
+    updated_at = NOW()
+WHERE id = sqlc.arg('id')
+RETURNING id, image_url;

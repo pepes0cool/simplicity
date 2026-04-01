@@ -154,6 +154,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.POST("/api/workout/create", server.createWorkout)
 	authGroup.GET("/api/workout", server.listWorkouts)
 	authGroup.GET("/api/workout/:id", server.getWorkoutDetail)
+	authGroup.PUT("/api/workout/:id/image", server.UpdateWorkoutImage)
 	authGroup.GET("/api/nearby", server.FindNearbyUsers)
 	authGroup.POST("/api/notifications/devices", server.RegisterPushToken)
 	authGroup.DELETE("/api/notifications/devices", server.DeletePushToken)

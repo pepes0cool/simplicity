@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
+import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/models/workout.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
 import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
@@ -59,14 +63,17 @@ class WorkoutProgramDetailScreen extends StatefulWidget {
 class _WorkoutProgramDetailScreenState
     extends State<WorkoutProgramDetailScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final ImagePicker _imagePicker = ImagePicker();
   Timer? _searchDebounce;
   List<_ProgramExerciseEntry> _exerciseEntries = const [];
   WorkoutDetail? _workoutDetail;
   bool _isLoading = true;
   bool _isStartingSession = false;
+  bool _isUpdatingImage = false;
   String? _errorMessage;
   WorkoutExerciseFilters _filters = const WorkoutExerciseFilters();
   int _requestEpoch = 0;
+  int? _currentUserId;
 
   bool get _usesBackendWorkout => widget.program.workoutId != null;
 
@@ -74,6 +81,7 @@ class _WorkoutProgramDetailScreenState
   void initState() {
     super.initState();
     _searchController.text = widget.program.initialQuery;
+    _loadViewerProfile();
     _loadProgram();
   }
 
@@ -90,6 +98,21 @@ class _WorkoutProgramDetailScreenState
       return;
     }
     await _fetchLegacyExercises(query: query);
+  }
+
+  Future<void> _loadViewerProfile() async {
+    try {
+      final SignupData? profile = await ApiService.fetchUserProfile();
+      if (!mounted) return;
+      setState(() {
+        _currentUserId = profile?.id;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _currentUserId = ApiService.cachedUserProfile?.id;
+      });
+    }
   }
 
   Future<void> _fetchWorkoutDetail() async {
@@ -196,20 +219,67 @@ class _WorkoutProgramDetailScreenState
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: AspectRatio(
-                    aspectRatio: 16 / 10,
-                    child: AppNetworkImage(
-                      imageUrl: heroImageUrl,
-                      cacheWidth: heroWidth,
-                      cacheHeight: heroHeight,
-                      fallback: Image.asset(
-                        'assets/images/workout_list.png',
-                        fit: BoxFit.cover,
+                child: Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: AspectRatio(
+                        aspectRatio: 16 / 10,
+                        child: AppNetworkImage(
+                          imageUrl: heroImageUrl,
+                          cacheWidth: heroWidth,
+                          cacheHeight: heroHeight,
+                          fallback: Image.asset(
+                            'assets/images/workout_list.png',
+                            fit: BoxFit.cover,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    if (_canEditWorkoutImage)
+                      Positioned(
+                        top: 12,
+                        right: 12,
+                        child: FilledButton.icon(
+                          onPressed: _isUpdatingImage
+                              ? null
+                              : _changeWorkoutImage,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xCC111315),
+                            foregroundColor: Colors.white,
+                            disabledBackgroundColor: const Color(0x99111315),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                          icon: _isUpdatingImage
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.photo_camera_outlined,
+                                  size: 16,
+                                ),
+                          label: Text(
+                            _isUpdatingImage ? 'Updating...' : 'Change image',
+                            style: const TextStyle(
+                              fontFamily: 'Barlow',
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -709,6 +779,114 @@ class _WorkoutProgramDetailScreenState
         ),
       ),
     );
+  }
+
+  bool get _canEditWorkoutImage {
+    final workout = _workoutDetail;
+    final currentUserId = _currentUserId;
+    if (!_usesBackendWorkout || workout == null || currentUserId == null) {
+      return false;
+    }
+    return workout.createdBy == currentUserId;
+  }
+
+  Future<void> _changeWorkoutImage() async {
+    final workout = _workoutDetail;
+    if (workout == null || !_canEditWorkoutImage || _isUpdatingImage) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 88,
+        maxWidth: 1800,
+      );
+      if (picked == null) return;
+
+      final rawBytes = await picked.readAsBytes();
+      if (rawBytes.isEmpty) {
+        throw const ApiException(400, 'Selected image is empty.');
+      }
+
+      final payload = _prepareWorkoutImageUploadPayload(
+        rawName: picked.name,
+        rawBytes: rawBytes,
+      );
+
+      if (!mounted) return;
+      setState(() => _isUpdatingImage = true);
+
+      final upload = await ApiService.requestUploadUrl(
+        filename: payload.filename,
+        fileType: payload.fileType,
+        uploadType: 'workout',
+      );
+      await ApiService.uploadBinary(
+        uploadUrl: upload.uploadUrl,
+        bytes: payload.bytes,
+        fileType: payload.fileType,
+      );
+      await ApiService.updateWorkoutImage(
+        workoutId: workout.id,
+        imageUrl: upload.publicUrl,
+      );
+      await _fetchWorkoutDetail();
+      if (!mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Workout image updated successfully.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text(_friendlyWorkoutImageErrorMessage(error))),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isUpdatingImage = false);
+      }
+    }
+  }
+
+  ({List<int> bytes, String filename, String fileType})
+  _prepareWorkoutImageUploadPayload({
+    required String rawName,
+    required List<int> rawBytes,
+  }) {
+    final decoded = img.decodeImage(Uint8List.fromList(rawBytes));
+    if (decoded == null) {
+      final filename = _normalizedWorkoutUploadFileName(rawName);
+      return (
+        bytes: rawBytes,
+        filename: filename,
+        fileType: ApiService.guessImageMimeType(filename),
+      );
+    }
+
+    final normalized = img.bakeOrientation(decoded);
+    final filename = 'workout_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    return (
+      bytes: img.encodeJpg(normalized, quality: 88),
+      filename: filename,
+      fileType: 'image/jpeg',
+    );
+  }
+
+  String _normalizedWorkoutUploadFileName(String rawName) {
+    final trimmed = rawName.trim();
+    if (trimmed.isEmpty) {
+      return 'workout_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    }
+    if (trimmed.contains('.')) {
+      return trimmed;
+    }
+    return '$trimmed.jpg';
+  }
+
+  String _friendlyWorkoutImageErrorMessage(Object error) {
+    if (error is ApiException) {
+      return error.message;
+    }
+    return 'Unable to update workout image right now.';
   }
 
   Future<void> _startOrResumeSession() async {

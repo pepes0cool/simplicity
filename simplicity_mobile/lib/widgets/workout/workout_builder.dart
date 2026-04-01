@@ -4,8 +4,17 @@ import 'package:simplicity_mobile/models/exercise.dart';
 class WorkoutDraft {
   final String title;
   final List<WorkoutExerciseInput> exercises;
+  final List<int>? imageBytes;
+  final String? imageFilename;
+  final String? imageFileType;
 
-  const WorkoutDraft({required this.title, required this.exercises});
+  const WorkoutDraft({
+    required this.title,
+    required this.exercises,
+    this.imageBytes,
+    this.imageFilename,
+    this.imageFileType,
+  });
 }
 
 class WorkoutExerciseInput {
