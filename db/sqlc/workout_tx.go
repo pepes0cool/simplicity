@@ -32,7 +32,7 @@ type CreateWorkoutRequest struct {
 
 func (store *SQLStore) CreateWorkoutTx(ctx context.Context, arg CreateWorkoutRequest) (Workout, error) {
 	var res Workout
-	err := store.ExecTx(ctx, func(q *Queries) error {
+	err := store.ExecTx(ctx, func(q Querier) error {
 		workout, err := q.CreateWorkout(ctx, CreateWorkoutParams{
 			Title:          arg.Title,
 			Description:    arg.Description,
@@ -99,7 +99,7 @@ type StartSessionResult struct {
 func (store *SQLStore) StartWorkoutSessionTx(ctx context.Context, arg StartSessionParams) (StartSessionResult, error) {
 	var result StartSessionResult
 
-	err := store.ExecTx(ctx, func(q *Queries) error {
+	err := store.ExecTx(ctx, func(q Querier) error {
 		templates, err := q.GetWorkoutTemplateForSession(ctx, GetWorkoutTemplateForSessionParams{
 			WorkoutID: arg.WorkoutID,
 			UserID:    sql.NullInt32{Int32: arg.UserID, Valid: true},

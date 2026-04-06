@@ -1,0 +1,15 @@
+meta {
+  name: listApplication
+  type: http
+  seq: 62
+}
+
+get {
+  url: http://localhost:8080/api/pro/applications
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

@@ -2,7 +2,8 @@ CREATE TYPE "user_role" AS ENUM (
   'USER',
   'ADMIN',
   'TRAINER',
-  'NUTRITIONIST'
+  'NUTRITIONIST',
+  'STAFF'
 );
 
 CREATE TYPE reaction_type AS ENUM ('LIKE', 'DISLIKE');

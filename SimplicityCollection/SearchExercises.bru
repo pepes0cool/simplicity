@@ -1,0 +1,21 @@
+meta {
+  name: SearchExercises
+  type: http
+  seq: 54
+}
+
+get {
+  url: http://localhost:8080/api/exercises/search?q=Crunch&page=1&limit=10
+  body: none
+  auth: none
+}
+
+params:query {
+  q: Crunch
+  page: 1
+  limit: 10
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

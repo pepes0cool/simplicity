@@ -21,7 +21,7 @@ type CreatePostTxResult struct {
 func (store *SQLStore) CreatePostTx(ctx context.Context, arg CreatePostTxParams) (CreatePostTxResult, error) {
 	var result CreatePostTxResult
 
-	err := store.ExecTx(ctx, func(q *Queries) error {
+	err := store.ExecTx(ctx, func(q Querier) error {
 		post, err := q.CreatePost(ctx, CreatePostParams{
 			ForumID: arg.ForumID,
 			UserID:  arg.UserID,
@@ -66,7 +66,7 @@ type CreateCommentTxResult struct {
 func (store *SQLStore) CreateCommentTx(ctx context.Context, arg CreateCommentTxParams) (CreateCommentTxResult, error) {
 	var result CreateCommentTxResult
 
-	err := store.ExecTx(ctx, func(q *Queries) error {
+	err := store.ExecTx(ctx, func(q Querier) error {
 		var err error
 
 		// Step 1: Create the comment
