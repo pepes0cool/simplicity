@@ -9,7 +9,7 @@ import (
 // Store defines all functions to execute db queries and transactions
 type Store interface {
 	Querier
-	ExecTx(ctx context.Context, fn func(q *Queries) error) error
+	ExecTx(ctx context.Context, fn func(q Querier) error) error
 
 	// Forum Tx
 	CreatePostTx(ctx context.Context, arg CreatePostTxParams) (CreatePostTxResult, error)
@@ -43,7 +43,7 @@ func NewStore(db *sql.DB) *SQLStore {
 }
 
 // ExecTx executes a function within a database transaction
-func (store *SQLStore) ExecTx(ctx context.Context, fn func(q *Queries) error) error {
+func (store *SQLStore) ExecTx(ctx context.Context, fn func(q Querier) error) error {
 	tx, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

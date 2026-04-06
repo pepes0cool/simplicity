@@ -25,7 +25,7 @@ type CreateMealPlanTxResult struct {
 func (store *SQLStore) CreateMealPlanTx(ctx context.Context, arg CreateMealPlanTxParams) (CreateMealPlanTxResult, error) {
 	var result CreateMealPlanTxResult
 
-	err := store.ExecTx(ctx, func(q *Queries) error {
+	err := store.ExecTx(ctx, func(q Querier) error {
 		var err error
 
 		result.MealPlan, err = q.CreateMealPlan(ctx, CreateMealPlanParams{
@@ -70,7 +70,7 @@ type ApplyMealPlanTxParams struct {
 }
 
 func (store *SQLStore) ApplyMealPlanTx(ctx context.Context, arg ApplyMealPlanTxParams) error {
-	return store.ExecTx(ctx, func(q *Queries) error {
+	return store.ExecTx(ctx, func(q Querier) error {
 		// 1. Fetch the new plan items
 		items, err := q.ListMealPlanItemsWithFood(ctx, arg.MealPlanID)
 		if err != nil {

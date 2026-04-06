@@ -178,7 +178,7 @@ func (server *Server) ReviewProfessionalApplication(ctx *gin.Context) {
 	}
 
 	// Start a transaction to ensure both application update and user role change succeed
-	err = server.store.ExecTx(ctx, func(q *db.Queries) error {
+	err = server.store.ExecTx(ctx, func(q db.Querier) error {
 		// 1. Get the application
 		app, err := q.GetApplicationByID(ctx, id)
 		if err != nil {
