@@ -1,0 +1,22 @@
+meta {
+  name: ReviewApplication
+  type: http
+  seq: 63
+}
+
+post {
+  url: http://localhost:8080/api/pro/applications/1/review
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "status": "REJECTED",
+    "staff_note": "License seems fake"
+  }
+}

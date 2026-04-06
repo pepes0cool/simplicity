@@ -6,16 +6,35 @@ import (
 	"fmt"
 )
 
+// Store defines all functions to execute db queries and transactions
 type Store interface {
 	Querier
 	ExecTx(ctx context.Context, fn func(q *Queries) error) error
+
+	// Forum Tx
+	CreatePostTx(ctx context.Context, arg CreatePostTxParams) (CreatePostTxResult, error)
+	CreateCommentTx(ctx context.Context, arg CreateCommentTxParams) (CreateCommentTxResult, error)
+
+	// Nutrition Tx
+	CreateMealPlanTx(ctx context.Context, arg CreateMealPlanTxParams) (CreateMealPlanTxResult, error)
+	ApplyMealPlanTx(ctx context.Context, arg ApplyMealPlanTxParams) error
+
+	// Workout Tx
+	CreateWorkoutTx(ctx context.Context, arg CreateWorkoutRequest) (Workout, error)
+	StartWorkoutSessionTx(ctx context.Context, arg StartSessionParams) (StartSessionResult, error)
+
+	// Food Lookup
+	FindFoodsByExactNames(ctx context.Context, names []string) ([]Food, error)
+	SearchFoodsByNormalizedName(ctx context.Context, query string, limit int32) ([]Food, error)
 }
 
+// SQLStore provides all functions to execute SQL queries and transactions
 type SQLStore struct {
-	*Queries
 	db *sql.DB
+	*Queries
 }
 
+// NewStore creates a new store
 func NewStore(db *sql.DB) *SQLStore {
 	return &SQLStore{
 		db:      db,
@@ -23,6 +42,7 @@ func NewStore(db *sql.DB) *SQLStore {
 	}
 }
 
+// ExecTx executes a function within a database transaction
 func (store *SQLStore) ExecTx(ctx context.Context, fn func(q *Queries) error) error {
 	tx, err := store.db.BeginTx(ctx, nil)
 	if err != nil {

@@ -1,0 +1,25 @@
+meta {
+  name: ProfessionalApply
+  type: http
+  seq: 60
+}
+
+post {
+  url: http://localhost:8080/api/pro/apply
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "requested_role": "TRAINER",
+    "license_number": "CERT-998877",
+    "issuing_authority": "National Fitness Association",
+    "license_document_url": "https://simplicityfitness.site/user/1/professional/1775494607_license.jpg",
+    "specialty": "High Intensity Interval Training"
+  }
+}

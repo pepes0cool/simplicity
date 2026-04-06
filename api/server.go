@@ -32,7 +32,7 @@ type CloudOps struct {
 	S3Storage cloud_ops.CloudStorage
 }
 type Server struct {
-	store      *db.SQLStore
+	store      db.Store
 	tokenMaker token.Maker
 	router     *gin.Engine
 	meili      *MeiliClient
@@ -42,7 +42,7 @@ type Server struct {
 	util       *Util
 }
 
-func NewServer(config util.Config, store *db.SQLStore) (*Server, error) {
+func NewServer(config util.Config, store db.Store) (*Server, error) {
 	tokenMaker, err := token.NewPasetoMaker(config.TokenSymmetricKey)
 	if err != nil {
 		return nil, fmt.Errorf("can not create a token maker: %w", err)
@@ -196,6 +196,15 @@ func (server *Server) SetUpRouter() {
 	authGroup.POST("/api/connections/request", server.InitiateConnection)
 	authGroup.PUT("/api/connections/:user_id/accept", server.AcceptConnection)
 	authGroup.PUT("/api/connections/:user_id/reject", server.RejectConnection)
+
+	// Professional Application Routes
+	authGroup.POST("/api/pro/apply", server.ApplyForProfessionalRole)
+	authGroup.GET("/api/pro/my-application", server.GetMyApplicationStatus)
+
+	// Staff/Admin Routes
+	staffGroup := authGroup.Group("/", RoleMiddleware(db.UserRoleSTAFF, db.UserRoleADMIN))
+	staffGroup.GET("/api/pro/applications", server.ListProfessionalApplications)
+	staffGroup.POST("/api/pro/applications/:id/review", server.ReviewProfessionalApplication)
 
 	server.router = router
 }
