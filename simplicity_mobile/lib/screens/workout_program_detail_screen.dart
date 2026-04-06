@@ -1,13 +1,20 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
+import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/models/workout.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
 import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
 import 'package:simplicity_mobile/screens/workout_exercise_detail_screen.dart';
 import 'package:simplicity_mobile/screens/workout_session_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
@@ -59,14 +66,17 @@ class WorkoutProgramDetailScreen extends StatefulWidget {
 class _WorkoutProgramDetailScreenState
     extends State<WorkoutProgramDetailScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final ImagePicker _imagePicker = ImagePicker();
   Timer? _searchDebounce;
   List<_ProgramExerciseEntry> _exerciseEntries = const [];
   WorkoutDetail? _workoutDetail;
   bool _isLoading = true;
   bool _isStartingSession = false;
+  bool _isUpdatingImage = false;
   String? _errorMessage;
   WorkoutExerciseFilters _filters = const WorkoutExerciseFilters();
   int _requestEpoch = 0;
+  int? _currentUserId;
 
   bool get _usesBackendWorkout => widget.program.workoutId != null;
 
@@ -74,6 +84,7 @@ class _WorkoutProgramDetailScreenState
   void initState() {
     super.initState();
     _searchController.text = widget.program.initialQuery;
+    _loadViewerProfile();
     _loadProgram();
   }
 
@@ -90,6 +101,21 @@ class _WorkoutProgramDetailScreenState
       return;
     }
     await _fetchLegacyExercises(query: query);
+  }
+
+  Future<void> _loadViewerProfile() async {
+    try {
+      final SignupData? profile = await ApiService.fetchUserProfile();
+      if (!mounted) return;
+      setState(() {
+        _currentUserId = profile?.id;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _currentUserId = ApiService.cachedUserProfile?.id;
+      });
+    }
   }
 
   Future<void> _fetchWorkoutDetail() async {
@@ -182,7 +208,7 @@ class _WorkoutProgramDetailScreenState
     final visibleExercises = _visibleExercises;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF111315),
+      backgroundColor: AppColors.screenBackground,
       body: SafeArea(
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(),
@@ -196,20 +222,69 @@ class _WorkoutProgramDetailScreenState
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: AspectRatio(
-                    aspectRatio: 16 / 10,
-                    child: AppNetworkImage(
-                      imageUrl: heroImageUrl,
-                      cacheWidth: heroWidth,
-                      cacheHeight: heroHeight,
-                      fallback: Image.asset(
-                        'assets/images/workout_list.png',
-                        fit: BoxFit.cover,
+                child: Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadii.r18),
+                      child: AspectRatio(
+                        aspectRatio: 16 / 10,
+                        child: AppNetworkImage(
+                          imageUrl: heroImageUrl,
+                          cacheWidth: heroWidth,
+                          cacheHeight: heroHeight,
+                          fallback: Image.asset(
+                            'assets/images/workout_list.png',
+                            fit: BoxFit.cover,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    if (_canEditWorkoutImage)
+                      Positioned(
+                        top: 12,
+                        right: 12,
+                        child: FilledButton.icon(
+                          onPressed: _isUpdatingImage
+                              ? null
+                              : _changeWorkoutImage,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xCC111315),
+                            foregroundColor: Colors.white,
+                            disabledBackgroundColor: const Color(0x99111315),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                              vertical: AppSpacing.s10,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
+                            ),
+                          ),
+                          icon: _isUpdatingImage
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.photo_camera_outlined,
+                                  size: 16,
+                                ),
+                          label: Text(
+                            _isUpdatingImage ? 'Updating...' : 'Change image',
+                            style: const TextStyle(
+                              fontFamily: 'Barlow',
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -258,7 +333,7 @@ class _WorkoutProgramDetailScreenState
               ),
             ),
             _buildExerciseSliver(visibleExercises),
-            const SliverToBoxAdapter(child: SizedBox(height: 16)),
+            const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.md)),
           ],
         ),
       ),
@@ -277,11 +352,11 @@ class _WorkoutProgramDetailScreenState
                           ? _startOrResumeSession
                           : _openWorkoutDetail),
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFDD0426),
+                  backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadii.lg),
                   ),
                 ),
                 child: _isStartingSession
@@ -409,7 +484,7 @@ class _WorkoutProgramDetailScreenState
             size: 20,
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Text(
             _title.toUpperCase(),
@@ -424,7 +499,7 @@ class _WorkoutProgramDetailScreenState
             ),
           ),
         ),
-        const SizedBox(width: 32),
+        const SizedBox(width: AppSpacing.xxl),
       ],
     );
   }
@@ -442,7 +517,7 @@ class _WorkoutProgramDetailScreenState
             color: Colors.white,
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpacing.s10),
         Text(
           _description,
           style: const TextStyle(
@@ -452,7 +527,7 @@ class _WorkoutProgramDetailScreenState
             color: Colors.white70,
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.md),
         Row(
           children: [
             Container(
@@ -467,7 +542,7 @@ class _WorkoutProgramDetailScreenState
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.s10),
             Expanded(
               child: Text(
                 _authorName,
@@ -483,7 +558,7 @@ class _WorkoutProgramDetailScreenState
               icon: Icons.thumb_up_alt_outlined,
               value: _likeCount.toString(),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.s10),
             _SocialStat(
               icon: Icons.thumb_down_alt_outlined,
               value: _dislikeCount.toString(),
@@ -507,7 +582,7 @@ class _WorkoutProgramDetailScreenState
             color: Colors.white,
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.sm),
         Row(
           children: [
             Expanded(
@@ -517,7 +592,7 @@ class _WorkoutProgramDetailScreenState
                 label: 'Calories Burn',
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.s10),
             Expanded(
               child: _ProgramStatCard(
                 icon: Icons.watch_later_outlined,
@@ -525,7 +600,7 @@ class _WorkoutProgramDetailScreenState
                 label: 'Workout Time',
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.s10),
             Expanded(
               child: _ProgramStatCard(
                 icon: Icons.workspace_premium_outlined,
@@ -546,14 +621,14 @@ class _WorkoutProgramDetailScreenState
           child: Container(
             height: 46,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadii.lg),
               border: Border.all(color: const Color(0xFF31353A)),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
             child: Row(
               children: [
                 const Icon(Icons.search, color: Colors.white70),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: TextField(
                     controller: _searchController,
@@ -579,14 +654,14 @@ class _WorkoutProgramDetailScreenState
             ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: AppSpacing.s10),
         GestureDetector(
           onTap: _openFilterSheet,
           child: Container(
             width: 46,
             height: 46,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadii.lg),
               border: Border.all(color: const Color(0xFF31353A)),
             ),
             child: const Icon(
@@ -605,7 +680,7 @@ class _WorkoutProgramDetailScreenState
       return const SliverFillRemaining(
         hasScrollBody: false,
         child: Center(
-          child: CircularProgressIndicator(color: Color(0xFFDD0426)),
+          child: CircularProgressIndicator(color: AppColors.primary),
         ),
       );
     }
@@ -614,7 +689,7 @@ class _WorkoutProgramDetailScreenState
         hasScrollBody: false,
         child: Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
             child: Text(
               _errorMessage!,
               textAlign: TextAlign.center,
@@ -645,10 +720,11 @@ class _WorkoutProgramDetailScreenState
     }
 
     return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       sliver: SliverList.separated(
         itemCount: visibleExercises.length,
-        separatorBuilder: (context, index) => const SizedBox(height: 10),
+        separatorBuilder: (context, index) =>
+            const SizedBox(height: AppSpacing.s10),
         itemBuilder: (context, index) {
           final entry = visibleExercises[index];
           return ExerciseListTile(
@@ -709,6 +785,114 @@ class _WorkoutProgramDetailScreenState
         ),
       ),
     );
+  }
+
+  bool get _canEditWorkoutImage {
+    final workout = _workoutDetail;
+    final currentUserId = _currentUserId;
+    if (!_usesBackendWorkout || workout == null || currentUserId == null) {
+      return false;
+    }
+    return workout.createdBy == currentUserId;
+  }
+
+  Future<void> _changeWorkoutImage() async {
+    final workout = _workoutDetail;
+    if (workout == null || !_canEditWorkoutImage || _isUpdatingImage) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 88,
+        maxWidth: 1800,
+      );
+      if (picked == null) return;
+
+      final rawBytes = await picked.readAsBytes();
+      if (rawBytes.isEmpty) {
+        throw const ApiException(400, 'Selected image is empty.');
+      }
+
+      final payload = _prepareWorkoutImageUploadPayload(
+        rawName: picked.name,
+        rawBytes: rawBytes,
+      );
+
+      if (!mounted) return;
+      setState(() => _isUpdatingImage = true);
+
+      final upload = await ApiService.requestUploadUrl(
+        filename: payload.filename,
+        fileType: payload.fileType,
+        uploadType: 'workout',
+      );
+      await ApiService.uploadBinary(
+        uploadUrl: upload.uploadUrl,
+        bytes: payload.bytes,
+        fileType: payload.fileType,
+      );
+      await ApiService.updateWorkoutImage(
+        workoutId: workout.id,
+        imageUrl: upload.publicUrl,
+      );
+      await _fetchWorkoutDetail();
+      if (!mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Workout image updated successfully.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text(_friendlyWorkoutImageErrorMessage(error))),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isUpdatingImage = false);
+      }
+    }
+  }
+
+  ({List<int> bytes, String filename, String fileType})
+  _prepareWorkoutImageUploadPayload({
+    required String rawName,
+    required List<int> rawBytes,
+  }) {
+    final decoded = img.decodeImage(Uint8List.fromList(rawBytes));
+    if (decoded == null) {
+      final filename = _normalizedWorkoutUploadFileName(rawName);
+      return (
+        bytes: rawBytes,
+        filename: filename,
+        fileType: ApiService.guessImageMimeType(filename),
+      );
+    }
+
+    final normalized = img.bakeOrientation(decoded);
+    final filename = 'workout_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    return (
+      bytes: img.encodeJpg(normalized, quality: 88),
+      filename: filename,
+      fileType: 'image/jpeg',
+    );
+  }
+
+  String _normalizedWorkoutUploadFileName(String rawName) {
+    final trimmed = rawName.trim();
+    if (trimmed.isEmpty) {
+      return 'workout_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    }
+    if (trimmed.contains('.')) {
+      return trimmed;
+    }
+    return '$trimmed.jpg';
+  }
+
+  String _friendlyWorkoutImageErrorMessage(Object error) {
+    if (error is ApiException) {
+      return error.message;
+    }
+    return 'Unable to update workout image right now.';
   }
 
   Future<void> _startOrResumeSession() async {
@@ -785,15 +969,18 @@ class _SocialStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.xs,
+      ),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
         color: Colors.white.withValues(alpha: 0.06),
       ),
       child: Row(
         children: [
           Icon(icon, size: 16, color: Colors.white70),
-          const SizedBox(width: 4),
+          const SizedBox(width: AppSpacing.xxs),
           Text(
             value,
             style: const TextStyle(
@@ -823,16 +1010,16 @@ class _ProgramStatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
         color: const Color(0xFF1A1C20),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, size: 18, color: Colors.white70),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.s14),
           Text(
             value,
             style: const TextStyle(
@@ -842,7 +1029,7 @@ class _ProgramStatCard extends StatelessWidget {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xxs),
           Text(
             label,
             style: const TextStyle(
@@ -865,9 +1052,12 @@ class _TagChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.s6,
+      ),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
         border: Border.all(color: const Color(0xFF8E2032)),
         color: const Color(0x22DD0426),
       ),

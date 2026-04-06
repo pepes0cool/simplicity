@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_gradients.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_text_styles.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/screens/signup_3_screen.dart';
 import 'package:simplicity_mobile/widgets/signup_progress_bar.dart';
@@ -26,24 +31,6 @@ class _Signup2ScreenState extends State<Signup2Screen> {
   String? _selectedGender;
   List<String> _selectedGoals = [];
   DateTime? _selectedBirthday;
-
-  static const TextStyle _bigTitleStyle = TextStyle(
-    fontFamily: 'Barlow',
-    fontWeight: FontWeight.w900,
-    fontSize: 32,
-    height: 1.5,
-    letterSpacing: 0,
-    color: Colors.white,
-  );
-
-  static const TextStyle _smallTextStyle = TextStyle(
-    fontFamily: 'FS PF BeauSans Pro',
-    fontWeight: FontWeight.w400,
-    fontSize: 16,
-    height: 1.5,
-    letterSpacing: 0,
-    color: Color(0xFFA5A5A5),
-  );
 
   @override
   void initState() {
@@ -87,10 +74,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
 
     Navigator.of(context).push(
       softFadeSlideRoute(
-        BlocProvider.value(
-          value: cubit,
-          child: const Signup3Screen(),
-        ),
+        BlocProvider.value(value: cubit, child: const Signup3Screen()),
       ),
     );
   }
@@ -114,12 +98,12 @@ class _Signup2ScreenState extends State<Signup2Screen> {
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(color: Color(0xFF121213)),
+        decoration: const BoxDecoration(color: AppColors.scaffold),
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
               return SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: constraints.maxHeight),
                   child: IntrinsicHeight(
@@ -128,23 +112,23 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         _buildTopRow(context),
-                        const SizedBox(height: 28),
+                        const SizedBox(height: AppSpacing.s28),
                         _buildHeaderSection(),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: AppSpacing.lg),
                         _buildNameFields(),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: AppSpacing.sm),
                         _buildGenderField(),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: AppSpacing.sm),
                         _buildBirthdayField(),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: AppSpacing.sm),
                         _buildWeightField(),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: AppSpacing.sm),
                         _buildHeightField(),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: AppSpacing.sm),
                         _buildGoalsField(),
-                        const SizedBox(height: 28),
+                        const SizedBox(height: AppSpacing.s28),
                         _buildActionButtons(),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: AppSpacing.lg),
                       ],
                     ),
                   ),
@@ -166,11 +150,12 @@ class _Signup2ScreenState extends State<Signup2Screen> {
         ),
         const Spacer(),
         SignupProgressBar(
-          progress:
-              context.read<SignupCubit>().state.isGoogleFlow ? 0.5 : 2 / 4,
+          progress: context.read<SignupCubit>().state.isGoogleFlow
+              ? 0.5
+              : 2 / 4,
         ),
         const Spacer(),
-        const SizedBox(width: 22),
+        const SizedBox(width: AppSpacing.s22),
       ],
     );
   }
@@ -179,14 +164,11 @@ class _Signup2ScreenState extends State<Signup2Screen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: const [
-        Text(
-          'BODY PROFILE',
-          style: _bigTitleStyle,
-        ),
-        SizedBox(height: 10),
+        Text('BODY PROFILE', style: AppTextStyles.authHeroTitle),
+        SizedBox(height: AppSpacing.s10),
         Text(
           'Tell us about yourself so we can personalize your plan.',
-          style: _smallTextStyle,
+          style: AppTextStyles.authBody,
           textAlign: TextAlign.center,
         ),
       ],
@@ -209,7 +191,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                 textInputAction: TextInputAction.next,
                 errorText: state.firstNameError,
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))
+                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]')),
                 ],
                 onChanged: (_) {
                   if (state.firstNameError != null) {
@@ -218,7 +200,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                 },
               ),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: AnimatedInputField(
                 controller: _lastNameController,
@@ -227,7 +209,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                 textInputAction: TextInputAction.next,
                 errorText: state.lastNameError,
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]'))
+                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]')),
                 ],
                 onChanged: (_) {
                   if (state.lastNameError != null) {
@@ -244,7 +226,8 @@ class _Signup2ScreenState extends State<Signup2Screen> {
 
   Widget _buildGenderField() {
     return BlocBuilder<SignupCubit, SignupState>(
-      buildWhen: (previous, current) => previous.genderError != current.genderError,
+      buildWhen: (previous, current) =>
+          previous.genderError != current.genderError,
       builder: (context, state) {
         return AnimatedInputField(
           controller: _genderController,
@@ -357,31 +340,18 @@ class _Signup2ScreenState extends State<Signup2Screen> {
       child: Container(
         height: 52,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [
-              Color(0xFFFF3366),
-              Color(0xFFDD0426),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(12),
+          gradient: AppGradients.primaryButton,
+          borderRadius: BorderRadius.circular(AppRadii.lg),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFFDD0426).withValues(alpha: 0.35),
+              color: AppColors.primary.withValues(alpha: 0.35),
               blurRadius: 12,
               offset: const Offset(0, 6),
             ),
           ],
         ),
         child: const Center(
-          child: Text(
-            'Next',
-            style: TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-            ),
-          ),
+          child: Text('Next', style: AppTextStyles.buttonLabel),
         ),
       ),
     );
@@ -390,16 +360,16 @@ class _Signup2ScreenState extends State<Signup2Screen> {
   void _showGenderPicker() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF1B1D1F),
+      backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xxl)),
       ),
       builder: (context) {
         return SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               const Text(
                 'Select Gender',
                 style: TextStyle(
@@ -409,12 +379,12 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                   color: Colors.white,
                 ),
               ),
-              const Divider(color: Color(0xFF454C53)),
+              const Divider(color: AppColors.borderStrong),
               _buildGenderOption('Male'),
               _buildGenderOption('Female'),
               _buildGenderOption('Other'),
               _buildGenderOption('Prefer not to say'),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
             ],
           ),
         );
@@ -454,11 +424,14 @@ class _Signup2ScreenState extends State<Signup2Screen> {
         return Theme(
           data: ThemeData.dark().copyWith(
             colorScheme: const ColorScheme.dark(
-              primary: Color(0xFFDD0426),
+              primary: AppColors.primary,
               onPrimary: Colors.white,
-              surface: Color(0xFF1B1D1F),
+              surface: AppColors.surface,
               onSurface: Colors.white,
-            ), dialogTheme: DialogThemeData(backgroundColor: const Color(0xFF1B1D1F)),
+            ),
+            dialogTheme: const DialogThemeData(
+              backgroundColor: AppColors.surface,
+            ),
           ),
           child: child!,
         );
@@ -489,28 +462,28 @@ class _Signup2ScreenState extends State<Signup2Screen> {
     final parentCubit = context.read<SignupCubit>();
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF1B1D1F),
+      backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xxl)),
       ),
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
             return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 16),
-              const Text(
-                'Choose your goals (up to 2)',
-                style: TextStyle(
-                  fontFamily: 'Barlow',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
-                  const Divider(color: Color(0xFF454C53)),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: AppSpacing.md),
+                  const Text(
+                    'Choose your goals (up to 2)',
+                    style: TextStyle(
+                      fontFamily: 'Barlow',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const Divider(color: AppColors.borderStrong),
                   ...availableGoals.map((goal) {
                     final isSelected = _selectedGoals.contains(goal);
                     return CheckboxListTile(
@@ -524,7 +497,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                         ),
                       ),
                       value: isSelected,
-                      activeColor: const Color(0xFFDD0426),
+                      activeColor: AppColors.primary,
                       checkColor: Colors.white,
                       onChanged: (bool? value) {
                         setModalState(() {
@@ -545,16 +518,18 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                     );
                   }),
                   Padding(
-                    padding: const EdgeInsets.all(16.0),
+                    padding: const EdgeInsets.all(AppSpacing.md),
                     child: SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
                         onPressed: () => Navigator.pop(context),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFDD0426),
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          backgroundColor: AppColors.primary,
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.md,
+                          ),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(5),
+                            borderRadius: BorderRadius.circular(AppRadii.r5),
                           ),
                         ),
                         child: const Text(

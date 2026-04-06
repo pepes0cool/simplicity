@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
@@ -82,16 +85,16 @@ class _HomeSummaryCardState extends State<HomeSummaryCard> {
     final fatPlanned = summary?.fatPlanned ?? 0;
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: widget.cardColor,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(AppRadii.r15),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Today’s summary', style: homeTextStyle(size: 16)),
-          const SizedBox(height: 18),
+          const SizedBox(height: AppSpacing.s18),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -102,13 +105,13 @@ class _HomeSummaryCardState extends State<HomeSummaryCard> {
                     width: 16,
                     height: 16,
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: AppSpacing.s6),
                   Text(
                     'Calories',
                     style: homeTextStyle(
                       size: 13,
                       weight: FontWeight.w600,
-                      color: const Color(0xFFF8133C),
+                      color: AppColors.primaryAccent,
                       height: 1.22,
                     ),
                   ),
@@ -125,7 +128,7 @@ class _HomeSummaryCardState extends State<HomeSummaryCard> {
                       color: homeSoftTextColor,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: AppSpacing.s2),
                   const Text(
                     '0 burned',
                     style: TextStyle(fontSize: 12, color: homeSoftTextColor),
@@ -134,7 +137,7 @@ class _HomeSummaryCardState extends State<HomeSummaryCard> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -146,22 +149,22 @@ class _HomeSummaryCardState extends State<HomeSummaryCard> {
                   height: 1.4,
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: AppSpacing.s6),
               Text(headlineLabel, style: homeTextStyle(size: 15)),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           LinearPercentIndicator(
             padding: EdgeInsets.zero,
             lineHeight: 8,
             percent: caloriesPercent,
             backgroundColor: const Color(0x33F8133C),
-            progressColor: const Color(0xFFF8133C),
-            barRadius: const Radius.circular(410),
+            progressColor: AppColors.primaryAccent,
+            barRadius: const Radius.circular(AppRadii.r410),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           Text('Macronutrients', style: homeTextStyle(size: 15)),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
               Expanded(
@@ -174,7 +177,7 @@ class _HomeSummaryCardState extends State<HomeSummaryCard> {
                   assetPath: Assets.images.meal.caloriesGreen.path,
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: _MacroStat(
                   color: const Color(0xFFFFCA3A),
@@ -185,7 +188,7 @@ class _HomeSummaryCardState extends State<HomeSummaryCard> {
                   assetPath: Assets.images.meal.protein.path,
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: _MacroStat(
                   color: const Color(0xFF1D88FE),
@@ -198,18 +201,18 @@ class _HomeSummaryCardState extends State<HomeSummaryCard> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           Material(
             color: Colors.transparent,
             child: InkWell(
               onTap: widget.onLogFoodTap,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadii.md),
               child: Container(
                 width: double.infinity,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8133C),
-                  borderRadius: BorderRadius.circular(10),
+                  color: AppColors.primaryAccent,
+                  borderRadius: BorderRadius.circular(AppRadii.md),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -218,7 +221,7 @@ class _HomeSummaryCardState extends State<HomeSummaryCard> {
                       "Log today's food",
                       style: homeTextStyle(size: 16, weight: FontWeight.w600),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpacing.xs),
                     const Icon(
                       Icons.edit_outlined,
                       color: Colors.white,
@@ -270,7 +273,7 @@ class _MacroStat extends StatelessWidget {
         Row(
           children: [
             SvgPicture.asset(assetPath, width: 16, height: 16),
-            const SizedBox(width: 6),
+            const SizedBox(width: AppSpacing.s6),
             Text(
               label,
               style: homeTextStyle(
@@ -282,19 +285,19 @@ class _MacroStat extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpacing.s6),
         Text(
           valueText,
           style: homeTextStyle(size: 15, weight: FontWeight.w700, height: 1.22),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpacing.s6),
         LinearPercentIndicator(
           padding: EdgeInsets.zero,
           lineHeight: 3,
           percent: percent.clamp(0.0, 1.0),
           backgroundColor: Colors.black,
           progressColor: color,
-          barRadius: const Radius.circular(6),
+          barRadius: const Radius.circular(AppRadii.xs),
         ),
       ],
     );

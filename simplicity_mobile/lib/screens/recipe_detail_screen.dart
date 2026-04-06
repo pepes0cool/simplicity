@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/recipe_item.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
@@ -12,7 +15,7 @@ class RecipeDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF111315),
+      backgroundColor: AppColors.screenBackground,
       body: SafeArea(
         child: Column(
           children: [
@@ -20,14 +23,17 @@ class RecipeDetailScreen extends StatelessWidget {
             Expanded(
               child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.md,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     _buildMacroRow(),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: AppSpacing.xl),
                     _buildAddToDayButton(),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.md),
                     _buildIngredientList(),
                   ],
                 ),
@@ -51,8 +57,8 @@ class RecipeDetailScreen extends StatelessWidget {
       decoration: const BoxDecoration(
         color: Color(0xFF2A2D31),
         borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(32),
-          bottomRight: Radius.circular(32),
+          bottomLeft: Radius.circular(AppRadii.r32),
+          bottomRight: Radius.circular(AppRadii.r32),
         ),
       ),
       child: Column(
@@ -64,7 +70,10 @@ class RecipeDetailScreen extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: GestureDetector(
                   onTap: () => Navigator.pop(context),
-                  child: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
+                  child: const Icon(
+                    Icons.arrow_back_ios_new,
+                    color: Colors.white,
+                  ),
                 ),
               ),
               Text(
@@ -78,7 +87,7 @@ class RecipeDetailScreen extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           Center(
             child: Container(
               width: 180,
@@ -88,9 +97,7 @@ class RecipeDetailScreen extends StatelessWidget {
                 shape: BoxShape.circle,
                 border: Border.all(color: Colors.white12, width: 2),
               ),
-              child: ClipOval(
-                child: recipe.image.image(fit: BoxFit.cover),
-              ),
+              child: ClipOval(child: recipe.image.image(fit: BoxFit.cover)),
             ),
           ),
         ],
@@ -104,13 +111,13 @@ class RecipeDetailScreen extends StatelessWidget {
         icon: Assets.images.meal.caloriesRed,
         label: 'Calories',
         value: recipe.calories,
-        color: const Color(0xFFDD0426),
+        color: AppColors.primary,
       ),
       _MacroTile(
         icon: Assets.images.meal.caloriesGreen,
         label: 'Carbs',
         value: recipe.carbs,
-        color: const Color(0xFF66D167),
+        color: AppColors.success,
       ),
       _MacroTile(
         icon: Assets.images.meal.protein,
@@ -147,15 +154,15 @@ class RecipeDetailScreen extends StatelessWidget {
         width: double.infinity,
         height: 50,
         decoration: BoxDecoration(
-          color: const Color(0xFFDD0426),
-          borderRadius: BorderRadius.circular(12),
+          color: AppColors.primary,
+          borderRadius: BorderRadius.circular(AppRadii.lg),
         ),
         child: const Center(
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(Icons.add, color: Colors.white),
-              SizedBox(width: 8),
+              SizedBox(width: AppSpacing.xs),
               Text(
                 'Add to my day',
                 style: TextStyle(
@@ -187,7 +194,7 @@ class RecipeDetailScreen extends StatelessWidget {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.sm),
           ...recipe.ingredients.map(
             (item) => Padding(
               padding: const EdgeInsets.only(bottom: 6),
@@ -224,10 +231,13 @@ class _MacroTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
+      padding: const EdgeInsets.symmetric(
+        vertical: AppSpacing.md,
+        horizontal: AppSpacing.s14,
+      ),
       decoration: BoxDecoration(
         color: const Color(0xFF1E2023),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadii.r16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -235,7 +245,7 @@ class _MacroTile extends StatelessWidget {
           Row(
             children: [
               icon.svg(width: 16, height: 16),
-              const SizedBox(width: 6),
+              const SizedBox(width: AppSpacing.s6),
               Text(
                 label,
                 style: TextStyle(
@@ -247,7 +257,7 @@ class _MacroTile extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             value,
             style: const TextStyle(

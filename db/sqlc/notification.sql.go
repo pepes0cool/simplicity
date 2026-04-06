@@ -254,8 +254,8 @@ OFFSET $3
 type ListNotificationsParams struct {
 	UserID      int32 `json:"user_id"`
 	UnreadOnly  bool  `json:"unread_only"`
-	OffsetCount int32 `json:"offset_count"`
-	LimitCount  int32 `json:"limit_count"`
+	OffsetCount int64 `json:"offset_count"`
+	LimitCount  int64 `json:"limit_count"`
 }
 
 type ListNotificationsRow struct {

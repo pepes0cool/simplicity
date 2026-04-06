@@ -1,6 +1,10 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_text_styles.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/nutrition.dart';
@@ -129,9 +133,9 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
     final draft = await showModalBottomSheet<MealLogConfirmationDraft>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF1B1D1F),
+      backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.r18)),
       ),
       builder: (context) {
         return MealLogConfirmationSheet(
@@ -217,7 +221,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
     final analysis = _analysis;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF111315),
+      backgroundColor: AppColors.screenBackground,
       body: SafeArea(
         child: Column(
           children: [
@@ -230,28 +234,28 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _buildHeroCard(),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.md),
                     _buildSourceActions(),
                     if (_selectedImageBytes != null) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.md),
                       _buildPreviewCard(),
                     ],
                     if (_analyzing) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.md),
                       _buildLoadingCard(),
                     ],
                     if (_errorMessage != null) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.md),
                       _buildErrorCard(),
                     ],
                     if (_successMessage != null) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.md),
                       _buildSuccessCard(),
                     ],
                     if (analysis != null) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.md),
                       _buildAnalysisCard(analysis.analysis),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.md),
                       _buildCandidateSection(analysis),
                     ],
                   ],
@@ -274,7 +278,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
             icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
             splashRadius: 22,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.xs),
           const Expanded(
             child: Text(
               'MEAL PHOTO',
@@ -296,10 +300,10 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(AppSpacing.s18),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(18),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.r18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -308,15 +312,15 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: const Color(0xFFDD0426).withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(14),
+              color: AppColors.primary.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(AppRadii.xl),
             ),
             child: const Icon(
               Icons.camera_alt_outlined,
-              color: Color(0xFFDD0426),
+              color: AppColors.primary,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.s14),
           Text(
             hasSelection ? 'Review AI meal analysis' : 'Analyze a meal photo',
             style: const TextStyle(
@@ -326,7 +330,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             hasSelection
                 ? 'We keep this step read-only for now. Review the AI prediction and food matches before logging anything.'
@@ -350,14 +354,14 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
           child: _MealPhotoActionButton(
             label: 'Take photo',
             icon: Icons.photo_camera_outlined,
-            backgroundColor: const Color(0xFFDD0426),
+            backgroundColor: AppColors.primary,
             foregroundColor: Colors.white,
             onTap: _analyzing
                 ? null
                 : () => _pickAndAnalyze(ImageSource.camera),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: _MealPhotoActionButton(
             label: 'Choose photo',
@@ -376,23 +380,23 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
   Widget _buildPreviewCard() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.s14),
       decoration: BoxDecoration(
         color: const Color(0xFF17191C),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadii.r16),
         border: Border.all(color: const Color(0xFF2A2E34)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadii.xl),
             child: AspectRatio(
               aspectRatio: 1.15,
               child: Image.memory(_selectedImageBytes!, fit: BoxFit.cover),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
               Expanded(
@@ -422,10 +426,10 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
   Widget _buildLoadingCard() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: const Color(0xFF171314),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadii.r16),
       ),
       child: const Row(
         children: [
@@ -434,10 +438,10 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
             height: 20,
             child: CircularProgressIndicator(
               strokeWidth: 2.2,
-              color: Color(0xFFDD0426),
+              color: AppColors.primary,
             ),
           ),
-          SizedBox(width: 12),
+          SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
               'Analyzing your meal photo...',
@@ -456,10 +460,10 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
   Widget _buildErrorCard() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: const Color(0xFF2A1619),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadii.r16),
         border: Border.all(color: const Color(0xFF63343B)),
       ),
       child: Column(
@@ -473,7 +477,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             _errorMessage!,
             style: const TextStyle(
@@ -491,10 +495,10 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
   Widget _buildSuccessCard() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: const Color(0xFF10251A),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadii.r16),
         border: Border.all(color: const Color(0xFF2E6A45)),
       ),
       child: Column(
@@ -508,7 +512,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             _successMessage!,
             style: const TextStyle(
@@ -530,10 +534,10 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.r16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -547,7 +551,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.s14),
           Wrap(
             spacing: 10,
             runSpacing: 10,
@@ -571,7 +575,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
             ],
           ),
           if (primaryPrediction != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AppSpacing.s14),
             Text(
               'Top prediction: ${primaryPrediction.label} (${_asPercent(primaryPrediction.score)})',
               style: const TextStyle(
@@ -582,7 +586,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
             ),
           ],
           if (analysis.predictions.isNotEmpty) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -591,12 +595,12 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
                   .map(
                     (prediction) => Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
+                        horizontal: AppSpacing.s10,
+                        vertical: AppSpacing.xs,
                       ),
                       decoration: BoxDecoration(
                         color: const Color(0xFF24272B),
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
                       ),
                       child: Text(
                         '${prediction.label} ${_asPercent(prediction.score)}',
@@ -622,10 +626,10 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
     if (candidates.isEmpty) {
       return Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
           color: const Color(0xFF17191C),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadii.r16),
         ),
         child: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -639,7 +643,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
                 color: Colors.white,
               ),
             ),
-            SizedBox(height: 8),
+            SizedBox(height: AppSpacing.xs),
             Text(
               'The AI returned a result, but we could not match it to the local foods dataset yet.',
               style: TextStyle(
@@ -666,7 +670,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
             color: Colors.white,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpacing.s6),
         const Text(
           'Choose the closest match, then confirm meal time and portion.',
           style: TextStyle(
@@ -675,7 +679,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
             color: Color(0xFF9DA3AA),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.sm),
         ...candidates
             .take(5)
             .map(
@@ -696,10 +700,10 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(top: 4),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: const Color(0xFF15181B),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadii.r16),
         border: Border.all(color: const Color(0xFF2A2E34)),
       ),
       child: Column(
@@ -713,7 +717,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
               color: Color(0xFF9EA4AB),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpacing.s6),
           Text(
             candidate.name,
             style: const TextStyle(
@@ -723,7 +727,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpacing.s6),
           Text(
             'Suggested portion ${_formatMultiplier(candidate.suggestedPortionMultiplier)}x',
             style: const TextStyle(
@@ -732,18 +736,18 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
               color: Color(0xFFA5ABB2),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.s14),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
               onPressed: _logging ? null : _openLogConfirmation,
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFDD0426),
+                backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
                 disabledBackgroundColor: const Color(0xFF6F2A35),
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.s14),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(AppRadii.xl),
                 ),
               ),
               child: _logging
@@ -776,9 +780,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
     final portionHint = _firstNonEmpty(candidate.portionDescription);
     final portionText =
         '${_formatMultiplier(candidate.suggestedPortionMultiplier)}x suggested portion';
-    final borderColor = selected
-        ? const Color(0xFFDD0426)
-        : const Color(0xFF1B1D1F);
+    final borderColor = selected ? AppColors.primary : AppColors.surface;
 
     return GestureDetector(
       onTap: () => setState(() {
@@ -789,10 +791,10 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
         duration: const Duration(milliseconds: 180),
         width: double.infinity,
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: const Color(0xFF1B1D1F),
-          borderRadius: BorderRadius.circular(16),
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppRadii.r16),
           border: Border.all(color: borderColor, width: selected ? 1.4 : 1),
         ),
         child: Column(
@@ -805,16 +807,8 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        candidate.name,
-                        style: const TextStyle(
-                          fontFamily: 'Barlow',
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
+                      Text(candidate.name, style: AppTextStyles.buttonLabel),
+                      const SizedBox(height: AppSpacing.s6),
                       Text(
                         'Matched from ${candidate.matchedLabel} via ${candidate.matchType}',
                         style: const TextStyle(
@@ -826,16 +820,16 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppSpacing.sm),
                 if (candidate.aiScore != null)
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
+                      horizontal: AppSpacing.s10,
+                      vertical: AppSpacing.xs,
                     ),
                     decoration: BoxDecoration(
                       color: const Color(0xFF24272B),
-                      borderRadius: BorderRadius.circular(999),
+                      borderRadius: BorderRadius.circular(AppRadii.pill),
                     ),
                     child: Text(
                       _asPercent(candidate.aiScore!),
@@ -850,7 +844,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
                 _SelectionIndicator(selected: selected),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: AppSpacing.s14),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -881,7 +875,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             Text(
               portionText,
               style: const TextStyle(
@@ -968,13 +962,13 @@ class _MealPhotoActionButton extends StatelessWidget {
           height: 52,
           decoration: BoxDecoration(
             color: backgroundColor,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadii.lg),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(icon, size: 18, color: foregroundColor),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.xs),
               Text(
                 label,
                 style: TextStyle(
@@ -1001,10 +995,13 @@ class _AnalysisMetricChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.s10,
+      ),
       decoration: BoxDecoration(
         color: const Color(0xFF24272B),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1017,7 +1014,7 @@ class _AnalysisMetricChip extends StatelessWidget {
               color: Color(0xFF8E949B),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xxs),
           Text(
             value,
             style: const TextStyle(
@@ -1042,10 +1039,13 @@ class _CandidateStatPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.xs,
+      ),
       decoration: BoxDecoration(
         color: const Color(0xFF24272B),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
       child: Text(
         '$label: $value',
@@ -1074,9 +1074,9 @@ class _SelectionIndicator extends StatelessWidget {
       margin: const EdgeInsets.only(left: 10),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: selected ? const Color(0xFFDD0426) : Colors.transparent,
+        color: selected ? AppColors.primary : Colors.transparent,
         border: Border.all(
-          color: selected ? const Color(0xFFDD0426) : const Color(0xFF5A6068),
+          color: selected ? AppColors.primary : const Color(0xFF5A6068),
           width: 1.2,
         ),
       ),

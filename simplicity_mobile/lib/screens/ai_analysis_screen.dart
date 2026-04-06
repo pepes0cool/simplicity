@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
 import 'package:simplicity_mobile/models/ai_plan.dart';
 import 'package:simplicity_mobile/screens/ai_plan_screen.dart';
@@ -59,9 +62,9 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
     _progress = 1.0;
     Future.delayed(const Duration(milliseconds: 400), () {
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        softFadeSlideRoute(AiPlanScreen(plan: plan)),
-      );
+      Navigator.of(
+        context,
+      ).pushReplacement(softFadeSlideRoute(AiPlanScreen(plan: plan)));
     });
   }
 
@@ -84,24 +87,21 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
                   color: Colors.white,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.xs),
               const Text(
                 'We blend your goal, weekly cadence, and training location to balance stress & recovery.',
-                style: TextStyle(
-                  fontFamily: 'Barlow',
-                  color: Colors.white70,
-                ),
+                style: TextStyle(fontFamily: 'Barlow', color: Colors.white70),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: AppSpacing.xl),
               LinearPercentIndicator(
                 padding: EdgeInsets.zero,
                 percent: _progress.clamp(0.0, 1.0),
-                barRadius: const Radius.circular(12),
+                barRadius: const Radius.circular(AppRadii.lg),
                 lineHeight: 10,
                 backgroundColor: Colors.white12,
-                progressColor: const Color(0xFFDD0426),
+                progressColor: AppColors.primary,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.sm),
               Text(
                 _currentStep,
                 style: const TextStyle(
@@ -110,11 +110,12 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: AppSpacing.xl),
               Expanded(
                 child: ListView.separated(
                   itemCount: _steps.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: AppSpacing.sm),
                   itemBuilder: (context, index) {
                     final active = index == 0;
                     return _buildSkeletonRow(
@@ -133,13 +134,13 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
 
   Widget _buildSkeletonRow({required String title, required bool active}) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.s14),
       decoration: BoxDecoration(
         color: const Color(0xFF171314),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.22),
+            color: Colors.black.withValues(alpha: 0.22),
             blurRadius: 12,
             offset: const Offset(0, 6),
           ),
@@ -152,7 +153,7 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
             height: 28,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: active ? const Color(0xFFDD0426) : Colors.white12,
+              color: active ? AppColors.primary : Colors.white12,
             ),
             child: active
                 ? const Center(
@@ -167,7 +168,7 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
                   )
                 : const Icon(Icons.check, size: 16, color: Colors.white60),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -180,9 +181,9 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.xs),
                 _shimmerBar(width: 0.85),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpacing.s6),
                 _shimmerBar(width: 0.55),
               ],
             ),
@@ -201,8 +202,8 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
           width: constraints.maxWidth * width,
           height: 10,
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.08),
-            borderRadius: BorderRadius.circular(8),
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(AppRadii.sm),
           ),
         );
       },

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
@@ -37,7 +40,7 @@ class _Signup4ScreenState extends State<Signup4Screen> {
     final signupState = context.watch<SignupCubit>().state;
     if (signupState.phase != SignupPhase.completed) {
       return const Scaffold(
-        backgroundColor: Color(0xFF121213),
+        backgroundColor: AppColors.scaffold,
         body: SizedBox.shrink(),
       );
     }
@@ -51,20 +54,17 @@ class _Signup4ScreenState extends State<Signup4Screen> {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFF4B0000),
-              Color(0xFF000000),
-            ],
+            colors: [Color(0xFF4B0000), Color(0xFF000000)],
             stops: [0.0, 0.82],
           ),
         ),
         child: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 110),
+                const SizedBox(height: AppSpacing.s110),
                 const Text(
                   "YOU'RE ALL SET!",
                   style: TextStyle(
@@ -74,7 +74,7 @@ class _Signup4ScreenState extends State<Signup4Screen> {
                     color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm),
                 const Text(
                   'Your email has been verified and your Simplicity account is ready.',
                   style: TextStyle(
@@ -85,12 +85,15 @@ class _Signup4ScreenState extends State<Signup4Screen> {
                     color: Colors.white70,
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: AppSpacing.s18),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s14,
+                    vertical: AppSpacing.sm,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.06),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadii.lg),
                     border: Border.all(
                       color: Colors.white.withValues(alpha: 0.12),
                     ),
@@ -99,10 +102,10 @@ class _Signup4ScreenState extends State<Signup4Screen> {
                     children: [
                       const Icon(
                         Icons.check_circle,
-                        color: Color(0xFFDD0426),
+                        color: AppColors.primary,
                         size: 18,
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: AppSpacing.s10),
                       Expanded(
                         child: Text(
                           email,
@@ -129,7 +132,9 @@ class _Signup4ScreenState extends State<Signup4Screen> {
                 GestureDetector(
                   onTap: () {
                     Navigator.of(context).pushAndRemoveUntil(
-                      softFadeSlideRoute(const DashboardScreen(initialIndex: 0)),
+                      softFadeSlideRoute(
+                        const DashboardScreen(initialIndex: 0),
+                      ),
                       (route) => false,
                     );
                   },
@@ -137,8 +142,8 @@ class _Signup4ScreenState extends State<Signup4Screen> {
                     width: double.infinity,
                     height: 52,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFDD0426),
-                      borderRadius: BorderRadius.circular(10),
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.circular(AppRadii.md),
                     ),
                     child: const Center(
                       child: Text(
@@ -153,7 +158,7 @@ class _Signup4ScreenState extends State<Signup4Screen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: AppSpacing.xxl),
               ],
             ),
           ),

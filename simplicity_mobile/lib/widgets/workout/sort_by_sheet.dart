@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
 
 enum WorkoutPublication { any, public, friendsOnly, privateOnly }
@@ -107,7 +110,7 @@ class _SortBySheetState extends State<_SortBySheet> {
         child: Container(
           decoration: BoxDecoration(
             color: const Color(0xFF111113),
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(AppRadii.xxxl),
           ),
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
@@ -133,12 +136,12 @@ class _SortBySheetState extends State<_SortBySheet> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 40),
+                    const SizedBox(width: AppSpacing.s40),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm),
                 _buildSectionTitle('Published'),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.s10),
                 _buildRadioCard<WorkoutPublication>(
                   values: const [
                     (WorkoutPublication.public, 'Public'),
@@ -150,7 +153,7 @@ class _SortBySheetState extends State<_SortBySheet> {
                     () => _draft = _draft.copyWith(publication: value),
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: AppSpacing.s18),
                 Row(
                   children: [
                     _buildSectionTitle('Calories burnt'),
@@ -165,12 +168,12 @@ class _SortBySheetState extends State<_SortBySheet> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.s10),
                 RangeSlider(
                   values: _draft.caloriesRange,
                   min: 0,
                   max: 100,
-                  activeColor: const Color(0xFFDD0426),
+                  activeColor: AppColors.primary,
                   inactiveColor: Colors.white24,
                   onChanged: (values) {
                     setState(
@@ -178,9 +181,9 @@ class _SortBySheetState extends State<_SortBySheet> {
                     );
                   },
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.s10),
                 _buildSectionTitle('Difficulty'),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.s10),
                 Row(
                   children: _difficulties
                       .map(
@@ -208,9 +211,9 @@ class _SortBySheetState extends State<_SortBySheet> {
                       )
                       .toList(),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: AppSpacing.s18),
                 _buildSectionTitle('Category'),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.s10),
                 Wrap(
                   spacing: 10,
                   runSpacing: 10,
@@ -233,7 +236,7 @@ class _SortBySheetState extends State<_SortBySheet> {
                       )
                       .toList(),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: AppSpacing.s22),
                 Row(
                   children: [
                     Expanded(
@@ -246,9 +249,11 @@ class _SortBySheetState extends State<_SortBySheet> {
                           side: BorderSide(
                             color: Colors.white.withValues(alpha: 0.10),
                           ),
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.md,
+                          ),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(AppRadii.xl),
                           ),
                         ),
                         icon: const Icon(Icons.refresh_rounded, size: 18),
@@ -261,16 +266,18 @@ class _SortBySheetState extends State<_SortBySheet> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: AppSpacing.s10),
                     Expanded(
                       child: FilledButton.icon(
                         onPressed: () => Navigator.pop(context, _draft),
                         style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFDD0426),
+                          backgroundColor: AppColors.primary,
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.md,
+                          ),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(AppRadii.xl),
                           ),
                         ),
                         icon: const Icon(Icons.check_rounded, size: 18),
@@ -313,7 +320,7 @@ class _SortBySheetState extends State<_SortBySheet> {
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFF1D1D20),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadii.r16),
       ),
       child: Column(
         children: values.asMap().entries.map((entry) {
@@ -322,7 +329,10 @@ class _SortBySheetState extends State<_SortBySheet> {
           return InkWell(
             onTap: () => onChanged(item.$1),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.s14,
+                vertical: AppSpacing.md,
+              ),
               child: Column(
                 children: [
                   Row(
@@ -381,10 +391,10 @@ class _FilterPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: selected ? const Color(0xFF4A4A4D) : const Color(0xFF3A3A3D),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadii.xl),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: compact ? 14 : 12,

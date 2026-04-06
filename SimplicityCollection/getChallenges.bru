@@ -1,0 +1,20 @@
+meta {
+  name: getChallenges
+  type: http
+  seq: 53
+}
+
+get {
+  url: http://localhost:8080/api/challenges?page=1&page_size=20
+  body: json
+  auth: none
+}
+
+params:query {
+  page: 1
+  page_size: 20
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

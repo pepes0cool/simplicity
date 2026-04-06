@@ -2,6 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_text_styles.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
 import 'package:simplicity_mobile/models/workout.dart';
@@ -186,7 +190,7 @@ class _WorkoutSessionDetailScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF111315),
+      backgroundColor: AppColors.screenBackground,
       body: SafeArea(child: _buildBody()),
     );
   }
@@ -198,7 +202,7 @@ class _WorkoutSessionDetailScreenState
           _buildHeader(),
           const Expanded(
             child: Center(
-              child: CircularProgressIndicator(color: Color(0xFFDD0426)),
+              child: CircularProgressIndicator(color: AppColors.primary),
             ),
           ),
         ],
@@ -212,7 +216,7 @@ class _WorkoutSessionDetailScreenState
           Expanded(
             child: Center(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
                 child: Text(
                   _errorMessage!,
                   textAlign: TextAlign.center,
@@ -273,7 +277,7 @@ class _WorkoutSessionDetailScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(AppRadii.xl),
                   child: AspectRatio(
                     aspectRatio: 16 / 11,
                     child: AppNetworkImage(
@@ -286,7 +290,7 @@ class _WorkoutSessionDetailScreenState
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: AppSpacing.s18),
                 Text(
                   currentExercise.name.toUpperCase(),
                   style: const TextStyle(
@@ -296,7 +300,7 @@ class _WorkoutSessionDetailScreenState
                     color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.s10),
                 Text(
                   _buildLead(detail, nextStep),
                   style: const TextStyle(
@@ -306,7 +310,7 @@ class _WorkoutSessionDetailScreenState
                     color: Colors.white70,
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.md),
                 Row(
                   children: [
                     Expanded(
@@ -316,14 +320,14 @@ class _WorkoutSessionDetailScreenState
                             '${nextStep.nextSetNumber}/${nextStep.targetSets}',
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: AppSpacing.s10),
                     Expanded(
                       child: _InfoCard(
                         label: 'Rep range',
                         value: '${nextStep.minReps}-${nextStep.maxReps}',
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: AppSpacing.s10),
                     Expanded(
                       child: _InfoCard(
                         label: 'Rest',
@@ -332,7 +336,7 @@ class _WorkoutSessionDetailScreenState
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.md),
                 if ((nextStep.tempo ?? '').trim().isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 16),
@@ -356,7 +360,7 @@ class _WorkoutSessionDetailScreenState
                           ? null
                           : () => setState(() => _repsCompleted += 1),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: AppSpacing.sm),
                     _StepperRow(
                       label: 'Weight (kg)',
                       value: _formatWeight(_weightKg),
@@ -371,7 +375,7 @@ class _WorkoutSessionDetailScreenState
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: AppSpacing.s18),
                 ...instructions.map(
                   (step) => Padding(
                     padding: const EdgeInsets.only(bottom: 8),
@@ -386,7 +390,7 @@ class _WorkoutSessionDetailScreenState
                             color: Colors.white,
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: AppSpacing.xs),
                         Expanded(
                           child: Text(
                             step,
@@ -402,17 +406,19 @@ class _WorkoutSessionDetailScreenState
                     ),
                   ),
                 ),
-                const SizedBox(height: 26),
+                const SizedBox(height: AppSpacing.s26),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
                     onPressed: _isSubmitting ? null : _logCurrentSet,
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFDD0426),
+                      backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.md,
+                      ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(AppRadii.xl),
                       ),
                     ),
                     child: _isSubmitting
@@ -434,19 +440,21 @@ class _WorkoutSessionDetailScreenState
                           ),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.s10),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton(
                     onPressed: _isSubmitting ? null : _finishSession,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.md,
+                      ),
                       side: BorderSide(
                         color: Colors.white.withValues(alpha: 0.16),
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(AppRadii.xl),
                       ),
                     ),
                     child: const Text(
@@ -508,7 +516,7 @@ class _WorkoutSessionDetailScreenState
               ],
             ),
           ),
-          const SizedBox(width: 20),
+          const SizedBox(width: AppSpacing.lg),
         ],
       ),
     );
@@ -627,10 +635,13 @@ class _InfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.s14,
+      ),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1D1F),
-        borderRadius: BorderRadius.circular(14),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
       ),
       child: Column(
         children: [
@@ -643,7 +654,7 @@ class _InfoCard extends StatelessWidget {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xxs),
           Text(
             label,
             style: const TextStyle(
@@ -668,10 +679,10 @@ class _InfoBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.s14),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
       ),
       child: Row(
         children: [
@@ -707,24 +718,16 @@ class _AdjustCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: const Color(0xFF17191D),
-        borderRadius: BorderRadius.circular(18),
+        color: AppColors.surfaceAlt,
+        borderRadius: BorderRadius.circular(AppRadii.r18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(height: 12),
+          Text(title, style: AppTextStyles.buttonLabel),
+          const SizedBox(height: AppSpacing.sm),
           ...children,
         ],
       ),
@@ -760,7 +763,7 @@ class _StepperRow extends StatelessWidget {
           ),
         ),
         _StepButton(icon: Icons.remove, onPressed: onDecrement),
-        const SizedBox(width: 10),
+        const SizedBox(width: AppSpacing.s10),
         SizedBox(
           width: 52,
           child: Text(
@@ -774,7 +777,7 @@ class _StepperRow extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: AppSpacing.s10),
         _StepButton(icon: Icons.add, onPressed: onIncrement),
       ],
     );
@@ -791,13 +794,13 @@ class _StepButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onPressed,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadii.lg),
       child: Ink(
         width: 36,
         height: 36,
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadii.lg),
         ),
         child: Icon(icon, color: Colors.white),
       ),

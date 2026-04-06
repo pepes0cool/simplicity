@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/models/workout_session.dart';
 import 'package:simplicity_mobile/screens/workout_summary_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
@@ -46,7 +49,7 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF111315),
+      backgroundColor: AppColors.screenBackground,
       body: SafeArea(
         child: Column(
           children: [
@@ -94,13 +97,13 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
   Widget _buildBody() {
     if (_isLoading) {
       return const Center(
-        child: CircularProgressIndicator(color: Color(0xFFDD0426)),
+        child: CircularProgressIndicator(color: AppColors.primary),
       );
     }
     if (_errorMessage != null) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
           child: Text(
             _errorMessage!,
             textAlign: TextAlign.center,
@@ -130,19 +133,20 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
       itemCount: _history.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 12),
+      separatorBuilder: (context, index) =>
+          const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
         final item = _history[index];
         return InkWell(
           onTap: () => _openSummary(item.id),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadii.r16),
           child: Ink(
             decoration: BoxDecoration(
               color: const Color(0xFF1A1C20),
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(AppRadii.r16),
             ),
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppSpacing.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -155,7 +159,7 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
                       color: Colors.white,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.xs),
                   Text(
                     _formatMeta(item),
                     style: const TextStyle(
@@ -164,19 +168,19 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
                       color: Colors.white70,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpacing.sm),
                   Row(
                     children: [
                       _HistoryPill(
                         label: item.category ?? 'Workout',
                         icon: Icons.fitness_center_rounded,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppSpacing.xs),
                       _HistoryPill(
                         label: '${item.exerciseCount} exercises',
                         icon: Icons.format_list_numbered_rounded,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppSpacing.xs),
                       _HistoryPill(
                         label: '${item.totalCaloriesBurned.round()} kcal',
                         icon: Icons.local_fire_department_outlined,
@@ -219,16 +223,19 @@ class _HistoryPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.xs,
+      ),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 14, color: Colors.white70),
-          const SizedBox(width: 6),
+          const SizedBox(width: AppSpacing.s6),
           Text(
             label,
             style: const TextStyle(

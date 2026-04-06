@@ -7,11 +7,7 @@ import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 class AiProfileSync extends InheritedWidget {
   final SignupData? signupData;
 
-  const AiProfileSync({
-    super.key,
-    required super.child,
-    this.signupData,
-  });
+  const AiProfileSync({super.key, required super.child, this.signupData});
 
   @override
   bool updateShouldNotify(covariant AiProfileSync oldWidget) {

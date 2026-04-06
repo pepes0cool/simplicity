@@ -6,6 +6,7 @@ import (
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"github.com/pepes0cool/simplicity/util"
 	"net/http"
+	"strings"
 )
 
 type FindNearbyUsersRequest struct {
@@ -16,15 +17,17 @@ type FindNearbyUsersRequest struct {
 }
 
 type NearbyUserResponse struct {
-	ID             int32         `json:"id"`
-	FirstName      string        `json:"first_name"`
-	LastName       string        `json:"last_name"`
-	Email          string        `json:"email"`
-	Gender         string        `json:"gender"`
-	Role           db.UserRole   `json:"role"`
-	Goals          []db.UserGoal `json:"goals"`
-	DistanceMeters *float64      `json:"distance_meters"`
-	DistanceKm     *float64      `json:"distance_km"`
+	ID               int32              `json:"id"`
+	FirstName        string             `json:"first_name"`
+	LastName         string             `json:"last_name"`
+	Email            string             `json:"email"`
+	Gender           string             `json:"gender"`
+	Role             db.UserRole        `json:"role"`
+	Goals            []db.UserGoal      `json:"goals"`
+	DistanceMeters   *float64           `json:"distance_meters"`
+	DistanceKm       *float64           `json:"distance_km"`
+	ConnectionStatus string             `json:"connection_status"`
+	ConnectionType   *db.ConnectionType `json:"connection_type,omitempty"`
 }
 
 func (server *Server) FindNearbyUsers(ctx *gin.Context) {
@@ -85,9 +88,9 @@ func (server *Server) FindNearbyUsers(ctx *gin.Context) {
 	users, err := server.store.FindNearbyUsers(ctx, db.FindNearbyUsersParams{
 		Latitude:      latitude,
 		Longitude:     longitude,
+		ExcludeUserID: userID,
 		RadiusMeters:  req.RadiusMeters,
 		Role:          role,
-		ExcludeUserID: userID,
 		LimitCount:    req.PageSize,
 		OffsetCount:   offset,
 	})
@@ -113,13 +116,14 @@ func (server *Server) FindNearbyUsers(ctx *gin.Context) {
 	nearbyUsers := make([]NearbyUserResponse, len(users))
 	for i, user := range users {
 		res := NearbyUserResponse{
-			ID:        user.ID,
-			FirstName: user.FirstName,
-			LastName:  user.LastName,
-			Email:     user.Email,
-			Gender:    user.Gender,
-			Role:      user.Role,
-			Goals:     user.Goals,
+			ID:               user.ID,
+			FirstName:        user.FirstName,
+			LastName:         user.LastName,
+			Email:            user.Email,
+			Gender:           user.Gender,
+			Role:             user.Role,
+			Goals:            user.Goals,
+			ConnectionStatus: user.ConnectionStatus,
 		}
 		if user.DistanceMeters.Valid {
 			m := user.DistanceMeters.Float64
@@ -127,19 +131,20 @@ func (server *Server) FindNearbyUsers(ctx *gin.Context) {
 			res.DistanceMeters = &m
 			res.DistanceKm = &km
 		}
+		if user.ConnectionType.Valid && strings.TrimSpace(user.ConnectionType.String) != "" {
+			connectionType := db.ConnectionType(user.ConnectionType.String)
+			res.ConnectionType = &connectionType
+		}
 
 		nearbyUsers[i] = res
 	}
 
+	data := buildPaginatedData(nearbyUsers, int64(req.Page), int64(req.PageSize), total)
+	data["users"] = nearbyUsers
+
 	ctx.JSON(http.StatusOK, ResponseAPI{
 		Success: true,
 		Message: "Nearby users found",
-		Data: map[string]interface{}{
-			"users":       nearbyUsers,
-			"total":       total,
-			"page":        req.Page,
-			"page_size":   req.PageSize,
-			"total_pages": (total + int64(req.PageSize) - 1) / int64(req.PageSize),
-		},
+		Data:    data,
 	})
 }

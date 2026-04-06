@@ -1,6 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_text_styles.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/models/workout_session.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
@@ -38,14 +42,14 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF111315),
+      backgroundColor: AppColors.screenBackground,
       body: SafeArea(
         child: FutureBuilder<_WorkoutSummaryPayload>(
           future: _payloadFuture,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const Center(
-                child: CircularProgressIndicator(color: Color(0xFFDD0426)),
+                child: CircularProgressIndicator(color: AppColors.primary),
               );
             }
             if (snapshot.hasError) {
@@ -66,7 +70,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
 
   Widget _buildError(String message) {
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(AppSpacing.xl),
       child: Center(
         child: Text(
           message,
@@ -94,7 +98,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
       child: Container(
         decoration: BoxDecoration(
           color: const Color(0xFF1A1C20),
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(AppRadii.xxxl),
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
@@ -109,7 +113,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                   color: Colors.white,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.s10),
               Text(
                 summary.workoutTitle,
                 textAlign: TextAlign.center,
@@ -119,9 +123,9 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                   color: Colors.white70,
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: AppSpacing.s18),
               _WorkoutDonut(itemCount: history.exercises.length),
-              const SizedBox(height: 18),
+              const SizedBox(height: AppSpacing.s18),
               Row(
                 children: [
                   Expanded(
@@ -139,7 +143,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.s14),
               Row(
                 children: [
                   Expanded(
@@ -148,14 +152,14 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                       value: '${summary.totalCaloriesBurned.round()} kcal',
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppSpacing.s10),
                   Expanded(
                     child: _SummaryStatCard(
                       label: 'Volume',
                       value: '${summary.totalVolumeKg.toStringAsFixed(1)} kg',
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppSpacing.s10),
                   Expanded(
                     child: _SummaryStatCard(
                       label: 'Sets',
@@ -164,35 +168,30 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: AppSpacing.s18),
               Expanded(
                 child: ListView.separated(
                   physics: const BouncingScrollPhysics(),
                   itemCount: history.exercises.length,
                   separatorBuilder: (context, index) =>
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpacing.sm),
                   itemBuilder: (context, index) {
                     final item = history.exercises[index];
                     return Container(
                       decoration: BoxDecoration(
                         color: const Color(0xFF232529),
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(AppRadii.xl),
                       ),
                       child: Padding(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(AppSpacing.s14),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               item.exerciseName,
-                              style: const TextStyle(
-                                fontFamily: 'Barlow',
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
+                              style: AppTextStyles.buttonLabel,
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: AppSpacing.s10),
                             Wrap(
                               spacing: 8,
                               runSpacing: 8,
@@ -213,7 +212,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                   },
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.s14),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
@@ -221,11 +220,13 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                     DashboardScreen.switchToExistingTab(context, 1);
                   },
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFDD0426),
+                    backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.md,
+                    ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadii.xl),
                     ),
                   ),
                   child: const Text(
@@ -287,7 +288,7 @@ class _SummaryMeta extends StatelessWidget {
             color: Colors.white70,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpacing.s6),
         Text(
           value,
           style: const TextStyle(
@@ -311,10 +312,13 @@ class _SummaryStatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.sm,
+      ),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
       ),
       child: Column(
         children: [
@@ -328,7 +332,7 @@ class _SummaryStatCard extends StatelessWidget {
               color: Colors.white,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xxs),
           Text(
             label,
             style: const TextStyle(
@@ -351,10 +355,13 @@ class _SetChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.xs,
+      ),
       decoration: BoxDecoration(
         color: const Color(0xFF35363A),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
       child: Text(
         label,
@@ -385,7 +392,7 @@ class _WorkoutDonut extends StatelessWidget {
             width: 58,
             height: 58,
             decoration: const BoxDecoration(
-              color: Color(0xFF111315),
+              color: AppColors.screenBackground,
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,

@@ -5,7 +5,10 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../models/challenge.dart';
+import '../models/community.dart';
 import '../models/exercise.dart';
+import '../models/notification.dart';
 import '../models/nutrition.dart';
 import '../models/signup_data.dart';
 import '../models/workout.dart';
@@ -15,11 +18,25 @@ import '../utils/api_config.dart';
 class ApiException implements Exception {
   final int statusCode;
   final String message;
+  final String? errorCode;
+  final String? field;
+  final bool? retryable;
+  final String? requestId;
 
-  const ApiException(this.statusCode, this.message);
+  const ApiException(
+    this.statusCode,
+    this.message, {
+    this.errorCode,
+    this.field,
+    this.retryable,
+    this.requestId,
+  });
 
   @override
-  String toString() => 'ApiException($statusCode): $message';
+  String toString() {
+    final codePrefix = errorCode == null ? '' : '[$errorCode] ';
+    return 'ApiException($statusCode): $codePrefix$message';
+  }
 }
 
 class EmailAvailabilityResult {
@@ -67,6 +84,27 @@ class ApiService {
   _mealPlanListRequests = {};
   static final Map<int, NutritionMealPlan> _mealPlanDetailCache = {};
   static final Map<int, Future<NutritionMealPlan>> _mealPlanDetailRequests = {};
+  static const Map<String, String> _errorCodeMessageOverrides = {
+    'AUTH_ACCESS_TOKEN_MISSING': 'Please sign in to continue.',
+    'AUTH_ACCESS_TOKEN_INVALID':
+        'Your session is invalid. Please sign in again.',
+    'AUTH_ACCESS_TOKEN_EXPIRED':
+        'Your session has expired. Please sign in again.',
+    'BAD_REQUEST': 'Your request is invalid. Please review and try again.',
+    'FORBIDDEN': 'You do not have permission to do that action.',
+    'RESOURCE_NOT_FOUND': 'The requested resource was not found.',
+    'FORUM_NOT_FOUND': 'Forum was not found.',
+    'POST_NOT_FOUND': 'Post was not found.',
+    'COMMENT_NOT_FOUND': 'Comment was not found.',
+    'NEARBY_LOCATION_REQUIRED':
+        'Nearby requires your location. Update your location in profile settings and try again.',
+    'NEARBY_INVALID_ROLE': 'Selected role filter is invalid.',
+    'CHALLENGE_NOT_FOUND': 'Challenge was not found.',
+    'CHALLENGE_INACTIVE': 'Challenge is inactive.',
+    'CHALLENGE_NOT_STARTED': 'Challenge has not started yet.',
+    'CHALLENGE_ENDED': 'Challenge has already ended.',
+    'CHALLENGE_JOIN_REQUIRED': 'Join this challenge before checking in.',
+  };
 
   static void setAuthToken(String token, {String? refreshToken}) {
     setAuthSession(accessToken: token, refreshToken: refreshToken);
@@ -136,20 +174,30 @@ class ApiService {
     return headers;
   }
 
-  static String _networkErrorMessage(Uri uri, {bool timedOut = false}) {
-    final action = timedOut ? 'timed out' : 'failed';
-    return 'Network request $action for $uri. Current API host: $apiHost. '
-        'If you are running on the Android emulator, start the backend on '
-        '0.0.0.0:8080 and use 10.0.2.2:8080.';
+  static String _networkErrorMessage(Uri _, {bool timedOut = false}) {
+    if (timedOut) {
+      return 'The request timed out. Please try again.';
+    }
+    return 'Unable to connect right now. Check your internet connection and try again.';
   }
 
   static Future<T> _runRequest<T>(Uri uri, Future<T> Function() request) async {
     try {
       return await request().timeout(_requestTimeout);
     } on TimeoutException {
-      throw ApiException(408, _networkErrorMessage(uri, timedOut: true));
+      throw ApiException(
+        503,
+        _networkErrorMessage(uri, timedOut: true),
+        errorCode: 'NETWORK_TIMEOUT',
+        retryable: true,
+      );
     } on SocketException {
-      throw ApiException(503, _networkErrorMessage(uri));
+      throw ApiException(
+        503,
+        _networkErrorMessage(uri),
+        errorCode: 'SERVICE_UNAVAILABLE',
+        retryable: true,
+      );
     } on http.ClientException catch (error) {
       final message = error.message.trim();
       throw ApiException(
@@ -157,6 +205,8 @@ class ApiService {
         message.isEmpty
             ? _networkErrorMessage(uri)
             : '${_networkErrorMessage(uri)} Details: $message',
+        errorCode: 'SERVICE_UNAVAILABLE',
+        retryable: true,
       );
     }
   }
@@ -177,6 +227,20 @@ class ApiService {
     required Map<String, String> headers,
     required String body,
   }) => _runRequest(uri, () => http.put(uri, headers: headers, body: body));
+
+  static Future<http.Response> _delete(
+    Uri uri, {
+    required Map<String, String> headers,
+    String? body,
+  }) => _runRequest(uri, () async {
+    final request = http.Request('DELETE', uri);
+    request.headers.addAll(headers);
+    if (body != null) {
+      request.body = body;
+    }
+    final streamed = await request.send();
+    return http.Response.fromStream(streamed);
+  });
 
   static Future<http.Response> _sendMultipart(
     http.MultipartRequest request,
@@ -201,7 +265,12 @@ class ApiService {
     final token = data?['token'] as String?;
     final refreshToken = data?['refresh_token'] as String?;
     if (token == null || token.isEmpty) {
-      throw Exception('Token is not valid from server');
+      throw const ApiException(
+        500,
+        'Unable to sign in right now. Please try again.',
+        errorCode: 'INTERNAL_SERVER_ERROR',
+        retryable: true,
+      );
     }
     setAuthSession(accessToken: token, refreshToken: refreshToken);
     return token;
@@ -231,7 +300,7 @@ class ApiService {
   static Future<String?> deleteUser(int userId) async {
     final uri = Uri.parse('$apiBaseUrl/user/$userId');
     final resp = await _sendAuthorized(
-      (headers) => _runRequest(uri, () => http.delete(uri, headers: headers)),
+      (headers) => _delete(uri, headers: headers),
       uri: uri,
     );
     _throwIfFailed(resp);
@@ -264,18 +333,128 @@ class ApiService {
       );
     }
 
-    final payload = _tryDecodeMap(resp.body);
-    final message =
-        payload?['message']?.toString() ??
-        payload?['error']?.toString() ??
-        resp.reasonPhrase;
-
-    if (resp.statusCode == 400 && message != null) {
-      return EmailAvailabilityResult(isAvailable: false, message: message);
+    if (resp.statusCode == 409) {
+      final payload = _tryDecodeMap(resp.body);
+      return EmailAvailabilityResult(
+        isAvailable: false,
+        message: payload?['message']?.toString(),
+      );
     }
 
     _throwIfFailed(resp);
     throw const ApiException(500, 'Email availability request failed.');
+  }
+
+  static Future<String?> registerNotificationDeviceToken({
+    required String platform,
+    required String pushToken,
+    String? deviceId,
+    String? appVersion,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/notifications/devices');
+    final resp = await _postAuthorized(
+      uri,
+      body: jsonEncode({
+        'platform': platform,
+        'push_token': pushToken,
+        if (deviceId != null && deviceId.trim().isNotEmpty)
+          'device_id': deviceId.trim(),
+        if (appVersion != null && appVersion.trim().isNotEmpty)
+          'app_version': appVersion.trim(),
+      }),
+    );
+    _throwIfFailed(resp);
+    return _readResponseMessage(resp);
+  }
+
+  static Future<String?> deactivateNotificationDeviceToken({
+    required String pushToken,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/notifications/devices');
+    final resp = await _sendAuthorized(
+      (headers) => _delete(
+        uri,
+        headers: headers,
+        body: jsonEncode({'push_token': pushToken}),
+      ),
+      uri: uri,
+    );
+    _throwIfFailed(resp);
+    return _readResponseMessage(resp);
+  }
+
+  static Future<AppNotificationInboxPage> listNotifications({
+    int page = 1,
+    int pageSize = 20,
+    bool unreadOnly = false,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/notifications').replace(
+      queryParameters: {
+        'page': '$page',
+        'page_size': '$pageSize',
+        'unread_only': '$unreadOnly',
+      },
+    );
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+
+    final json = _tryDecodeMap(resp.body);
+    final data = json?['data'];
+    if (data is! Map<String, dynamic>) {
+      return const AppNotificationInboxPage.empty();
+    }
+    return AppNotificationInboxPage.fromDataMap(data);
+  }
+
+  static Future<int> getUnreadNotificationCount() async {
+    final uri = Uri.parse('$apiBaseUrl/notifications/unread_count');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+
+    final json = _tryDecodeMap(resp.body);
+    final data = json?['data'];
+    if (data is! Map<String, dynamic>) return 0;
+    return _tryParseInt(data['unread_count']) ?? 0;
+  }
+
+  static Future<AppNotificationItem?> markNotificationRead(
+    int notificationId,
+  ) async {
+    final uri = Uri.parse('$apiBaseUrl/notifications/$notificationId/read');
+    final resp = await _postAuthorized(uri, body: '{}');
+    _throwIfFailed(resp);
+
+    final json = _tryDecodeMap(resp.body);
+    final data = json?['data'];
+    if (data is! Map<String, dynamic>) return null;
+    final rawNotification = data['notification'];
+    if (rawNotification is! Map<String, dynamic>) return null;
+    return AppNotificationItem.fromMap(rawNotification);
+  }
+
+  static Future<int> markNotificationsRead(List<int> notificationIds) async {
+    final uri = Uri.parse('$apiBaseUrl/notifications/read');
+    final resp = await _postAuthorized(
+      uri,
+      body: jsonEncode({'notification_ids': notificationIds}),
+    );
+    _throwIfFailed(resp);
+
+    final json = _tryDecodeMap(resp.body);
+    final data = json?['data'];
+    if (data is! Map<String, dynamic>) return 0;
+    return _tryParseInt(data['updated_count']) ?? 0;
+  }
+
+  static Future<int> markAllNotificationsRead() async {
+    final uri = Uri.parse('$apiBaseUrl/notifications/read_all');
+    final resp = await _postAuthorized(uri, body: '{}');
+    _throwIfFailed(resp);
+
+    final json = _tryDecodeMap(resp.body);
+    final data = json?['data'];
+    if (data is! Map<String, dynamic>) return 0;
+    return _tryParseInt(data['updated_count']) ?? 0;
   }
 
   static Future<String?> updateUserProfile({
@@ -863,7 +1042,23 @@ class ApiService {
     if (decoded == null) {
       throw const ApiException(500, 'Invalid create workout response.');
     }
-    return WorkoutSummary.fromMap(decoded);
+    final workout = WorkoutSummary.fromMap(decoded);
+    _invalidateWorkoutCaches(workoutId: workout.id);
+    return workout;
+  }
+
+  static Future<String?> updateWorkoutImage({
+    required int workoutId,
+    required String imageUrl,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/workout/$workoutId/image');
+    final resp = await _putAuthorized(
+      uri,
+      body: jsonEncode({'image_url': imageUrl}),
+    );
+    _throwIfFailed(resp);
+    _invalidateWorkoutCaches(workoutId: workoutId);
+    return _readResponseMessage(resp);
   }
 
   static const _defaultFoodImageHost = 'https://simplicityfitness.site';
@@ -1362,6 +1557,350 @@ class ApiService {
     return NutritionLogEntry.fromMap(json);
   }
 
+  static Future<CommunityPage<ChallengeSummary>> listChallenges({
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/challenges',
+    ).replace(queryParameters: {'page': '$page', 'page_size': '$pageSize'});
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded);
+    final list = _extractListFromDataMap(
+      data,
+      listKeys: const ['items', 'challenges', 'rows'],
+    );
+    final items = list.map(ChallengeSummary.fromMap).toList(growable: false);
+    return CommunityPage<ChallengeSummary>.fromDataMap(
+      data ?? const {},
+      items: items,
+    );
+  }
+
+  static Future<ChallengeJoinResult> joinChallenge(int challengeId) async {
+    final uri = Uri.parse('$apiBaseUrl/challenges/$challengeId/join');
+    final resp = await _postAuthorized(uri, body: '{}');
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded) ?? const {};
+    return ChallengeJoinResult.fromMap(data);
+  }
+
+  static Future<ChallengeCheckinResult> checkinChallenge({
+    required int challengeId,
+    int? value,
+    String? note,
+  }) async {
+    final payload = <String, dynamic>{};
+    if (value != null) {
+      payload['value'] = value;
+    }
+    if (note != null && note.trim().isNotEmpty) {
+      payload['note'] = note.trim();
+    }
+    final uri = Uri.parse('$apiBaseUrl/challenges/$challengeId/checkin');
+    final resp = await _postAuthorized(uri, body: jsonEncode(payload));
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded) ?? const {};
+    return ChallengeCheckinResult.fromMap(data);
+  }
+
+  static Future<ChallengeProgress> getChallengeProgress(int challengeId) async {
+    final uri = Uri.parse('$apiBaseUrl/challenges/$challengeId/progress');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded) ?? const {};
+    return ChallengeProgress.fromMap(data);
+  }
+
+  static Future<CommunityPage<ChallengeLeaderboardEntry>>
+  getChallengeLeaderboard({
+    required int challengeId,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/challenges/$challengeId/leaderboard',
+    ).replace(queryParameters: {'page': '$page', 'page_size': '$pageSize'});
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded);
+    final list = _extractListFromDataMap(
+      data,
+      listKeys: const ['items', 'leaderboard', 'rows'],
+    );
+    final items = list
+        .map(ChallengeLeaderboardEntry.fromMap)
+        .toList(growable: false);
+    return CommunityPage<ChallengeLeaderboardEntry>.fromDataMap(
+      data ?? const {},
+      items: items,
+    );
+  }
+
+  static Future<CommunityPage<ForumItem>> listForums({
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/forums',
+    ).replace(queryParameters: {'page': '$page', 'page_size': '$pageSize'});
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded);
+    final list = _extractListFromDataMap(
+      data,
+      listKeys: const ['forums', 'items', 'rows'],
+    );
+    final items = list.map(ForumItem.fromMap).toList(growable: false);
+    return CommunityPage<ForumItem>.fromDataMap(data ?? const {}, items: items);
+  }
+
+  static Future<CommunityPage<ForumPostItem>> listForumPosts({
+    required int forumId,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/forum/$forumId/posts',
+    ).replace(queryParameters: {'page': '$page', 'page_size': '$pageSize'});
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded);
+    final list = _extractListFromDataMap(
+      data,
+      listKeys: const ['posts', 'items', 'rows'],
+    );
+    final items = list.map(ForumPostItem.fromMap).toList(growable: false);
+    return CommunityPage<ForumPostItem>.fromDataMap(
+      data ?? const {},
+      items: items,
+    );
+  }
+
+  static Future<ForumPostItem?> createForumPost({
+    required int forumId,
+    required String title,
+    required String content,
+    List<String> images = const [],
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/forum/$forumId/posts');
+    final resp = await _postAuthorized(
+      uri,
+      body: jsonEncode({'title': title, 'content': content, 'images': images}),
+    );
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final map = _extractMapFromWrappedData(
+      decoded,
+      mapKeys: const ['post', 'item'],
+    );
+    if (map == null) return null;
+    return ForumPostItem.fromMap(map);
+  }
+
+  static Future<CommunityPage<ForumCommentItem>> listPostComments({
+    required int postId,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/post/$postId/comments',
+    ).replace(queryParameters: {'page': '$page', 'page_size': '$pageSize'});
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded);
+    final list = _extractListFromDataMap(
+      data,
+      listKeys: const ['comments', 'items', 'rows'],
+    );
+    final items = list.map(ForumCommentItem.fromMap).toList(growable: false);
+    return CommunityPage<ForumCommentItem>.fromDataMap(
+      data ?? const {},
+      items: items,
+    );
+  }
+
+  static Future<ForumCommentItem?> createPostComment({
+    required int postId,
+    required String content,
+    List<String> images = const [],
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/post/$postId/comments');
+    final resp = await _postAuthorized(
+      uri,
+      body: jsonEncode({'content': content, 'images': images}),
+    );
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final map = _extractMapFromWrappedData(
+      decoded,
+      mapKeys: const ['comment', 'item'],
+    );
+    if (map == null) return null;
+    return ForumCommentItem.fromMap(map);
+  }
+
+  static Future<CommunityReactionState> reactPost({
+    required int postId,
+    required CommunityReaction reaction,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/post/$postId/reaction');
+    final resp = await _putAuthorized(
+      uri,
+      body: jsonEncode({'reaction': _reactionToApiValue(reaction)}),
+    );
+    _throwIfFailed(resp);
+    return _extractReactionState(_tryDecodeMap(resp.body));
+  }
+
+  static Future<CommunityReactionState> unreactPost(int postId) async {
+    final uri = Uri.parse('$apiBaseUrl/post/$postId/reaction');
+    final resp = await _deleteAuthorized(uri);
+    _throwIfFailed(resp);
+    return _extractReactionState(_tryDecodeMap(resp.body));
+  }
+
+  static Future<CommunityReactionState> reactComment({
+    required int commentId,
+    required CommunityReaction reaction,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/comment/$commentId/reaction');
+    final resp = await _putAuthorized(
+      uri,
+      body: jsonEncode({'reaction': _reactionToApiValue(reaction)}),
+    );
+    _throwIfFailed(resp);
+    return _extractReactionState(_tryDecodeMap(resp.body));
+  }
+
+  static Future<CommunityReactionState> unreactComment(int commentId) async {
+    final uri = Uri.parse('$apiBaseUrl/comment/$commentId/reaction');
+    final resp = await _deleteAuthorized(uri);
+    _throwIfFailed(resp);
+    return _extractReactionState(_tryDecodeMap(resp.body));
+  }
+
+  static Future<CommunityPage<NearbyUser>> findNearbyUsers({
+    required int radiusMeters,
+    String? role,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final params = <String, String>{
+      'radius_meters': '$radiusMeters',
+      'page': '$page',
+      'page_size': '$pageSize',
+    };
+    final normalizedRole = role?.trim();
+    if (normalizedRole != null && normalizedRole.isNotEmpty) {
+      params['role'] = normalizedRole;
+    }
+    final uri = Uri.parse(
+      '$apiBaseUrl/nearby',
+    ).replace(queryParameters: params);
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded);
+    final list = _extractListFromDataMap(
+      data,
+      listKeys: const ['users', 'nearby_users', 'items', 'rows'],
+    );
+    final items = list.map(NearbyUser.fromMap).toList(growable: false);
+    return CommunityPage<NearbyUser>.fromDataMap(
+      data ?? const {},
+      items: items,
+    );
+  }
+
+  static Future<List<Map<String, dynamic>>> listConnections() async {
+    final uri = Uri.parse('$apiBaseUrl/connections');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded);
+    return _extractListFromDataMap(
+      data,
+      listKeys: const ['connections', 'items'],
+    );
+  }
+
+  static Future<List<PendingConnectionRequest>>
+  listPendingConnectionRequests() async {
+    final uri = Uri.parse('$apiBaseUrl/connections/requests');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded);
+    final list = _extractListFromDataMap(
+      data,
+      listKeys: const ['requests', 'items'],
+    );
+    return list.map(PendingConnectionRequest.fromMap).toList(growable: false);
+  }
+
+  static Future<ConnectionActionResult> sendConnectionRequest({
+    required int targetId,
+    required String connectionType,
+    String notes = '',
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/connections/request');
+    final resp = await _postAuthorized(
+      uri,
+      body: jsonEncode({
+        'target_id': targetId,
+        'connection_type': connectionType,
+        'notes': notes,
+      }),
+    );
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded);
+    final connection = _extractMapByKeys(data, const ['connection']);
+    return ConnectionActionResult.fromMap({
+      'success': decoded?['success'],
+      'message': decoded?['message'],
+      if (connection != null) ...connection,
+    }, defaultSuccess: true);
+  }
+
+  static Future<ConnectionActionResult> acceptConnection(int userId) async {
+    final uri = Uri.parse('$apiBaseUrl/connections/$userId/accept');
+    final resp = await _putAuthorized(uri, body: '{}');
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded);
+    final connection = _extractMapByKeys(data, const ['connection']);
+    return ConnectionActionResult.fromMap({
+      'success': decoded?['success'],
+      'message': decoded?['message'],
+      if (connection != null) ...connection,
+    }, defaultSuccess: true);
+  }
+
+  static Future<ConnectionActionResult> rejectConnection(int userId) async {
+    final uri = Uri.parse('$apiBaseUrl/connections/$userId/reject');
+    final resp = await _putAuthorized(uri, body: '{}');
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded);
+    final connection = _extractMapByKeys(data, const ['connection']);
+    return ConnectionActionResult.fromMap({
+      'success': decoded?['success'],
+      'message': decoded?['message'],
+      if (connection != null) ...connection,
+    }, defaultSuccess: true);
+  }
+
   static Map<String, String> _authHeadersWithoutContentType() {
     final headers = <String, String>{};
     if (_token != null && _token!.isNotEmpty) {
@@ -1405,12 +1944,36 @@ class ApiService {
     );
   }
 
+  static Future<http.Response> _deleteAuthorized(
+    Uri uri, {
+    String? body,
+    bool retryOnUnauthorized = true,
+  }) {
+    return _sendAuthorized(
+      (headers) => _delete(uri, headers: headers, body: body),
+      uri: uri,
+      retryOnUnauthorized: retryOnUnauthorized,
+    );
+  }
+
   static void _clearNutritionPlanCaches() {
     _mealPlanListCache.clear();
     _mealPlanListRequests.clear();
     _mealPlanDetailCache.clear();
     _mealPlanDetailRequests.clear();
     _notifyNutritionChanged();
+  }
+
+  static void _invalidateWorkoutCaches({int? workoutId}) {
+    _workoutListCache.clear();
+    _workoutListRequests.clear();
+    if (workoutId == null) {
+      _workoutDetailCache.clear();
+      _workoutDetailRequests.clear();
+      return;
+    }
+    _workoutDetailCache.remove(workoutId);
+    _workoutDetailRequests.remove(workoutId);
   }
 
   static Future<http.Response> _sendAuthorized(
@@ -1527,6 +2090,79 @@ class ApiService {
     return int.tryParse(value.toString());
   }
 
+  static Map<String, dynamic>? _extractDataMap(Map<String, dynamic>? decoded) {
+    if (decoded == null) return null;
+    final data = decoded['data'];
+    if (data is Map<String, dynamic>) {
+      return data;
+    }
+    return null;
+  }
+
+  static List<Map<String, dynamic>> _extractListFromDataMap(
+    Map<String, dynamic>? data, {
+    required List<String> listKeys,
+  }) {
+    if (data == null) return const [];
+
+    for (final key in listKeys) {
+      final candidate = data[key];
+      if (candidate is List) {
+        return candidate.whereType<Map<String, dynamic>>().toList(
+          growable: false,
+        );
+      }
+    }
+    return const [];
+  }
+
+  static Map<String, dynamic>? _extractMapFromWrappedData(
+    Map<String, dynamic>? decoded, {
+    required List<String> mapKeys,
+  }) {
+    if (decoded == null) return null;
+    final data = decoded['data'];
+    if (data is Map<String, dynamic>) {
+      for (final key in mapKeys) {
+        final candidate = data[key];
+        if (candidate is Map<String, dynamic>) {
+          return candidate;
+        }
+      }
+      return data;
+    }
+    return null;
+  }
+
+  static Map<String, dynamic>? _extractMapByKeys(
+    Map<String, dynamic>? data,
+    List<String> keys,
+  ) {
+    if (data == null) return null;
+    for (final key in keys) {
+      final value = data[key];
+      if (value is Map<String, dynamic>) {
+        return value;
+      }
+    }
+    return null;
+  }
+
+  static String _reactionToApiValue(CommunityReaction reaction) {
+    return reaction == CommunityReaction.like ? 'LIKE' : 'DISLIKE';
+  }
+
+  static CommunityReactionState _extractReactionState(
+    Map<String, dynamic>? decoded,
+  ) {
+    final data = _extractDataMap(decoded);
+    final map = _extractMapByKeys(data, const ['reaction']) ?? data ?? decoded;
+    if (map == null || map.isEmpty) {
+      throw const ApiException(500, 'Invalid reaction response.');
+    }
+    return CommunityReactionState.fromMap(map);
+  }
+
   static List<dynamic>? _extractWorkoutHistoryList(dynamic decoded) {
     if (decoded is List) return decoded;
     if (decoded is! Map<String, dynamic>) return null;
@@ -1581,12 +2217,37 @@ class ApiService {
 
   static void _throwIfFailed(http.Response resp) {
     if (resp.statusCode >= 200 && resp.statusCode < 300) return;
+    throw _apiExceptionFromResponse(resp);
+  }
+
+  static ApiException _apiExceptionFromResponse(http.Response resp) {
     final json = _tryDecodeMap(resp.body);
-    final message =
-        json?['message']?.toString() ??
-        json?['error']?.toString() ??
-        resp.reasonPhrase ??
-        (resp.body.isNotEmpty ? resp.body : 'Request failed');
-    throw ApiException(resp.statusCode, message);
+    final errorCode = json?['error_code']?.toString();
+    final serverMessage =
+        json?['message']?.toString() ?? json?['error']?.toString();
+    final field = json?['field']?.toString();
+    final mappedMessage = _errorCodeMessageOverrides[errorCode];
+    final message = (mappedMessage?.trim().isNotEmpty ?? false)
+        ? mappedMessage!.trim()
+        : (errorCode == 'BAD_REQUEST' &&
+              field != null &&
+              field.trim().isNotEmpty)
+        ? 'Invalid ${field.trim()}. Please review and try again.'
+        : (serverMessage?.trim().isNotEmpty ?? false)
+        ? serverMessage!.trim()
+        : (resp.reasonPhrase?.trim().isNotEmpty ?? false)
+        ? resp.reasonPhrase!.trim()
+        : 'Request failed.';
+    final retryable = json?['retryable'] is bool
+        ? json!['retryable'] as bool
+        : null;
+    return ApiException(
+      resp.statusCode,
+      message,
+      errorCode: errorCode,
+      field: field,
+      retryable: retryable,
+      requestId: json?['request_id']?.toString(),
+    );
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
 
 Future<void> showErrorPopup(
   BuildContext context, {
@@ -91,12 +92,15 @@ Future<void> showErrorPopup(
                                         color: buttonSurface,
                                         shape: BoxShape.circle,
                                         border: Border.all(
-                                          color: Colors.white.withValues(alpha: 0.06),
+                                          color: Colors.white.withValues(
+                                            alpha: 0.06,
+                                          ),
                                         ),
                                         boxShadow: [
                                           BoxShadow(
-                                            color:
-                                                Colors.black.withValues(alpha: 0.32),
+                                            color: Colors.black.withValues(
+                                              alpha: 0.32,
+                                            ),
                                             blurRadius: 18,
                                             offset: const Offset(0, 8),
                                           ),
@@ -167,8 +171,9 @@ Future<void> showErrorPopup(
                                             vertical: 13,
                                           ),
                                           shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(12),
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
                                           ),
                                         ),
                                         child: const Text(
@@ -195,8 +200,9 @@ Future<void> showErrorPopup(
                                             vertical: 13,
                                           ),
                                           shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(12),
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
                                             side: const BorderSide(
                                               color: accentColor,
                                               width: 1.2,
@@ -233,79 +239,41 @@ Future<void> showErrorPopup(
 }
 
 String friendlyErrorMessage(Object error) {
-  final raw = error.toString();
-  final lower = raw.toLowerCase();
+  if (error is ApiException) {
+    final code = error.errorCode;
+    if (code != null) {
+      switch (code) {
+        case 'AUTH_EMAIL_NOT_FOUND':
+          return 'Email does not exist.';
+        case 'AUTH_PASSWORD_INCORRECT':
+          return 'Incorrect password.';
+        case 'AUTH_INVALID_CREDENTIALS':
+          return 'Email or password is incorrect.';
+        case 'SIGNUP_EMAIL_ALREADY_REGISTERED':
+          return 'This email is already registered.';
+        case 'OTP_INVALID':
+          return 'Verification code is invalid.';
+        case 'OTP_EXPIRED':
+          return 'Verification code has expired.';
+      }
+    }
 
-  final extracted = _extractServerMessage(raw);
-  if (extracted != null && extracted.isNotEmpty) {
-    return extracted;
-  }
+    if (error.message.trim().isNotEmpty) {
+      return error.message.trim();
+    }
 
-  if (lower.contains('email') &&
-      (lower.contains('exist') ||
-          lower.contains('used') ||
-          lower.contains('taken'))) {
-    return 'This email is already registered. Sign in instead or use another address.';
-  }
-
-  if ((lower.contains('otp') || lower.contains('verification code')) &&
-      lower.contains('expired')) {
-    return 'Your verification code expired. Request a new one and try again.';
-  }
-
-  if ((lower.contains('otp') || lower.contains('verification code')) &&
-      (lower.contains('invalid') || lower.contains('wrong'))) {
-    return 'The verification code is invalid. Please try again.';
-  }
-
-  if (lower.contains('401') || lower.contains('unauthor') || lower.contains('expired')) {
-    return 'Your session has expired. Please sign in again to continue.';
-  }
-
-  if (lower.contains('403') || lower.contains('permission') || lower.contains('forbidden')) {
-    return 'You do not have permission to perform this action.';
-  }
-
-  if (lower.contains('invalid') ||
-      lower.contains('wrong password') ||
-      lower.contains('incorrect') ||
-      lower.contains('credential')) {
-    return 'Email or password is incorrect. Please try again.';
-  }
-
-  if (lower.contains('timeout') ||
-      lower.contains('connection') ||
-      lower.contains('socket') ||
-      lower.contains('network')) {
-    return 'Connection seems unstable. Check your internet and try again.';
-  }
-
-  if (lower.contains('500') || lower.contains('server')) {
-    return 'We are having trouble on our side. Please try again in a moment.';
+    if (error.statusCode == 401) {
+      return 'Your session has expired. Please sign in again.';
+    }
+    if (error.statusCode == 403) {
+      return 'You do not have permission to perform this action.';
+    }
+    if (error.statusCode >= 500) {
+      return 'Something went wrong on our side. Please try again later.';
+    }
   }
 
   return 'Something unexpected happened. Please try again shortly.';
-}
-
-String? _extractServerMessage(String raw) {
-  final messageKeyMatch =
-      RegExp(r'message[^:]*[:=]\s*\"?([^\"\n]+)').firstMatch(raw);
-  if (messageKeyMatch != null) {
-    final candidate = messageKeyMatch.group(1)?.trim();
-    if (candidate != null && candidate.isNotEmpty) {
-      return candidate;
-    }
-  }
-
-  if (raw.contains(':')) {
-    final candidate = raw.split(':').last.trim();
-    if (candidate.isNotEmpty &&
-        candidate.length < 180 &&
-        !RegExp(r'^\d{3}').hasMatch(candidate)) {
-      return candidate;
-    }
-  }
-  return null;
 }
 
 class _HeaderWaveClipper extends CustomClipper<Path> {

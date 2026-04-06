@@ -1,0 +1,15 @@
+meta {
+  name: joinChallenge
+  type: http
+  seq: 54
+}
+
+post {
+  url: http://localhost:8080/api/challenges/1/join
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

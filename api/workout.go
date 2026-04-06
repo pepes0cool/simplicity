@@ -64,6 +64,10 @@ type workoutExerciseDetails struct {
 	Unilateral  bool   `json:"unilateral"`
 }
 
+type updateWorkoutImageRequest struct {
+	ImageURL string `json:"image_url" binding:"required,url,max=2048,min=10"`
+}
+
 func (server *Server) createWorkout(ctx *gin.Context) {
 	var req createWorkoutRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
@@ -167,10 +171,74 @@ func (server *Server) createWorkout(ctx *gin.Context) {
 		CreatedFor:     workout.CreatedFor.Int32,
 		Published:      workout.Published,
 		ImageUrl:       workout.ImageUrl,
-		CreatedAt:      time.Now(),
+		CreatedAt:      workout.CreatedAt.Time,
 	}
 
 	ctx.JSON(http.StatusCreated, rsp)
+}
+
+func (server *Server) UpdateWorkoutImage(ctx *gin.Context) {
+	var uri struct {
+		ID int32 `uri:"id" binding:"required,min=1"`
+	}
+	if err := ctx.ShouldBindUri(&uri); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	var req updateWorkoutImageRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	workout, err := server.store.GetWorkoutDetail(ctx, db.GetWorkoutDetailParams{
+		WorkoutID: uri.ID,
+		UserID:    sql.NullInt32{Int32: payload.User.ID, Valid: true},
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "workout not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	if workout.CreatedBy != payload.User.ID {
+		ctx.JSON(http.StatusForbidden, gin.H{
+			"error": "only the workout creator can update its image",
+		})
+		return
+	}
+
+	updated, err := server.store.UpdateWorkoutImage(ctx, db.UpdateWorkoutImageParams{
+		ID:       uri.ID,
+		ImageUrl: req.ImageURL,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "workout not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "Workout image updated successfully.",
+		"data": gin.H{
+			"id":        updated.ID,
+			"image_url": updated.ImageUrl,
+		},
+	})
 }
 
 type listWorkoutsRequest struct {

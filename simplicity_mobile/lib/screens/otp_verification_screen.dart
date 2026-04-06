@@ -1,6 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_gradients.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_text_styles.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
@@ -73,30 +78,36 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         body: Container(
           width: double.infinity,
           height: double.infinity,
-          color: const Color(0xFF121213),
+          color: AppColors.scaffold,
           child: SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
                 return SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
                     child: IntrinsicHeight(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           _buildTopRow(context),
-                          const SizedBox(height: 32),
-                          _buildHeader(context.read<SignupCubit>().state.data.email),
-                          const SizedBox(height: 28),
+                          const SizedBox(height: AppSpacing.xxl),
+                          _buildHeader(
+                            context.read<SignupCubit>().state.data.email,
+                          ),
+                          const SizedBox(height: AppSpacing.s28),
                           _buildOtpField(),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: AppSpacing.s18),
                           _buildStatusCard(),
                           const Spacer(),
                           _buildVerifyButton(),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: AppSpacing.s14),
                           _buildResendButton(),
-                          const SizedBox(height: 32),
+                          const SizedBox(height: AppSpacing.xxl),
                         ],
                       ),
                     ),
@@ -120,7 +131,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         const Spacer(),
         const SignupProgressBar(progress: 1),
         const Spacer(),
-        const SizedBox(width: 22),
+        const SizedBox(width: AppSpacing.s22),
       ],
     );
   }
@@ -129,49 +140,36 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'VERIFY YOUR EMAIL',
-          style: TextStyle(
-            fontFamily: 'Barlow',
-            fontWeight: FontWeight.w900,
-            fontSize: 32,
-            height: 1.3,
-            color: Colors.white,
-          ),
+          style: AppTextStyles.authHeroTitle.copyWith(height: 1.3),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpacing.s10),
         const Text(
           'Enter the 6-digit code we sent to complete your account setup.',
-          style: TextStyle(
-            fontFamily: 'FS PF BeauSans Pro',
-            fontWeight: FontWeight.w400,
-            fontSize: 16,
-            height: 1.5,
-            color: Color(0xFFA5A5A5),
-          ),
+          style: AppTextStyles.authBody,
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: AppSpacing.s18),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.s14,
+            vertical: AppSpacing.sm,
+          ),
           decoration: BoxDecoration(
-            color: const Color(0xFF0E0F11),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFF2F3237)),
+            color: AppColors.inputBackground,
+            borderRadius: BorderRadius.circular(AppRadii.lg),
+            border: Border.all(color: AppColors.border),
           ),
           child: Row(
             children: [
-              const Icon(Icons.mail_outline, color: Color(0xFFDD0426), size: 18),
-              const SizedBox(width: 10),
+              const Icon(
+                Icons.mail_outline,
+                color: AppColors.primary,
+                size: 18,
+              ),
+              const SizedBox(width: AppSpacing.s10),
               Expanded(
-                child: Text(
-                  _maskEmail(email),
-                  style: const TextStyle(
-                    fontFamily: 'Barlow',
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                    color: Colors.white,
-                  ),
-                ),
+                child: Text(_maskEmail(email), style: AppTextStyles.bodyStrong),
               ),
             ],
           ),
@@ -192,34 +190,34 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Verification code',
-              style: TextStyle(
-                fontFamily: 'Barlow',
+              style: AppTextStyles.bodyStrong.copyWith(
                 fontWeight: FontWeight.w700,
-                fontSize: 14,
-                color: Colors.white,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.s10),
             AnimatedContainer(
               duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.s18,
+                vertical: AppSpacing.xxs,
+              ),
               decoration: BoxDecoration(
-                color: const Color(0xFF0E0F11),
-                borderRadius: BorderRadius.circular(14),
+                color: AppColors.inputBackground,
+                borderRadius: BorderRadius.circular(AppRadii.xl),
                 border: Border.all(
                   color: hasError
                       ? Colors.redAccent
                       : (_otpFocusNode.hasFocus
-                          ? const Color(0xFFDD0426)
-                          : const Color(0xFF454C53)),
+                            ? AppColors.primary
+                            : AppColors.borderStrong),
                   width: hasError || _otpFocusNode.hasFocus ? 1.6 : 1.1,
                 ),
                 boxShadow: _otpFocusNode.hasFocus
                     ? [
                         BoxShadow(
-                          color: const Color(0xFFDD0426).withValues(alpha: 0.18),
+                          color: AppColors.primary.withValues(alpha: 0.18),
                           blurRadius: 16,
                           offset: const Offset(0, 8),
                         ),
@@ -264,7 +262,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.xs),
             if (hasError)
               Text(
                 state.otpError!,
@@ -317,17 +315,20 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
         return Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(AppSpacing.s14),
           decoration: BoxDecoration(
             color: background,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadii.lg),
             border: Border.all(color: border),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, color: isError ? Colors.redAccent : Colors.greenAccent),
-              const SizedBox(width: 10),
+              Icon(
+                icon,
+                color: isError ? Colors.redAccent : Colors.greenAccent,
+              ),
+              const SizedBox(width: AppSpacing.s10),
               Expanded(
                 child: Text(
                   state.message!,
@@ -357,7 +358,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
         return GestureDetector(
           onTap: canVerify
-              ? () => context.read<SignupCubit>().verifySignupOtp(_otpController.text)
+              ? () => context.read<SignupCubit>().verifySignupOtp(
+                  _otpController.text,
+                )
               : null,
           child: Opacity(
             opacity: canVerify || isLoading ? 1 : 0.55,
@@ -365,16 +368,11 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
               width: double.infinity,
               height: 52,
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [
-                    Color(0xFFFF3366),
-                    Color(0xFFDD0426),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(12),
+                gradient: AppGradients.primaryButton,
+                borderRadius: BorderRadius.circular(AppRadii.lg),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFFDD0426).withValues(alpha: 0.35),
+                    color: AppColors.primary.withValues(alpha: 0.35),
                     blurRadius: 14,
                     offset: const Offset(0, 7),
                   ),
@@ -390,14 +388,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                           color: Colors.white,
                         ),
                       )
-                    : const Text(
+                    : Text(
                         'Verify',
-                        style: TextStyle(
-                          fontFamily: 'Barlow',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
+                        style: AppTextStyles.buttonLabel.copyWith(fontSize: 16),
                       ),
               ),
             ),
@@ -419,10 +412,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           width: double.infinity,
           height: 52,
           decoration: BoxDecoration(
-            color: const Color(0xFF0E0F11),
-            borderRadius: BorderRadius.circular(12),
+            color: AppColors.inputBackground,
+            borderRadius: BorderRadius.circular(AppRadii.lg),
             border: Border.all(
-              color: canResend ? const Color(0xFFDD0426) : const Color(0xFF30343A),
+              color: canResend ? AppColors.primary : const Color(0xFF30343A),
             ),
           ),
           child: TextButton(
@@ -432,7 +425,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             style: TextButton.styleFrom(
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadii.lg),
               ),
             ),
             child: isLoading
@@ -441,7 +434,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     height: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Color(0xFFDD0426),
+                      color: AppColors.primary,
                     ),
                   )
                 : RichText(
@@ -453,9 +446,13 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                       ),
                       children: [
                         TextSpan(
-                          text: canResend ? 'Resend OTP' : 'Resend available in ',
+                          text: canResend
+                              ? 'Resend OTP'
+                              : 'Resend available in ',
                           style: TextStyle(
-                            color: canResend ? const Color(0xFFDD0426) : Colors.white70,
+                            color: canResend
+                                ? AppColors.primary
+                                : Colors.white70,
                           ),
                         ),
                         if (!canResend)
@@ -501,7 +498,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     final visibleLocal = local.length <= 2
         ? local.substring(0, 1)
         : local.substring(0, 2);
-    final maskedLocal = '$visibleLocal${'*' * (local.length - visibleLocal.length)}';
+    final maskedLocal =
+        '$visibleLocal${'*' * (local.length - visibleLocal.length)}';
 
     final domainParts = domain.split('.');
     final domainName = domainParts.first;
@@ -510,8 +508,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         : domainName.substring(0, 2);
     final maskedDomain =
         '$visibleDomain${'*' * (domainName.length - visibleDomain.length)}';
-    final suffix =
-        domainParts.length > 1 ? '.${domainParts.sublist(1).join('.')}' : '';
+    final suffix = domainParts.length > 1
+        ? '.${domainParts.sublist(1).join('.')}'
+        : '';
 
     return '$maskedLocal@$maskedDomain$suffix';
   }

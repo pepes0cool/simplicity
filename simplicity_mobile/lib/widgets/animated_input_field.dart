@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
 
 class AnimatedInputField extends StatefulWidget {
   final TextEditingController controller;
@@ -74,18 +77,19 @@ class _AnimatedInputFieldState extends State<AnimatedInputField> {
 
   @override
   Widget build(BuildContext context) {
-    const Color baseBorder = Color(0xFF454C53);
-    const Color activeOk = Color(0xFFDD0426);
-    const Color fillColor = Color(0xFF0E0F11);
+    const Color baseBorder = AppColors.borderStrong;
+    const Color activeOk = AppColors.primary;
+    const Color fillColor = AppColors.inputBackground;
     const Color hintColor = Color(0xFF9EA4AA);
 
-    final bool hasError = (widget.errorText != null && widget.errorText!.isNotEmpty);
+    final bool hasError =
+        widget.errorText != null && widget.errorText!.isNotEmpty;
 
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: widget.controller,
       builder: (context, value, _) {
         final bool showFloating = _hasFocus || value.text.isNotEmpty;
-        final Color activeBorder = hasError ? Colors.redAccent : activeOk;
+        final Color activeBorder = hasError ? AppColors.danger : activeOk;
 
         // Border: error luôn đỏ; còn lại active khi focus hoặc có text (tuỳ thiết kế bạn muốn)
         final bool showActiveBorder = hasError || showFloating;
@@ -109,7 +113,7 @@ class _AnimatedInputFieldState extends State<AnimatedInputField> {
                 curve: Curves.easeOutCubic,
                 height: _fieldHeight,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
                   border: Border.all(
                     color: showActiveBorder ? activeBorder : baseBorder,
                     width: showActiveBorder ? 1.6 : 1.1,
@@ -117,7 +121,7 @@ class _AnimatedInputFieldState extends State<AnimatedInputField> {
                   boxShadow: _hasFocus
                       ? [
                           BoxShadow(
-                            color: activeBorder.withOpacity(0.12),
+                            color: activeBorder.withValues(alpha: 0.12),
                             blurRadius: 12,
                             offset: const Offset(0, 4),
                           ),
@@ -125,7 +129,11 @@ class _AnimatedInputFieldState extends State<AnimatedInputField> {
                       : const [],
                   color: fillColor,
                 ),
-                transform: Matrix4.identity()..scale(_hasFocus ? 1.005 : 1.0),
+                transform: Matrix4.diagonal3Values(
+                  _hasFocus ? 1.005 : 1.0,
+                  _hasFocus ? 1.005 : 1.0,
+                  1.0,
+                ),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -142,7 +150,9 @@ class _AnimatedInputFieldState extends State<AnimatedInputField> {
                         child: AnimatedAlign(
                           duration: const Duration(milliseconds: 160),
                           curve: Curves.easeOutCubic,
-                          alignment: showFloating ? Alignment.topLeft : Alignment.centerLeft,
+                          alignment: showFloating
+                              ? Alignment.topLeft
+                              : Alignment.centerLeft,
                           child: AnimatedDefaultTextStyle(
                             duration: const Duration(milliseconds: 160),
                             curve: Curves.easeOutCubic,
@@ -150,8 +160,10 @@ class _AnimatedInputFieldState extends State<AnimatedInputField> {
                               fontFamily: 'Barlow',
                               fontWeight: FontWeight.w500,
                               color: hasError
-                                  ? Colors.redAccent
-                                  : (showFloating ? Colors.white : hintColor),
+                                  ? AppColors.danger
+                                  : (showFloating
+                                        ? AppColors.textPrimary
+                                        : hintColor),
                               fontSize: (showFloating ? 12 : 13).sp,
                               letterSpacing: 0.2,
                               height: 1.1,
@@ -194,19 +206,28 @@ class _AnimatedInputFieldState extends State<AnimatedInputField> {
                                 onSubmitted: widget.onSubmitted,
                                 autocorrect: !widget.obscureText,
                                 enableSuggestions: !widget.obscureText,
-                                cursorColor: Colors.white,
+                                cursorColor: AppColors.textPrimary,
                                 style: TextStyle(
                                   fontFamily: 'Barlow',
                                   fontSize: 14.sp,
                                   fontWeight: FontWeight.w500,
-                                  color: Colors.white,
+                                  color: AppColors.textPrimary,
                                   height: 1.2,
                                 ),
                                 decoration: const InputDecoration(
                                   isDense: true,
-                                  isCollapsed: true, // cực quan trọng để không bị "độn" chiều cao
+                                  isCollapsed:
+                                      true, // cực quan trọng để không bị "độn" chiều cao
+                                  filled: false,
+                                  fillColor: Colors.transparent,
                                   border: InputBorder.none,
-                                  contentPadding: EdgeInsets.zero, // bỏ h-padding dọc để tránh lệch
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  disabledBorder: InputBorder.none,
+                                  errorBorder: InputBorder.none,
+                                  focusedErrorBorder: InputBorder.none,
+                                  contentPadding: EdgeInsets
+                                      .zero, // bỏ h-padding dọc để tránh lệch
                                 ),
                               ),
                             ),
@@ -240,7 +261,7 @@ class _AnimatedInputFieldState extends State<AnimatedInputField> {
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 160),
               child: !hasError
-                  ? const SizedBox(height: 6)
+                  ? const SizedBox(height: AppSpacing.s6)
                   : Padding(
                       key: ValueKey(widget.errorText),
                       padding: const EdgeInsets.only(top: 6),
@@ -249,7 +270,7 @@ class _AnimatedInputFieldState extends State<AnimatedInputField> {
                         style: TextStyle(
                           fontFamily: 'Barlow',
                           fontSize: 12.sp,
-                          color: Colors.redAccent,
+                          color: AppColors.danger,
                           height: 1.2,
                         ),
                       ),

@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_gradients.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_text_styles.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
@@ -23,37 +28,25 @@ class _Signup3ScreenState extends State<Signup3Screen> {
       title: 'Elite active',
       description: 'Intense daily training or athletics',
       asset: Assets.images.a1Signup3,
-      gradientColors: [
-        Color(0xFFFF4E50),
-        Color(0xFF240000),
-      ],
+      gradientColors: [Color(0xFFFF4E50), Color(0xFF240000)],
     ),
     _ActivityLevel(
       title: 'Very active',
       description: 'Frequent physical activity',
       asset: Assets.images.a2Signup3,
-      gradientColors: [
-        Color(0xFFFF7038),
-        Color(0xFF1E0A0A),
-      ],
+      gradientColors: [Color(0xFFFF7038), Color(0xFF1E0A0A)],
     ),
     _ActivityLevel(
       title: 'Moderately active',
       description: 'Regular workouts with desk time',
       asset: Assets.images.a3Signup3,
-      gradientColors: [
-        Color(0xFFFFA533),
-        Color(0xFF1A0C05),
-      ],
+      gradientColors: [Color(0xFFFFA533), Color(0xFF1A0C05)],
     ),
     _ActivityLevel(
       title: 'Taking it easy',
       description: 'Light movement or recovery days',
       asset: Assets.images.a4Signup3,
-      gradientColors: [
-        Color(0xFFFFC857),
-        Color(0xFF1A1003),
-      ],
+      gradientColors: [Color(0xFFFFC857), Color(0xFF1A1003)],
     ),
   ];
 
@@ -63,8 +56,9 @@ class _Signup3ScreenState extends State<Signup3Screen> {
   void initState() {
     super.initState();
     StatusBarHelper.showTransparentForDuration();
-    _selectedIndex =
-        _indexFromActiveType(context.read<SignupCubit>().state.data.activeType);
+    _selectedIndex = _indexFromActiveType(
+      context.read<SignupCubit>().state.data.activeType,
+    );
   }
 
   @override
@@ -125,23 +119,27 @@ class _Signup3ScreenState extends State<Signup3Screen> {
         body: Container(
           width: double.infinity,
           height: double.infinity,
-          decoration: const BoxDecoration(color: Color(0xFF121213)),
+          decoration: const BoxDecoration(color: AppColors.scaffold),
           child: SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
                 return SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
                     child: IntrinsicHeight(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           _buildTopRow(context),
-                          const SizedBox(height: 28),
+                          const SizedBox(height: AppSpacing.s28),
                           _buildHeaderSection(),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: AppSpacing.lg),
                           ...List.generate(
                             _levels.length,
                             (index) => Padding(
@@ -151,13 +149,14 @@ class _Signup3ScreenState extends State<Signup3Screen> {
                               child: _buildActivityTile(
                                 level: _levels[index],
                                 isSelected: _selectedIndex == index,
-                                onTap: () => setState(() => _selectedIndex = index),
+                                onTap: () =>
+                                    setState(() => _selectedIndex = index),
                               ),
                             ),
                           ),
-                          const SizedBox(height: 32),
+                          const SizedBox(height: AppSpacing.xxl),
                           _buildActionButtons(),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: AppSpacing.lg),
                         ],
                       ),
                     ),
@@ -175,14 +174,11 @@ class _Signup3ScreenState extends State<Signup3Screen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: const [
-        Text(
-          'ACTIVITY LEVEL',
-          style: _bigTitleStyle,
-        ),
-        SizedBox(height: 10),
+        Text('ACTIVITY LEVEL', style: AppTextStyles.authHeroTitle),
+        SizedBox(height: AppSpacing.s10),
         Text(
           'How often do you train? Let’s find your perfect level.',
-          style: _smallTextStyle,
+          style: AppTextStyles.authBody,
           textAlign: TextAlign.center,
         ),
       ],
@@ -198,11 +194,12 @@ class _Signup3ScreenState extends State<Signup3Screen> {
         ),
         const Spacer(),
         SignupProgressBar(
-          progress:
-              context.read<SignupCubit>().state.isGoogleFlow ? 1.0 : 3 / 4,
+          progress: context.read<SignupCubit>().state.isGoogleFlow
+              ? 1.0
+              : 3 / 4,
         ),
         const Spacer(),
-        const SizedBox(width: 22),
+        const SizedBox(width: AppSpacing.s22),
       ],
     );
   }
@@ -215,11 +212,11 @@ class _Signup3ScreenState extends State<Signup3Screen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadii.md),
           border: Border.all(
-            color: isSelected ? const Color(0xFFDD0426) : const Color(0xFF454C53),
+            color: isSelected ? AppColors.primary : AppColors.borderStrong,
             width: 1.5,
           ),
           gradient: isSelected
@@ -229,7 +226,7 @@ class _Signup3ScreenState extends State<Signup3Screen> {
                   end: Alignment.bottomRight,
                 )
               : null,
-          color: isSelected ? null : const Color(0xFF0E0F11),
+          color: isSelected ? null : AppColors.inputBackground,
         ),
         child: Row(
           children: [
@@ -247,28 +244,17 @@ class _Signup3ScreenState extends State<Signup3Screen> {
                 ),
               ),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    level.title,
-                    style: const TextStyle(
-                      fontFamily: 'Barlow',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
+                  Text(level.title, style: AppTextStyles.sectionTitle),
+                  const SizedBox(height: AppSpacing.xxs),
                   Text(
                     level.description,
-                    style: const TextStyle(
-                      fontFamily: 'Barlow',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w400,
-                      color: Colors.white70,
+                    style: AppTextStyles.body.copyWith(
+                      color: AppColors.textSecondary,
                     ),
                   ),
                 ],
@@ -287,23 +273,19 @@ class _Signup3ScreenState extends State<Signup3Screen> {
           previous.googleSignupStatus != current.googleSignupStatus ||
           previous.mode != current.mode,
       builder: (context, state) {
-        final isLoading = state.isRequestingOtp || state.isCompletingGoogleSignup;
+        final isLoading =
+            state.isRequestingOtp || state.isCompletingGoogleSignup;
 
         return GestureDetector(
           onTap: isLoading ? null : _handleNext,
           child: Container(
             height: 52,
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [
-                  Color(0xFFFF3366),
-                  Color(0xFFDD0426),
-                ],
-              ),
-              borderRadius: BorderRadius.circular(12),
+              gradient: AppGradients.primaryButton,
+              borderRadius: BorderRadius.circular(AppRadii.lg),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFFDD0426).withValues(alpha: 0.35),
+                  color: AppColors.primary.withValues(alpha: 0.35),
                   blurRadius: 12,
                   offset: const Offset(0, 6),
                 ),
@@ -321,12 +303,7 @@ class _Signup3ScreenState extends State<Signup3Screen> {
                     )
                   : Text(
                       state.isGoogleFlow ? 'Complete sign up' : 'Continue',
-                      style: const TextStyle(
-                        fontFamily: 'Barlow',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
+                      style: AppTextStyles.buttonLabel,
                     ),
             ),
           ),
@@ -373,21 +350,3 @@ class _ActivityLevel {
     required this.gradientColors,
   });
 }
-
-const TextStyle _bigTitleStyle = TextStyle(
-  fontFamily: 'Barlow',
-  fontWeight: FontWeight.w900,
-  fontSize: 32,
-  height: 1.5,
-  letterSpacing: 0,
-  color: Colors.white,
-);
-
-const TextStyle _smallTextStyle = TextStyle(
-  fontFamily: 'FS PF BeauSans Pro',
-  fontWeight: FontWeight.w400,
-  fontSize: 16,
-  height: 1.5,
-  letterSpacing: 0,
-  color: Color(0xFFA5A5A5),
-);

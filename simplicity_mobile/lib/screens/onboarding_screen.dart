@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:flutter/services.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/screens/onboarding2_screen.dart';
@@ -14,7 +15,7 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen>
     with SingleTickerProviderStateMixin {
-  static const _backgroundColor = Color(0xFFF8133C);
+  static const _backgroundColor = AppColors.primaryAccent;
   static const _logoSize = 40.0;
   static const _logoGap = 10.0;
   static const _wordmarkStyle = TextStyle(

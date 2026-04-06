@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/widgets/home/home_design.dart';
 
 class HomeWeeklyActivityCard extends StatelessWidget {
@@ -21,10 +23,10 @@ class HomeWeeklyActivityCard extends StatelessWidget {
     ];
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: cardColor,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(AppRadii.r15),
       ),
       child: Column(
         children: [
@@ -39,9 +41,9 @@ class HomeWeeklyActivityCard extends StatelessWidget {
                 )
                 .toList(),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.sm),
           const Divider(color: homeDividerColor, thickness: 1, height: 1),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           Row(
             children: days
                 .map(
@@ -151,10 +153,13 @@ class _DayLabel extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: AppSpacing.s3,
+      ),
       decoration: BoxDecoration(
         color: const Color(0xFF393939),
-        borderRadius: BorderRadius.circular(3),
+        borderRadius: BorderRadius.circular(AppRadii.r3),
       ),
       child: Text(label, style: homeTextStyle(size: 14)),
     );

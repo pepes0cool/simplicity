@@ -130,7 +130,9 @@ class AiPlanFactory {
     final protein = (profile.weightKg * 2.0).round();
     final carbs = (baseCalories * 0.4 / 4).round();
     final fat = (baseCalories * 0.25 / 9).round();
-    final bmi = profile.weightKg / ((profile.heightCm / 100) * (profile.heightCm / 100));
+    final bmi =
+        profile.weightKg /
+        ((profile.heightCm / 100) * (profile.heightCm / 100));
     final bmiCategory = _bmiCategory(bmi);
     final tags = <String>{
       profile.goal.toLowerCase(),
@@ -173,7 +175,7 @@ class AiPlanFactory {
       'Mobility reset',
       'Low-impact conditioning',
       'Core stability',
-      '${bmiCategory} finisher',
+      '$bmiCategory finisher',
     ];
 
     return AiPlan(
@@ -248,26 +250,10 @@ class AiPlanFactory {
     MealItem pick() => options[rnd.nextInt(options.length)];
 
     return [
-      MealPlanDay(
-        title: 'Breakfast',
-        totalKcal: 520,
-        meals: [pick(), pick()],
-      ),
-      MealPlanDay(
-        title: 'Lunch',
-        totalKcal: 620,
-        meals: [pick()],
-      ),
-      MealPlanDay(
-        title: 'Snack',
-        totalKcal: 220,
-        meals: [pick()],
-      ),
-      MealPlanDay(
-        title: 'Dinner',
-        totalKcal: 640,
-        meals: [pick()],
-      ),
+      MealPlanDay(title: 'Breakfast', totalKcal: 520, meals: [pick(), pick()]),
+      MealPlanDay(title: 'Lunch', totalKcal: 620, meals: [pick()]),
+      MealPlanDay(title: 'Snack', totalKcal: 220, meals: [pick()]),
+      MealPlanDay(title: 'Dinner', totalKcal: 640, meals: [pick()]),
     ];
   }
 

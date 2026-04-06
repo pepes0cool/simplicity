@@ -30,7 +30,9 @@ class SigninState {
     return SigninState(
       status: status ?? this.status,
       emailError: clearEmailError ? null : (emailError ?? this.emailError),
-      passwordError: clearPasswordError ? null : (passwordError ?? this.passwordError),
+      passwordError: clearPasswordError
+          ? null
+          : (passwordError ?? this.passwordError),
       message: clearMessage ? null : (message ?? this.message),
     );
   }
@@ -55,27 +57,31 @@ class SigninCubit extends Cubit<SigninState> {
     // Basic validation
     final emailError = email.contains(' ')
         ? 'Email cannot contain spaces.'
-        : (_emailRegex.hasMatch(email) ? null : 'Please enter a valid email.');
+        : (_emailRegex.hasMatch(email) ? null : 'Enter a valid email address.');
     final passwordError = password.isEmpty
-        ? 'Password cannot be empty.'
+        ? 'Password is required.'
         : (password.contains(' ') ? 'Password cannot contain spaces.' : null);
 
     if (emailError != null || passwordError != null) {
-      emit(state.copyWith(
-        status: SigninStatus.initial,
-        emailError: emailError,
-        passwordError: passwordError,
-        message: null,
-      ));
+      emit(
+        state.copyWith(
+          status: SigninStatus.initial,
+          emailError: emailError,
+          passwordError: passwordError,
+          message: null,
+        ),
+      );
       return;
     }
 
-    emit(state.copyWith(
-      status: SigninStatus.loading,
-      clearEmailError: true,
-      clearPasswordError: true,
-      clearMessage: true,
-    ));
+    emit(
+      state.copyWith(
+        status: SigninStatus.loading,
+        clearEmailError: true,
+        clearPasswordError: true,
+        clearMessage: true,
+      ),
+    );
 
     try {
       await ApiService.login(email: email, password: password);
@@ -84,13 +90,24 @@ class SigninCubit extends Cubit<SigninState> {
         AiPersonalizationService.hydrateFromSignup(profile);
       }
       emit(state.copyWith(status: SigninStatus.success));
+    } on ApiException catch (error) {
+      emit(
+        state.copyWith(
+          status: SigninStatus.failure,
+          emailError: error.field == 'email' ? error.message : null,
+          passwordError: error.field == 'password' ? error.message : null,
+          message: friendlyErrorMessage(error),
+        ),
+      );
     } catch (error) {
-      emit(state.copyWith(
-        status: SigninStatus.failure,
-        message: friendlyErrorMessage(error),
-        clearEmailError: true,
-        clearPasswordError: true,
-      ));
+      emit(
+        state.copyWith(
+          status: SigninStatus.failure,
+          message: friendlyErrorMessage(error),
+          clearEmailError: true,
+          clearPasswordError: true,
+        ),
+      );
     }
   }
 }

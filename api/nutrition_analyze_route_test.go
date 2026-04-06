@@ -117,9 +117,13 @@ func TestAnalyzeNutritionPhotoMissingFile(t *testing.T) {
 	store := &routeTestFoodLookupStore{}
 	router, authToken := newAnalyzePhotoTestRouter(t, inference, store)
 
-	req := httptest.NewRequest(http.MethodPost, "/api/nutrition/analyze_photo", http.NoBody)
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	require.NoError(t, writer.Close())
+
+	req := httptest.NewRequest(http.MethodPost, "/api/nutrition/analyze_photo", &body)
 	req.Header.Set("Authorization", "Bearer "+authToken)
-	req.Header.Set("Content-Type", "multipart/form-data; boundary=unused")
+	req.Header.Set("Content-Type", writer.FormDataContentType())
 	recorder := httptest.NewRecorder()
 
 	router.ServeHTTP(recorder, req)

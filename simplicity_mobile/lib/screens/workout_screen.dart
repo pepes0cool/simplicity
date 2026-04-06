@@ -1,4 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
 import 'package:simplicity_mobile/models/workout.dart';
 import 'package:simplicity_mobile/models/workout_session.dart';
@@ -7,6 +11,10 @@ import 'package:simplicity_mobile/screens/workout_history_screen.dart';
 import 'package:simplicity_mobile/screens/workout_program_detail_screen.dart';
 import 'package:simplicity_mobile/screens/workout_session_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_text_styles.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
 import 'package:simplicity_mobile/widgets/workout/workout_builder.dart';
@@ -19,11 +27,16 @@ class WorkoutScreen extends StatefulWidget {
 }
 
 class _WorkoutScreenState extends State<WorkoutScreen> {
-  static const _screenColor = Color(0xFF121213);
-  static const _ctaColor = Color(0xFFF8133C);
+  static const _screenColor = AppColors.scaffold;
+  static const _ctaColor = AppColors.primaryAccent;
   static const _cardRadius = 14.0;
   static const _ctaBarHeight = 74.0;
   static const _compactCtaBarHeight = 118.0;
+  final ImagePicker _imagePicker = ImagePicker();
+  final TextEditingController _manualWorkoutTitleController =
+      TextEditingController(text: 'Custom workout');
+  final TextEditingController _manualWorkoutSearchController =
+      TextEditingController();
   static const _tiles = [
     _WorkoutListTile(
       title: 'Full Body',
@@ -144,6 +157,13 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 
   @override
+  void dispose() {
+    _manualWorkoutTitleController.dispose();
+    _manualWorkoutSearchController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ColoredBox(
       color: _screenColor,
@@ -214,7 +234,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       padding: EdgeInsets.fromLTRB(horizontalPadding, 12, horizontalPadding, 0),
       child: Row(
         children: [
-          const SizedBox(width: 24),
+          const SizedBox(width: AppSpacing.xl),
           const Expanded(
             child: Text(
               'WORKOUT LIST',
@@ -257,10 +277,10 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     return Padding(
       padding: EdgeInsets.fromLTRB(horizontalPadding, 10, horizontalPadding, 0),
       child: Container(
-        padding: const EdgeInsets.all(4),
+        padding: const EdgeInsets.all(AppSpacing.xxs),
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadii.r16),
           border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
         ),
         child: Row(
@@ -274,7 +294,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: AppSpacing.xs),
             Expanded(
               child: _buildScopeChip(
                 label: 'My Workouts',
@@ -300,10 +320,13 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.s10,
+        ),
         decoration: BoxDecoration(
           color: selected ? _ctaColor : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadii.lg),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -324,13 +347,13 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 7,
-                    vertical: 2,
+                    vertical: AppSpacing.s2,
                   ),
                   decoration: BoxDecoration(
                     color: selected
                         ? Colors.white.withValues(alpha: 0.18)
                         : Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
                   ),
                   child: Text(
                     '$badgeCount',
@@ -368,10 +391,10 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         ),
         child: Center(
           child: Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.04),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(AppRadii.xxl),
               border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
             ),
             child: const Column(
@@ -382,7 +405,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   color: Colors.white54,
                   size: 28,
                 ),
-                SizedBox(height: 12),
+                SizedBox(height: AppSpacing.sm),
                 Text(
                   'No workouts created yet',
                   style: TextStyle(
@@ -392,7 +415,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                     color: Colors.white,
                   ),
                 ),
-                SizedBox(height: 6),
+                SizedBox(height: AppSpacing.s6),
                 Text(
                   'Create a workout and it will appear here. From this list you can open it and start a session.',
                   textAlign: TextAlign.center,
@@ -476,11 +499,11 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       ),
       padding: EdgeInsets.symmetric(
         horizontal: stackButtons ? 10 : 8,
-        vertical: 8,
+        vertical: AppSpacing.xs,
       ),
       decoration: BoxDecoration(
         color: const Color(0xED17181C),
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(AppRadii.xxxl),
         border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
         boxShadow: [
           BoxShadow(
@@ -509,7 +532,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   onPressed: _creating ? null : _manualCreate,
                   isPrimary: true,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.xs),
                 _buildCtaButton(
                   label: _hasActiveSession ? 'Resume session' : 'History',
                   icon: const Icon(
@@ -541,7 +564,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                     isPrimary: true,
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: _buildCtaButton(
                     label: _hasActiveSession ? 'Resume session' : 'History',
@@ -575,9 +598,12 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
             ? _ctaColor
             : Colors.white.withValues(alpha: 0.06),
         foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s14,
+          vertical: AppSpacing.s10,
+        ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadii.r16),
           side: isPrimary
               ? BorderSide.none
               : BorderSide(color: Colors.white.withValues(alpha: 0.10)),
@@ -587,7 +613,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           icon,
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.xs),
           Flexible(
             child: Text(
               label,
@@ -614,16 +640,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontFamily: 'Barlow',
-            fontWeight: FontWeight.w700,
-            fontSize: 16,
-            color: Colors.white,
-          ),
-        ),
-        const SizedBox(height: 4),
+        Text(title, style: AppTextStyles.sectionTitle),
+        const SizedBox(height: AppSpacing.xxs),
         Text(
           subtitle,
           style: const TextStyle(
@@ -827,9 +845,14 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 
   Future<WorkoutDraft?> _promptManualWorkoutDraft() async {
-    final titleController = TextEditingController(text: 'Custom workout');
-    final searchController = TextEditingController();
+    final titleController = _manualWorkoutTitleController;
+    final searchController = _manualWorkoutSearchController;
+    titleController.text = 'Custom workout';
+    searchController.clear();
     final selected = <WorkoutExerciseInput>[];
+    List<int>? selectedImageBytes;
+    String? selectedImageFilename;
+    String? selectedImageFileType;
     var searchQuery = '';
     final draft = await showModalBottomSheet<WorkoutDraft>(
       context: context,
@@ -864,8 +887,35 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 WorkoutDraft(
                   title: title,
                   exercises: List<WorkoutExerciseInput>.from(selected),
+                  imageBytes: selectedImageBytes == null
+                      ? null
+                      : List<int>.from(selectedImageBytes!),
+                  imageFilename: selectedImageFilename,
+                  imageFileType: selectedImageFileType,
                 ),
               );
+            }
+
+            Future<void> pickWorkoutImage() async {
+              final picked = await _imagePicker.pickImage(
+                source: ImageSource.gallery,
+                imageQuality: 88,
+                maxWidth: 1800,
+              );
+              if (picked == null) return;
+
+              final rawBytes = await picked.readAsBytes();
+              if (rawBytes.isEmpty) return;
+
+              final payload = _prepareWorkoutImageUploadPayload(
+                rawName: picked.name,
+                rawBytes: rawBytes,
+              );
+              setModalState(() {
+                selectedImageBytes = payload.bytes;
+                selectedImageFilename = payload.filename;
+                selectedImageFileType = payload.fileType;
+              });
             }
 
             final filteredExercises = _exercisePool.where((exercise) {
@@ -892,9 +942,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   final bottomPadding = MediaQuery.of(context).padding.bottom;
                   return Container(
                     decoration: const BoxDecoration(
-                      color: Color(0xFF101113),
+                      color: AppColors.sheetBackground,
                       borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(30),
+                        top: Radius.circular(AppRadii.r30),
                       ),
                     ),
                     child: Column(
@@ -905,7 +955,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                           margin: const EdgeInsets.only(top: 10, bottom: 8),
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(999),
+                            borderRadius: BorderRadius.circular(AppRadii.pill),
                           ),
                         ),
                         Padding(
@@ -933,7 +983,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                         color: Colors.white,
                                       ),
                                     ),
-                                    SizedBox(height: 2),
+                                    SizedBox(height: AppSpacing.s2),
                                     Text(
                                       'Design the workout and keep the exercise mapping intact.',
                                       maxLines: 1,
@@ -950,15 +1000,17 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                               FilledButton(
                                 onPressed: selected.isEmpty ? null : submit,
                                 style: FilledButton.styleFrom(
-                                  backgroundColor: const Color(0xFFDD0426),
+                                  backgroundColor: AppColors.primary,
                                   disabledBackgroundColor: Colors.white12,
                                   foregroundColor: Colors.white,
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 12,
+                                    horizontal: AppSpacing.md,
+                                    vertical: AppSpacing.sm,
                                   ),
                                   shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.xl,
+                                    ),
                                   ),
                                 ),
                                 child: const Text(
@@ -983,10 +1035,12 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                             ),
                             children: [
                               Container(
-                                padding: const EdgeInsets.all(16),
+                                padding: const EdgeInsets.all(AppSpacing.md),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF17191D),
-                                  borderRadius: BorderRadius.circular(22),
+                                  color: AppColors.surfaceAlt,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.r22,
+                                  ),
                                   border: Border.all(
                                     color: Colors.white.withValues(alpha: 0.06),
                                   ),
@@ -1003,7 +1057,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                         color: Colors.white,
                                       ),
                                     ),
-                                    const SizedBox(height: 10),
+                                    const SizedBox(height: AppSpacing.s10),
                                     TextField(
                                       controller: titleController,
                                       style: const TextStyle(
@@ -1023,11 +1077,11 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                           size: 18,
                                         ),
                                         filled: true,
-                                        fillColor: const Color(0xFF101215),
+                                        fillColor: AppColors.controlFill,
                                         contentPadding:
                                             const EdgeInsets.symmetric(
-                                              horizontal: 14,
-                                              vertical: 14,
+                                              horizontal: AppSpacing.s14,
+                                              vertical: AppSpacing.s14,
                                             ),
                                         border: OutlineInputBorder(
                                           borderRadius: BorderRadius.circular(
@@ -1054,7 +1108,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                             16,
                                           ),
                                           borderSide: const BorderSide(
-                                            color: Color(0xFFDD0426),
+                                            color: AppColors.primary,
                                           ),
                                         ),
                                       ),
@@ -1062,20 +1116,163 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                   ],
                                 ),
                               ),
-                              const SizedBox(height: 16),
+                              const SizedBox(height: AppSpacing.md),
+                              _buildSheetSectionHeader(
+                                title: 'Cover image',
+                                subtitle:
+                                    'Optional. Add a hero image for this workout.',
+                              ),
+                              const SizedBox(height: AppSpacing.s10),
+                              Container(
+                                padding: const EdgeInsets.all(AppSpacing.s14),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceAlt,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.r22,
+                                  ),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.06),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (selectedImageBytes != null)
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadii.r16,
+                                        ),
+                                        child: AspectRatio(
+                                          aspectRatio: 16 / 10,
+                                          child: Image.memory(
+                                            Uint8List.fromList(
+                                              selectedImageBytes!,
+                                            ),
+                                            fit: BoxFit.cover,
+                                            filterQuality: FilterQuality.medium,
+                                            gaplessPlayback: true,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: AppSpacing.s14,
+                                          vertical: AppSpacing.s18,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.controlFill,
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                          border: Border.all(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.08,
+                                            ),
+                                          ),
+                                        ),
+                                        child: const Row(
+                                          children: [
+                                            Icon(
+                                              Icons.image_outlined,
+                                              color: Colors.white54,
+                                            ),
+                                            SizedBox(width: AppSpacing.sm),
+                                            Expanded(
+                                              child: Text(
+                                                'No cover selected. A default workout image will be used.',
+                                                style: TextStyle(
+                                                  fontFamily: 'Barlow',
+                                                  color: Colors.white54,
+                                                  height: 1.35,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    const SizedBox(height: AppSpacing.sm),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            onPressed: pickWorkoutImage,
+                                            style: OutlinedButton.styleFrom(
+                                              side: BorderSide(
+                                                color: Colors.white.withValues(
+                                                  alpha: 0.12,
+                                                ),
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: AppSpacing.sm,
+                                                  ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                      AppRadii.xl,
+                                                    ),
+                                              ),
+                                            ),
+                                            icon: const Icon(
+                                              Icons.photo_library_outlined,
+                                              color: Colors.white,
+                                              size: 18,
+                                            ),
+                                            label: Text(
+                                              selectedImageBytes == null
+                                                  ? 'Choose image'
+                                                  : 'Change image',
+                                              style: const TextStyle(
+                                                fontFamily: 'Barlow',
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        if (selectedImageBytes != null) ...[
+                                          const SizedBox(width: AppSpacing.s10),
+                                          TextButton(
+                                            onPressed: () {
+                                              setModalState(() {
+                                                selectedImageBytes = null;
+                                                selectedImageFilename = null;
+                                                selectedImageFileType = null;
+                                              });
+                                            },
+                                            child: const Text(
+                                              'Remove',
+                                              style: TextStyle(
+                                                fontFamily: 'Barlow',
+                                                color: Colors.white70,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.s18),
                               _buildSheetSectionHeader(
                                 title: 'Selected exercises',
                                 subtitle: selected.isEmpty
                                     ? 'Pick exercises from the library below.'
                                     : '${selected.length} exercise${selected.length == 1 ? '' : 's'} in this workout',
                               ),
-                              const SizedBox(height: 10),
+                              const SizedBox(height: AppSpacing.s10),
                               if (selected.isEmpty)
                                 Container(
-                                  padding: const EdgeInsets.all(18),
+                                  padding: const EdgeInsets.all(AppSpacing.s18),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF15171B),
-                                    borderRadius: BorderRadius.circular(18),
+                                    color: AppColors.card,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.r18,
+                                    ),
                                     border: Border.all(
                                       color: Colors.white.withValues(
                                         alpha: 0.06,
@@ -1088,7 +1285,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                         Icons.playlist_add_rounded,
                                         color: Colors.white54,
                                       ),
-                                      SizedBox(width: 12),
+                                      SizedBox(width: AppSpacing.sm),
                                       Expanded(
                                         child: Text(
                                           'No exercise selected yet. Add from the library to build your workout.',
@@ -1140,14 +1337,14 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                     }),
                                   ),
                                 ),
-                              const SizedBox(height: 18),
+                              const SizedBox(height: AppSpacing.s18),
                               _buildSheetSectionHeader(
                                 title: 'Exercise library',
                                 subtitle: searchQuery.trim().isEmpty
                                     ? 'Tap an exercise to add it. Existing data flow stays unchanged.'
                                     : '${filteredExercises.length} result${filteredExercises.length == 1 ? '' : 's'}',
                               ),
-                              const SizedBox(height: 10),
+                              const SizedBox(height: AppSpacing.s10),
                               TextField(
                                 controller: searchController,
                                 onChanged: (value) {
@@ -1185,13 +1382,15 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                           ),
                                         ),
                                   filled: true,
-                                  fillColor: const Color(0xFF17191D),
+                                  fillColor: AppColors.surfaceAlt,
                                   contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 14,
+                                    horizontal: AppSpacing.s14,
+                                    vertical: AppSpacing.s14,
                                   ),
                                   border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(16),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.r16,
+                                    ),
                                     borderSide: BorderSide(
                                       color: Colors.white.withValues(
                                         alpha: 0.06,
@@ -1199,7 +1398,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                     ),
                                   ),
                                   enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(16),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.r16,
+                                    ),
                                     borderSide: BorderSide(
                                       color: Colors.white.withValues(
                                         alpha: 0.06,
@@ -1207,25 +1408,29 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                     ),
                                   ),
                                   focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(16),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.r16,
+                                    ),
                                     borderSide: const BorderSide(
-                                      color: Color(0xFFDD0426),
+                                      color: AppColors.primary,
                                     ),
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: AppSpacing.sm),
                               Container(
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF15171B),
-                                  borderRadius: BorderRadius.circular(20),
+                                  color: AppColors.card,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.xxl,
+                                  ),
                                   border: Border.all(
                                     color: Colors.white.withValues(alpha: 0.06),
                                   ),
                                 ),
                                 child: filteredExercises.isEmpty
                                     ? const Padding(
-                                        padding: EdgeInsets.all(18),
+                                        padding: EdgeInsets.all(AppSpacing.s18),
                                         child: Text(
                                           'No exercises match this search.',
                                           style: TextStyle(
@@ -1279,8 +1484,6 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         );
       },
     );
-    titleController.dispose();
-    searchController.dispose();
     return draft;
   }
 
@@ -1307,6 +1510,24 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       return entry.value.toPayload(entry.key + 1);
     }).toList();
     try {
+      String? workoutImageUrl;
+      final draftImageBytes = draft.imageBytes;
+      if (draftImageBytes != null && draftImageBytes.isNotEmpty) {
+        final upload = await ApiService.requestUploadUrl(
+          filename:
+              draft.imageFilename ??
+              'workout_${DateTime.now().millisecondsSinceEpoch}.jpg',
+          fileType: draft.imageFileType ?? 'image/jpeg',
+          uploadType: 'workout',
+        );
+        await ApiService.uploadBinary(
+          uploadUrl: upload.uploadUrl,
+          bytes: draftImageBytes,
+          fileType: draft.imageFileType ?? 'image/jpeg',
+        );
+        workoutImageUrl = upload.publicUrl;
+      }
+
       final createdWorkout = await ApiService.createWorkout(
         title: draft.title,
         description: 'Built from your library',
@@ -1315,6 +1536,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         durationMin: 40,
         caloriesBurned: 300,
         exercises: exercises,
+        imageUrl: workoutImageUrl,
       );
       if (!mounted) return;
       final created = CreatedWorkout(
@@ -1336,9 +1558,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       ).showSnackBar(const SnackBar(content: Text('Workout created!')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Create failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_friendlyWorkoutImageErrorMessage(e))),
+      );
     } finally {
       if (mounted) {
         setState(() => _creating = false);
@@ -1346,13 +1568,55 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     }
   }
 
+  ({List<int> bytes, String filename, String fileType})
+  _prepareWorkoutImageUploadPayload({
+    required String rawName,
+    required List<int> rawBytes,
+  }) {
+    final decoded = img.decodeImage(Uint8List.fromList(rawBytes));
+    if (decoded == null) {
+      final filename = _normalizedWorkoutUploadFileName(rawName);
+      return (
+        bytes: rawBytes,
+        filename: filename,
+        fileType: ApiService.guessImageMimeType(filename),
+      );
+    }
+
+    final normalized = img.bakeOrientation(decoded);
+    final filename = 'workout_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    return (
+      bytes: img.encodeJpg(normalized, quality: 88),
+      filename: filename,
+      fileType: 'image/jpeg',
+    );
+  }
+
+  String _normalizedWorkoutUploadFileName(String rawName) {
+    final trimmed = rawName.trim();
+    if (trimmed.isEmpty) {
+      return 'workout_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    }
+    if (trimmed.contains('.')) {
+      return trimmed;
+    }
+    return '$trimmed.jpg';
+  }
+
+  String _friendlyWorkoutImageErrorMessage(Object error) {
+    if (error is ApiException) {
+      return error.message;
+    }
+    return 'Unable to save the workout right now.';
+  }
+
   Future<void> _showCreatedWorkoutSummary(CreatedWorkout workout) async {
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF1B1D1F),
+      backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.r16)),
       ),
       builder: (context) {
         final maxHeight = MediaQuery.of(context).size.height * 0.75;
@@ -1374,7 +1638,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                       fontSize: 16,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.s6),
                   Text(
                     workout.title,
                     style: const TextStyle(
@@ -1383,7 +1647,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                       color: Colors.white,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpacing.sm),
                   Flexible(
                     child: SingleChildScrollView(
                       child: Align(
@@ -1410,14 +1674,14 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.md),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFDD0426),
+                        backgroundColor: AppColors.primary,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(AppRadii.md),
                         ),
                       ),
                       onPressed: () => Navigator.pop(context),
@@ -1544,7 +1808,7 @@ class _WorkoutCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: AppSpacing.sm),
                   const Padding(
                     padding: EdgeInsets.only(bottom: 2),
                     child: Icon(
@@ -1590,9 +1854,12 @@ class _ExerciseLibraryTile extends StatelessWidget {
           color: Colors.transparent,
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(AppRadii.xxl),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.s14,
+                vertical: AppSpacing.s14,
+              ),
               child: Row(
                 children: [
                   Container(
@@ -1600,9 +1867,9 @@ class _ExerciseLibraryTile extends StatelessWidget {
                     height: 42,
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? const Color(0xFFDD0426).withValues(alpha: 0.16)
+                          ? AppColors.primary.withValues(alpha: 0.16)
                           : Colors.white.withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadii.xl),
                     ),
                     child: Icon(
                       isSelected
@@ -1614,7 +1881,7 @@ class _ExerciseLibraryTile extends StatelessWidget {
                           : Colors.white70,
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1631,7 +1898,7 @@ class _ExerciseLibraryTile extends StatelessWidget {
                           ),
                         ),
                         if (meta.isNotEmpty) ...[
-                          const SizedBox(height: 6),
+                          const SizedBox(height: AppSpacing.s6),
                           Wrap(
                             spacing: 6,
                             runSpacing: 6,
@@ -1639,14 +1906,16 @@ class _ExerciseLibraryTile extends StatelessWidget {
                                 .map(
                                   (label) => Container(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
+                                      horizontal: AppSpacing.xs,
+                                      vertical: AppSpacing.xxs,
                                     ),
                                     decoration: BoxDecoration(
                                       color: Colors.white.withValues(
                                         alpha: 0.05,
                                       ),
-                                      borderRadius: BorderRadius.circular(999),
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadii.pill,
+                                      ),
                                     ),
                                     child: Text(
                                       label,
@@ -1664,7 +1933,7 @@ class _ExerciseLibraryTile extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppSpacing.s10),
                   Icon(
                     isSelected
                         ? Icons.remove_circle_outline_rounded

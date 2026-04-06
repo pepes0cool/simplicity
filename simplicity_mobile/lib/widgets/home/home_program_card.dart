@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/widgets/home/home_design.dart';
 
 class HomeProgramCard extends StatelessWidget {
@@ -14,7 +16,7 @@ class HomeProgramCard extends StatelessWidget {
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final isCompact = width < 360;
-        final metricSpacing = isCompact ? 8.0 : 12.0;
+        final metricSpacing = isCompact ? AppSpacing.xs : AppSpacing.sm;
         final ringSize = ((width - (metricSpacing * 2)) / 3).clamp(72.0, 93.0);
         final metrics = [
           const _ProgramMetric(
@@ -38,10 +40,10 @@ class HomeProgramCard extends StatelessWidget {
         ];
 
         return Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
             color: cardColor,
-            borderRadius: BorderRadius.circular(15),
+            borderRadius: BorderRadius.circular(AppRadii.r15),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -50,14 +52,14 @@ class HomeProgramCard extends StatelessWidget {
                 'Current',
                 style: homeTextStyle(size: 12, color: homeMutedTextColor),
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: AppSpacing.s5),
               Text(
                 '3 active programs',
                 style: homeTextStyle(size: 14, weight: FontWeight.w600),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.sm),
               const Divider(color: homeDividerColor, thickness: 1, height: 1),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -68,7 +70,7 @@ class HomeProgramCard extends StatelessWidget {
                   const _SquareButton(icon: Icons.keyboard_arrow_right_rounded),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -84,16 +86,13 @@ class HomeProgramCard extends StatelessWidget {
                   ],
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.s14),
               const Divider(color: homeDividerColor, thickness: 1, height: 1),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.xs),
               Row(
                 children: [
                   Expanded(
-                    child: _ActionLink(
-                      label: 'Pause plan',
-                      compact: isCompact,
-                    ),
+                    child: _ActionLink(label: 'Pause plan', compact: isCompact),
                   ),
                   SizedBox(
                     height: 40,
@@ -169,7 +168,7 @@ class _RingStat extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.sm),
         Text(
           metric.valueText,
           textAlign: TextAlign.center,
@@ -177,7 +176,7 @@ class _RingStat extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: homeTextStyle(size: 14, weight: FontWeight.w700, height: 1.4),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: AppSpacing.s2),
         Text(
           metric.label,
           textAlign: TextAlign.center,
@@ -277,7 +276,7 @@ class _SquareButton extends StatelessWidget {
       height: 40,
       decoration: BoxDecoration(
         color: const Color(0xFF393939),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadii.md),
       ),
       child: Icon(icon, color: Colors.white, size: 20),
     );
@@ -293,10 +292,12 @@ class _MonthPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 40,
-      padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? AppSpacing.s10 : AppSpacing.md,
+      ),
       decoration: BoxDecoration(
         color: const Color(0xFF393939),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadii.md),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -307,7 +308,7 @@ class _MonthPill extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: homeTextStyle(size: compact ? 13 : 14),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.xs),
           const Icon(
             Icons.keyboard_arrow_down_rounded,
             color: Colors.white,

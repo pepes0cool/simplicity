@@ -77,6 +77,8 @@ func (store *SQLStore) CreateWorkoutTx(ctx context.Context, arg CreateWorkoutReq
 			CreatedBy:      workout.CreatedBy,
 			CreatedFor:     workout.CreatedFor,
 			Published:      workout.Published,
+			ImageUrl:       workout.ImageUrl,
+			CreatedAt:      workout.CreatedAt,
 		}
 		return nil
 	})

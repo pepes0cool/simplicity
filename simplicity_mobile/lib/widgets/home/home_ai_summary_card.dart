@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/models/ai_plan.dart';
 import 'package:simplicity_mobile/models/nutrition.dart';
 import 'package:simplicity_mobile/screens/ai_onboarding_screen.dart';
@@ -105,10 +108,10 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
 
   Widget _buildLoading() {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: widget.cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadii.r16),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.32),
@@ -127,7 +130,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
               color: Colors.white,
             ),
           ),
-          SizedBox(width: 12),
+          SizedBox(width: AppSpacing.sm),
           Text(
             'Generating your AI plan...',
             style: TextStyle(
@@ -143,10 +146,10 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
 
   Widget _buildCta(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: widget.cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadii.r16),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.32),
@@ -170,7 +173,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
                     color: Colors.white,
                   ),
                 ),
-                SizedBox(height: 6),
+                SizedBox(height: AppSpacing.s6),
                 Text(
                   '2-minute wizard that tailors calories, training split, and weekly sessions.',
                   style: TextStyle(
@@ -184,9 +187,9 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFDD0426),
+              backgroundColor: AppColors.primary,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadii.md),
               ),
             ),
             onPressed: _startOrGenerate,
@@ -221,10 +224,10 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
         ).push(softFadeSlideRoute(AiPlanScreen(plan: plan)));
       },
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
           color: widget.cardColor,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadii.r16),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.32),
@@ -239,7 +242,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
             Row(
               children: const [
                 Icon(Icons.bolt, color: Colors.white, size: 18),
-                SizedBox(width: 8),
+                SizedBox(width: AppSpacing.xs),
                 Text(
                   'AI Summary',
                   style: TextStyle(
@@ -251,7 +254,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.s10),
             ...plan.insights
                 .take(3)
                 .map(
@@ -278,13 +281,13 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
                     ),
                   ),
                 ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.s10),
             Row(
               children: [
                 _kpi('kcal', displayedCalories),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppSpacing.s10),
                 _kpi('protein', displayedProtein),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppSpacing.s10),
                 _kpi('sessions', plan.weeklyPlan.length.toString()),
                 const Spacer(),
                 const Icon(Icons.chevron_right, color: Colors.white70),
@@ -298,10 +301,13 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
 
   Widget _kpi(String label, String value) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.xs,
+      ),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadii.md),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -314,7 +320,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
               fontSize: 12,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xxs),
           Text(
             value,
             style: const TextStyle(
