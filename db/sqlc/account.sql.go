@@ -15,23 +15,24 @@ import (
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (
-first_name,last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())
+first_name,last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
 RETURNING id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, created_at, updated_at, profile_picture_url, location
 `
 
 type CreateUserParams struct {
-	FirstName    string     `json:"first_name"`
-	LastName     string     `json:"last_name"`
-	Email        string     `json:"email"`
-	PasswordHash string     `json:"password_hash"`
-	Gender       string     `json:"gender"`
-	DateOfBirth  time.Time  `json:"date_of_birth"`
-	HeightCm     float64    `json:"height_cm"`
-	WeightKg     float64    `json:"weight_kg"`
-	Role         UserRole   `json:"role"`
-	Goals        []UserGoal `json:"goals"`
-	ActiveType   ActiveType `json:"active_type"`
+	FirstName    string      `json:"first_name"`
+	LastName     string      `json:"last_name"`
+	Email        string      `json:"email"`
+	PasswordHash string      `json:"password_hash"`
+	Gender       string      `json:"gender"`
+	DateOfBirth  time.Time   `json:"date_of_birth"`
+	HeightCm     float64     `json:"height_cm"`
+	WeightKg     float64     `json:"weight_kg"`
+	Role         UserRole    `json:"role"`
+	Goals        []UserGoal  `json:"goals"`
+	ActiveType   ActiveType  `json:"active_type"`
+	Location     interface{} `json:"location"`
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
@@ -47,6 +48,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		arg.Role,
 		pq.Array(arg.Goals),
 		arg.ActiveType,
+		arg.Location,
 	)
 	var i User
 	err := row.Scan(

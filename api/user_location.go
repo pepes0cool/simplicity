@@ -2,16 +2,17 @@ package api
 
 import (
 	"database/sql"
+	"net/http"
+	"strings"
+
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"github.com/pepes0cool/simplicity/util"
-	"net/http"
-	"strings"
 )
 
 type FindNearbyUsersRequest struct {
 	RadiusMeters float64 `form:"radius_meters" binding:"required,min=100,max=500000"`
-	Role         string  `form:"role"`
+	Role         string  `form:"role" binding:"oneof=TRAINER NUTRITIONIST USER"`
 	Page         int32   `form:"page" binding:"omitempty,min=1"`
 	PageSize     int32   `form:"page_size" binding:"omitempty,min=1,max=100"`
 }
