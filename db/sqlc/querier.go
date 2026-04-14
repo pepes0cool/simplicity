@@ -26,7 +26,7 @@ type Querier interface {
 	CountNotifications(ctx context.Context, arg CountNotificationsParams) (int64, error)
 	CountParticipants(ctx context.Context, challengeID int32) (int64, error)
 	CountPostsInForum(ctx context.Context, forumID int32) (int64, error)
-	CountTotalUsers(ctx context.Context) (int64, error)
+	CountTotalUsers(ctx context.Context, arg CountTotalUsersParams) (int64, error)
 	CountUnreadNotifications(ctx context.Context, userID int32) (int64, error)
 	CountUserCheckins(ctx context.Context, arg CountUserCheckinsParams) (int64, error)
 	CreateComment(ctx context.Context, arg CreateCommentParams) (ForumComment, error)
@@ -35,6 +35,7 @@ type Querier interface {
 	//   NUTRITIONIST_CLIENT → both users share nutrition
 	//   FRIEND            → no sharing by default
 	CreateConnectionRequest(ctx context.Context, arg CreateConnectionRequestParams) (UserConnection, error)
+	CreateFood(ctx context.Context, arg CreateFoodParams) (Food, error)
 	CreateForum(ctx context.Context, arg CreateForumParams) (Forum, error)
 	CreateManualNutritionLog(ctx context.Context, arg CreateManualNutritionLogParams) (UserNutritionLog, error)
 	CreateMealPlan(ctx context.Context, arg CreateMealPlanParams) (MealPlan, error)
@@ -60,15 +61,23 @@ type Querier interface {
 	// Find users with similar goals within a certain distance
 	FindNearbyUsersByGoals(ctx context.Context, arg FindNearbyUsersByGoalsParams) ([]FindNearbyUsersByGoalsRow, error)
 	GetActiveSession(ctx context.Context, userID int32) (GetActiveSessionRow, error)
+	GetAgeSegmentation(ctx context.Context) ([]GetAgeSegmentationRow, error)
 	GetApplicationByID(ctx context.Context, id int32) (ProfessionalApplication, error)
 	GetChallengeByID(ctx context.Context, id int32) (Challenge, error)
+	GetChurnRate(ctx context.Context) (sql.NullFloat64, error)
 	GetCommentById(ctx context.Context, id int32) (ForumComment, error)
 	GetCommentReactionSummary(ctx context.Context, arg GetCommentReactionSummaryParams) (GetCommentReactionSummaryRow, error)
 	GetConnection(ctx context.Context, arg GetConnectionParams) (UserConnection, error)
+	GetDAU(ctx context.Context) (int64, error)
 	GetDailyNutritionDiary(ctx context.Context, arg GetDailyNutritionDiaryParams) ([]UserNutritionLog, error)
 	GetExerciseImagesById(ctx context.Context, exerciseID string) ([]GetExerciseImagesByIdRow, error)
 	GetExerciseInfo(ctx context.Context, exerciseID string) (GetExerciseInfoRow, error)
 	GetForumById(ctx context.Context, id int32) (Forum, error)
+	// segment count queries
+	GetGenderSegmentation(ctx context.Context) ([]GetGenderSegmentationRow, error)
+	GetGoalSegmentation(ctx context.Context) ([]GetGoalSegmentationRow, error)
+	GetLocationSegmentation(ctx context.Context) ([]GetLocationSegmentationRow, error)
+	GetMAU(ctx context.Context) (int64, error)
 	GetMealPlan(ctx context.Context, id int32) (MealPlan, error)
 	// Only return blueprints where they haven't finished all the sets yet
 	GetNextSessionStep(ctx context.Context, sessionID int32) (GetNextSessionStepRow, error)
@@ -84,6 +93,7 @@ type Querier interface {
 	GetRandomHighProteinFoods(ctx context.Context, limit int64) ([]GetRandomHighProteinFoodsRow, error)
 	GetRecentDuplicateComment(ctx context.Context, arg GetRecentDuplicateCommentParams) (ForumComment, error)
 	GetRecentDuplicatePost(ctx context.Context, arg GetRecentDuplicatePostParams) (ForumPost, error)
+	GetRetentionRate(ctx context.Context, days string) (sql.NullFloat64, error)
 	GetSessionSummary(ctx context.Context, arg GetSessionSummaryParams) (GetSessionSummaryRow, error)
 	GetUserById(ctx context.Context, id int32) (User, error)
 	GetUserByMail(ctx context.Context, email string) (User, error)

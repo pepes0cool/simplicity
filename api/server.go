@@ -149,6 +149,8 @@ func (server *Server) SetUpRouter() {
 	adminGroup.GET("/api/admin/users", server.AdminListUsers)
 	adminGroup.GET("/api/admin/users/active", server.AdminListActiveUsers)
 	adminGroup.POST("/api/admin/users", server.AdminCreateUser)
+	adminGroup.POST("/api/admin/food", server.AdminCreateFood)
+	adminGroup.GET("/api/admin/report/pdf", server.AdminExportReportPDF)
 	adminGroup.GET("/api/admin/statistics", server.AdminGetStatistics)
 	authGroup.POST("/api/forum/:forum_id/posts", server.CreatePost)
 	authGroup.POST("/api/post/:post_id/comments", server.CreateComment)

@@ -151,6 +151,15 @@ FROM foods
 WHERE is_public = true
 ORDER BY RANDOM() LIMIT $1;
 
+-- name: CreateFood :one
+INSERT INTO foods (
+    name, image_url, category, ingredients, cooking_method, 
+    portion_description, calories, protein_g, carbs_g, fat_g, 
+    food_prob, created_by, is_public
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+) RETURNING *;
+
 -- name: GetRandomHighProteinFoods :many
 SELECT id, name, calories, protein_g, carbs_g, fat_g, category, image_url
 FROM foods

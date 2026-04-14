@@ -48,6 +48,70 @@ func (q *Queries) ConsumePlannedLog(ctx context.Context, arg ConsumePlannedLogPa
 	return i, err
 }
 
+const createFood = `-- name: CreateFood :one
+INSERT INTO foods (
+    name, image_url, category, ingredients, cooking_method, 
+    portion_description, calories, protein_g, carbs_g, fat_g, 
+    food_prob, created_by, is_public
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+) RETURNING id, name, image_url, category, ingredients, cooking_method, portion_description, calories, protein_g, carbs_g, fat_g, food_prob, created_by, is_public, created_at, updated_at
+`
+
+type CreateFoodParams struct {
+	Name               string           `json:"name"`
+	ImageUrl           sql.NullString   `json:"image_url"`
+	Category           NullFoodCategory `json:"category"`
+	Ingredients        []string         `json:"ingredients"`
+	CookingMethod      sql.NullString   `json:"cooking_method"`
+	PortionDescription []string         `json:"portion_description"`
+	Calories           sql.NullFloat64  `json:"calories"`
+	ProteinG           sql.NullFloat64  `json:"protein_g"`
+	CarbsG             sql.NullFloat64  `json:"carbs_g"`
+	FatG               sql.NullFloat64  `json:"fat_g"`
+	FoodProb           sql.NullFloat64  `json:"food_prob"`
+	CreatedBy          sql.NullInt32    `json:"created_by"`
+	IsPublic           sql.NullBool     `json:"is_public"`
+}
+
+func (q *Queries) CreateFood(ctx context.Context, arg CreateFoodParams) (Food, error) {
+	row := q.db.QueryRowContext(ctx, createFood,
+		arg.Name,
+		arg.ImageUrl,
+		arg.Category,
+		pq.Array(arg.Ingredients),
+		arg.CookingMethod,
+		pq.Array(arg.PortionDescription),
+		arg.Calories,
+		arg.ProteinG,
+		arg.CarbsG,
+		arg.FatG,
+		arg.FoodProb,
+		arg.CreatedBy,
+		arg.IsPublic,
+	)
+	var i Food
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.ImageUrl,
+		&i.Category,
+		pq.Array(&i.Ingredients),
+		&i.CookingMethod,
+		pq.Array(&i.PortionDescription),
+		&i.Calories,
+		&i.ProteinG,
+		&i.CarbsG,
+		&i.FatG,
+		&i.FoodProb,
+		&i.CreatedBy,
+		&i.IsPublic,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createManualNutritionLog = `-- name: CreateManualNutritionLog :one
 INSERT INTO user_nutrition_logs (
     user_id,
