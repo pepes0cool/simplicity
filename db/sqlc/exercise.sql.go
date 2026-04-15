@@ -11,6 +11,84 @@ import (
 	"encoding/json"
 )
 
+const addExerciseImage = `-- name: AddExerciseImage :one
+INSERT INTO exercise_images (
+    exercise_id, image_url, position_no
+) VALUES (
+    $1, $2, $3
+) RETURNING id, exercise_id, image_url, position_no
+`
+
+type AddExerciseImageParams struct {
+	ExerciseID string        `json:"exercise_id"`
+	ImageUrl   string        `json:"image_url"`
+	PositionNo sql.NullInt32 `json:"position_no"`
+}
+
+func (q *Queries) AddExerciseImage(ctx context.Context, arg AddExerciseImageParams) (ExerciseImage, error) {
+	row := q.db.QueryRowContext(ctx, addExerciseImage, arg.ExerciseID, arg.ImageUrl, arg.PositionNo)
+	var i ExerciseImage
+	err := row.Scan(
+		&i.ID,
+		&i.ExerciseID,
+		&i.ImageUrl,
+		&i.PositionNo,
+	)
+	return i, err
+}
+
+const addExerciseInstruction = `-- name: AddExerciseInstruction :one
+INSERT INTO exercise_instructions (
+    exercise_id, step_no, text
+) VALUES (
+    $1, $2, $3
+) RETURNING id, exercise_id, step_no, text
+`
+
+type AddExerciseInstructionParams struct {
+	ExerciseID string `json:"exercise_id"`
+	StepNo     int32  `json:"step_no"`
+	Text       string `json:"text"`
+}
+
+func (q *Queries) AddExerciseInstruction(ctx context.Context, arg AddExerciseInstructionParams) (ExerciseInstruction, error) {
+	row := q.db.QueryRowContext(ctx, addExerciseInstruction, arg.ExerciseID, arg.StepNo, arg.Text)
+	var i ExerciseInstruction
+	err := row.Scan(
+		&i.ID,
+		&i.ExerciseID,
+		&i.StepNo,
+		&i.Text,
+	)
+	return i, err
+}
+
+const addExerciseMuscle = `-- name: AddExerciseMuscle :one
+INSERT INTO exercise_muscles (
+    exercise_id, role, muscle_name
+) VALUES (
+    $1, $2, $3
+) RETURNING id, exercise_id, role, muscle_name
+`
+
+type AddExerciseMuscleParams struct {
+	ExerciseID string         `json:"exercise_id"`
+	Role       MuscleRole     `json:"role"`
+	MuscleName MuscleNameEnum `json:"muscle_name"`
+}
+
+func (q *Queries) AddExerciseMuscle(ctx context.Context, arg AddExerciseMuscleParams) (ExerciseMuscle, error) {
+	row := q.db.QueryRowContext(ctx, addExerciseMuscle, arg.ExerciseID, arg.Role, arg.MuscleName)
+	var i ExerciseMuscle
+	err := row.Scan(
+		&i.ID,
+		&i.ExerciseID,
+		&i.Role,
+		&i.MuscleName,
+	)
+	return i, err
+}
+
 const addWorkoutExercise = `-- name: AddWorkoutExercise :exec
 INSERT INTO workout_exercises (
     workout_id,
@@ -54,6 +132,49 @@ func (q *Queries) AddWorkoutExercise(ctx context.Context, arg AddWorkoutExercise
 		arg.Column10,
 	)
 	return err
+}
+
+const createExercise = `-- name: CreateExercise :one
+INSERT INTO exercises (
+    id, name, force, level, mechanic, equipment, category
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7
+) RETURNING id, name, force, level, mechanic, equipment, category, created_at, updated_at
+`
+
+type CreateExerciseParams struct {
+	ID        string                     `json:"id"`
+	Name      string                     `json:"name"`
+	Force     NullExerciseForce          `json:"force"`
+	Level     NullExperienceLevel        `json:"level"`
+	Mechanic  NullExerciseMechanic       `json:"mechanic"`
+	Equipment NullExerciseEquipment      `json:"equipment"`
+	Category  NullExerciseCategoryDetail `json:"category"`
+}
+
+func (q *Queries) CreateExercise(ctx context.Context, arg CreateExerciseParams) (Exercise, error) {
+	row := q.db.QueryRowContext(ctx, createExercise,
+		arg.ID,
+		arg.Name,
+		arg.Force,
+		arg.Level,
+		arg.Mechanic,
+		arg.Equipment,
+		arg.Category,
+	)
+	var i Exercise
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Force,
+		&i.Level,
+		&i.Mechanic,
+		&i.Equipment,
+		&i.Category,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const createWorkout = `-- name: CreateWorkout :one
@@ -123,6 +244,16 @@ func (q *Queries) CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (C
 		&i.CreatedFor,
 	)
 	return i, err
+}
+
+const deleteExercise = `-- name: DeleteExercise :exec
+DELETE FROM exercises
+WHERE id = $1
+`
+
+func (q *Queries) DeleteExercise(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteExercise, id)
+	return err
 }
 
 const getExerciseImagesById = `-- name: GetExerciseImagesById :many

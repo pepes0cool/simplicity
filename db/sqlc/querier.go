@@ -11,19 +11,25 @@ import (
 )
 
 type Querier interface {
+	AddExerciseImage(ctx context.Context, arg AddExerciseImageParams) (ExerciseImage, error)
+	AddExerciseInstruction(ctx context.Context, arg AddExerciseInstructionParams) (ExerciseInstruction, error)
+	AddExerciseMuscle(ctx context.Context, arg AddExerciseMuscleParams) (ExerciseMuscle, error)
 	AddImage(ctx context.Context, arg AddImageParams) (PostCommentImage, error)
 	AddWorkoutExercise(ctx context.Context, arg AddWorkoutExerciseParams) error
 	CheckActiveConnection(ctx context.Context, arg CheckActiveConnectionParams) (bool, error)
 	CompleteWorkoutSession(ctx context.Context, arg CompleteWorkoutSessionParams) (WorkoutSession, error)
 	ConsumePlannedLog(ctx context.Context, arg ConsumePlannedLogParams) (UserNutritionLog, error)
 	CountActiveChallenges(ctx context.Context, nowTs time.Time) (int64, error)
+	CountActiveUsers(ctx context.Context) (int64, error)
 	CountCommentsByPost(ctx context.Context, postID int32) (int64, error)
 	CountForums(ctx context.Context) (int64, error)
 	CountLeaderboardEntries(ctx context.Context, challengeID int32) (int64, error)
 	CountNearbyUsers(ctx context.Context, arg CountNearbyUsersParams) (int64, error)
+	CountNewUsersLastDays(ctx context.Context, days string) (int64, error)
 	CountNotifications(ctx context.Context, arg CountNotificationsParams) (int64, error)
 	CountParticipants(ctx context.Context, challengeID int32) (int64, error)
 	CountPostsInForum(ctx context.Context, forumID int32) (int64, error)
+	CountTotalUsers(ctx context.Context, arg CountTotalUsersParams) (int64, error)
 	CountUnreadNotifications(ctx context.Context, userID int32) (int64, error)
 	CountUserCheckins(ctx context.Context, arg CountUserCheckinsParams) (int64, error)
 	CreateComment(ctx context.Context, arg CreateCommentParams) (ForumComment, error)
@@ -32,6 +38,8 @@ type Querier interface {
 	//   NUTRITIONIST_CLIENT → both users share nutrition
 	//   FRIEND            → no sharing by default
 	CreateConnectionRequest(ctx context.Context, arg CreateConnectionRequestParams) (UserConnection, error)
+	CreateExercise(ctx context.Context, arg CreateExerciseParams) (Exercise, error)
+	CreateFood(ctx context.Context, arg CreateFoodParams) (Food, error)
 	CreateForum(ctx context.Context, arg CreateForumParams) (Forum, error)
 	CreateManualNutritionLog(ctx context.Context, arg CreateManualNutritionLogParams) (UserNutritionLog, error)
 	CreateMealPlan(ctx context.Context, arg CreateMealPlanParams) (MealPlan, error)
@@ -48,6 +56,8 @@ type Querier interface {
 	CreateWorkoutSession(ctx context.Context, arg CreateWorkoutSessionParams) (WorkoutSession, error)
 	DeactivateDevicePushToken(ctx context.Context, arg DeactivateDevicePushTokenParams) (int64, error)
 	DeleteCommentReaction(ctx context.Context, arg DeleteCommentReactionParams) error
+	DeleteExercise(ctx context.Context, id string) error
+	DeleteFood(ctx context.Context, id int32) error
 	DeleteForum(ctx context.Context, id int32) error
 	DeleteFuturePlannedLogs(ctx context.Context, arg DeleteFuturePlannedLogsParams) error
 	DeletePlannedMealPlanLogsInRange(ctx context.Context, arg DeletePlannedMealPlanLogsInRangeParams) error
@@ -57,15 +67,24 @@ type Querier interface {
 	// Find users with similar goals within a certain distance
 	FindNearbyUsersByGoals(ctx context.Context, arg FindNearbyUsersByGoalsParams) ([]FindNearbyUsersByGoalsRow, error)
 	GetActiveSession(ctx context.Context, userID int32) (GetActiveSessionRow, error)
+	GetAgeSegmentation(ctx context.Context) ([]GetAgeSegmentationRow, error)
 	GetApplicationByID(ctx context.Context, id int32) (ProfessionalApplication, error)
 	GetChallengeByID(ctx context.Context, id int32) (Challenge, error)
+	GetChurnRate(ctx context.Context) (sql.NullFloat64, error)
 	GetCommentById(ctx context.Context, id int32) (ForumComment, error)
 	GetCommentReactionSummary(ctx context.Context, arg GetCommentReactionSummaryParams) (GetCommentReactionSummaryRow, error)
 	GetConnection(ctx context.Context, arg GetConnectionParams) (UserConnection, error)
+	GetDAU(ctx context.Context) (int64, error)
 	GetDailyNutritionDiary(ctx context.Context, arg GetDailyNutritionDiaryParams) ([]UserNutritionLog, error)
 	GetExerciseImagesById(ctx context.Context, exerciseID string) ([]GetExerciseImagesByIdRow, error)
 	GetExerciseInfo(ctx context.Context, exerciseID string) (GetExerciseInfoRow, error)
+	GetFood(ctx context.Context, id int32) (Food, error)
 	GetForumById(ctx context.Context, id int32) (Forum, error)
+	// segment count queries
+	GetGenderSegmentation(ctx context.Context) ([]GetGenderSegmentationRow, error)
+	GetGoalSegmentation(ctx context.Context) ([]GetGoalSegmentationRow, error)
+	GetLocationSegmentation(ctx context.Context) ([]GetLocationSegmentationRow, error)
+	GetMAU(ctx context.Context) (int64, error)
 	GetMealPlan(ctx context.Context, id int32) (MealPlan, error)
 	// Only return blueprints where they haven't finished all the sets yet
 	GetNextSessionStep(ctx context.Context, sessionID int32) (GetNextSessionStepRow, error)
@@ -81,6 +100,7 @@ type Querier interface {
 	GetRandomHighProteinFoods(ctx context.Context, limit int64) ([]GetRandomHighProteinFoodsRow, error)
 	GetRecentDuplicateComment(ctx context.Context, arg GetRecentDuplicateCommentParams) (ForumComment, error)
 	GetRecentDuplicatePost(ctx context.Context, arg GetRecentDuplicatePostParams) (ForumPost, error)
+	GetRetentionRate(ctx context.Context, days string) (sql.NullFloat64, error)
 	GetSessionSummary(ctx context.Context, arg GetSessionSummaryParams) (GetSessionSummaryRow, error)
 	GetUserById(ctx context.Context, id int32) (User, error)
 	GetUserByMail(ctx context.Context, email string) (User, error)
@@ -95,6 +115,7 @@ type Querier interface {
 	GetWorkoutTemplateForSession(ctx context.Context, arg GetWorkoutTemplateForSessionParams) ([]GetWorkoutTemplateForSessionRow, error)
 	LeaderboardByCheckins(ctx context.Context, arg LeaderboardByCheckinsParams) ([]LeaderboardByCheckinsRow, error)
 	ListActiveChallenges(ctx context.Context, arg ListActiveChallengesParams) ([]Challenge, error)
+	ListActiveUsers(ctx context.Context, arg ListActiveUsersParams) ([]User, error)
 	ListApplicationsByStatus(ctx context.Context, status NullApplicationStatus) ([]ProfessionalApplication, error)
 	ListCommentByPost(ctx context.Context, arg ListCommentByPostParams) ([]ListCommentByPostRow, error)
 	ListExercises(ctx context.Context, arg ListExercisesParams) ([]ListExercisesRow, error)
@@ -108,6 +129,7 @@ type Querier interface {
 	ListPublicMealPlans(ctx context.Context, arg ListPublicMealPlansParams) ([]ListPublicMealPlansRow, error)
 	ListPublicWorkouts(ctx context.Context, arg ListPublicWorkoutsParams) ([]ListPublicWorkoutsRow, error)
 	ListUserCheckins(ctx context.Context, arg ListUserCheckinsParams) ([]ChallengeCheckin, error)
+	ListUsers(ctx context.Context, arg ListUsersParams) ([]User, error)
 	LogWorkoutSet(ctx context.Context, arg LogWorkoutSetParams) (WorkoutExerciseSessionSet, error)
 	MarkAllNotificationsRead(ctx context.Context, userID int32) (int64, error)
 	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (Notification, error)

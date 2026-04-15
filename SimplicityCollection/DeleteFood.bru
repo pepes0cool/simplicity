@@ -1,0 +1,15 @@
+meta {
+  name: DeleteFood
+  type: http
+  seq: 72
+}
+
+delete {
+  url: http://localhost:8080/api/admin/exercises/High_Knee_Test
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

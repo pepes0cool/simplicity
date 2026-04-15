@@ -61,6 +61,9 @@ func (m *mockProStore) CreateWorkoutTx(ctx context.Context, arg db.CreateWorkout
 func (m *mockProStore) StartWorkoutSessionTx(ctx context.Context, arg db.StartSessionParams) (db.StartSessionResult, error) {
 	return db.StartSessionResult{}, nil
 }
+func (m *mockProStore) CreateExerciseTx(ctx context.Context, arg db.CreateExerciseTxParams) (db.CreateExerciseTxResult, error) {
+	return db.CreateExerciseTxResult{}, nil
+}
 func (m *mockProStore) FindFoodsByExactNames(ctx context.Context, names []string) ([]db.Food, error) {
 	return nil, nil
 }

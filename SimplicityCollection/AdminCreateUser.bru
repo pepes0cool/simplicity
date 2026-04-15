@@ -1,0 +1,33 @@
+meta {
+  name: AdminCreateUser
+  type: http
+  seq: 66
+}
+
+post {
+  url: http://localhost:8080/api/admin/users
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+      "first_name": "John",
+      "last_name": "Doe",
+      "email": "patamon1021@gmail.com",
+      "password": "supersecretpassword",
+      "gender": "female",
+      "date_of_birth": "2004-05-15T00:00:00Z",
+      "height_cm": 180.5,
+      "weight_kg": 75.3,
+      "role":"TRAINER",
+      "goals": ["WEIGHt_LOSs", "IMPROVE_ENDURANCE"],
+      "active_type": "LIGHTlY ACTIVE",
+      "latitude":40.7128,
+      "longitude":-74.0060
+    }
+}

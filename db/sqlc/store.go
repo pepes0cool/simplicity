@@ -23,6 +23,9 @@ type Store interface {
 	CreateWorkoutTx(ctx context.Context, arg CreateWorkoutRequest) (Workout, error)
 	StartWorkoutSessionTx(ctx context.Context, arg StartSessionParams) (StartSessionResult, error)
 
+	// Exercise Tx
+	CreateExerciseTx(ctx context.Context, arg CreateExerciseTxParams) (CreateExerciseTxResult, error)
+
 	// Food Lookup
 	FindFoodsByExactNames(ctx context.Context, names []string) ([]Food, error)
 	SearchFoodsByNormalizedName(ctx context.Context, query string, limit int32) ([]Food, error)

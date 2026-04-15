@@ -92,3 +92,35 @@ INSERT INTO workout_exercises (
     unilateral
 )
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, false));
+
+-- name: CreateExercise :one
+INSERT INTO exercises (
+    id, name, force, level, mechanic, equipment, category
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7
+) RETURNING *;
+
+-- name: AddExerciseMuscle :one
+INSERT INTO exercise_muscles (
+    exercise_id, role, muscle_name
+) VALUES (
+    $1, $2, $3
+) RETURNING *;
+
+-- name: AddExerciseInstruction :one
+INSERT INTO exercise_instructions (
+    exercise_id, step_no, text
+) VALUES (
+    $1, $2, $3
+) RETURNING *;
+
+-- name: AddExerciseImage :one
+INSERT INTO exercise_images (
+    exercise_id, image_url, position_no
+) VALUES (
+    $1, $2, $3
+) RETURNING *;
+
+-- name: DeleteExercise :exec
+DELETE FROM exercises
+WHERE id = $1;

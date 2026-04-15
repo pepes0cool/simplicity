@@ -1,0 +1,20 @@
+meta {
+  name: getActiveUser
+  type: http
+  seq: 65
+}
+
+get {
+  url: http://localhost:8080/api/admin/users/active?page_id=1&page_size=5
+  body: json
+  auth: none
+}
+
+params:query {
+  page_id: 1
+  page_size: 5
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

@@ -1,0 +1,41 @@
+meta {
+  name: AdminCreateExercise
+  type: http
+  seq: 69
+}
+
+post {
+  url: http://localhost:8080/api/admin/exercises
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "id": "High_Knee_Test",
+    "name": "High Knee Test",
+    "force": "other",
+    "level": "BEGINNER",
+    "mechanic": "compound",
+    "equipment": "body only",
+    "category": "cardio",
+    "muscles": [
+      { "role": "primary", "muscle_name": "hamstrings" },
+      { "role": "secondary", "muscle_name": "lower back" }
+    ],
+    "instructions": [
+      { "step_no": 1, "text": "Jump" },
+      { "step_no": 2, "text": "High knee" }
+    ],
+    "images": [
+      { 
+        "image_url": "https://simplicityfitness.site/static/exercises/High_Knee_Test/0.jpg", 
+        "position_no": 0 
+      }
+    ]
+  }
+}

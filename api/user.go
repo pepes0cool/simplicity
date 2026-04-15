@@ -57,7 +57,6 @@ type CreateUserRequest struct {
 	WeightKg    float64       `json:"weight_kg" binding:"required" example:"70.0"`
 	Goals       []db.UserGoal `json:"goals" binding:"required" example:"[\"WEIGHT_LOSS\", \"MUSCLE_GAIN\"]"`
 	ActiveType  db.ActiveType `json:"active_type" binding:"required" example:"VERY_ACTIVE"`
-	Location    string        `json:"location" example:"New York"`
 }
 
 type RegistrationCache struct {

@@ -170,3 +170,70 @@ func (store *SQLStore) StartWorkoutSessionTx(ctx context.Context, arg StartSessi
 
 	return result, err
 }
+
+type CreateExerciseTxParams struct {
+	CreateExerciseParams
+	Muscles      []AddExerciseMuscleParams      `json:"muscles"`
+	Instructions []AddExerciseInstructionParams `json:"instructions"`
+	Images       []AddExerciseImageParams       `json:"images"`
+}
+
+type CreateExerciseTxResult struct {
+	Exercise     Exercise              `json:"exercise"`
+	Muscles      []ExerciseMuscle      `json:"muscles"`
+	Instructions []ExerciseInstruction `json:"instructions"`
+	Images       []ExerciseImage       `json:"images"`
+}
+
+func (store *SQLStore) CreateExerciseTx(ctx context.Context, arg CreateExerciseTxParams) (CreateExerciseTxResult, error) {
+	var result CreateExerciseTxResult
+
+	err := store.ExecTx(ctx, func(q Querier) error {
+		var err error
+
+		result.Exercise, err = q.CreateExercise(ctx, arg.CreateExerciseParams)
+		if err != nil {
+			return err
+		}
+
+		for _, m := range arg.Muscles {
+			muscle, err := q.AddExerciseMuscle(ctx, AddExerciseMuscleParams{
+				ExerciseID: result.Exercise.ID,
+				Role:       m.Role,
+				MuscleName: m.MuscleName,
+			})
+			if err != nil {
+				return err
+			}
+			result.Muscles = append(result.Muscles, muscle)
+		}
+
+		for _, instr := range arg.Instructions {
+			instruction, err := q.AddExerciseInstruction(ctx, AddExerciseInstructionParams{
+				ExerciseID: result.Exercise.ID,
+				StepNo:     instr.StepNo,
+				Text:       instr.Text,
+			})
+			if err != nil {
+				return err
+			}
+			result.Instructions = append(result.Instructions, instruction)
+		}
+
+		for _, img := range arg.Images {
+			image, err := q.AddExerciseImage(ctx, AddExerciseImageParams{
+				ExerciseID: result.Exercise.ID,
+				ImageUrl:   img.ImageUrl,
+				PositionNo: img.PositionNo,
+			})
+			if err != nil {
+				return err
+			}
+			result.Images = append(result.Images, image)
+		}
+
+		return nil
+	})
+
+	return result, err
+}

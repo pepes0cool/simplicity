@@ -5,24 +5,18 @@ meta {
 }
 
 get {
-  url: http://localhost:8080/api/nearby
+  url: http://localhost:8080/api/nearby?radius_meters=50000&role=USER&page=1&page_size=10
   body: json
   auth: inherit
 }
 
+params:query {
+  radius_meters: 50000
+  role: USER
+  page: 1
+  page_size: 10
+}
+
 headers {
   Authorization: Bearer {{accessToken}}
-}
-
-body:json {
-  {
-      "radius_meters": 500000,
-      "page": 1,
-      "page_size": 10
-    }
-}
-
-tests {
-  const response = res.getBody()
-  bru.setEnvVar('accessToken', response.data.token)
 }
