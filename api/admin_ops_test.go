@@ -39,6 +39,21 @@ type mockAdminStore struct {
 	getLocSegFn             func(ctx context.Context) ([]db.GetLocationSegmentationRow, error)
 	getGoalSegFn            func(ctx context.Context) ([]db.GetGoalSegmentationRow, error)
 	createFoodFn            func(ctx context.Context, arg db.CreateFoodParams) (db.Food, error)
+	deleteFoodFn            func(ctx context.Context, id int32) error
+	createExerciseTxFn      func(ctx context.Context, arg db.CreateExerciseTxParams) (db.CreateExerciseTxResult, error)
+	deleteExerciseFn        func(ctx context.Context, id string) error
+	getFoodFn               func(ctx context.Context, id int32) (db.Food, error)
+	getExerciseImagesByIdFn func(ctx context.Context, id string) ([]db.GetExerciseImagesByIdRow, error)
+}
+
+type mockCloudStorage struct{}
+
+func (m *mockCloudStorage) GeneratePresignedURL(ctx context.Context, key string, contentType string, expires time.Duration) (string, string, error) {
+	return "http://upload.url", "http://public.url", nil
+}
+
+func (m *mockCloudStorage) DeleteFile(ctx context.Context, key string) error {
+	return nil
 }
 
 func (m *mockAdminStore) ListUsers(ctx context.Context, arg db.ListUsersParams) ([]db.User, error) {
@@ -107,6 +122,36 @@ func (m *mockAdminStore) CreateFood(ctx context.Context, arg db.CreateFoodParams
 	}
 	return db.Food{}, nil
 }
+func (m *mockAdminStore) DeleteFood(ctx context.Context, id int32) error {
+	if m.deleteFoodFn != nil {
+		return m.deleteFoodFn(ctx, id)
+	}
+	return nil
+}
+func (m *mockAdminStore) CreateExerciseTx(ctx context.Context, arg db.CreateExerciseTxParams) (db.CreateExerciseTxResult, error) {
+	if m.createExerciseTxFn != nil {
+		return m.createExerciseTxFn(ctx, arg)
+	}
+	return db.CreateExerciseTxResult{}, nil
+}
+func (m *mockAdminStore) DeleteExercise(ctx context.Context, id string) error {
+	if m.deleteExerciseFn != nil {
+		return m.deleteExerciseFn(ctx, id)
+	}
+	return nil
+}
+func (m *mockAdminStore) GetFood(ctx context.Context, id int32) (db.Food, error) {
+	if m.getFoodFn != nil {
+		return m.getFoodFn(ctx, id)
+	}
+	return db.Food{}, nil
+}
+func (m *mockAdminStore) GetExerciseImagesById(ctx context.Context, id string) ([]db.GetExerciseImagesByIdRow, error) {
+	if m.getExerciseImagesByIdFn != nil {
+		return m.getExerciseImagesByIdFn(ctx, id)
+	}
+	return nil, nil
+}
 func (m *mockAdminStore) ListActiveUsers(ctx context.Context, arg db.ListActiveUsersParams) ([]db.User, error) {
 	if m.listActiveUsersFn != nil {
 		return m.listActiveUsersFn(ctx, arg)
@@ -146,6 +191,9 @@ func newAdminTestRouter(t *testing.T, store db.Store, requestUser *db.User) (*gi
 	server := &Server{
 		store:      store,
 		tokenMaker: maker,
+		Cloud: &CloudOps{
+			S3Storage: &mockCloudStorage{},
+		},
 	}
 
 	validate, ok := binding.Validator.Engine().(*validator.Validate)
@@ -161,8 +209,12 @@ func newAdminTestRouter(t *testing.T, store db.Store, requestUser *db.User) (*gi
 	adminGroup.GET("/api/admin/users/active", server.AdminListActiveUsers)
 	adminGroup.POST("/api/admin/users", server.AdminCreateUser)
 	adminGroup.POST("/api/admin/food", server.AdminCreateFood)
+	adminGroup.DELETE("/api/admin/food/:id", server.AdminDeleteFood)
+	adminGroup.POST("/api/admin/exercises", server.AdminCreateExercise)
+	adminGroup.DELETE("/api/admin/exercises/:id", server.AdminDeleteExercise)
 	adminGroup.GET("/api/admin/report/pdf", server.AdminExportReportPDF)
 	adminGroup.GET("/api/admin/statistics", server.AdminGetStatistics)
+	authGroup.GET("/api/get_upload_url", server.GeneratePresignedURLForUpload)
 
 	server.router = router
 
@@ -697,6 +749,245 @@ func TestAdminExportReportPDFAPI(t *testing.T) {
 			recorder := httptest.NewRecorder()
 
 			url := "/api/admin/report/pdf"
+			request, err := http.NewRequest(http.MethodGet, url, nil)
+			require.NoError(t, err)
+
+			request.Header.Set("Authorization", "Bearer "+authToken)
+			router.ServeHTTP(recorder, request)
+			tc.checkResponse(recorder)
+		})
+	}
+}
+
+func TestAdminDeleteFoodAPI(t *testing.T) {
+	adminUser := db.User{
+		ID:   int32(util.RandomInt(1, 100)),
+		Role: db.UserRoleADMIN,
+	}
+
+	testCases := []struct {
+		name          string
+		foodID        string
+		setupMock     func(m *mockAdminStore)
+		checkResponse func(rec *httptest.ResponseRecorder)
+	}{
+		{
+			name:   "OK",
+			foodID: "1",
+			setupMock: func(m *mockAdminStore) {
+				m.getFoodFn = func(ctx context.Context, id int32) (db.Food, error) {
+					return db.Food{
+						ID:       1,
+						ImageUrl: sql.NullString{String: "http://public.url/food.jpg", Valid: true},
+					}, nil
+				}
+				m.deleteFoodFn = func(ctx context.Context, id int32) error {
+					require.Equal(t, int32(1), id)
+					return nil
+				}
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name:   "Invalid ID",
+			foodID: "abc",
+			setupMock: func(m *mockAdminStore) {},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+	}
+
+	for i := range testCases {
+		tc := testCases[i]
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tc.setupMock(store)
+
+			router, authToken := newAdminTestRouter(t, store, &adminUser)
+			recorder := httptest.NewRecorder()
+
+			url := fmt.Sprintf("/api/admin/food/%s", tc.foodID)
+			request, err := http.NewRequest(http.MethodDelete, url, nil)
+			require.NoError(t, err)
+
+			request.Header.Set("Authorization", "Bearer "+authToken)
+			router.ServeHTTP(recorder, request)
+			tc.checkResponse(recorder)
+		})
+	}
+}
+
+func TestAdminCreateExerciseAPI(t *testing.T) {
+	adminUser := db.User{
+		ID:   int32(util.RandomInt(1, 100)),
+		Role: db.UserRoleADMIN,
+	}
+
+	exerciseReq := AdminCreateExerciseRequest{
+		ID:   "test-exercise",
+		Name: "Test Exercise",
+		Muscles: []AdminCreateExerciseMuscle{
+			{Role: "primary", MuscleName: "chest"},
+		},
+		Instructions: []AdminCreateExerciseInstruction{
+			{StepNo: 1, Text: "Do it"},
+		},
+		Images: []AdminCreateExerciseImage{
+			{ImageUrl: "http://example.com/img.png"},
+		},
+	}
+
+	testCases := []struct {
+		name          string
+		body          interface{}
+		setupMock     func(m *mockAdminStore)
+		checkResponse func(rec *httptest.ResponseRecorder)
+	}{
+		{
+			name: "OK",
+			body: exerciseReq,
+			setupMock: func(m *mockAdminStore) {
+				m.createExerciseTxFn = func(ctx context.Context, arg db.CreateExerciseTxParams) (db.CreateExerciseTxResult, error) {
+					require.Equal(t, exerciseReq.ID, arg.ID)
+					require.Equal(t, exerciseReq.Name, arg.Name)
+					require.Len(t, arg.Muscles, 1)
+					return db.CreateExerciseTxResult{
+						Exercise: db.Exercise{ID: arg.ID, Name: arg.Name},
+					}, nil
+				}
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusCreated, recorder.Code)
+			},
+		},
+	}
+
+	for i := range testCases {
+		tc := testCases[i]
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tc.setupMock(store)
+
+			router, authToken := newAdminTestRouter(t, store, &adminUser)
+			recorder := httptest.NewRecorder()
+
+			data, err := json.Marshal(tc.body)
+			require.NoError(t, err)
+
+			url := "/api/admin/exercises"
+			request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(data))
+			require.NoError(t, err)
+
+			request.Header.Set("Authorization", "Bearer "+authToken)
+			router.ServeHTTP(recorder, request)
+			tc.checkResponse(recorder)
+		})
+	}
+}
+
+func TestAdminDeleteExerciseAPI(t *testing.T) {
+	adminUser := db.User{
+		ID:   int32(util.RandomInt(1, 100)),
+		Role: db.UserRoleADMIN,
+	}
+
+	testCases := []struct {
+		name          string
+		exerciseID    string
+		setupMock     func(m *mockAdminStore)
+		checkResponse func(rec *httptest.ResponseRecorder)
+	}{
+		{
+			name:       "OK",
+			exerciseID: "test-slug",
+			setupMock: func(m *mockAdminStore) {
+				m.getExerciseImagesByIdFn = func(ctx context.Context, id string) ([]db.GetExerciseImagesByIdRow, error) {
+					return []db.GetExerciseImagesByIdRow{
+						{ImageUrl: "http://public.url/ex1.jpg"},
+						{ImageUrl: "http://public.url/ex2.jpg"},
+					}, nil
+				}
+				m.deleteExerciseFn = func(ctx context.Context, id string) error {
+					require.Equal(t, "test-slug", id)
+					return nil
+				}
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+	}
+
+	for i := range testCases {
+		tc := testCases[i]
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tc.setupMock(store)
+
+			router, authToken := newAdminTestRouter(t, store, &adminUser)
+			recorder := httptest.NewRecorder()
+
+			url := fmt.Sprintf("/api/admin/exercises/%s", tc.exerciseID)
+			request, err := http.NewRequest(http.MethodDelete, url, nil)
+			require.NoError(t, err)
+
+			request.Header.Set("Authorization", "Bearer "+authToken)
+			router.ServeHTTP(recorder, request)
+			tc.checkResponse(recorder)
+		})
+	}
+}
+
+func TestAdminUploadURLAPI(t *testing.T) {
+	adminUser := db.User{
+		ID:   int32(util.RandomInt(1, 100)),
+		Role: db.UserRoleADMIN,
+	}
+	normalUser := db.User{
+		ID:   int32(util.RandomInt(101, 200)),
+		Role: db.UserRoleUSER,
+	}
+
+	testCases := []struct {
+		name          string
+		query         string
+		requestUser   *db.User
+		setupMock     func(m *mockAdminStore)
+		checkResponse func(rec *httptest.ResponseRecorder)
+	}{
+		{
+			name:        "Exercise Upload OK (Admin)",
+			query:       "?filename=test.png&file_type=image/png&upload_type=exercise&exercise_id=test-exercise",
+			requestUser: &adminUser,
+			setupMock:   func(m *mockAdminStore) {},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name:        "Exercise Upload Forbidden (User)",
+			query:       "?filename=test.png&file_type=image/png&upload_type=exercise",
+			requestUser: &normalUser,
+			setupMock:   func(m *mockAdminStore) {},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusForbidden, recorder.Code)
+			},
+		},
+	}
+
+	for i := range testCases {
+		tc := testCases[i]
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tc.setupMock(store)
+
+			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
+			recorder := httptest.NewRecorder()
+
+			url := fmt.Sprintf("/api/get_upload_url%s", tc.query)
 			request, err := http.NewRequest(http.MethodGet, url, nil)
 			require.NoError(t, err)
 

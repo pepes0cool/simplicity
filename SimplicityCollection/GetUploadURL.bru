@@ -5,15 +5,16 @@ meta {
 }
 
 get {
-  url: http://localhost:8080/api/get_upload_url?filename=license.jpg&file_type=image/jpeg&upload_type=professional_license
+  url: http://localhost:8080/api/get_upload_url?filename=0.jpg&file_type=image/jpeg&upload_type=exercise&exercise_id=High_Knee_Test
   body: json
   auth: inherit
 }
 
 params:query {
-  filename: license.jpg
+  filename: 0.jpg
   file_type: image/jpeg
-  upload_type: professional_license
+  upload_type: exercise
+  exercise_id: High_Knee_Test
 }
 
 headers {

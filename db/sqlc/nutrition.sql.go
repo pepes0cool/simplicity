@@ -330,6 +330,16 @@ func (q *Queries) CreateNutritionLog(ctx context.Context, arg CreateNutritionLog
 	return i, err
 }
 
+const deleteFood = `-- name: DeleteFood :exec
+DELETE FROM foods
+WHERE id = $1
+`
+
+func (q *Queries) DeleteFood(ctx context.Context, id int32) error {
+	_, err := q.db.ExecContext(ctx, deleteFood, id)
+	return err
+}
+
 const deleteFuturePlannedLogs = `-- name: DeleteFuturePlannedLogs :exec
 DELETE FROM user_nutrition_logs
 WHERE user_id = $1
@@ -414,6 +424,35 @@ func (q *Queries) GetDailyNutritionDiary(ctx context.Context, arg GetDailyNutrit
 		return nil, err
 	}
 	return items, nil
+}
+
+const getFood = `-- name: GetFood :one
+SELECT id, name, image_url, category, ingredients, cooking_method, portion_description, calories, protein_g, carbs_g, fat_g, food_prob, created_by, is_public, created_at, updated_at FROM foods
+WHERE id = $1 LIMIT 1
+`
+
+func (q *Queries) GetFood(ctx context.Context, id int32) (Food, error) {
+	row := q.db.QueryRowContext(ctx, getFood, id)
+	var i Food
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.ImageUrl,
+		&i.Category,
+		pq.Array(&i.Ingredients),
+		&i.CookingMethod,
+		pq.Array(&i.PortionDescription),
+		&i.Calories,
+		&i.ProteinG,
+		&i.CarbsG,
+		&i.FatG,
+		&i.FoodProb,
+		&i.CreatedBy,
+		&i.IsPublic,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const getMealPlan = `-- name: GetMealPlan :one

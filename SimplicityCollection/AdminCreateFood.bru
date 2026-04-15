@@ -1,0 +1,37 @@
+meta {
+  name: AdminCreateFood
+  type: http
+  seq: 71
+}
+
+post {
+  url: http://localhost:8080/api/admin/food
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "name": "Avocado Toast with Poached Egg",
+    "category": "HOMEMADE",
+    "ingredients": [
+      "Whole grain bread",
+      "Ripe avocado",
+      "Egg"
+    ],
+    "portion_description": [
+      "1 slice (roughly 150g)"
+    ],
+    "calories": 350.5,
+    "protein_g": 15.0,
+    "carbs_g": 30.0,
+    "fat_g": 18.5,
+    "image_url": "https://simplicityfitness.site/static/food/1776272712_avocado_toast.jpg",
+    "is_public": true
+  }
+  
+}

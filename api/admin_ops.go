@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"fmt"
+	"log"
 	"net/http"
 	"time"
 
@@ -422,6 +423,202 @@ func (server *Server) AdminCreateFood(ctx *gin.Context) {
 		Data: map[string]interface{}{
 			"food": food,
 		},
+	})
+}
+
+// AdminDeleteFood godoc
+// @Summary      Delete a food (Admin only)
+// @Description  Allows administrators to delete a food entry.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id   path      int  true  "Food ID"
+// @Success      200  {object}  ResponseAPI "Food deleted successfully"
+// @Failure      400  {object}  ResponseAPI "Bad Request"
+// @Failure      500  {object}  ResponseAPI "Internal Server Error"
+// @Router       /api/admin/food/{id} [delete]
+func (server *Server) AdminDeleteFood(ctx *gin.Context) {
+	var req struct {
+		ID int32 `uri:"id" binding:"required,min=1"`
+	}
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	// 1. Fetch food to get image URL for cleanup
+	food, err := server.store.GetFood(ctx, req.ID)
+	if err == nil && food.ImageUrl.Valid {
+		if key := extractObjectKey(food.ImageUrl.String); key != "" {
+			if err := server.Cloud.S3Storage.DeleteFile(ctx, key); err != nil {
+				log.Printf("failed to delete food image from cloud storage: %v", err)
+			}
+		}
+	}
+
+	err = server.store.DeleteFood(ctx, req.ID)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Food deleted successfully",
+	})
+}
+
+type AdminCreateExerciseMuscle struct {
+	Role       db.MuscleRole     `json:"role" binding:"required,oneof=primary secondary stabilizer"`
+	MuscleName db.MuscleNameEnum `json:"muscle_name" binding:"required"`
+}
+
+type AdminCreateExerciseInstruction struct {
+	StepNo int32  `json:"step_no" binding:"required,min=1"`
+	Text   string `json:"text" binding:"required"`
+}
+
+type AdminCreateExerciseImage struct {
+	ImageUrl   string `json:"image_url" binding:"required,url"`
+	PositionNo *int32 `json:"position_no"`
+}
+
+type AdminCreateExerciseRequest struct {
+	ID           string                           `json:"id" binding:"required"`
+	Name         string                           `json:"name" binding:"required"`
+	Force        *db.ExerciseForce                `json:"force" binding:"omitempty,oneof=pull push hinge squat static carry lunge rotation other"`
+	Level        *db.ExperienceLevel              `json:"level" binding:"omitempty,oneof=BEGINNER INTERMEDIATE EXPERT"`
+	Mechanic     *db.ExerciseMechanic             `json:"mechanic" binding:"omitempty,oneof=compound isolation isometric plyometric"`
+	Equipment    *db.ExerciseEquipment            `json:"equipment" binding:"omitempty,oneof='barbell' 'dumbbell' 'kettlebells' 'cable' 'machine' 'body only' 'bands' 'medicine ball' 'foam roll' 'e-z curl bar' 'exercise ball' 'other'"`
+	Category     *db.ExerciseCategoryDetail       `json:"category" binding:"omitempty,oneof='strength' 'powerlifting' 'olympic weightlifting' 'strongman' 'cardio' 'plyometrics' 'stretching' 'bodybuilding'"`
+	Muscles      []AdminCreateExerciseMuscle      `json:"muscles"`
+	Instructions []AdminCreateExerciseInstruction `json:"instructions"`
+	Images       []AdminCreateExerciseImage       `json:"images"`
+}
+
+// AdminCreateExercise godoc
+// @Summary      Create a new exercise (Admin only)
+// @Description  Allows administrators to create a new exercise with details including muscles, instructions, and images.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        exercise  body      AdminCreateExerciseRequest   true  "Exercise details"
+// @Success      201       {object}  ResponseAPI "Exercise created successfully"
+// @Failure      400       {object}  ResponseAPI "Bad Request"
+// @Failure      500       {object}  ResponseAPI "Internal Server Error"
+// @Router       /api/admin/exercises [post]
+func (server *Server) AdminCreateExercise(ctx *gin.Context) {
+	var req AdminCreateExerciseRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	arg := db.CreateExerciseTxParams{
+		CreateExerciseParams: db.CreateExerciseParams{
+			ID:   req.ID,
+			Name: req.Name,
+		},
+	}
+
+	if req.Force != nil {
+		arg.Force = db.NullExerciseForce{ExerciseForce: *req.Force, Valid: true}
+	}
+	if req.Level != nil {
+		arg.Level = db.NullExperienceLevel{ExperienceLevel: *req.Level, Valid: true}
+	}
+	if req.Mechanic != nil {
+		arg.Mechanic = db.NullExerciseMechanic{ExerciseMechanic: *req.Mechanic, Valid: true}
+	}
+	if req.Equipment != nil {
+		arg.Equipment = db.NullExerciseEquipment{ExerciseEquipment: *req.Equipment, Valid: true}
+	}
+	if req.Category != nil {
+		arg.Category = db.NullExerciseCategoryDetail{ExerciseCategoryDetail: *req.Category, Valid: true}
+	}
+
+	for _, m := range req.Muscles {
+		arg.Muscles = append(arg.Muscles, db.AddExerciseMuscleParams{
+			Role:       m.Role,
+			MuscleName: m.MuscleName,
+		})
+	}
+
+	for _, instr := range req.Instructions {
+		arg.Instructions = append(arg.Instructions, db.AddExerciseInstructionParams{
+			StepNo: instr.StepNo,
+			Text:   instr.Text,
+		})
+	}
+
+	for _, img := range req.Images {
+		pos := sql.NullInt32{}
+		if img.PositionNo != nil {
+			pos = sql.NullInt32{Int32: *img.PositionNo, Valid: true}
+		}
+		arg.Images = append(arg.Images, db.AddExerciseImageParams{
+			ImageUrl:   img.ImageUrl,
+			PositionNo: pos,
+		})
+	}
+
+	result, err := server.store.CreateExerciseTx(ctx, arg)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusCreated, ResponseAPI{
+		Success: true,
+		Message: "Exercise created successfully",
+		Data: map[string]interface{}{
+			"exercise": result,
+		},
+	})
+}
+
+// AdminDeleteExercise godoc
+// @Summary      Delete an exercise (Admin only)
+// @Description  Allows administrators to delete an exercise by its string slug/ID.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id   path      string  true  "Exercise ID (slug)"
+// @Success      200  {object}  ResponseAPI "Exercise deleted successfully"
+// @Failure      400  {object}  ResponseAPI "Bad Request"
+// @Failure      500  {object}  ResponseAPI "Internal Server Error"
+// @Router       /api/admin/exercises/{id} [delete]
+func (server *Server) AdminDeleteExercise(ctx *gin.Context) {
+	var req struct {
+		ID string `uri:"id" binding:"required"`
+	}
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	// 1. Fetch images to delete from cloud storage
+	images, _ := server.store.GetExerciseImagesById(ctx, req.ID)
+	for _, img := range images {
+		if key := extractObjectKey(img.ImageUrl); key != "" {
+			if err := server.Cloud.S3Storage.DeleteFile(ctx, key); err != nil {
+				log.Printf("failed to delete exercise image from cloud storage: %v", err)
+			}
+		}
+	}
+
+	err := server.store.DeleteExercise(ctx, req.ID)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Exercise deleted successfully",
 	})
 }
 

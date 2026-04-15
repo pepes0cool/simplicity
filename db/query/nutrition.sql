@@ -165,3 +165,11 @@ SELECT id, name, calories, protein_g, carbs_g, fat_g, category, image_url
 FROM foods
 WHERE is_public = true AND protein_g > 20
 ORDER BY RANDOM() LIMIT $1;
+
+-- name: DeleteFood :exec
+DELETE FROM foods
+WHERE id = $1;
+
+-- name: GetFood :one
+SELECT * FROM foods
+WHERE id = $1 LIMIT 1;

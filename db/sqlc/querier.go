@@ -11,6 +11,9 @@ import (
 )
 
 type Querier interface {
+	AddExerciseImage(ctx context.Context, arg AddExerciseImageParams) (ExerciseImage, error)
+	AddExerciseInstruction(ctx context.Context, arg AddExerciseInstructionParams) (ExerciseInstruction, error)
+	AddExerciseMuscle(ctx context.Context, arg AddExerciseMuscleParams) (ExerciseMuscle, error)
 	AddImage(ctx context.Context, arg AddImageParams) (PostCommentImage, error)
 	AddWorkoutExercise(ctx context.Context, arg AddWorkoutExerciseParams) error
 	CheckActiveConnection(ctx context.Context, arg CheckActiveConnectionParams) (bool, error)
@@ -35,6 +38,7 @@ type Querier interface {
 	//   NUTRITIONIST_CLIENT → both users share nutrition
 	//   FRIEND            → no sharing by default
 	CreateConnectionRequest(ctx context.Context, arg CreateConnectionRequestParams) (UserConnection, error)
+	CreateExercise(ctx context.Context, arg CreateExerciseParams) (Exercise, error)
 	CreateFood(ctx context.Context, arg CreateFoodParams) (Food, error)
 	CreateForum(ctx context.Context, arg CreateForumParams) (Forum, error)
 	CreateManualNutritionLog(ctx context.Context, arg CreateManualNutritionLogParams) (UserNutritionLog, error)
@@ -52,6 +56,8 @@ type Querier interface {
 	CreateWorkoutSession(ctx context.Context, arg CreateWorkoutSessionParams) (WorkoutSession, error)
 	DeactivateDevicePushToken(ctx context.Context, arg DeactivateDevicePushTokenParams) (int64, error)
 	DeleteCommentReaction(ctx context.Context, arg DeleteCommentReactionParams) error
+	DeleteExercise(ctx context.Context, id string) error
+	DeleteFood(ctx context.Context, id int32) error
 	DeleteForum(ctx context.Context, id int32) error
 	DeleteFuturePlannedLogs(ctx context.Context, arg DeleteFuturePlannedLogsParams) error
 	DeletePlannedMealPlanLogsInRange(ctx context.Context, arg DeletePlannedMealPlanLogsInRangeParams) error
@@ -72,6 +78,7 @@ type Querier interface {
 	GetDailyNutritionDiary(ctx context.Context, arg GetDailyNutritionDiaryParams) ([]UserNutritionLog, error)
 	GetExerciseImagesById(ctx context.Context, exerciseID string) ([]GetExerciseImagesByIdRow, error)
 	GetExerciseInfo(ctx context.Context, exerciseID string) (GetExerciseInfoRow, error)
+	GetFood(ctx context.Context, id int32) (Food, error)
 	GetForumById(ctx context.Context, id int32) (Forum, error)
 	// segment count queries
 	GetGenderSegmentation(ctx context.Context) ([]GetGenderSegmentationRow, error)
