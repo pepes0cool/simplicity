@@ -1,0 +1,19 @@
+meta {
+  name: SoundtrackSetup
+  type: http
+  seq: 77
+}
+
+post {
+  url: http://localhost:8080/api/admin/soundtracks/setup?file_type=audio/wav
+  body: json
+  auth: inherit
+}
+
+params:query {
+  file_type: audio/wav
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
