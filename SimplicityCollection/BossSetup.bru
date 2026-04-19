@@ -1,0 +1,15 @@
+meta {
+  name: BossSetup
+  type: http
+  seq: 73
+}
+
+post {
+  url: http://localhost:8080/api/admin/bosses/setup
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

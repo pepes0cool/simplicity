@@ -1,0 +1,26 @@
+meta {
+  name: CreateSoundTrack
+  type: http
+  seq: 78
+}
+
+post {
+  url: http://localhost:8080/api/admin/soundtracks
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+      "uuid": "a6786134-aa18-4908-8c06-f4ecee4ae10e",
+      "name": "Undead Executioner",
+      "url": "https://simplicityfitness.site/static/soundtracks/a6786134-aa18-4908-8c06-f4ecee4ae10e/soundtrack.wav",
+      "format":"audio/wav",
+      "duration":92
+      
+  }
+}

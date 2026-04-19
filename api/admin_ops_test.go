@@ -19,6 +19,7 @@ import (
 	"github.com/pepes0cool/simplicity/util"
 	validator2 "github.com/pepes0cool/simplicity/validator"
 	"github.com/stretchr/testify/require"
+	"github.com/google/uuid"
 )
 
 type mockAdminStore struct {
@@ -44,6 +45,16 @@ type mockAdminStore struct {
 	deleteExerciseFn        func(ctx context.Context, id string) error
 	getFoodFn               func(ctx context.Context, id int32) (db.Food, error)
 	getExerciseImagesByIdFn func(ctx context.Context, id string) ([]db.GetExerciseImagesByIdRow, error)
+	initializeBossFn        func(ctx context.Context, uuid uuid.UUID) (db.Boss, error)
+	finalizeBossFn          func(ctx context.Context, arg db.FinalizeBossParams) (db.Boss, error)
+	deleteBossFn            func(ctx context.Context, id int32) error
+	getBossFn               func(ctx context.Context, id int32) (db.Boss, error)
+	listBossesFn            func(ctx context.Context, arg db.ListBossesParams) ([]db.Boss, error)
+	initializeSoundtrackFn  func(ctx context.Context, uuid uuid.UUID) (db.Soundtrack, error)
+	finalizeSoundtrackFn    func(ctx context.Context, arg db.FinalizeSoundtrackParams) (db.Soundtrack, error)
+	getSoundtrackFn         func(ctx context.Context, id int32) (db.Soundtrack, error)
+	listSoundtracksFn       func(ctx context.Context, arg db.ListSoundtracksParams) ([]db.Soundtrack, error)
+	deleteSoundtrackFn      func(ctx context.Context, id int32) error
 }
 
 type mockCloudStorage struct{}
@@ -182,6 +193,79 @@ func (m *mockAdminStore) CountNewUsersLastDays(ctx context.Context, days string)
 	}
 	return 0, nil
 }
+func (m *mockAdminStore) InitializeBoss(ctx context.Context, uuid uuid.UUID) (db.Boss, error) {
+	if m.initializeBossFn != nil {
+		return m.initializeBossFn(ctx, uuid)
+	}
+	return db.Boss{}, nil
+}
+func (m *mockAdminStore) FinalizeBoss(ctx context.Context, arg db.FinalizeBossParams) (db.Boss, error) {
+	if m.finalizeBossFn != nil {
+		return m.finalizeBossFn(ctx, arg)
+	}
+	return db.Boss{}, nil
+}
+func (m *mockAdminStore) DeleteBoss(ctx context.Context, id int32) error {
+	if m.deleteBossFn != nil {
+		return m.deleteBossFn(ctx, id)
+	}
+	return nil
+}
+func (m *mockAdminStore) GetBoss(ctx context.Context, id int32) (db.Boss, error) {
+	if m.getBossFn != nil {
+		return m.getBossFn(ctx, id)
+	}
+	return db.Boss{}, nil
+}
+func (m *mockAdminStore) ListBosses(ctx context.Context, arg db.ListBossesParams) ([]db.Boss, error) {
+	if m.listBossesFn != nil {
+		return m.listBossesFn(ctx, arg)
+	}
+	return nil, nil
+}
+
+func (m *mockAdminStore) InitializeSoundtrack(ctx context.Context, uuid uuid.UUID) (db.Soundtrack, error) {
+	if m.initializeSoundtrackFn != nil {
+		return m.initializeSoundtrackFn(ctx, uuid)
+	}
+	return db.Soundtrack{}, nil
+}
+
+func (m *mockAdminStore) FinalizeSoundtrack(ctx context.Context, arg db.FinalizeSoundtrackParams) (db.Soundtrack, error) {
+	if m.finalizeSoundtrackFn != nil {
+		return m.finalizeSoundtrackFn(ctx, arg)
+	}
+	return db.Soundtrack{}, nil
+}
+
+func (m *mockAdminStore) GetSoundtrack(ctx context.Context, id int32) (db.Soundtrack, error) {
+	if m.getSoundtrackFn != nil {
+		return m.getSoundtrackFn(ctx, id)
+	}
+	return db.Soundtrack{}, nil
+}
+
+func (m *mockAdminStore) ListSoundtracks(ctx context.Context, arg db.ListSoundtracksParams) ([]db.Soundtrack, error) {
+	if m.listSoundtracksFn != nil {
+		return m.listSoundtracksFn(ctx, arg)
+	}
+	return nil, nil
+}
+
+func (m *mockAdminStore) DeleteSoundtrack(ctx context.Context, id int32) error {
+	if m.deleteSoundtrackFn != nil {
+		return m.deleteSoundtrackFn(ctx, id)
+	}
+	return nil
+}
+
+func (m *mockAdminStore) GetSoundtrackByUuid(ctx context.Context, uuid uuid.UUID) (db.Soundtrack, error) {
+	return db.Soundtrack{}, nil
+}
+
+func (m *mockAdminStore) UpdateSoundtrack(ctx context.Context, arg db.UpdateSoundtrackParams) (db.Soundtrack, error) {
+	return db.Soundtrack{}, nil
+}
 
 func newAdminTestRouter(t *testing.T, store db.Store, requestUser *db.User) (*gin.Engine, string) {
 	gin.SetMode(gin.TestMode)
@@ -214,6 +298,14 @@ func newAdminTestRouter(t *testing.T, store db.Store, requestUser *db.User) (*gi
 	adminGroup.DELETE("/api/admin/exercises/:id", server.AdminDeleteExercise)
 	adminGroup.GET("/api/admin/report/pdf", server.AdminExportReportPDF)
 	adminGroup.GET("/api/admin/statistics", server.AdminGetStatistics)
+	adminGroup.POST("/api/admin/bosses/setup", server.AdminInitBossUpload)
+	adminGroup.POST("/api/admin/bosses", server.AdminFinalizeBoss)
+	adminGroup.GET("/api/admin/bosses", server.AdminListBosses)
+	adminGroup.DELETE("/api/admin/bosses/:id", server.AdminDeleteBoss)
+	adminGroup.POST("/api/admin/soundtracks/setup", server.AdminInitSoundtrackUpload)
+	adminGroup.POST("/api/admin/soundtracks", server.AdminFinalizeSoundtrack)
+	adminGroup.GET("/api/admin/soundtracks", server.AdminListSoundtracks)
+	adminGroup.DELETE("/api/admin/soundtracks/:id", server.AdminDeleteSoundtrack)
 	authGroup.GET("/api/get_upload_url", server.GeneratePresignedURLForUpload)
 
 	server.router = router
@@ -226,6 +318,10 @@ func newAdminTestRouter(t *testing.T, store db.Store, requestUser *db.User) (*gi
 	}
 
 	return router, authToken
+}
+
+func ptr[T any](v T) *T {
+	return &v
 }
 
 func TestAdminListUsersAPI(t *testing.T) {
@@ -992,6 +1088,487 @@ func TestAdminUploadURLAPI(t *testing.T) {
 			require.NoError(t, err)
 
 			request.Header.Set("Authorization", "Bearer "+authToken)
+			router.ServeHTTP(recorder, request)
+			tc.checkResponse(recorder)
+		})
+	}
+}
+
+func TestAdminInitBossUploadAPI(t *testing.T) {
+	adminUser := db.User{
+		ID:   int32(util.RandomInt(1, 100)),
+		Role: db.UserRoleADMIN,
+	}
+
+	testCases := []struct {
+		name          string
+		requestUser   *db.User
+		setupMock     func(m *mockAdminStore)
+		checkResponse func(recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name:        "OK",
+			requestUser: &adminUser,
+			setupMock: func(m *mockAdminStore) {
+				m.initializeBossFn = func(ctx context.Context, u uuid.UUID) (db.Boss, error) {
+					return db.Boss{Uuid: u}, nil
+				}
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+	}
+
+	for i := range testCases {
+		tc := testCases[i]
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tc.setupMock(store)
+
+			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
+			recorder := httptest.NewRecorder()
+
+			request, err := http.NewRequest(http.MethodPost, "/api/admin/bosses/setup", nil)
+			require.NoError(t, err)
+
+			if authToken != "" {
+				request.Header.Set("Authorization", "Bearer "+authToken)
+			}
+			router.ServeHTTP(recorder, request)
+			tc.checkResponse(recorder)
+		})
+	}
+}
+
+func TestAdminFinalizeBossAPI(t *testing.T) {
+	adminUser := db.User{
+		ID:   int32(util.RandomInt(1, 100)),
+		Role: db.UserRoleADMIN,
+	}
+
+	bossUuid := uuid.New().String()
+	bossReq := AdminFinalizeBossRequest{
+		Uuid:        bossUuid,
+		Name:        "Test Boss",
+		Description: ptr("Test Description"),
+		IdleUrl:     "http://public.url/idle.gif",
+		AttackUrl:   "http://public.url/attack.gif",
+		HurtUrl:     "http://public.url/hurt.gif",
+		DeathUrl:    "http://public.url/death.gif",
+		BaseHp:      5000,
+		BaseDmg:     100,
+		AttackSpeed: 2,
+	}
+
+	testCases := []struct {
+		name          string
+		body          gin.H
+		requestUser   *db.User
+		setupMock     func(m *mockAdminStore)
+		checkResponse func(recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name: "OK",
+			body: gin.H{
+				"uuid":         bossReq.Uuid,
+				"name":         bossReq.Name,
+				"description":  bossReq.Description,
+				"idle_url":     bossReq.IdleUrl,
+				"attack_url":   bossReq.AttackUrl,
+				"hurt_url":     bossReq.HurtUrl,
+				"death_url":    bossReq.DeathUrl,
+				"base_hp":      bossReq.BaseHp,
+				"base_dmg":     bossReq.BaseDmg,
+				"attack_speed": bossReq.AttackSpeed,
+			},
+			requestUser: &adminUser,
+			setupMock: func(m *mockAdminStore) {
+				m.finalizeBossFn = func(ctx context.Context, arg db.FinalizeBossParams) (db.Boss, error) {
+					require.Equal(t, bossReq.Uuid, arg.Uuid.String())
+					require.Equal(t, bossReq.Name, arg.Name.String)
+					require.Equal(t, bossReq.BaseHp, arg.BaseHp.Int32)
+					require.Equal(t, bossReq.BaseDmg, arg.BaseDmg.Int32)
+					require.Equal(t, int32(bossReq.AttackSpeed), arg.AttackSpeed.Int32)
+					return db.Boss{
+						ID:   1,
+						Name: sql.NullString{String: arg.Name.String, Valid: true},
+					}, nil
+				}
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name: "Invalid Params",
+			body: gin.H{
+				"name": "", // Required
+			},
+			requestUser: &adminUser,
+			setupMock:   func(m *mockAdminStore) {},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+	}
+
+	for i := range testCases {
+		tc := testCases[i]
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tc.setupMock(store)
+
+			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
+			recorder := httptest.NewRecorder()
+
+			data, err := json.Marshal(tc.body)
+			require.NoError(t, err)
+
+			request, err := http.NewRequest(http.MethodPost, "/api/admin/bosses", bytes.NewReader(data))
+			require.NoError(t, err)
+
+			if authToken != "" {
+				request.Header.Set("Authorization", "Bearer "+authToken)
+			}
+			router.ServeHTTP(recorder, request)
+			tc.checkResponse(recorder)
+		})
+	}
+}
+
+func TestAdminListBossesAPI(t *testing.T) {
+	adminUser := db.User{
+		ID:   int32(util.RandomInt(1, 100)),
+		Role: db.UserRoleADMIN,
+	}
+
+	testCases := []struct {
+		name          string
+		query         string
+		requestUser   *db.User
+		setupMock     func(m *mockAdminStore)
+		checkResponse func(recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name:        "OK",
+			query:       "?page_id=1&page_size=5",
+			requestUser: &adminUser,
+			setupMock: func(m *mockAdminStore) {
+				m.listBossesFn = func(ctx context.Context, arg db.ListBossesParams) ([]db.Boss, error) {
+					require.Equal(t, int64(5), arg.Limit)
+					return []db.Boss{{ID: 1, Name: sql.NullString{String: "Boss 1", Valid: true}}}, nil
+				}
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+	}
+
+	for i := range testCases {
+		tc := testCases[i]
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tc.setupMock(store)
+
+			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
+			recorder := httptest.NewRecorder()
+
+			url := fmt.Sprintf("/api/admin/bosses%s", tc.query)
+			request, err := http.NewRequest(http.MethodGet, url, nil)
+			require.NoError(t, err)
+
+			if authToken != "" {
+				request.Header.Set("Authorization", "Bearer "+authToken)
+			}
+			router.ServeHTTP(recorder, request)
+			tc.checkResponse(recorder)
+		})
+	}
+}
+
+func TestAdminDeleteBossAPI(t *testing.T) {
+	adminUser := db.User{
+		ID:   int32(util.RandomInt(1, 100)),
+		Role: db.UserRoleADMIN,
+	}
+
+	testCases := []struct {
+		name          string
+		bossID        string
+		requestUser   *db.User
+		setupMock     func(m *mockAdminStore)
+		checkResponse func(recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name:        "OK",
+			bossID:      "1",
+			requestUser: &adminUser,
+			setupMock: func(m *mockAdminStore) {
+				m.getBossFn = func(ctx context.Context, id int32) (db.Boss, error) {
+					return db.Boss{ID: 1, IdleUrl: sql.NullString{String: "http://public.url/idle.gif", Valid: true}}, nil
+				}
+				m.deleteBossFn = func(ctx context.Context, id int32) error {
+					require.Equal(t, int32(1), id)
+					return nil
+				}
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+	}
+
+	for i := range testCases {
+		tc := testCases[i]
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tc.setupMock(store)
+
+			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
+			recorder := httptest.NewRecorder()
+
+			url := fmt.Sprintf("/api/admin/bosses/%s", tc.bossID)
+			request, err := http.NewRequest(http.MethodDelete, url, nil)
+			require.NoError(t, err)
+
+			if authToken != "" {
+				request.Header.Set("Authorization", "Bearer "+authToken)
+			}
+			router.ServeHTTP(recorder, request)
+			tc.checkResponse(recorder)
+		})
+	}
+}
+
+func TestAdminInitSoundtrackUploadAPI(t *testing.T) {
+	adminUser := db.User{
+		ID:   int32(util.RandomInt(1, 100)),
+		Role: db.UserRoleADMIN,
+	}
+
+	testCases := []struct {
+		name          string
+		query         string
+		requestUser   *db.User
+		setupMock     func(m *mockAdminStore)
+		checkResponse func(recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name:        "OK",
+			query:       "?file_type=audio/mpeg",
+			requestUser: &adminUser,
+			setupMock: func(m *mockAdminStore) {
+				m.initializeSoundtrackFn = func(ctx context.Context, u uuid.UUID) (db.Soundtrack, error) {
+					return db.Soundtrack{Uuid: u}, nil
+				}
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name:        "Invalid File Type",
+			query:       "?file_type=video/mp4",
+			requestUser: &adminUser,
+			setupMock:   func(m *mockAdminStore) {},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusUnsupportedMediaType, recorder.Code)
+			},
+		},
+	}
+
+	for i := range testCases {
+		tc := testCases[i]
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tc.setupMock(store)
+
+			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
+			recorder := httptest.NewRecorder()
+
+			url := fmt.Sprintf("/api/admin/soundtracks/setup%s", tc.query)
+			request, err := http.NewRequest(http.MethodPost, url, nil)
+			require.NoError(t, err)
+
+			if authToken != "" {
+				request.Header.Set("Authorization", "Bearer "+authToken)
+			}
+			router.ServeHTTP(recorder, request)
+			tc.checkResponse(recorder)
+		})
+	}
+}
+
+func TestAdminFinalizeSoundtrackAPI(t *testing.T) {
+	adminUser := db.User{
+		ID:   int32(util.RandomInt(1, 100)),
+		Role: db.UserRoleADMIN,
+	}
+
+	stUuid := uuid.New().String()
+	stReq := AdminFinalizeSoundtrackRequest{
+		Uuid:     stUuid,
+		Name:     "Epic Bass",
+		Url:      "http://public.url/epic.mp3",
+		Format:   "audio/mpeg",
+		Duration: 180,
+	}
+
+	testCases := []struct {
+		name          string
+		body          gin.H
+		requestUser   *db.User
+		setupMock     func(m *mockAdminStore)
+		checkResponse func(recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name: "OK",
+			body: gin.H{
+				"uuid":     stReq.Uuid,
+				"name":     stReq.Name,
+				"url":      stReq.Url,
+				"format":   stReq.Format,
+				"duration": stReq.Duration,
+			},
+			requestUser: &adminUser,
+			setupMock: func(m *mockAdminStore) {
+				m.finalizeSoundtrackFn = func(ctx context.Context, arg db.FinalizeSoundtrackParams) (db.Soundtrack, error) {
+					require.Equal(t, stReq.Uuid, arg.Uuid.String())
+					require.Equal(t, stReq.Name, arg.Name.String)
+					require.Equal(t, stReq.Format, arg.Format.String)
+					require.Equal(t, stReq.Duration, arg.Duration.Int32)
+					return db.Soundtrack{ID: 1, Name: sql.NullString{String: arg.Name.String, Valid: true}}, nil
+				}
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+	}
+
+	for i := range testCases {
+		tc := testCases[i]
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tc.setupMock(store)
+
+			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
+			recorder := httptest.NewRecorder()
+
+			data, err := json.Marshal(tc.body)
+			require.NoError(t, err)
+
+			request, err := http.NewRequest(http.MethodPost, "/api/admin/soundtracks", bytes.NewReader(data))
+			require.NoError(t, err)
+
+			if authToken != "" {
+				request.Header.Set("Authorization", "Bearer "+authToken)
+			}
+			router.ServeHTTP(recorder, request)
+			tc.checkResponse(recorder)
+		})
+	}
+}
+
+func TestAdminListSoundtracksAPI(t *testing.T) {
+	adminUser := db.User{
+		ID:   int32(util.RandomInt(1, 100)),
+		Role: db.UserRoleADMIN,
+	}
+
+	testCases := []struct {
+		name          string
+		query         string
+		requestUser   *db.User
+		setupMock     func(m *mockAdminStore)
+		checkResponse func(recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name:        "OK",
+			query:       "?page_id=1&page_size=5",
+			requestUser: &adminUser,
+			setupMock: func(m *mockAdminStore) {
+				m.listSoundtracksFn = func(ctx context.Context, arg db.ListSoundtracksParams) ([]db.Soundtrack, error) {
+					return []db.Soundtrack{{ID: 1, Name: sql.NullString{String: "Track 1", Valid: true}}}, nil
+				}
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+	}
+
+	for i := range testCases {
+		tc := testCases[i]
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tc.setupMock(store)
+
+			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
+			recorder := httptest.NewRecorder()
+
+			url := fmt.Sprintf("/api/admin/soundtracks%s", tc.query)
+			request, err := http.NewRequest(http.MethodGet, url, nil)
+			require.NoError(t, err)
+
+			if authToken != "" {
+				request.Header.Set("Authorization", "Bearer "+authToken)
+			}
+			router.ServeHTTP(recorder, request)
+			tc.checkResponse(recorder)
+		})
+	}
+}
+
+func TestAdminDeleteSoundtrackAPI(t *testing.T) {
+	adminUser := db.User{
+		ID:   int32(util.RandomInt(1, 100)),
+		Role: db.UserRoleADMIN,
+	}
+
+	testCases := []struct {
+		name          string
+		trackID       string
+		requestUser   *db.User
+		setupMock     func(m *mockAdminStore)
+		checkResponse func(recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name:        "OK",
+			trackID:     "1",
+			requestUser: &adminUser,
+			setupMock: func(m *mockAdminStore) {
+				m.getSoundtrackFn = func(ctx context.Context, id int32) (db.Soundtrack, error) {
+					return db.Soundtrack{ID: 1, Url: sql.NullString{String: "http://public.url/epic.mp3", Valid: true}}, nil
+				}
+				m.deleteSoundtrackFn = func(ctx context.Context, id int32) error {
+					return nil
+				}
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+	}
+
+	for i := range testCases {
+		tc := testCases[i]
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tc.setupMock(store)
+
+			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
+			recorder := httptest.NewRecorder()
+
+			url := fmt.Sprintf("/api/admin/soundtracks/%s", tc.trackID)
+			request, err := http.NewRequest(http.MethodDelete, url, nil)
+			require.NoError(t, err)
+
+			if authToken != "" {
+				request.Header.Set("Authorization", "Bearer "+authToken)
+			}
 			router.ServeHTTP(recorder, request)
 			tc.checkResponse(recorder)
 		})

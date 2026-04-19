@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/johnfercher/maroto/v2"
 	"github.com/johnfercher/maroto/v2/pkg/components/col"
 	"github.com/johnfercher/maroto/v2/pkg/components/image"
@@ -622,6 +623,254 @@ func (server *Server) AdminDeleteExercise(ctx *gin.Context) {
 	})
 }
 
+// AdminInitBossUpload godoc
+// @Summary      Initialize a boss upload (Admin only)
+// @Description  Generates a UUID and pre-signed upload URLs for boss animations. Creates a PENDING boss record.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200   {object}  ResponseAPI "Initialization successful"
+// @Failure      400   {object}  ResponseAPI "Bad Request"
+// @Failure      500   {object}  ResponseAPI "Internal Server Error"
+// @Router       /api/admin/bosses/setup [post]
+func (server *Server) AdminInitBossUpload(ctx *gin.Context) {
+	bossUuid := uuid.New()
+
+	_, err := server.store.InitializeBoss(ctx, bossUuid)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	animations := []string{"idle", "attack", "hurt", "death"}
+	uploads := make(map[string]string)
+	publicUrls := make(map[string]string)
+
+	for _, anim := range animations {
+		objectKey := fmt.Sprintf("static/bosses/%s/%s/%s.gif", bossUuid.String(), anim, anim)
+		uploadUrl, publicUrl, err := server.Cloud.S3Storage.GeneratePresignedURL(ctx, objectKey, "image/gif", 15*time.Minute)
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, errorResponse(fmt.Errorf("failed to generate presigned URL for %s: %w", anim, err)))
+			return
+		}
+		uploads[anim] = uploadUrl
+		publicUrls[anim] = publicUrl
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Boss initialization successful",
+		Data: map[string]interface{}{
+			"uuid":        bossUuid.String(),
+			"upload_urls": uploads,
+			"public_urls": publicUrls,
+		},
+	})
+}
+
+type AdminFinalizeBossRequest struct {
+	Uuid        string  `json:"uuid" binding:"required,uuid"`
+	Name        string  `json:"name" binding:"required"`
+	Description *string `json:"description"`
+	IdleUrl     string  `json:"idle_url" binding:"required,url"`
+	AttackUrl   string  `json:"attack_url" binding:"required,url"`
+	HurtUrl     string  `json:"hurt_url" binding:"required,url"`
+	DeathUrl    string  `json:"death_url" binding:"required,url"`
+	BaseHp      int32   `json:"base_hp" binding:"required,min=1"`
+	BaseDmg     int32   `json:"base_dmg" binding:"required,min=1"`
+	AttackSpeed int32   `json:"attack_speed" binding:"required,min=1"`
+}
+
+// AdminFinalizeBoss godoc
+// @Summary      Finalize a new boss template (Admin only)
+// @Description  Allows administrators to finalize a boss creation with all metadata.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        boss  body      AdminFinalizeBossRequest   true  "Boss details"
+// @Success      200   {object}  ResponseAPI "Boss finalized successfully"
+// @Failure      400   {object}  ResponseAPI "Bad Request"
+// @Failure      500   {object}  ResponseAPI "Internal Server Error"
+// @Router       /api/admin/bosses [post]
+func newBossResponse(boss db.Boss) BossResponse {
+	resp := BossResponse{
+		ID:          boss.ID,
+		Uuid:        boss.Uuid.String(),
+		Status:      boss.Status,
+		BaseHp:      boss.BaseHp.Int32,
+		BaseDmg:     boss.BaseDmg.Int32,
+		AttackSpeed: boss.AttackSpeed.Int32,
+		CreatedAt:   boss.CreatedAt,
+		UpdatedAt:   boss.UpdatedAt,
+	}
+	if boss.Name.Valid {
+		resp.Name = boss.Name.String
+	}
+	if boss.Description.Valid {
+		resp.Description = boss.Description.String
+	}
+	if boss.IdleUrl.Valid {
+		resp.IdleUrl = boss.IdleUrl.String
+	}
+	if boss.AttackUrl.Valid {
+		resp.AttackUrl = boss.AttackUrl.String
+	}
+	if boss.HurtUrl.Valid {
+		resp.HurtUrl = boss.HurtUrl.String
+	}
+	if boss.DeathUrl.Valid {
+		resp.DeathUrl = boss.DeathUrl.String
+	}
+	return resp
+}
+
+func (server *Server) AdminFinalizeBoss(ctx *gin.Context) {
+	var req AdminFinalizeBossRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	bossUuid, err := uuid.Parse(req.Uuid)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	arg := db.FinalizeBossParams{
+		Uuid:        bossUuid,
+		Name:        sql.NullString{String: req.Name, Valid: req.Name != ""},
+		IdleUrl:     sql.NullString{String: req.IdleUrl, Valid: req.IdleUrl != ""},
+		AttackUrl:   sql.NullString{String: req.AttackUrl, Valid: req.AttackUrl != ""},
+		HurtUrl:     sql.NullString{String: req.HurtUrl, Valid: req.HurtUrl != ""},
+		DeathUrl:    sql.NullString{String: req.DeathUrl, Valid: req.DeathUrl != ""},
+		BaseHp:      sql.NullInt32{Int32: req.BaseHp, Valid: req.BaseHp > 0},
+		BaseDmg:     sql.NullInt32{Int32: req.BaseDmg, Valid: req.BaseDmg > 0},
+		AttackSpeed: sql.NullInt32{Int32: req.AttackSpeed, Valid: req.AttackSpeed > 0},
+	}
+
+	if req.Description != nil {
+		arg.Description = sql.NullString{String: *req.Description, Valid: true}
+	}
+
+	boss, err := server.store.FinalizeBoss(ctx, arg)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			ctx.JSON(http.StatusNotFound, errorResponse(fmt.Errorf("boss initialization not found or already finalized")))
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Boss finalized successfully",
+
+		Data: map[string]interface{}{
+			"boss": newBossResponse(boss),
+		},
+	})
+}
+
+type AdminListBossesRequest struct {
+	PageID   int32 `form:"page_id" binding:"required,min=1"`
+	PageSize int32 `form:"page_size" binding:"required,min=5,max=100"`
+}
+
+// AdminListBosses godoc
+// @Summary      List all boss templates (Admin only)
+// @Description  Retrieves a paginated list of all boss templates.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        page_id    query     int  true  "Page number" minimum(1)
+// @Param        page_size  query     int  true  "Items per page" minimum(5) maximum(100)
+// @Success      200  {object}  ResponseAPI "Successfully retrieved bosses"
+// @Failure      400  {object}  ResponseAPI "Bad Request"
+// @Failure      500  {object}  ResponseAPI "Internal Server Error"
+// @Router       /api/admin/bosses [get]
+func (server *Server) AdminListBosses(ctx *gin.Context) {
+	var req AdminListBossesRequest
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	arg := db.ListBossesParams{
+		Limit:  int64(req.PageSize),
+		Offset: int64((req.PageID - 1) * req.PageSize),
+	}
+
+	bosses, err := server.store.ListBosses(ctx, arg)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	var response []BossResponse
+	for _, b := range bosses {
+		response = append(response, newBossResponse(b))
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Data: map[string]interface{}{
+			"bosses":    response,
+			"page_id":   req.PageID,
+			"page_size": req.PageSize,
+		},
+	})
+}
+
+// AdminDeleteBoss godoc
+// @Summary      Delete a boss template (Admin only)
+// @Description  Allows administrators to delete a boss template and cleaning up its animation GIFs from cloud storage.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id   path      int  true  "Boss ID"
+// @Success      200  {object}  ResponseAPI "Boss deleted successfully"
+// @Failure      400  {object}  ResponseAPI "Bad Request"
+// @Failure      500  {object}  ResponseAPI "Internal Server Error"
+// @Router       /api/admin/bosses/{id} [delete]
+func (server *Server) AdminDeleteBoss(ctx *gin.Context) {
+	var req struct {
+		ID int32 `uri:"id" binding:"required,min=1"`
+	}
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	boss, err := server.store.GetBoss(ctx, req.ID)
+	if err == nil {
+		urls := []string{boss.IdleUrl.String, boss.AttackUrl.String, boss.HurtUrl.String, boss.DeathUrl.String}
+		for _, u := range urls {
+			if key := extractObjectKey(u); key != "" {
+				if deleteErr := server.Cloud.S3Storage.DeleteFile(ctx, key); deleteErr != nil {
+					log.Printf("failed to delete boss animation asset (%s) from cloud storage: %v", u, deleteErr)
+				}
+			}
+		}
+	}
+
+	err = server.store.DeleteBoss(ctx, req.ID)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Boss deleted successfully",
+	})
+}
+
 // AdminExportReportPDF godoc
 // @Summary      Export platform statistics as PDF (Admin only)
 // @Description  Generates and downloads a PDF report containing the platform's key performance metrics.
@@ -902,4 +1151,263 @@ func goalSegToValues(seg []db.GetGoalSegmentationRow) []float64 {
 		values[i] = float64(s.Count)
 	}
 	return values
+}
+
+// AdminInitSoundtrackUpload godoc
+// @Summary      Initialize a soundtrack upload (Admin only)
+// @Description  Generates a UUID and pre-signed upload URL for a soundtrack. Creates a PENDING soundtrack record.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        file_type query string true "Audio format (e.g. audio/mpeg, audio/wav, audio/ogg)"
+// @Success      200   {object}  ResponseAPI "Initialization successful"
+// @Failure      400   {object}  ResponseAPI "Bad Request"
+// @Failure      500   {object}  ResponseAPI "Internal Server Error"
+// @Router       /api/admin/soundtracks/setup [post]
+func (server *Server) AdminInitSoundtrackUpload(ctx *gin.Context) {
+	fileType := ctx.Query("file_type")
+	allowedAudio := map[string]bool{
+		"audio/mpeg": true, // mp3
+		"audio/wav":  true,
+		"audio/ogg":  true,
+	}
+	if !allowedAudio[fileType] {
+		writeCatalogError(ctx, http.StatusUnsupportedMediaType, "UPLOAD_AUDIO_TYPE_UNSUPPORTED", "This audio type is not supported. Allowed file types: audio/mpeg, audio/wav, audio/ogg")
+		return
+	}
+
+	stUuid := uuid.New()
+
+	_, err := server.store.InitializeSoundtrack(ctx, stUuid)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	// Assign a standardized extension based on type
+	extension := "mp3"
+	if fileType == "audio/wav" {
+		extension = "wav"
+	} else if fileType == "audio/ogg" {
+		extension = "ogg"
+	}
+
+	objectKey := fmt.Sprintf("static/soundtracks/%s/soundtrack.%s", stUuid.String(), extension)
+	uploadUrl, publicUrl, err := server.Cloud.S3Storage.GeneratePresignedURL(ctx, objectKey, fileType, 15*time.Minute)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Soundtrack initialization successful",
+		Data: map[string]interface{}{
+			"uuid":       stUuid.String(),
+			"upload_url": uploadUrl,
+			"public_url": publicUrl,
+		},
+	})
+}
+
+type AdminFinalizeSoundtrackRequest struct {
+	Uuid     string `json:"uuid" binding:"required,uuid"`
+	Name     string `json:"name" binding:"required"`
+	Url      string `json:"url" binding:"required,url"`
+	Format   string `json:"format" binding:"required,oneof=audio/mpeg audio/wav audio/ogg"`
+	Duration int32  `json:"duration" binding:"required,min=1"`
+}
+
+// AdminFinalizeSoundtrack godoc
+// @Summary      Finalize a soundtrack creation (Admin only)
+// @Description  Allows administrators to finalize a soundtrack upload and activate its metadata.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        soundtrack  body      AdminFinalizeSoundtrackRequest   true  "Soundtrack details"
+// @Success      200   {object}  ResponseAPI "Soundtrack finalized successfully"
+// @Failure      400   {object}  ResponseAPI "Bad Request"
+// @Failure      500   {object}  ResponseAPI "Internal Server Error"
+// @Router       /api/admin/soundtracks [post]
+func newSoundtrackResponse(st db.Soundtrack) SoundtrackResponse {
+	resp := SoundtrackResponse{
+		ID:        st.ID,
+		Uuid:      st.Uuid.String(),
+		Status:    st.Status,
+		Duration:  st.Duration.Int32,
+		CreatedAt: st.CreatedAt,
+	}
+	if st.Name.Valid {
+		resp.Name = st.Name.String
+	}
+	if st.Url.Valid {
+		resp.Url = st.Url.String
+	}
+	if st.Format.Valid {
+		resp.Format = st.Format.String
+	}
+	return resp
+}
+
+func (server *Server) AdminFinalizeSoundtrack(ctx *gin.Context) {
+	var req AdminFinalizeSoundtrackRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	stUuid, err := uuid.Parse(req.Uuid)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	arg := db.FinalizeSoundtrackParams{
+		Uuid:     stUuid,
+		Name:     sql.NullString{String: req.Name, Valid: true},
+		Url:      sql.NullString{String: req.Url, Valid: true},
+		Format:   sql.NullString{String: req.Format, Valid: true},
+		Duration: sql.NullInt32{Int32: req.Duration, Valid: true},
+	}
+
+	soundtrack, err := server.store.FinalizeSoundtrack(ctx, arg)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			ctx.JSON(http.StatusNotFound, errorResponse(fmt.Errorf("soundtrack initialization not found or already finalized")))
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Soundtrack finalized successfully",
+		Data: map[string]interface{}{
+			"soundtrack": newSoundtrackResponse(soundtrack),
+		},
+	})
+}
+
+type AdminListSoundtracksRequest struct {
+	PageID   int32 `form:"page_id" binding:"required,min=1"`
+	PageSize int32 `form:"page_size" binding:"required,min=5,max=100"`
+}
+
+// AdminListSoundtracks godoc
+// @Summary      List all soundtracks (Admin only)
+// @Description  Retrieves a paginated list of all soundtrack metadata.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        page_id    query     int  true  "Page number" minimum(1)
+// @Param        page_size  query     int  true  "Items per page" minimum(5) maximum(100)
+// @Success      200  {object}  ResponseAPI "Successfully retrieved soundtracks"
+// @Failure      400  {object}  ResponseAPI "Bad Request"
+// @Failure      500  {object}  ResponseAPI "Internal Server Error"
+// @Router       /api/admin/soundtracks [get]
+func (server *Server) AdminListSoundtracks(ctx *gin.Context) {
+	var req AdminListSoundtracksRequest
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	arg := db.ListSoundtracksParams{
+		Limit:  int64(req.PageSize),
+		Offset: int64((req.PageID - 1) * req.PageSize),
+	}
+
+	soundtracks, err := server.store.ListSoundtracks(ctx, arg)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	var response []SoundtrackResponse
+	for _, s := range soundtracks {
+		response = append(response, newSoundtrackResponse(s))
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Data: map[string]interface{}{
+			"soundtracks": response,
+			"page_id":     req.PageID,
+			"page_size":   req.PageSize,
+		},
+	})
+}
+
+// AdminDeleteSoundtrack godoc
+// @Summary      Delete a soundtrack (Admin only)
+// @Description  Allows administrators to delete a soundtrack metadata and its cloud file.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id   path      int  true  "Soundtrack ID"
+// @Success      200  {object}  ResponseAPI "Soundtrack deleted successfully"
+// @Failure      400  {object}  ResponseAPI "Bad Request"
+// @Failure      500  {object}  ResponseAPI "Internal Server Error"
+// @Router       /api/admin/soundtracks/{id} [delete]
+func (server *Server) AdminDeleteSoundtrack(ctx *gin.Context) {
+	var req struct {
+		ID int32 `uri:"id" binding:"required,min=1"`
+	}
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	soundtrack, err := server.store.GetSoundtrack(ctx, req.ID)
+	if err == nil {
+		if key := extractObjectKey(soundtrack.Url.String); key != "" {
+			if deleteErr := server.Cloud.S3Storage.DeleteFile(ctx, key); deleteErr != nil {
+				log.Printf("failed to delete soundtrack asset (%s) from cloud storage: %v", soundtrack.Url.String, deleteErr)
+			}
+		}
+	}
+
+	err = server.store.DeleteSoundtrack(ctx, req.ID)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Soundtrack deleted successfully",
+	})
+}
+
+type BossResponse struct {
+	ID          int32     `json:"id"`
+	Uuid        string    `json:"uuid"`
+	Status      string    `json:"status"`
+	Name        string    `json:"name"`
+	Description string    `json:"description,omitempty"`
+	IdleUrl     string    `json:"idle_url"`
+	AttackUrl   string    `json:"attack_url"`
+	HurtUrl     string    `json:"hurt_url"`
+	DeathUrl    string    `json:"death_url"`
+	BaseHp      int32     `json:"base_hp"`
+	BaseDmg     int32     `json:"base_dmg"`
+	AttackSpeed int32     `json:"attack_speed"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type SoundtrackResponse struct {
+	ID        int32     `json:"id"`
+	Uuid      string    `json:"uuid"`
+	Status    string    `json:"status"`
+	Name      string    `json:"name"`
+	Url       string    `json:"url"`
+	Format    string    `json:"format"`
+	Duration  int32     `json:"duration"`
+	CreatedAt time.Time `json:"created_at"`
 }

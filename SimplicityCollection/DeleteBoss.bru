@@ -1,0 +1,15 @@
+meta {
+  name: DeleteBoss
+  type: http
+  seq: 76
+}
+
+delete {
+  url: http://localhost:8080/api/admin/bosses/2
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

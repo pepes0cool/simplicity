@@ -9,6 +9,8 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type ActiveType string
@@ -972,6 +974,23 @@ func (ns NullWorkoutCategory) Value() (driver.Value, error) {
 	return string(ns.WorkoutCategory), nil
 }
 
+type Boss struct {
+	ID          int32          `json:"id"`
+	Uuid        uuid.UUID      `json:"uuid"`
+	Status      string         `json:"status"`
+	Name        sql.NullString `json:"name"`
+	Description sql.NullString `json:"description"`
+	IdleUrl     sql.NullString `json:"idle_url"`
+	AttackUrl   sql.NullString `json:"attack_url"`
+	HurtUrl     sql.NullString `json:"hurt_url"`
+	DeathUrl    sql.NullString `json:"death_url"`
+	BaseHp      sql.NullInt32  `json:"base_hp"`
+	BaseDmg     sql.NullInt32  `json:"base_dmg"`
+	AttackSpeed sql.NullInt32  `json:"attack_speed"`
+	CreatedAt   time.Time      `json:"created_at"`
+	UpdatedAt   time.Time      `json:"updated_at"`
+}
+
 type Challenge struct {
 	ID          int32          `json:"id"`
 	Slug        string         `json:"slug"`
@@ -1212,6 +1231,17 @@ type SessionExercisesBlueprint struct {
 	RestSeconds          int32          `json:"rest_seconds"`
 	Tempo                sql.NullString `json:"tempo"`
 	Unilateral           sql.NullBool   `json:"unilateral"`
+}
+
+type Soundtrack struct {
+	ID        int32          `json:"id"`
+	Uuid      uuid.UUID      `json:"uuid"`
+	Status    string         `json:"status"`
+	Name      sql.NullString `json:"name"`
+	Url       sql.NullString `json:"url"`
+	Format    sql.NullString `json:"format"`
+	Duration  sql.NullInt32  `json:"duration"`
+	CreatedAt time.Time      `json:"created_at"`
 }
 
 type User struct {
