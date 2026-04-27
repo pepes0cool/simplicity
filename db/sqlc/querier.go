@@ -32,6 +32,7 @@ type Querier interface {
 	CountTotalUsers(ctx context.Context, arg CountTotalUsersParams) (int64, error)
 	CountUnreadNotifications(ctx context.Context, userID int32) (int64, error)
 	CountUserCheckins(ctx context.Context, arg CountUserCheckinsParams) (int64, error)
+	CountWorkoutExercises(ctx context.Context, workoutID int32) (int32, error)
 	CreateComment(ctx context.Context, arg CreateCommentParams) (ForumComment, error)
 	// Sharing flags are derived from connection_type:
 	//   TRAINER_CLIENT    → both users share workouts
@@ -63,6 +64,7 @@ type Querier interface {
 	DeletePlannedMealPlanLogsInRange(ctx context.Context, arg DeletePlannedMealPlanLogsInRangeParams) error
 	DeletePostReaction(ctx context.Context, arg DeletePostReactionParams) error
 	DeleteUser(ctx context.Context, id int32) error
+	DeleteWorkoutExercise(ctx context.Context, arg DeleteWorkoutExerciseParams) (DeleteWorkoutExerciseRow, error)
 	FindNearbyUsers(ctx context.Context, arg FindNearbyUsersParams) ([]FindNearbyUsersRow, error)
 	// Find users with similar goals within a certain distance
 	FindNearbyUsersByGoals(ctx context.Context, arg FindNearbyUsersByGoalsParams) ([]FindNearbyUsersByGoalsRow, error)

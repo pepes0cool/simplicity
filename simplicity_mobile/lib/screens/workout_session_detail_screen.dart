@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/models/workout_tracking.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_text_styles.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
@@ -10,8 +11,10 @@ import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
 import 'package:simplicity_mobile/models/workout.dart';
 import 'package:simplicity_mobile/models/workout_session.dart';
+import 'package:simplicity_mobile/screens/ai_camera_screen.dart';
 import 'package:simplicity_mobile/screens/workout_summary_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/utils/ai_exercise_mapper.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
@@ -86,6 +89,11 @@ class _WorkoutSessionDetailScreenState
           _errorMessage = 'This workout session is no longer active.';
           _isLoading = false;
         });
+        return;
+      }
+      if (activeSession.isFinished) {
+        if (!mounted) return;
+        _openSummary(session.sessionId);
         return;
       }
 
@@ -258,6 +266,19 @@ class _WorkoutSessionDetailScreenState
 
     final contentWidth = MediaQuery.sizeOf(context).width - 24;
     final imageHeight = contentWidth * (11 / 16);
+    final exerciseCount = _workoutDetail?.exercises.length ?? 0;
+    final exerciseIndex =
+        _workoutDetail?.exercises.indexWhere(
+          (exercise) => exercise.orderNo == nextStep.orderNo,
+        ) ??
+        -1;
+    final exercisePosition = exerciseIndex >= 0
+        ? exerciseIndex + 1
+        : nextStep.orderNo;
+    final isLastSetForExercise = nextStep.nextSetNumber >= nextStep.targetSets;
+    final actionLabel = isLastSetForExercise
+        ? 'Log set and continue'
+        : 'Log set';
     final imageUrl = _pickImage(detail, currentExercise);
     final instructions = detail?.instructions.isNotEmpty == true
         ? detail!.instructions
@@ -301,6 +322,15 @@ class _WorkoutSessionDetailScreenState
                   ),
                 ),
                 const SizedBox(height: AppSpacing.s10),
+                _InfoBanner(
+                  label: exerciseCount > 0
+                      ? 'Exercise $exercisePosition of $exerciseCount'
+                      : 'Exercise $exercisePosition',
+                  value: isLastSetForExercise
+                      ? 'This is the final set for this exercise. After logging it, the next exercise opens automatically.'
+                      : 'Finish all sets here before moving to the next exercise.',
+                ),
+                const SizedBox(height: AppSpacing.md),
                 Text(
                   _buildLead(detail, nextStep),
                   style: const TextStyle(
@@ -375,6 +405,21 @@ class _WorkoutSessionDetailScreenState
                     ),
                   ],
                 ),
+                const SizedBox(height: AppSpacing.md),
+                Builder(
+                  builder: (_) {
+                    final supported = AiExerciseMapper.isSupported(
+                      currentExercise.name,
+                    );
+                    return _AiCameraCheckCard(
+                      exerciseName: currentExercise.name,
+                      isSupported: supported,
+                      onTap: (!supported || _isSubmitting)
+                          ? null
+                          : _openAiCameraCheck,
+                    );
+                  },
+                ),
                 const SizedBox(height: AppSpacing.s18),
                 ...instructions.map(
                   (step) => Padding(
@@ -430,9 +475,9 @@ class _WorkoutSessionDetailScreenState
                               color: Colors.white,
                             ),
                           )
-                        : const Text(
-                            'Log set',
-                            style: TextStyle(
+                        : Text(
+                            actionLabel,
+                            style: const TextStyle(
                               fontFamily: 'Barlow',
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -574,7 +619,17 @@ class _WorkoutSessionDetailScreenState
         return;
       }
 
+      final movedToNextExercise =
+          result.nextStep != null &&
+          result.nextStep!.orderNo != nextStep.orderNo;
       await _loadSession(showLoading: false);
+      if (movedToNextExercise && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Next exercise: ${result.nextStep!.exerciseName}'),
+          ),
+        );
+      }
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -610,6 +665,100 @@ class _WorkoutSessionDetailScreenState
     Navigator.of(context).pushReplacement(
       softFadeSlideRoute(WorkoutSummaryScreen(sessionId: sessionId)),
     );
+  }
+
+  Future<void> _openAiCameraCheck() async {
+    final exerciseName = _currentExercise?.name ?? '';
+    final aiKey = AiExerciseMapper.mapToAiKey(exerciseName);
+    if (aiKey == null) return;
+
+    setState(() => _isSubmitting = true);
+    try {
+      final workoutToken = await ApiService.ensureWorkoutToken();
+      final wsUrl = await ApiService.getWorkoutLiveWSUrl(
+        workoutToken: workoutToken,
+        exercise: aiKey,
+      );
+      if (!mounted) return;
+      final result = await Navigator.of(context).push<AiCameraSessionResult>(
+        MaterialPageRoute(
+          builder: (_) => AiCameraScreen(
+            wsUrl: wsUrl,
+            workoutToken: workoutToken,
+            exerciseKey: aiKey,
+            exerciseName: exerciseName,
+          ),
+        ),
+      );
+      if (!mounted) return;
+      if (result != null) {
+        await _saveAiSession(
+          aiKey: aiKey,
+          workoutToken: workoutToken,
+          result: result,
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  Future<void> _saveAiSession({
+    required String aiKey,
+    required String workoutToken,
+    required AiCameraSessionResult result,
+  }) async {
+    final durationMs = result.endedAt.difference(result.startedAt).inMilliseconds;
+    final session = WorkoutTrackingSession(
+      clientSessionId: _generateClientSessionId(),
+      exercise: aiKey,
+      startedAt: result.startedAt.toUtc().toIso8601String(),
+      endedAt: result.endedAt.toUtc().toIso8601String(),
+      configVersion: '',
+      summary: WorkoutTrackingSessionSummary(
+        totalReps: result.reps,
+        durationMs: durationMs,
+        avgFps: result.avgFps,
+      ),
+      timeline: result.timeline,
+      kpis: result.violationsAggregate.isEmpty
+          ? null
+          : {'violations': result.violationsAggregate},
+    );
+    try {
+      await ApiService.upsertWorkoutTrackingSession(
+        workoutToken: workoutToken,
+        session: session,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('AI session saved — ${result.reps} reps')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save AI session: $e')),
+      );
+    }
+  }
+
+  String _generateClientSessionId() {
+    final rand = math.Random.secure();
+    String hex(int bytes) {
+      final buf = StringBuffer();
+      for (var i = 0; i < bytes; i++) {
+        buf.write(rand.nextInt(256).toRadixString(16).padLeft(2, '0'));
+      }
+      return buf.toString();
+    }
+    return '${hex(4)}-${hex(2)}-${hex(2)}-${hex(2)}-${hex(6)}';
   }
 
   static String _formatDuration(Duration duration) {
@@ -780,6 +929,122 @@ class _StepperRow extends StatelessWidget {
         const SizedBox(width: AppSpacing.s10),
         _StepButton(icon: Icons.add, onPressed: onIncrement),
       ],
+    );
+  }
+}
+
+class _AiCameraCheckCard extends StatelessWidget {
+  final String exerciseName;
+  final bool isSupported;
+  final VoidCallback? onTap;
+
+  const _AiCameraCheckCard({
+    required this.exerciseName,
+    required this.isSupported,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = onTap == null;
+    final title = isSupported ? 'Check form with AI' : 'AI form check';
+    final subtitle = isSupported
+        ? 'Point your camera at yourself to track reps and form for $exerciseName.'
+        : 'Not available for this exercise. Supported: squat, push-up, pull-up, and bicep curl.';
+
+    final gradient = isSupported
+        ? LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              AppColors.primary.withValues(alpha: disabled ? 0.25 : 0.85),
+              AppColors.primary.withValues(alpha: disabled ? 0.15 : 0.55),
+            ],
+          )
+        : LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Colors.white.withValues(alpha: 0.08),
+              Colors.white.withValues(alpha: 0.04),
+            ],
+          );
+
+    final iconBgAlpha = isSupported ? 0.18 : 0.10;
+    final iconColor = isSupported ? Colors.white : Colors.white60;
+    final titleColor = isSupported ? Colors.white : Colors.white70;
+    final subtitleColor = isSupported ? Colors.white70 : Colors.white54;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadii.r18),
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadii.r18),
+            gradient: gradient,
+            border: Border.all(
+              color: Colors.white.withValues(alpha: isSupported ? 0.12 : 0.06),
+            ),
+          ),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: iconBgAlpha),
+                  borderRadius: BorderRadius.circular(AppRadii.lg),
+                ),
+                child: Icon(
+                  isSupported
+                      ? Icons.videocam_outlined
+                      : Icons.videocam_off_outlined,
+                  color: iconColor,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontFamily: 'Barlow',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: titleColor,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontFamily: 'Barlow',
+                        fontSize: 12,
+                        height: 1.35,
+                        color: subtitleColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isSupported) ...[
+                const SizedBox(width: AppSpacing.xs),
+                const Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  size: 14,
+                  color: Colors.white70,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

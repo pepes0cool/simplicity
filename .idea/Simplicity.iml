@@ -3,6 +3,8 @@
   <component name="Go" enabled="true" />
   <component name="NewModuleRootManager">
     <content url="file://$MODULE_DIR$/../Database/Company database_SQL statements-20231024" />
+    <content url="file://$MODULE_DIR$/../Database/Lab 5" />
+    <content url="file://$MODULE_DIR$/../fahasa_project" />
     <content url="file://$MODULE_DIR$" />
     <orderEntry type="inheritedJdk" />
     <orderEntry type="sourceFolder" forTests="false" />
