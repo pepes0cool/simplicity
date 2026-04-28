@@ -26,6 +26,9 @@ type Store interface {
 	// Exercise Tx
 	CreateExerciseTx(ctx context.Context, arg CreateExerciseTxParams) (CreateExerciseTxResult, error)
 
+	// Store Tx
+	RedeemStoreItemTx(ctx context.Context, arg RedeemStoreItemTxParams) (RedeemStoreItemTxResult, error)
+
 	// Food Lookup
 	FindFoodsByExactNames(ctx context.Context, names []string) ([]Food, error)
 	SearchFoodsByNormalizedName(ctx context.Context, query string, limit int32) ([]Food, error)

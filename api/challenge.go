@@ -600,3 +600,75 @@ func formatUTCTimestamp(value time.Time) string {
 func formatUTCDate(value time.Time) string {
 	return utcDate(value).Format("2006-01-02")
 }
+
+type AdminCreateChallengeRequest struct {
+	Slug          string    `json:"slug" binding:"required"`
+	Title         string    `json:"title" binding:"required"`
+	Description   string    `json:"description"`
+	Kind          string    `json:"kind" binding:"required"`
+	Visibility    string    `json:"visibility" binding:"required"`
+	StartsAt      time.Time `json:"starts_at" binding:"required"`
+	EndsAt        time.Time `json:"ends_at" binding:"required"`
+	IsActive      *bool     `json:"is_active"`
+	BossIDs       []int32   `json:"boss_ids"`
+	SoundtrackIDs []int32   `json:"soundtrack_ids"`
+}
+
+func (server *Server) AdminCreateChallenge(ctx *gin.Context) {
+	var req AdminCreateChallengeRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	isActive := true
+	if req.IsActive != nil {
+		isActive = *req.IsActive
+	}
+
+	challenge, err := server.store.CreateChallenge(ctx, db.CreateChallengeParams{
+		Slug:        req.Slug,
+		Title:       req.Title,
+		Description: sql.NullString{String: req.Description, Valid: req.Description != ""},
+		Kind:        req.Kind,
+		Visibility:  req.Visibility,
+		StartsAt:    req.StartsAt,
+		EndsAt:      req.EndsAt,
+		IsActive:    isActive,
+		CreatedBy:   sql.NullInt32{Int32: payload.User.ID, Valid: true},
+	})
+
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	for _, bossID := range req.BossIDs {
+		_ = server.store.CreateChallengeBoss(ctx, db.CreateChallengeBossParams{
+			ChallengeID: challenge.ID,
+			BossID:      bossID,
+		})
+	}
+
+	for _, soundtrackID := range req.SoundtrackIDs {
+		_ = server.store.CreateChallengeSoundtrack(ctx, db.CreateChallengeSoundtrackParams{
+			ChallengeID:  challenge.ID,
+			SoundtrackID: soundtrackID,
+		})
+	}
+
+	ctx.JSON(http.StatusCreated, ResponseAPI{
+		Success: true,
+		Message: "Challenge created successfully",
+		Data: map[string]interface{}{
+			"challenge": challenge,
+		},
+	})
+}
+

@@ -1,0 +1,20 @@
+meta {
+  name: GetListBosses
+  type: http
+  seq: 74
+}
+
+get {
+  url: http://localhost:8080/api/admin/bosses?page_id=1&page_size=5
+  body: json
+  auth: inherit
+}
+
+params:query {
+  page_id: 1
+  page_size: 5
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

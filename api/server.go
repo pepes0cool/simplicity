@@ -85,6 +85,7 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 	for i := 0; i < 3; i++ {
 		go server.emailWorker()
 	}
+	server.startCronJobs()
 	server.SetUpRouter()
 	return server, nil
 }
@@ -158,6 +159,14 @@ func (server *Server) SetUpRouter() {
 	adminGroup.DELETE("/api/admin/exercises/:id", server.AdminDeleteExercise)
 	adminGroup.GET("/api/admin/report/pdf", server.AdminExportReportPDF)
 	adminGroup.GET("/api/admin/statistics", server.AdminGetStatistics)
+	adminGroup.POST("/api/admin/bosses/setup", server.AdminInitBossUpload)
+	adminGroup.POST("/api/admin/bosses", server.AdminFinalizeBoss)
+	adminGroup.GET("/api/admin/bosses", server.AdminListBosses)
+	adminGroup.DELETE("/api/admin/bosses/:id", server.AdminDeleteBoss)
+	adminGroup.POST("/api/admin/soundtracks/setup", server.AdminInitSoundtrackUpload)
+	adminGroup.POST("/api/admin/soundtracks", server.AdminFinalizeSoundtrack)
+	adminGroup.GET("/api/admin/soundtracks", server.AdminListSoundtracks)
+	adminGroup.DELETE("/api/admin/soundtracks/:id", server.AdminDeleteSoundtrack)
 	authGroup.POST("/api/forum/:forum_id/posts", server.CreatePost)
 	authGroup.POST("/api/post/:post_id/comments", server.CreateComment)
 	authGroup.GET("/api/forum/:forum_id/posts", server.GetPostByForum)
@@ -216,6 +225,27 @@ func (server *Server) SetUpRouter() {
 	authGroup.POST("/api/connections/request", server.InitiateConnection)
 	authGroup.PUT("/api/connections/:user_id/accept", server.AcceptConnection)
 	authGroup.PUT("/api/connections/:user_id/reject", server.RejectConnection)
+
+	// Heroes & Store
+	adminGroup.POST("/api/admin/heroes/setup", server.AdminInitHeroUpload)
+	adminGroup.POST("/api/admin/heroes", server.AdminFinalizeHero)
+	adminGroup.POST("/api/admin/heroes/skills", server.AdminCreateHeroSkill)
+	adminGroup.POST("/api/admin/store/init", server.AdminInitializeStoreItem)
+	adminGroup.POST("/api/admin/store", server.AdminCreateStoreItem)
+	adminGroup.PUT("/api/admin/store/:uuid", server.AdminUpdateStoreItem)
+	adminGroup.DELETE("/api/admin/store/:uuid", server.AdminDeleteStoreItem)
+	adminGroup.POST("/api/admin/store/:uuid/upload", server.AdminInitStoreItemUpload)
+	adminGroup.POST("/api/admin/challenges", server.AdminCreateChallenge)
+
+	authGroup.GET("/api/heroes", server.ListHeroes)
+	authGroup.GET("/api/heroes/:id", server.GetHeroDetail)
+	authGroup.GET("/api/user/heroes", server.ListUserHeroes)
+	authGroup.GET("/api/user/heroes/:id", server.GetUserHeroDetail)
+	authGroup.POST("/api/user/heroes/unlock", server.UnlockUserHero)
+	authGroup.POST("/api/user/heroes/upgrade", server.UpgradeUserHero)
+	authGroup.GET("/api/store", server.ListStoreItems)
+	authGroup.POST("/api/store/redeem", server.RedeemStoreItem)
+	authGroup.GET("/api/challenges/:id/raid", server.ConnectToRaid)
 
 	// Professional Application Routes
 	authGroup.POST("/api/pro/apply", server.ApplyForProfessionalRole)

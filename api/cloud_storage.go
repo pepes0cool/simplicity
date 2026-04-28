@@ -27,16 +27,32 @@ func (server *Server) GeneratePresignedURLForUpload(ctx *gin.Context) {
 	fileType := ctx.Query("file_type")
 	exerciseId := ctx.Query("exercise_id")
 	uploadType := ctx.DefaultQuery("upload_type", "avatar")
-	allowedTypes := map[string]bool{
+
+	// Standard image types for most uploads
+	isStandardImage := map[string]bool{
 		"image/jpeg": true,
 		"image/png":  true,
 		"image/webp": true,
 		"image/avif": true,
 	}
-	if !allowedTypes[fileType] {
-		writeCatalogError(ctx, http.StatusUnsupportedMediaType, "UPLOAD_FILE_TYPE_UNSUPPORTED", "This file type is not supported.", withField("file_type"))
-		return
+
+	// Validate file type based on upload type
+	switch uploadType {
+	case "boss_sprite", "hero_sprite":
+		if fileType != "image/gif" {
+			writeCatalogError(ctx, http.StatusUnsupportedMediaType, "UPLOAD_FILE_TYPE_UNSUPPORTED", "Animations must be in GIF format.", withField("file_type"))
+			return
+		}
+	case "soundtrack":
+		// Audio validation is handled in the next switch block
+		break
+	default:
+		if !isStandardImage[fileType] {
+			writeCatalogError(ctx, http.StatusUnsupportedMediaType, "UPLOAD_FILE_TYPE_UNSUPPORTED", "This file type is not supported for standard uploads.", withField("file_type"))
+			return
+		}
 	}
+
 	var objectKey string
 	timestamp := time.Now().Unix()
 	switch uploadType {
@@ -70,6 +86,66 @@ func (server *Server) GeneratePresignedURLForUpload(ctx *gin.Context) {
 			return
 		}
 		objectKey = fmt.Sprintf("static/food/%d_%s", timestamp, filename)
+	case "boss_sprite":
+		if userPayload.User.Role != "ADMIN" {
+			writeCatalogError(ctx, http.StatusForbidden, "AUTH_ACCESS_FORBIDDEN", "Only admins can upload boss sprites.")
+			return
+		}
+		bossUuid := ctx.Query("boss_uuid")
+		animationType := ctx.Query("animation_type")
+		if bossUuid == "" || animationType == "" {
+			writeCatalogError(ctx, http.StatusBadRequest, "UPLOAD_BOSS_PARAMS_MISSING", "boss_uuid and animation_type are required for boss uploads.")
+			return
+		}
+		// Valid animation types for the directory structure
+		validAnimations := map[string]bool{"idle": true, "attack": true, "hurt": true, "death": true}
+		if !validAnimations[animationType] {
+			writeCatalogError(ctx, http.StatusBadRequest, "UPLOAD_BOSS_ANIMATION_INVALID", "Invalid animation type. Must be idle, attack, hurt, or death.")
+			return
+		}
+
+		objectKey = fmt.Sprintf("static/bosses/%s/%s/%d_%s", bossUuid, animationType, timestamp, filename)
+	case "hero_sprite":
+		if userPayload.User.Role != "ADMIN" {
+			writeCatalogError(ctx, http.StatusForbidden, "AUTH_ACCESS_FORBIDDEN", "Only admins can upload hero sprites.")
+			return
+		}
+		heroUuid := ctx.Query("hero_uuid")
+		animationType := ctx.Query("animation_type")
+		if heroUuid == "" || animationType == "" {
+			writeCatalogError(ctx, http.StatusBadRequest, "UPLOAD_HERO_PARAMS_MISSING", "hero_uuid and animation_type are required for hero uploads.")
+			return
+		}
+		// Valid animation types for the directory structure
+		validAnimations := map[string]bool{"idle": true, "attack": true, "hurt": true, "death": true}
+		if !validAnimations[animationType] {
+			writeCatalogError(ctx, http.StatusBadRequest, "UPLOAD_HERO_ANIMATION_INVALID", "Invalid animation type. Must be idle, attack, hurt, or death.")
+			return
+		}
+
+		objectKey = fmt.Sprintf("static/heroes/%s/%s/%d_%s", heroUuid, animationType, timestamp, filename)
+
+	case "soundtrack":
+		if userPayload.User.Role != "ADMIN" {
+			writeCatalogError(ctx, http.StatusForbidden, "AUTH_ACCESS_FORBIDDEN", "Only admins can upload soundtracks.")
+			return
+		}
+		soundtrackUuid := ctx.Query("soundtrack_uuid")
+		if soundtrackUuid == "" {
+			writeCatalogError(ctx, http.StatusBadRequest, "UPLOAD_SOUNDTRACK_UUID_MISSING", "soundtrack_uuid is required for soundtrack uploads.")
+			return
+		}
+		// Allowed audio types
+		allowedAudio := map[string]bool{
+			"audio/mpeg": true, // mp3
+			"audio/wav":  true,
+			"audio/ogg":  true,
+		}
+		if !allowedAudio[fileType] {
+			writeCatalogError(ctx, http.StatusUnsupportedMediaType, "UPLOAD_AUDIO_TYPE_UNSUPPORTED", "This audio type is not supported. Use MP3, WAV, or OGG.")
+			return
+		}
+		objectKey = fmt.Sprintf("static/soundtracks/%s/%d_%s", soundtrackUuid, timestamp, filename)
 	default:
 		writeCatalogError(ctx, http.StatusBadRequest, "UPLOAD_TYPE_INVALID", "Upload type is invalid.", withField("upload_type"))
 		return

@@ -1,0 +1,15 @@
+meta {
+  name: DeleteSoundTrack
+  type: http
+  seq: 79
+}
+
+delete {
+  url: http://localhost:8080/api/admin/soundtracks/1
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

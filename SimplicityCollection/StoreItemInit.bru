@@ -1,0 +1,15 @@
+meta {
+  name: StoreItemInit
+  type: http
+  seq: 92
+}
+
+post {
+  url: http://localhost:8080/api/admin/store/init
+  body: none
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

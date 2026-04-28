@@ -1,0 +1,30 @@
+meta {
+  name: CreateBoss
+  type: http
+  seq: 73
+}
+
+post {
+  url: http://localhost:8080/api/admin/bosses
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+      "uuid": "ad197639-0847-4097-9c0e-b8d6ed90e073",
+      "name": "Undead Executioner",
+      "description": "Death itself.",
+      "idle_url": "https://simplicityfitness.site/static/bosses/ad197639-0847-4097-9c0e-b8d6ed90e073/idle/idle.gif",
+      "attack_url": "https://simplicityfitness.site/static/bosses/ad197639-0847-4097-9c0e-b8d6ed90e073/attack/attack.gif",
+      "hurt_url": "https://simplicityfitness.site/static/bosses/ad197639-0847-4097-9c0e-b8d6ed90e073/hurt/hurt.gif",
+      "death_url": "https://simplicityfitness.site/static/bosses/ad197639-0847-4097-9c0e-b8d6ed90e073/death/death.gif",
+      "base_hp": 10000,
+      "base_dmg": 10,
+      "attack_speed": 1
+  }
+}

@@ -1,0 +1,15 @@
+meta {
+  name: getUploadURLStoreItem
+  type: http
+  seq: 93
+}
+
+post {
+  url: http://localhost:8080/api/admin/store/cb12eb2e-34b0-4bf4-abbe-a8f8484f5a2e/upload
+  body: none
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

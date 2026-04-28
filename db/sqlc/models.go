@@ -7,8 +7,11 @@ package db
 import (
 	"database/sql"
 	"database/sql/driver"
+	"encoding/json"
 	"fmt"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type ActiveType string
@@ -972,6 +975,23 @@ func (ns NullWorkoutCategory) Value() (driver.Value, error) {
 	return string(ns.WorkoutCategory), nil
 }
 
+type Boss struct {
+	ID          int32          `json:"id"`
+	Uuid        uuid.UUID      `json:"uuid"`
+	Status      string         `json:"status"`
+	Name        sql.NullString `json:"name"`
+	Description sql.NullString `json:"description"`
+	IdleUrl     sql.NullString `json:"idle_url"`
+	AttackUrl   sql.NullString `json:"attack_url"`
+	HurtUrl     sql.NullString `json:"hurt_url"`
+	DeathUrl    sql.NullString `json:"death_url"`
+	BaseHp      sql.NullInt32  `json:"base_hp"`
+	BaseDmg     sql.NullInt32  `json:"base_dmg"`
+	AttackSpeed sql.NullInt32  `json:"attack_speed"`
+	CreatedAt   time.Time      `json:"created_at"`
+	UpdatedAt   time.Time      `json:"updated_at"`
+}
+
 type Challenge struct {
 	ID          int32          `json:"id"`
 	Slug        string         `json:"slug"`
@@ -985,6 +1005,11 @@ type Challenge struct {
 	CreatedBy   sql.NullInt32  `json:"created_by"`
 	CreatedAt   time.Time      `json:"created_at"`
 	UpdatedAt   time.Time      `json:"updated_at"`
+}
+
+type ChallengeBoss struct {
+	ChallengeID int32 `json:"challenge_id"`
+	BossID      int32 `json:"boss_id"`
 }
 
 type ChallengeCheckin struct {
@@ -1003,6 +1028,11 @@ type ChallengeParticipant struct {
 	UserID      int32     `json:"user_id"`
 	JoinedAt    time.Time `json:"joined_at"`
 	Status      string    `json:"status"`
+}
+
+type ChallengeSoundtrack struct {
+	ChallengeID  int32 `json:"challenge_id"`
+	SoundtrackID int32 `json:"soundtrack_id"`
 }
 
 type DailyNutritionSummary struct {
@@ -1113,6 +1143,36 @@ type ForumPost struct {
 	UpdatedAt    sql.NullTime   `json:"updated_at"`
 }
 
+type Hero struct {
+	ID          int32          `json:"id"`
+	Uuid        uuid.UUID      `json:"uuid"`
+	Status      string         `json:"status"`
+	Name        sql.NullString `json:"name"`
+	BaseHp      sql.NullInt32  `json:"base_hp"`
+	BaseDmg     sql.NullInt32  `json:"base_dmg"`
+	HpGrowth    int32          `json:"hp_growth"`
+	DmgGrowth   int32          `json:"dmg_growth"`
+	IdleUrl     sql.NullString `json:"idle_url"`
+	AttackUrl   sql.NullString `json:"attack_url"`
+	HurtUrl     sql.NullString `json:"hurt_url"`
+	DeathUrl    sql.NullString `json:"death_url"`
+	UnlockCoins int32          `json:"unlock_coins"`
+	IsExclusive bool           `json:"is_exclusive"`
+	CreatedAt   time.Time      `json:"created_at"`
+}
+
+type HeroSkill struct {
+	ID            int32           `json:"id"`
+	HeroID        int32           `json:"hero_id"`
+	Name          string          `json:"name"`
+	Description   sql.NullString  `json:"description"`
+	EffectPayload json.RawMessage `json:"effect_payload"`
+	Duration      int32           `json:"duration"`
+	Cooldown      int32           `json:"cooldown"`
+	UnlockCoins   int32           `json:"unlock_coins"`
+	CreatedAt     time.Time       `json:"created_at"`
+}
+
 type MealPlan struct {
 	ID            int32          `json:"id"`
 	Title         string         `json:"title"`
@@ -1214,6 +1274,29 @@ type SessionExercisesBlueprint struct {
 	Unilateral           sql.NullBool   `json:"unilateral"`
 }
 
+type Soundtrack struct {
+	ID        int32          `json:"id"`
+	Uuid      uuid.UUID      `json:"uuid"`
+	Status    string         `json:"status"`
+	Name      sql.NullString `json:"name"`
+	Url       sql.NullString `json:"url"`
+	Format    sql.NullString `json:"format"`
+	Duration  sql.NullInt32  `json:"duration"`
+	CreatedAt time.Time      `json:"created_at"`
+}
+
+type StoreItem struct {
+	ID          int32          `json:"id"`
+	Uuid        uuid.UUID      `json:"uuid"`
+	Name        string         `json:"name"`
+	Description sql.NullString `json:"description"`
+	ImageUrls   []string       `json:"image_urls"`
+	PricePoints int32          `json:"price_points"`
+	Stock       int32          `json:"stock"`
+	IsActive    bool           `json:"is_active"`
+	CreatedAt   time.Time      `json:"created_at"`
+}
+
 type User struct {
 	ID                int32          `json:"id"`
 	FirstName         string         `json:"first_name"`
@@ -1232,6 +1315,8 @@ type User struct {
 	UpdatedAt         sql.NullTime   `json:"updated_at"`
 	ProfilePictureUrl sql.NullString `json:"profile_picture_url"`
 	Location          interface{}    `json:"location"`
+	Coins             int32          `json:"coins"`
+	ChallengePoints   int32          `json:"challenge_points"`
 }
 
 type UserConnection struct {
@@ -1251,6 +1336,15 @@ type UserConnection struct {
 	UpdatedAt            sql.NullTime     `json:"updated_at"`
 }
 
+type UserHero struct {
+	ID         int32     `json:"id"`
+	UserID     int32     `json:"user_id"`
+	HeroID     int32     `json:"hero_id"`
+	Level      int32     `json:"level"`
+	IsUnlocked bool      `json:"is_unlocked"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
 type UserNutritionLog struct {
 	ID              int32           `json:"id"`
 	UserID          int32           `json:"user_id"`
@@ -1267,6 +1361,18 @@ type UserNutritionLog struct {
 	CreatedAt       sql.NullTime    `json:"created_at"`
 	MealPlanID      sql.NullInt32   `json:"meal_plan_id"`
 	Status          LogStatus       `json:"status"`
+}
+
+type UserRedemption struct {
+	ID              int32     `json:"id"`
+	UserID          int32     `json:"user_id"`
+	StoreItemID     int32     `json:"store_item_id"`
+	Status          string    `json:"status"`
+	FullName        string    `json:"full_name"`
+	PhoneNumber     string    `json:"phone_number"`
+	ShippingAddress string    `json:"shipping_address"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 type Workout struct {

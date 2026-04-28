@@ -1,0 +1,30 @@
+meta {
+  name: UploadUseR2URL
+  type: http
+  seq: 29
+}
+
+put {
+  url: https://simplicity-app.f92f1ddedad207f93ac3668bec1de41f.r2.cloudflarestorage.com/static/store/cb12eb2e-34b0-4bf4-abbe-a8f8484f5a2e/img/1777371934632317800.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=7c7be2fbbe1ed743480e1d9f5d85a11d%2F20260428%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20260428T102534Z&X-Amz-Expires=900&X-Amz-SignedHeaders=host&x-id=PutObject&X-Amz-Signature=afc17151e97c28cb6b7b11b9bd36bbbba0a5933cba494fe897fdea8a1b7a022b
+  body: file
+  auth: inherit
+}
+
+params:query {
+  X-Amz-Algorithm: AWS4-HMAC-SHA256
+  X-Amz-Credential: 7c7be2fbbe1ed743480e1d9f5d85a11d%2F20260428%2Fauto%2Fs3%2Faws4_request
+  X-Amz-Date: 20260428T102534Z
+  X-Amz-Expires: 900
+  X-Amz-SignedHeaders: host
+  x-id: PutObject
+  X-Amz-Signature: afc17151e97c28cb6b7b11b9bd36bbbba0a5933cba494fe897fdea8a1b7a022b
+}
+
+body:file {
+  file: @file(C:\Users\Pepe\Downloads\ly-nhua-cung-nhieu-mau.png) @contentType(image/png)
+}
+
+tests {
+  const response = res.getBody()
+  bru.setEnvVar('accessToken', response.data.token)
+}

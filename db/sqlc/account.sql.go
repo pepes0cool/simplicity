@@ -17,7 +17,7 @@ const createUser = `-- name: CreateUser :one
 INSERT INTO users (
 first_name,last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, goals, active_type, location, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
-RETURNING id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, created_at, updated_at, profile_picture_url, location
+RETURNING id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, created_at, updated_at, profile_picture_url, location, coins, challenge_points
 `
 
 type CreateUserParams struct {
@@ -69,6 +69,8 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.UpdatedAt,
 		&i.ProfilePictureUrl,
 		&i.Location,
+		&i.Coins,
+		&i.ChallengePoints,
 	)
 	return i, err
 }
@@ -83,7 +85,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id int32) error {
 }
 
 const getUserById = `-- name: GetUserById :one
-SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, created_at, updated_at, profile_picture_url, location FROM users
+SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, created_at, updated_at, profile_picture_url, location, coins, challenge_points FROM users
 WHERE id = $1 LIMIT 1
 `
 
@@ -108,12 +110,14 @@ func (q *Queries) GetUserById(ctx context.Context, id int32) (User, error) {
 		&i.UpdatedAt,
 		&i.ProfilePictureUrl,
 		&i.Location,
+		&i.Coins,
+		&i.ChallengePoints,
 	)
 	return i, err
 }
 
 const getUserByMail = `-- name: GetUserByMail :one
-SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, created_at, updated_at, profile_picture_url, location FROM users
+SELECT id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, created_at, updated_at, profile_picture_url, location, coins, challenge_points FROM users
 WHERE email = $1 LIMIT 1
 `
 
@@ -138,6 +142,8 @@ func (q *Queries) GetUserByMail(ctx context.Context, email string) (User, error)
 		&i.UpdatedAt,
 		&i.ProfilePictureUrl,
 		&i.Location,
+		&i.Coins,
+		&i.ChallengePoints,
 	)
 	return i, err
 }
@@ -209,7 +215,7 @@ const updateUserRole = `-- name: UpdateUserRole :one
 UPDATE users
 SET role = $2, updated_at = now()
 WHERE id = $1
-RETURNING id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, created_at, updated_at, profile_picture_url, location
+RETURNING id, first_name, last_name, email, password_hash, gender, date_of_birth, height_cm, weight_kg, role, email_verified, goals, active_type, created_at, updated_at, profile_picture_url, location, coins, challenge_points
 `
 
 type UpdateUserRoleParams struct {
@@ -238,6 +244,8 @@ func (q *Queries) UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) 
 		&i.UpdatedAt,
 		&i.ProfilePictureUrl,
 		&i.Location,
+		&i.Coins,
+		&i.ChallengePoints,
 	)
 	return i, err
 }

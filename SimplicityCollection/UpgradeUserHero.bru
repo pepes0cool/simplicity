@@ -1,0 +1,21 @@
+meta {
+  name: UpgradeUserHero
+  type: http
+  seq: 88
+}
+
+post {
+  url: http://localhost:8080/api/user/heroes/upgrade
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "hero_id": 1
+  }
+}
