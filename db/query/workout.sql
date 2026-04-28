@@ -129,6 +129,35 @@ WHERE w.id = sqlc.arg('workout_id')
 ORDER BY we.order_no;
 
 
+-- name: CountWorkoutExercises :one
+SELECT COUNT(*)::int
+FROM workout_exercises
+WHERE workout_id = sqlc.arg('workout_id');
+
+-- name: DeleteWorkoutExercise :one
+WITH deleted AS (
+    DELETE FROM workout_exercises we
+    USING workouts w
+    WHERE we.id = sqlc.arg('workout_exercise_id')
+      AND we.workout_id = sqlc.arg('workout_id')
+      AND w.id = we.workout_id
+      AND w.created_by = sqlc.arg('user_id')
+    RETURNING we.id, we.workout_id
+),
+renumbered AS (
+    UPDATE workout_exercises we
+    SET order_no = ranked.new_order_no
+    FROM (
+        SELECT id, ROW_NUMBER() OVER (ORDER BY order_no, id)::int AS new_order_no
+        FROM workout_exercises
+        WHERE workout_id = (SELECT workout_id FROM deleted)
+    ) ranked
+    WHERE we.id = ranked.id
+    RETURNING we.id
+)
+SELECT id, workout_id
+FROM deleted;
+
 -- name: LogWorkoutSet :one
 INSERT INTO workout_exercise_session_sets (
     blueprint_id,

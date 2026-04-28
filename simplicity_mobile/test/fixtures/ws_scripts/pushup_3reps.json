@@ -1,0 +1,7 @@
+[
+  {"reps": 0, "form_status": "observing", "violations": [], "overlay_jpeg": null},
+  {"reps": 1, "form_status": "good", "violations": []},
+  {"reps": 1, "form_status": "good", "violations": []},
+  {"reps": 2, "form_status": "warn", "violations": ["elbow_angle_too_wide"]},
+  {"reps": 3, "form_status": "good", "violations": []}
+]

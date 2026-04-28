@@ -39,6 +39,7 @@ type Querier interface {
 	CountTotalUsers(ctx context.Context, arg CountTotalUsersParams) (int64, error)
 	CountUnreadNotifications(ctx context.Context, userID int32) (int64, error)
 	CountUserCheckins(ctx context.Context, arg CountUserCheckinsParams) (int64, error)
+	CountWorkoutExercises(ctx context.Context, workoutID int32) (int32, error)
 	CreateChallenge(ctx context.Context, arg CreateChallengeParams) (Challenge, error)
 	CreateChallengeBoss(ctx context.Context, arg CreateChallengeBossParams) error
 	CreateChallengeSoundtrack(ctx context.Context, arg CreateChallengeSoundtrackParams) error
@@ -89,6 +90,7 @@ type Querier interface {
 	DeleteSoundtrack(ctx context.Context, id int32) error
 	DeleteStoreItem(ctx context.Context, argUuid uuid.UUID) error
 	DeleteUser(ctx context.Context, id int32) error
+	DeleteWorkoutExercise(ctx context.Context, arg DeleteWorkoutExerciseParams) (DeleteWorkoutExerciseRow, error)
 	FinalizeBoss(ctx context.Context, arg FinalizeBossParams) (Boss, error)
 	FinalizeHero(ctx context.Context, arg FinalizeHeroParams) (Hero, error)
 	FinalizeSoundtrack(ctx context.Context, arg FinalizeSoundtrackParams) (Soundtrack, error)

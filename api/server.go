@@ -32,14 +32,15 @@ type CloudOps struct {
 	S3Storage cloud_ops.CloudStorage
 }
 type Server struct {
-	store      db.Store
-	tokenMaker token.Maker
-	router     *gin.Engine
-	meili      *MeiliClient
-	inference  *InferenceClient
-	foodLookup *FoodLookupService
-	Cloud      *CloudOps
-	util       *Util
+	store         db.Store
+	tokenMaker    token.Maker
+	router        *gin.Engine
+	meili         *MeiliClient
+	inference     *InferenceClient
+	workoutClient *WorkoutTrackingClient
+	foodLookup    *FoodLookupService
+	Cloud         *CloudOps
+	util          *Util
 }
 
 func NewServer(config util.Config, store db.Store) (*Server, error) {
@@ -49,6 +50,7 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 	}
 	meili := NewMeiliClient(config.MeiliHost, config.MeiliAPIKey)
 	inference := NewInferenceClient(config.InferenceServiceURL)
+	workoutClient := NewWorkoutTrackingClient(config.WorkoutServiceURL, config.WorkoutPublicURL)
 	foodLookup := NewFoodLookupService(store)
 	opt, err := redis.ParseURL(config.RedisUrl)
 	if err != nil {
@@ -63,11 +65,12 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 		return nil, fmt.Errorf("can not create cloud storage: %w", err)
 	}
 	server := &Server{
-		store:      store,
-		tokenMaker: tokenMaker,
-		meili:      meili,
-		inference:  inference,
-		foodLookup: foodLookup,
+		store:         store,
+		tokenMaker:    tokenMaker,
+		meili:         meili,
+		inference:     inference,
+		workoutClient: workoutClient,
+		foodLookup:    foodLookup,
 		Cloud: &CloudOps{
 			redis:     redisClient,
 			limiter:   limiter,
@@ -182,6 +185,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/workout", server.listWorkouts)
 	authGroup.GET("/api/workout/:id", server.getWorkoutDetail)
 	authGroup.PUT("/api/workout/:id/image", server.UpdateWorkoutImage)
+	authGroup.DELETE("/api/workout/:id/exercises/:exercise_id", server.DeleteWorkoutExercise)
 	authGroup.GET("/api/nearby", server.FindNearbyUsers)
 	authGroup.POST("/api/notifications/devices", server.RegisterPushToken)
 	authGroup.DELETE("/api/notifications/devices", server.DeletePushToken)
@@ -205,6 +209,13 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/nutrition/meal_plan/:id", server.GetMealPlanDetail)
 	authGroup.PUT("/api/nutrition/meal_plan/:id/apply", server.ApplyMealPlan)
 	authGroup.POST("/api/nutrition/analyze_photo", server.AnalyzeNutritionPhoto)
+
+	// Workout-tracking service routes
+	authGroup.POST("/api/workout-tracking/login", server.WorkoutServiceLogin)
+	authGroup.GET("/api/workout-tracking/exercise-config", server.GetWorkoutExerciseConfig)
+	authGroup.POST("/api/workout-tracking/sessions", server.UpsertWorkoutSession)
+	authGroup.GET("/api/workout-tracking/sessions/sync", server.SyncWorkoutSessions)
+	authGroup.GET("/api/workout-tracking/live-url", server.GetWorkoutLiveWSURL)
 	authGroup.GET("/api/nutrition/diary", server.GetDailyDiary)
 	authGroup.PUT("/api/nutrition/consume/:id", server.ConsumePlannedLog)
 	authGroup.POST("/api/nutrition/log_food", server.CreateManualNutritionLog)

@@ -674,6 +674,62 @@ func (q *Queries) GetWorkoutTemplateForSession(ctx context.Context, arg GetWorko
 	return items, nil
 }
 
+const countWorkoutExercises = `-- name: CountWorkoutExercises :one
+SELECT COUNT(*)::int
+FROM workout_exercises
+WHERE workout_id = $1
+`
+
+func (q *Queries) CountWorkoutExercises(ctx context.Context, workoutID int32) (int32, error) {
+	row := q.db.QueryRowContext(ctx, countWorkoutExercises, workoutID)
+	var count int32
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deleteWorkoutExercise = `-- name: DeleteWorkoutExercise :one
+WITH deleted AS (
+    DELETE FROM workout_exercises we
+    USING workouts w
+    WHERE we.id = $1
+      AND we.workout_id = $2
+      AND w.id = we.workout_id
+      AND w.created_by = $3
+    RETURNING we.id, we.workout_id
+),
+renumbered AS (
+    UPDATE workout_exercises we
+    SET order_no = ranked.new_order_no
+    FROM (
+        SELECT id, ROW_NUMBER() OVER (ORDER BY order_no, id)::int AS new_order_no
+        FROM workout_exercises
+        WHERE workout_id = (SELECT workout_id FROM deleted)
+    ) ranked
+    WHERE we.id = ranked.id
+    RETURNING we.id
+)
+SELECT id, workout_id
+FROM deleted
+`
+
+type DeleteWorkoutExerciseParams struct {
+	WorkoutExerciseID int32 `json:"workout_exercise_id"`
+	WorkoutID         int32 `json:"workout_id"`
+	UserID            int32 `json:"user_id"`
+}
+
+type DeleteWorkoutExerciseRow struct {
+	ID        int32 `json:"id"`
+	WorkoutID int32 `json:"workout_id"`
+}
+
+func (q *Queries) DeleteWorkoutExercise(ctx context.Context, arg DeleteWorkoutExerciseParams) (DeleteWorkoutExerciseRow, error) {
+	row := q.db.QueryRowContext(ctx, deleteWorkoutExercise, arg.WorkoutExerciseID, arg.WorkoutID, arg.UserID)
+	var i DeleteWorkoutExerciseRow
+	err := row.Scan(&i.ID, &i.WorkoutID)
+	return i, err
+}
+
 const listMyWorkouts = `-- name: ListMyWorkouts :many
 SELECT
     id, title, description, difficulty, category, duration_min, calories_burned,

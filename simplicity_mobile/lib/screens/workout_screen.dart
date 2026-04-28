@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:simplicity_mobile/models/exercise.dart';
 import 'package:simplicity_mobile/models/workout.dart';
 import 'package:simplicity_mobile/models/workout_session.dart';
 import 'package:simplicity_mobile/screens/exercise_library_screen.dart';
+import 'package:simplicity_mobile/screens/workout_ai_history_screen.dart';
 import 'package:simplicity_mobile/screens/workout_history_screen.dart';
 import 'package:simplicity_mobile/screens/workout_program_detail_screen.dart';
 import 'package:simplicity_mobile/screens/workout_session_detail_screen.dart';
@@ -254,6 +256,15 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 onPressed: _openHistory,
                 icon: const Icon(
                   Icons.history_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+              IconButton(
+                onPressed: _openAiHistory,
+                tooltip: 'AI session history',
+                icon: const Icon(
+                  Icons.insights_rounded,
                   color: Colors.white,
                   size: 22,
                 ),
@@ -717,6 +728,12 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     ).push(softFadeSlideRoute(const WorkoutHistoryScreen()));
   }
 
+  void _openAiHistory() {
+    Navigator.of(
+      context,
+    ).push(softFadeSlideRoute(const WorkoutAiHistoryScreen()));
+  }
+
   String? _tileImageUrl(_WorkoutListTile tile, int index) {
     final match = _matchExercise(tile.searchText);
     if (match != null) {
@@ -854,6 +871,26 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     String? selectedImageFilename;
     String? selectedImageFileType;
     var searchQuery = '';
+    var searchResults = List<ExerciseSummary>.from(_exercisePool);
+    var isSearchingExercises = false;
+    var searchEpoch = 0;
+    var modalActive = true;
+    Timer? searchDebounce;
+
+    List<ExerciseSummary> filterLoadedExercises(String query) {
+      final normalized = query.trim().toLowerCase();
+      if (normalized.isEmpty) return _exercisePool;
+      return _exercisePool.where((exercise) {
+        final haystack = [
+          exercise.name,
+          exercise.category ?? '',
+          exercise.equipment ?? '',
+          exercise.level ?? '',
+        ].join(' ').toLowerCase();
+        return haystack.contains(normalized);
+      }).toList();
+    }
+
     final draft = await showModalBottomSheet<WorkoutDraft>(
       context: context,
       isScrollControlled: true,
@@ -879,6 +916,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
             void submit() {
               if (selected.isEmpty) return;
+              searchDebounce?.cancel();
               final title = titleController.text.trim().isEmpty
                   ? 'Custom workout'
                   : titleController.text.trim();
@@ -893,6 +931,49 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   imageFilename: selectedImageFilename,
                   imageFileType: selectedImageFileType,
                 ),
+              );
+            }
+
+            void scheduleExerciseSearch(String value) {
+              final normalized = value.trim();
+              searchDebounce?.cancel();
+              final epoch = ++searchEpoch;
+
+              setModalState(() {
+                searchQuery = value;
+                if (normalized.isEmpty) {
+                  searchResults = _exercisePool;
+                  isSearchingExercises = false;
+                } else {
+                  searchResults = filterLoadedExercises(normalized);
+                  isSearchingExercises = true;
+                }
+              });
+
+              if (normalized.isEmpty) return;
+
+              searchDebounce = Timer(
+                const Duration(milliseconds: 350),
+                () async {
+                  try {
+                    final results = await ApiService.searchExercises(
+                      category: '',
+                      query: normalized,
+                      limit: 50,
+                    );
+                    if (!modalActive || epoch != searchEpoch) return;
+                    setModalState(() {
+                      searchResults = results;
+                      isSearchingExercises = false;
+                    });
+                  } catch (_) {
+                    if (!modalActive || epoch != searchEpoch) return;
+                    setModalState(() {
+                      searchResults = filterLoadedExercises(normalized);
+                      isSearchingExercises = false;
+                    });
+                  }
+                },
               );
             }
 
@@ -918,16 +999,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               });
             }
 
-            final filteredExercises = _exercisePool.where((exercise) {
-              if (searchQuery.trim().isEmpty) return true;
-              final haystack = [
-                exercise.name,
-                exercise.category ?? '',
-                exercise.equipment ?? '',
-                exercise.level ?? '',
-              ].join(' ').toLowerCase();
-              return haystack.contains(searchQuery.trim().toLowerCase());
-            }).toList();
+            final filteredExercises = searchQuery.trim().isEmpty
+                ? _exercisePool
+                : searchResults;
 
             return Padding(
               padding: EdgeInsets.only(
@@ -963,7 +1037,10 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                           child: Row(
                             children: [
                               IconButton(
-                                onPressed: () => Navigator.pop(context),
+                                onPressed: () {
+                                  searchDebounce?.cancel();
+                                  Navigator.pop(context);
+                                },
                                 icon: const Icon(
                                   Icons.close,
                                   color: Colors.white,
@@ -1340,18 +1417,16 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                               const SizedBox(height: AppSpacing.s18),
                               _buildSheetSectionHeader(
                                 title: 'Exercise library',
-                                subtitle: searchQuery.trim().isEmpty
+                                subtitle: isSearchingExercises
+                                    ? 'Searching exercises...'
+                                    : searchQuery.trim().isEmpty
                                     ? 'Tap an exercise to add it. Existing data flow stays unchanged.'
                                     : '${filteredExercises.length} result${filteredExercises.length == 1 ? '' : 's'}',
                               ),
                               const SizedBox(height: AppSpacing.s10),
                               TextField(
                                 controller: searchController,
-                                onChanged: (value) {
-                                  setModalState(() {
-                                    searchQuery = value;
-                                  });
-                                },
+                                onChanged: scheduleExerciseSearch,
                                 style: const TextStyle(
                                   fontFamily: 'Barlow',
                                   color: Colors.white,
@@ -1371,9 +1446,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                       : IconButton(
                                           onPressed: () {
                                             searchController.clear();
-                                            setModalState(() {
-                                              searchQuery = '';
-                                            });
+                                            scheduleExerciseSearch('');
                                           },
                                           icon: const Icon(
                                             Icons.close,
@@ -1429,16 +1502,36 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                   ),
                                 ),
                                 child: filteredExercises.isEmpty
-                                    ? const Padding(
-                                        padding: EdgeInsets.all(AppSpacing.s18),
-                                        child: Text(
-                                          'No exercises match this search.',
-                                          style: TextStyle(
-                                            fontFamily: 'Barlow',
-                                            color: Colors.white54,
-                                          ),
-                                        ),
-                                      )
+                                    ? isSearchingExercises
+                                          ? const Padding(
+                                              padding: EdgeInsets.all(
+                                                AppSpacing.s18,
+                                              ),
+                                              child: Center(
+                                                child: SizedBox(
+                                                  width: 22,
+                                                  height: 22,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                        color:
+                                                            AppColors.primary,
+                                                      ),
+                                                ),
+                                              ),
+                                            )
+                                          : const Padding(
+                                              padding: EdgeInsets.all(
+                                                AppSpacing.s18,
+                                              ),
+                                              child: Text(
+                                                'No exercises match this search.',
+                                                style: TextStyle(
+                                                  fontFamily: 'Barlow',
+                                                  color: Colors.white54,
+                                                ),
+                                              ),
+                                            )
                                     : Column(
                                         children: filteredExercises
                                             .asMap()
@@ -1484,6 +1577,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         );
       },
     );
+    modalActive = false;
+    searchDebounce?.cancel();
     return draft;
   }
 

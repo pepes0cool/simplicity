@@ -75,6 +75,7 @@ class _WorkoutProgramDetailScreenState
   bool _isUpdatingImage = false;
   String? _errorMessage;
   WorkoutExerciseFilters _filters = const WorkoutExerciseFilters();
+  final Set<int> _removingExerciseIds = <int>{};
   int _requestEpoch = 0;
   int? _currentUserId;
 
@@ -727,25 +728,60 @@ class _WorkoutProgramDetailScreenState
             const SizedBox(height: AppSpacing.s10),
         itemBuilder: (context, index) {
           final entry = visibleExercises[index];
+          final workoutExercise = entry.workoutExercise;
+          final canRemoveExercise =
+              _usesBackendWorkout &&
+              _canEditWorkoutImage &&
+              workoutExercise != null &&
+              (_workoutDetail?.exercises.length ?? 0) > 1;
+          final isRemoving =
+              workoutExercise != null &&
+              _removingExerciseIds.contains(workoutExercise.workoutExerciseId);
           return ExerciseListTile(
             exercise: entry.summary,
             subtitle:
-                entry.workoutExercise?.equipment ??
+                workoutExercise?.equipment ??
                 entry.summary.category ??
                 _levelLabel,
-            durationLabel: entry.workoutExercise?.setAndRepLabel ?? '6 min',
-            trailing: Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.white.withValues(alpha: 0.10),
-              ),
-              child: const Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: Colors.white,
-              ),
+            durationLabel: workoutExercise?.setAndRepLabel ?? '6 min',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (canRemoveExercise)
+                  IconButton(
+                    tooltip: 'Remove exercise',
+                    onPressed: isRemoving
+                        ? null
+                        : () => _removeWorkoutExercise(workoutExercise),
+                    icon: isRemoving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white70,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.delete_outline_rounded,
+                            color: Colors.white70,
+                            size: 20,
+                          ),
+                  ),
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: 0.10),
+                  ),
+                  child: const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
             ),
             onTap: () => _openExerciseDetail(entry.summary),
           );
@@ -758,6 +794,63 @@ class _WorkoutProgramDetailScreenState
     Navigator.of(
       context,
     ).push(softFadeSlideRoute(WorkoutExerciseDetailScreen(exercise: exercise)));
+  }
+
+  Future<void> _removeWorkoutExercise(WorkoutDetailExercise exercise) async {
+    final workout = _workoutDetail;
+    if (workout == null ||
+        _removingExerciseIds.contains(exercise.workoutExerciseId)) {
+      return;
+    }
+    if (workout.exercises.length <= 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Workout must keep at least one exercise.'),
+        ),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remove exercise?'),
+        content: Text('Remove ${exercise.name} from this workout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _removingExerciseIds.add(exercise.workoutExerciseId));
+    try {
+      await ApiService.deleteWorkoutExercise(
+        workoutId: workout.id,
+        workoutExerciseId: exercise.workoutExerciseId,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('${exercise.name} removed.')));
+      await _fetchWorkoutDetail();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      if (mounted) {
+        setState(() => _removingExerciseIds.remove(exercise.workoutExerciseId));
+      }
+    }
   }
 
   void _openWorkoutDetail() {

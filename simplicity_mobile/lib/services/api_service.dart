@@ -13,6 +13,7 @@ import '../models/nutrition.dart';
 import '../models/signup_data.dart';
 import '../models/workout.dart';
 import '../models/workout_session.dart';
+import '../models/workout_tracking.dart';
 import '../utils/api_config.dart';
 
 class ApiException implements Exception {
@@ -61,6 +62,7 @@ class ApiService {
   static const Duration _uploadTimeout = Duration(seconds: 60);
   static String? _token;
   static String? _refreshToken;
+  static String? _workoutToken;
   static Future<bool>? _refreshRequest;
   static SignupData? _cachedUserProfile;
   static Future<SignupData?>? _profileRequest;
@@ -127,6 +129,7 @@ class ApiService {
   static void clearAuthSession({bool clearCaches = true}) {
     _token = null;
     _refreshToken = null;
+    _workoutToken = null;
     _refreshRequest = null;
     if (clearCaches) {
       _clearDataCaches();
@@ -1020,8 +1023,6 @@ class ApiService {
     bool published = false,
     String? imageUrl,
   }) async {
-    final fallbackImage =
-        'https://via.placeholder.com/800x600.png?text=Workout';
     final uri = Uri.parse('$apiBaseUrl/workout/create');
     final resp = await _postAuthorized(
       uri,
@@ -1034,7 +1035,7 @@ class ApiService {
         'calories_burned': caloriesBurned,
         'published': published,
         'exercises': exercises,
-        'image_url': imageUrl?.isNotEmpty == true ? imageUrl : fallbackImage,
+        'image_url': imageUrl?.trim() ?? '',
       }),
     );
     _throwIfFailed(resp);
@@ -1056,6 +1057,19 @@ class ApiService {
       uri,
       body: jsonEncode({'image_url': imageUrl}),
     );
+    _throwIfFailed(resp);
+    _invalidateWorkoutCaches(workoutId: workoutId);
+    return _readResponseMessage(resp);
+  }
+
+  static Future<String?> deleteWorkoutExercise({
+    required int workoutId,
+    required int workoutExerciseId,
+  }) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/workout/$workoutId/exercises/$workoutExerciseId',
+    );
+    final resp = await _deleteAuthorized(uri);
     _throwIfFailed(resp);
     _invalidateWorkoutCaches(workoutId: workoutId);
     return _readResponseMessage(resp);
@@ -1107,9 +1121,11 @@ class ApiService {
   static String? resolveWorkoutImageUrl(String? rawUrl) {
     if (rawUrl == null || rawUrl.trim().isEmpty) return null;
     final trimmed = rawUrl.trim();
+    if (_isExternalPlaceholderUrl(trimmed)) return null;
 
     final normalized = _resolveKnownImageUrl(trimmed);
     if (normalized != null) {
+      if (_isExternalPlaceholderUrl(normalized)) return null;
       return normalized;
     }
 
@@ -1117,6 +1133,11 @@ class ApiService {
         ? trimmed.substring(1)
         : trimmed;
     return '$apiHost/$normalizedPath';
+  }
+
+  static bool _isExternalPlaceholderUrl(String value) {
+    final uri = Uri.tryParse(value);
+    return uri != null && uri.host.toLowerCase() == 'via.placeholder.com';
   }
 
   static String? _resolveKnownImageUrl(String trimmed) {
@@ -2213,6 +2234,170 @@ class ApiService {
     }
 
     return decoded;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Workout Tracking Service
+  // ---------------------------------------------------------------------------
+
+  /// Logs into the Workout-tracking service via the Simplicity backend proxy
+  /// and caches the returned token for subsequent workout-tracking calls.
+  /// [username] and [password] are the user's Simplicity credentials (the
+  /// workout service uses simple MVP auth and accepts any non-empty values).
+  static Future<void> workoutServiceLogin({
+    required String username,
+    required String password,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/workout-tracking/login');
+    final resp = await _postAuthorized(
+      uri,
+      body: jsonEncode({'username': username, 'password': password}),
+    );
+    _throwIfFailed(resp);
+    final json = _tryDecodeMap(resp.body);
+    final token = json?['access_token']?.toString();
+    if (token == null || token.isEmpty) {
+      throw const ApiException(
+        500,
+        'Workout service login did not return a token.',
+      );
+    }
+    _workoutToken = token;
+  }
+
+  /// Returns the cached workout service token, auto-logging in with [username]
+  /// and [password] if it has not been obtained yet.
+  static Future<String> _requireWorkoutToken({
+    required String username,
+    required String password,
+  }) async {
+    if (_workoutToken != null && _workoutToken!.isNotEmpty) {
+      return _workoutToken!;
+    }
+    await workoutServiceLogin(username: username, password: password);
+    return _workoutToken!;
+  }
+
+  static Map<String, String> _workoutAuthHeaders(String workoutToken) => {
+    'Content-Type': 'application/json',
+    if (_token != null && _token!.isNotEmpty) 'Authorization': 'Bearer $_token',
+    'X-Workout-Token': workoutToken,
+  };
+
+  /// Returns a cached workout service token, silently logging in with the
+  /// current user's email if no token has been obtained yet this session.
+  /// The Workout-tracking service's MVP auth accepts any non-empty
+  /// credentials and derives a stable user_id from the username, so reusing
+  /// the Simplicity email keeps AI sessions consistent per user.
+  static Future<String> ensureWorkoutToken() async {
+    if (_workoutToken != null && _workoutToken!.isNotEmpty) {
+      return _workoutToken!;
+    }
+    final profile = _cachedUserProfile ?? await fetchUserProfile();
+    final email = profile?.email.trim() ?? '';
+    if (email.isEmpty) {
+      throw const ApiException(
+        401,
+        'Sign in required before using AI form check.',
+      );
+    }
+    await workoutServiceLogin(username: email, password: 'simplicity-mvp');
+    return _workoutToken!;
+  }
+
+  /// Fetches exercise configuration (thresholds + form rules) for all
+  /// supported exercises: squat, pushup, bicep_curl, pullup.
+  static Future<WorkoutTrackingConfig> getWorkoutExerciseConfig({
+    required String workoutToken,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/workout-tracking/exercise-config');
+    final resp = await _sendAuthorized(
+      (headers) =>
+          _get(uri, headers: {...headers, 'X-Workout-Token': workoutToken}),
+      uri: uri,
+    );
+    _throwIfFailed(resp);
+    final json = _tryDecodeMap(resp.body);
+    if (json == null) {
+      throw const ApiException(
+        500,
+        'Invalid workout exercise config response.',
+      );
+    }
+    return WorkoutTrackingConfig.fromMap(json);
+  }
+
+  /// Saves (or updates) a completed workout tracking session on the server.
+  static Future<WorkoutTrackingSessionUpsertResult>
+  upsertWorkoutTrackingSession({
+    required String workoutToken,
+    required WorkoutTrackingSession session,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/workout-tracking/sessions');
+    final resp = await _sendAuthorized(
+      (headers) => _post(
+        uri,
+        headers: {...headers, 'X-Workout-Token': workoutToken},
+        body: jsonEncode(session.toMap()),
+      ),
+      uri: uri,
+    );
+    _throwIfFailed(resp);
+    final json = _tryDecodeMap(resp.body);
+    if (json == null) {
+      throw const ApiException(500, 'Invalid workout session upsert response.');
+    }
+    return WorkoutTrackingSessionUpsertResult.fromMap(json);
+  }
+
+  /// Syncs workout tracking sessions created after [since] cursor.
+  /// Pass [since] = 0 to fetch all sessions.
+  static Future<WorkoutTrackingSyncResult> syncWorkoutTrackingSessions({
+    required String workoutToken,
+    int since = 0,
+  }) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/workout-tracking/sessions/sync',
+    ).replace(queryParameters: {'since': '$since'});
+    final resp = await _sendAuthorized(
+      (headers) =>
+          _get(uri, headers: {...headers, 'X-Workout-Token': workoutToken}),
+      uri: uri,
+    );
+    _throwIfFailed(resp);
+    final json = _tryDecodeMap(resp.body);
+    if (json == null) {
+      throw const ApiException(500, 'Invalid workout session sync response.');
+    }
+    return WorkoutTrackingSyncResult.fromMap(json);
+  }
+
+  /// Returns the WebSocket URL for live pose-based workout tracking.
+  /// The app connects to this URL directly to stream camera frames and
+  /// receive real-time rep counts and form feedback.
+  /// [exercise] must be one of: squat, pushup, bicep_curl, pullup.
+  static Future<String> getWorkoutLiveWSUrl({
+    required String workoutToken,
+    String exercise = 'pushup',
+  }) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/workout-tracking/live-url',
+    ).replace(queryParameters: {'exercise': exercise});
+    final resp = await _sendAuthorized(
+      (headers) =>
+          _get(uri, headers: {...headers, 'X-Workout-Token': workoutToken}),
+      uri: uri,
+    );
+    _throwIfFailed(resp);
+    final json = _tryDecodeMap(resp.body);
+    final wsUrl = json?['ws_url']?.toString();
+    if (wsUrl == null || wsUrl.isEmpty) {
+      throw const ApiException(
+        500,
+        'Invalid workout live WebSocket URL response.',
+      );
+    }
+    return wsUrl;
   }
 
   static void _throwIfFailed(http.Response resp) {

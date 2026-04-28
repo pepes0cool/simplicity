@@ -109,13 +109,23 @@ class WorkoutSessionNextStep {
 class LogWorkoutSetResult {
   final bool isFinished;
   final String? message;
+  final WorkoutSessionNextStep? nextStep;
 
-  const LogWorkoutSetResult({required this.isFinished, this.message});
+  const LogWorkoutSetResult({
+    required this.isFinished,
+    this.message,
+    this.nextStep,
+  });
 
   factory LogWorkoutSetResult.fromMap(Map<String, dynamic> json) {
     return LogWorkoutSetResult(
       isFinished: _boolValue(json['is_finished']),
       message: _stringOrNull(json['message']),
+      nextStep: json['next_step'] is Map<String, dynamic>
+          ? WorkoutSessionNextStep.fromMap(
+              json['next_step'] as Map<String, dynamic>,
+            )
+          : null,
     );
   }
 }

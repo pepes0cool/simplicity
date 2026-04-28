@@ -1,0 +1,7 @@
+[
+  {"reps": 0, "form_status": "observing", "violations": []},
+  {"reps": 1, "form_status": "bad", "violations": ["knee_angle_too_low", "trunk_lean_excessive"]},
+  {"reps": 1, "form_status": "bad", "violations": ["knee_angle_too_low"]},
+  {"reps": 2, "form_status": "warn", "violations": ["knee_angle_too_low"]},
+  {"reps": 3, "form_status": "good", "violations": []}
+]

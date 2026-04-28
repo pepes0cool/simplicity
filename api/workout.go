@@ -119,11 +119,7 @@ func (server *Server) createWorkout(ctx *gin.Context) {
 		}
 	}
 
-	// Fallback image to avoid NOT NULL constraint issues.
 	imageURL := req.ImageUrl
-	if imageURL == "" {
-		imageURL = "https://via.placeholder.com/800x600.png?text=Workout"
-	}
 
 	exercises := make([]db.ExerciseInput, len(req.Exercises))
 	for i, ex := range req.Exercises {
@@ -238,6 +234,73 @@ func (server *Server) UpdateWorkoutImage(ctx *gin.Context) {
 			"id":        updated.ID,
 			"image_url": updated.ImageUrl,
 		},
+	})
+}
+
+type deleteWorkoutExerciseRequest struct {
+	WorkoutID         int32 `uri:"id" binding:"required,min=1"`
+	WorkoutExerciseID int32 `uri:"exercise_id" binding:"required,min=1"`
+}
+
+func (server *Server) DeleteWorkoutExercise(ctx *gin.Context) {
+	var req deleteWorkoutExerciseRequest
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	workout, err := server.store.GetWorkoutDetail(ctx, db.GetWorkoutDetailParams{
+		WorkoutID: req.WorkoutID,
+		UserID:    sql.NullInt32{Int32: payload.User.ID, Valid: true},
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "workout not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+	if workout.CreatedBy != payload.User.ID {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": "only the workout creator can remove exercises"})
+		return
+	}
+
+	count, err := server.store.CountWorkoutExercises(ctx, req.WorkoutID)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+	if count <= 1 {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Workout must keep at least one exercise."})
+		return
+	}
+
+	deleted, err := server.store.DeleteWorkoutExercise(ctx, db.DeleteWorkoutExerciseParams{
+		WorkoutID:         req.WorkoutID,
+		WorkoutExerciseID: req.WorkoutExerciseID,
+		UserID:            payload.User.ID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "workout exercise not found or you do not have permission to delete it"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"success":             true,
+		"message":             "Exercise removed from workout.",
+		"workout_id":          deleted.WorkoutID,
+		"workout_exercise_id": deleted.ID,
 	})
 }
 
@@ -595,6 +658,26 @@ func (server *Server) GetActiveSession(ctx *gin.Context) {
 
 	nextStep, err := server.store.GetNextSessionStep(ctx, activeSession.SessionID)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			_, updateErr := server.store.CompleteWorkoutSession(ctx,
+				db.CompleteWorkoutSessionParams{SessionID: activeSession.SessionID, UserID: payload.User.ID})
+			if updateErr != nil {
+				ctx.JSON(http.StatusInternalServerError, errorResponse(updateErr))
+				return
+			}
+			ctx.JSON(http.StatusOK, gin.H{
+				"has_active_session": true,
+				"session": gin.H{
+					"session_id":    activeSession.SessionID,
+					"workout_id":    activeSession.WorkoutID.Int32,
+					"workout_title": activeSession.WorkoutTitleSnapshot,
+					"start_time":    activeSession.StartTime.Time,
+				},
+				"is_finished": true,
+				"next_step":   nil,
+			})
+			return
+		}
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
@@ -608,18 +691,22 @@ func (server *Server) GetActiveSession(ctx *gin.Context) {
 			"start_time":    activeSession.StartTime.Time,
 		},
 		"is_finished": false,
-		"next_step": gin.H{
-			"blueprint_id":   nextStep.BlueprintID,
-			"exercise_name":  nextStep.ExerciseNameSnapshot,
-			"min_reps":       nextStep.MinReps,
-			"max_reps":       nextStep.MaxReps,
-			"rest_seconds":   nextStep.RestSeconds,
-			"tempo":          nextStep.Tempo.String,
-			"order_no":       nextStep.OrderNo,
-			"target_sets":    nextStep.TargetSets,
-			"completed_sets": nextStep.CompletedSets,
-		},
+		"next_step":   sessionStepPayload(nextStep),
 	})
+}
+
+func sessionStepPayload(nextStep db.GetNextSessionStepRow) gin.H {
+	return gin.H{
+		"blueprint_id":   nextStep.BlueprintID,
+		"exercise_name":  nextStep.ExerciseNameSnapshot,
+		"min_reps":       nextStep.MinReps,
+		"max_reps":       nextStep.MaxReps,
+		"rest_seconds":   nextStep.RestSeconds,
+		"tempo":          nextStep.Tempo.String,
+		"order_no":       nextStep.OrderNo,
+		"target_sets":    nextStep.TargetSets,
+		"completed_sets": nextStep.CompletedSets,
+	}
 }
 
 type logSetRequest struct {
@@ -671,20 +758,31 @@ func (server *Server) LogWorkoutSet(ctx *gin.Context) {
 		return
 	}
 
+	updatedNextStep, err := server.store.GetNextSessionStep(ctx, req.SessionID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			_, updateErr := server.store.CompleteWorkoutSession(ctx,
+				db.CompleteWorkoutSessionParams{SessionID: req.SessionID, UserID: payload.User.ID})
+			if updateErr != nil {
+				ctx.JSON(http.StatusInternalServerError, errorResponse(updateErr))
+				return
+			}
+			ctx.JSON(http.StatusOK, gin.H{
+				"logged_set":  loggedSet,
+				"message":     "workout is finished",
+				"is_finished": true,
+				"next_step":   nil,
+			})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
 	ctx.JSON(http.StatusOK, gin.H{
 		"logged_set":  loggedSet,
 		"is_finished": false,
-		"next_step": gin.H{
-			"blueprint_id":   nextStep.BlueprintID,
-			"exercise_name":  nextStep.ExerciseNameSnapshot,
-			"min_reps":       nextStep.MinReps,
-			"max_reps":       nextStep.MaxReps,
-			"rest_seconds":   nextStep.RestSeconds,
-			"tempo":          nextStep.Tempo.String,
-			"order_no":       nextStep.OrderNo,
-			"target_sets":    nextStep.TargetSets,
-			"completed_sets": nextStep.CompletedSets,
-		},
+		"next_step":   sessionStepPayload(updatedNextStep),
 	})
 }
 
