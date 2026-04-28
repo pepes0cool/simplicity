@@ -19,21 +19,21 @@ import (
 
 type mockProStore struct {
 	db.Querier
-	lastApp          db.ProfessionalApplication
-	lastAppErr       error
-	createApp        db.ProfessionalApplication
-	createAppErr     error
-	listApps         []db.ProfessionalApplication
-	listAppsErr      error
-	getAppByID       db.ProfessionalApplication
-	getAppByIDErr    error
-	reviewApp        db.ProfessionalApplication
-	reviewAppErr     error
-	updateUserRole   db.User
+	lastApp           db.ProfessionalApplication
+	lastAppErr        error
+	createApp         db.ProfessionalApplication
+	createAppErr      error
+	listApps          []db.ProfessionalApplication
+	listAppsErr       error
+	getAppByID        db.ProfessionalApplication
+	getAppByIDErr     error
+	reviewApp         db.ProfessionalApplication
+	reviewAppErr      error
+	updateUserRole    db.User
 	updateUserRoleErr error
-	createProfile    db.ProfessionalProfile
-	createProfileErr error
-	txErr            error
+	createProfile     db.ProfessionalProfile
+	createProfileErr  error
+	txErr             error
 }
 
 func (m *mockProStore) ExecTx(ctx context.Context, fn func(q db.Querier) error) error {
@@ -41,6 +41,9 @@ func (m *mockProStore) ExecTx(ctx context.Context, fn func(q db.Querier) error) 
 		return m.txErr
 	}
 	return fn(m)
+}
+func (m *mockProStore) RedeemStoreItemTx(ctx context.Context, arg db.RedeemStoreItemTxParams) (db.RedeemStoreItemTxResult, error) {
+	return db.RedeemStoreItemTxResult{}, nil
 }
 
 func (m *mockProStore) CreatePostTx(ctx context.Context, arg db.CreatePostTxParams) (db.CreatePostTxResult, error) {
@@ -111,11 +114,11 @@ func TestApplyForProfessionalRole(t *testing.T) {
 		{
 			name: "OK",
 			body: gin.H{
-				"requested_role":      "TRAINER",
-				"license_number":     "LIC123",
-				"issuing_authority":   "Governing Body",
+				"requested_role":       "TRAINER",
+				"license_number":       "LIC123",
+				"issuing_authority":    "Governing Body",
 				"license_document_url": "https://example.com/doc.pdf",
-				"specialty":          "Weightlifting",
+				"specialty":            "Weightlifting",
 			},
 			setupMock: func(m *mockProStore) {
 				m.lastAppErr = sql.ErrNoRows
@@ -128,11 +131,11 @@ func TestApplyForProfessionalRole(t *testing.T) {
 		{
 			name: "PendingExists",
 			body: gin.H{
-				"requested_role":      "TRAINER",
-				"license_number":     "LIC123",
-				"issuing_authority":   "Governing Body",
+				"requested_role":       "TRAINER",
+				"license_number":       "LIC123",
+				"issuing_authority":    "Governing Body",
 				"license_document_url": "https://example.com/doc.pdf",
-				"specialty":          "Weightlifting",
+				"specialty":            "Weightlifting",
 			},
 			setupMock: func(m *mockProStore) {
 				m.lastApp = db.ProfessionalApplication{Status: db.ApplicationStatusPENDING}
@@ -144,11 +147,11 @@ func TestApplyForProfessionalRole(t *testing.T) {
 		{
 			name: "CooldownActive",
 			body: gin.H{
-				"requested_role":      "NUTRITIONIST",
-				"license_number":     "LIC123",
-				"issuing_authority":   "Governing Body",
+				"requested_role":       "NUTRITIONIST",
+				"license_number":       "LIC123",
+				"issuing_authority":    "Governing Body",
 				"license_document_url": "https://example.com/doc.pdf",
-				"specialty":          "Dietetics",
+				"specialty":            "Dietetics",
 			},
 			setupMock: func(m *mockProStore) {
 				m.lastApp = db.ProfessionalApplication{
@@ -200,10 +203,10 @@ func TestGetMyApplicationStatus(t *testing.T) {
 			name: "OK",
 			setupMock: func(m *mockProStore) {
 				m.lastApp = db.ProfessionalApplication{
-					ID:             1,
-					UserID:         1,
-					RequestedRole:  db.UserRoleTRAINER,
-					Status:         db.ApplicationStatusPENDING,
+					ID:            1,
+					UserID:        1,
+					RequestedRole: db.UserRoleTRAINER,
+					Status:        db.ApplicationStatusPENDING,
 				}
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {

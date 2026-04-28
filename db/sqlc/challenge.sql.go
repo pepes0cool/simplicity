@@ -80,6 +80,88 @@ func (q *Queries) CountUserCheckins(ctx context.Context, arg CountUserCheckinsPa
 	return count, err
 }
 
+const createChallenge = `-- name: CreateChallenge :one
+INSERT INTO challenges (
+    slug, title, description, kind, visibility, starts_at, ends_at, is_active, created_by
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
+) RETURNING id, slug, title, description, kind, visibility, starts_at, ends_at, is_active, created_by, created_at, updated_at
+`
+
+type CreateChallengeParams struct {
+	Slug        string         `json:"slug"`
+	Title       string         `json:"title"`
+	Description sql.NullString `json:"description"`
+	Kind        string         `json:"kind"`
+	Visibility  string         `json:"visibility"`
+	StartsAt    time.Time      `json:"starts_at"`
+	EndsAt      time.Time      `json:"ends_at"`
+	IsActive    bool           `json:"is_active"`
+	CreatedBy   sql.NullInt32  `json:"created_by"`
+}
+
+func (q *Queries) CreateChallenge(ctx context.Context, arg CreateChallengeParams) (Challenge, error) {
+	row := q.db.QueryRowContext(ctx, createChallenge,
+		arg.Slug,
+		arg.Title,
+		arg.Description,
+		arg.Kind,
+		arg.Visibility,
+		arg.StartsAt,
+		arg.EndsAt,
+		arg.IsActive,
+		arg.CreatedBy,
+	)
+	var i Challenge
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Title,
+		&i.Description,
+		&i.Kind,
+		&i.Visibility,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.IsActive,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createChallengeBoss = `-- name: CreateChallengeBoss :exec
+INSERT INTO challenge_bosses (challenge_id, boss_id)
+VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type CreateChallengeBossParams struct {
+	ChallengeID int32 `json:"challenge_id"`
+	BossID      int32 `json:"boss_id"`
+}
+
+func (q *Queries) CreateChallengeBoss(ctx context.Context, arg CreateChallengeBossParams) error {
+	_, err := q.db.ExecContext(ctx, createChallengeBoss, arg.ChallengeID, arg.BossID)
+	return err
+}
+
+const createChallengeSoundtrack = `-- name: CreateChallengeSoundtrack :exec
+INSERT INTO challenge_soundtracks (challenge_id, soundtrack_id)
+VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type CreateChallengeSoundtrackParams struct {
+	ChallengeID  int32 `json:"challenge_id"`
+	SoundtrackID int32 `json:"soundtrack_id"`
+}
+
+func (q *Queries) CreateChallengeSoundtrack(ctx context.Context, arg CreateChallengeSoundtrackParams) error {
+	_, err := q.db.ExecContext(ctx, createChallengeSoundtrack, arg.ChallengeID, arg.SoundtrackID)
+	return err
+}
+
 const createParticipant = `-- name: CreateParticipant :one
 INSERT INTO challenge_participants (
     challenge_id,
@@ -111,6 +193,36 @@ func (q *Queries) CreateParticipant(ctx context.Context, arg CreateParticipantPa
 		&i.Status,
 	)
 	return i, err
+}
+
+const deleteChallengeBoss = `-- name: DeleteChallengeBoss :exec
+DELETE FROM challenge_bosses
+WHERE challenge_id = $1 AND boss_id = $2
+`
+
+type DeleteChallengeBossParams struct {
+	ChallengeID int32 `json:"challenge_id"`
+	BossID      int32 `json:"boss_id"`
+}
+
+func (q *Queries) DeleteChallengeBoss(ctx context.Context, arg DeleteChallengeBossParams) error {
+	_, err := q.db.ExecContext(ctx, deleteChallengeBoss, arg.ChallengeID, arg.BossID)
+	return err
+}
+
+const deleteChallengeSoundtrack = `-- name: DeleteChallengeSoundtrack :exec
+DELETE FROM challenge_soundtracks
+WHERE challenge_id = $1 AND soundtrack_id = $2
+`
+
+type DeleteChallengeSoundtrackParams struct {
+	ChallengeID  int32 `json:"challenge_id"`
+	SoundtrackID int32 `json:"soundtrack_id"`
+}
+
+func (q *Queries) DeleteChallengeSoundtrack(ctx context.Context, arg DeleteChallengeSoundtrackParams) error {
+	_, err := q.db.ExecContext(ctx, deleteChallengeSoundtrack, arg.ChallengeID, arg.SoundtrackID)
+	return err
 }
 
 const getChallengeByID = `-- name: GetChallengeByID :one
@@ -278,6 +390,90 @@ func (q *Queries) ListActiveChallenges(ctx context.Context, arg ListActiveChalle
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChallengeBosses = `-- name: ListChallengeBosses :many
+SELECT b.id, b.uuid, b.status, b.name, b.description, b.idle_url, b.attack_url, b.hurt_url, b.death_url, b.base_hp, b.base_dmg, b.attack_speed, b.created_at, b.updated_at 
+FROM bosses b
+JOIN challenge_bosses cb ON cb.boss_id = b.id
+WHERE cb.challenge_id = $1
+`
+
+func (q *Queries) ListChallengeBosses(ctx context.Context, challengeID int32) ([]Boss, error) {
+	rows, err := q.db.QueryContext(ctx, listChallengeBosses, challengeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Boss{}
+	for rows.Next() {
+		var i Boss
+		if err := rows.Scan(
+			&i.ID,
+			&i.Uuid,
+			&i.Status,
+			&i.Name,
+			&i.Description,
+			&i.IdleUrl,
+			&i.AttackUrl,
+			&i.HurtUrl,
+			&i.DeathUrl,
+			&i.BaseHp,
+			&i.BaseDmg,
+			&i.AttackSpeed,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChallengeSoundtracks = `-- name: ListChallengeSoundtracks :many
+SELECT s.id, s.uuid, s.status, s.name, s.url, s.format, s.duration, s.created_at 
+FROM soundtracks s
+JOIN challenge_soundtracks cs ON cs.soundtrack_id = s.id
+WHERE cs.challenge_id = $1
+`
+
+func (q *Queries) ListChallengeSoundtracks(ctx context.Context, challengeID int32) ([]Soundtrack, error) {
+	rows, err := q.db.QueryContext(ctx, listChallengeSoundtracks, challengeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Soundtrack{}
+	for rows.Next() {
+		var i Soundtrack
+		if err := rows.Scan(
+			&i.ID,
+			&i.Uuid,
+			&i.Status,
+			&i.Name,
+			&i.Url,
+			&i.Format,
+			&i.Duration,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

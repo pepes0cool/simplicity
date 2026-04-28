@@ -1,0 +1,15 @@
+meta {
+  name: ConnectToRaid
+  type: http
+  seq: 91
+}
+
+get {
+  url: http://localhost:8080/api/challenges/1/raid
+  body: none
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

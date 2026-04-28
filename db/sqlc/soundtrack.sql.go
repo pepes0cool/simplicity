@@ -12,6 +12,28 @@ import (
 	"github.com/google/uuid"
 )
 
+const countSoundtracks = `-- name: CountSoundtracks :one
+SELECT count(*) FROM soundtracks
+WHERE status = 'ACTIVE'
+`
+
+func (q *Queries) CountSoundtracks(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countSoundtracks)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deletePendingSoundtracks = `-- name: DeletePendingSoundtracks :exec
+DELETE FROM soundtracks
+WHERE status = 'PENDING' AND created_at < NOW() - INTERVAL '15 minutes'
+`
+
+func (q *Queries) DeletePendingSoundtracks(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deletePendingSoundtracks)
+	return err
+}
+
 const deleteSoundtrack = `-- name: DeleteSoundtrack :exec
 DELETE FROM soundtracks
 WHERE id = $1
@@ -129,6 +151,34 @@ func (q *Queries) InitializeSoundtrack(ctx context.Context, argUuid uuid.UUID) (
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listPendingSoundtracks = `-- name: ListPendingSoundtracks :many
+SELECT uuid FROM soundtracks
+WHERE status = 'PENDING' AND created_at < NOW() - INTERVAL '15 minutes'
+`
+
+func (q *Queries) ListPendingSoundtracks(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, listPendingSoundtracks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var uuid uuid.UUID
+		if err := rows.Scan(&uuid); err != nil {
+			return nil, err
+		}
+		items = append(items, uuid)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listSoundtracks = `-- name: ListSoundtracks :many

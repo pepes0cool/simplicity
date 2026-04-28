@@ -32,6 +32,10 @@ ORDER BY name ASC
 LIMIT $1
 OFFSET $2;
 
+-- name: CountSoundtracks :one
+SELECT count(*) FROM soundtracks
+WHERE status = 'ACTIVE';
+
 -- name: UpdateSoundtrack :one
 UPDATE soundtracks
 SET
@@ -45,3 +49,11 @@ RETURNING *;
 -- name: DeleteSoundtrack :exec
 DELETE FROM soundtracks
 WHERE id = $1;
+
+-- name: ListPendingSoundtracks :many
+SELECT uuid FROM soundtracks
+WHERE status = 'PENDING' AND created_at < NOW() - INTERVAL '15 minutes';
+
+-- name: DeletePendingSoundtracks :exec
+DELETE FROM soundtracks
+WHERE status = 'PENDING' AND created_at < NOW() - INTERVAL '15 minutes';

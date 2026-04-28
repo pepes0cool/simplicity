@@ -1,0 +1,15 @@
+meta {
+  name: ListHeroes
+  type: http
+  seq: 84
+}
+
+get {
+  url: http://localhost:8080/api/heroes?page_id=1&page_size=10
+  body: none
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

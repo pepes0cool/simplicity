@@ -1,4 +1,13 @@
 DROP INDEX IF EXISTS "idx_bosses_name";
 DROP INDEX IF EXISTS "idx_soundtracks_name";
+DROP TABLE IF EXISTS "user_redemptions";
+DROP TABLE IF EXISTS "store_items";
+ALTER TABLE "users" DROP COLUMN IF EXISTS "challenge_points";
+ALTER TABLE "users" DROP COLUMN IF EXISTS "coins";
+DROP TABLE IF EXISTS "challenge_soundtracks";
+DROP TABLE IF EXISTS "challenge_bosses";
+DROP TABLE IF EXISTS "user_heroes";
+DROP TABLE IF EXISTS "hero_skills";
+DROP TABLE IF EXISTS "heroes";
 DROP TABLE IF EXISTS "soundtracks";
 DROP TABLE IF EXISTS "bosses";

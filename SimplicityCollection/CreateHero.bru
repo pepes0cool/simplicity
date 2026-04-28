@@ -1,0 +1,32 @@
+meta {
+  name: CreateHero
+  type: http
+  seq: 81
+}
+
+post {
+  url: http://localhost:8080/api/admin/heroes
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "uuid": "a59d1252-d7ce-4de6-a159-af7d53f247fc",
+    "name": "Aragorn",
+    "base_hp": 150,
+    "base_dmg": 25,
+    "idle_url": "https://simplicityfitness.site/static/heroes/c4f6b15c-3c6a-4c7e-999d-9bf15e89dcbc/idle/idle.gif",
+    "attack_url": "https://simplicityfitness.site/static/heroes/c4f6b15c-3c6a-4c7e-999d-9bf15e89dcbc/attack/attack.gif",
+    "hurt_url": "https://simplicityfitness.site/static/heroes/c4f6b15c-3c6a-4c7e-999d-9bf15e89dcbc/hurt/hurt.gif",
+    "death_url": "https://simplicityfitness.site/static/heroes/c4f6b15c-3c6a-4c7e-999d-9bf15e89dcbc/death/death.gif",
+    "is_exclusive": false,
+    "hp_growth":20,
+    "dmg_growth":5,
+    "unlock_coins":1
+  }
+}
