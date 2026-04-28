@@ -1,0 +1,30 @@
+meta {
+  name: AdminCreateHeroSkill
+  type: http
+  seq: 82
+}
+
+post {
+  url: http://localhost:8080/api/admin/heroes/skills
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "hero_id": 1,
+    "name": "Berserker Rage",
+    "description": "Increases damage significantly for a short duration.",
+    "duration": 10,
+    "cooldown": 30,
+    "skill_effect": {
+      "type": "multiplier",
+      "value": 2.5,
+      "stat": "damage"
+    }
+  }
+}

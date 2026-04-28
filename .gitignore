@@ -14,7 +14,7 @@ app.docker.env
 *.pdf
 
 .config/
-
+.agents/
 ARCHITECTURE.md
 dev.local.mk
 AGENTS.md

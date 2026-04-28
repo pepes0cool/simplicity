@@ -12,6 +12,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const countBosses = `-- name: CountBosses :one
+SELECT count(*) FROM bosses
+WHERE status = 'ACTIVE'
+`
+
+func (q *Queries) CountBosses(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countBosses)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteBoss = `-- name: DeleteBoss :exec
 DELETE FROM bosses
 WHERE id = $1
@@ -19,6 +31,16 @@ WHERE id = $1
 
 func (q *Queries) DeleteBoss(ctx context.Context, id int32) error {
 	_, err := q.db.ExecContext(ctx, deleteBoss, id)
+	return err
+}
+
+const deletePendingBosses = `-- name: DeletePendingBosses :exec
+DELETE FROM bosses
+WHERE status = 'PENDING' AND created_at < NOW() - INTERVAL '15 minutes'
+`
+
+func (q *Queries) DeletePendingBosses(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deletePendingBosses)
 	return err
 }
 
@@ -185,6 +207,34 @@ func (q *Queries) ListBosses(ctx context.Context, arg ListBossesParams) ([]Boss,
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPendingBosses = `-- name: ListPendingBosses :many
+SELECT uuid FROM bosses
+WHERE status = 'PENDING' AND created_at < NOW() - INTERVAL '15 minutes'
+`
+
+func (q *Queries) ListPendingBosses(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, listPendingBosses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var uuid uuid.UUID
+		if err := rows.Scan(&uuid); err != nil {
+			return nil, err
+		}
+		items = append(items, uuid)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

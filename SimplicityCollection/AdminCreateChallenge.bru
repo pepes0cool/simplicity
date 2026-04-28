@@ -1,0 +1,30 @@
+meta {
+  name: AdminCreateChallenge
+  type: http
+  seq: 83
+}
+
+post {
+  url: http://localhost:8080/api/admin/challenges
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "slug": "summer-squat-challenge",
+    "title": "Summer Squat Challenge",
+    "description": "Do 100 squats every day for 30 days",
+    "kind": "REPETITION",
+    "visibility": "PUBLIC",
+    "starts_at": "2024-06-01T00:00:00Z",
+    "ends_at": "2024-06-30T23:59:59Z",
+    "is_active": true,
+    "boss_ids": [1],
+    "soundtrack_ids": [1]
+  }
+}

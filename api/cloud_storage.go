@@ -38,11 +38,14 @@ func (server *Server) GeneratePresignedURLForUpload(ctx *gin.Context) {
 
 	// Validate file type based on upload type
 	switch uploadType {
-	case "boss_sprite":
+	case "boss_sprite", "hero_sprite":
 		if fileType != "image/gif" {
-			writeCatalogError(ctx, http.StatusUnsupportedMediaType, "UPLOAD_FILE_TYPE_UNSUPPORTED", "Boss animations must be in GIF format.", withField("file_type"))
+			writeCatalogError(ctx, http.StatusUnsupportedMediaType, "UPLOAD_FILE_TYPE_UNSUPPORTED", "Animations must be in GIF format.", withField("file_type"))
 			return
 		}
+	case "soundtrack":
+		// Audio validation is handled in the next switch block
+		break
 	default:
 		if !isStandardImage[fileType] {
 			writeCatalogError(ctx, http.StatusUnsupportedMediaType, "UPLOAD_FILE_TYPE_UNSUPPORTED", "This file type is not supported for standard uploads.", withField("file_type"))
@@ -102,6 +105,26 @@ func (server *Server) GeneratePresignedURLForUpload(ctx *gin.Context) {
 		}
 
 		objectKey = fmt.Sprintf("static/bosses/%s/%s/%d_%s", bossUuid, animationType, timestamp, filename)
+	case "hero_sprite":
+		if userPayload.User.Role != "ADMIN" {
+			writeCatalogError(ctx, http.StatusForbidden, "AUTH_ACCESS_FORBIDDEN", "Only admins can upload hero sprites.")
+			return
+		}
+		heroUuid := ctx.Query("hero_uuid")
+		animationType := ctx.Query("animation_type")
+		if heroUuid == "" || animationType == "" {
+			writeCatalogError(ctx, http.StatusBadRequest, "UPLOAD_HERO_PARAMS_MISSING", "hero_uuid and animation_type are required for hero uploads.")
+			return
+		}
+		// Valid animation types for the directory structure
+		validAnimations := map[string]bool{"idle": true, "attack": true, "hurt": true, "death": true}
+		if !validAnimations[animationType] {
+			writeCatalogError(ctx, http.StatusBadRequest, "UPLOAD_HERO_ANIMATION_INVALID", "Invalid animation type. Must be idle, attack, hurt, or death.")
+			return
+		}
+
+		objectKey = fmt.Sprintf("static/heroes/%s/%s/%d_%s", heroUuid, animationType, timestamp, filename)
+
 	case "soundtrack":
 		if userPayload.User.Role != "ADMIN" {
 			writeCatalogError(ctx, http.StatusForbidden, "AUTH_ACCESS_FORBIDDEN", "Only admins can upload soundtracks.")

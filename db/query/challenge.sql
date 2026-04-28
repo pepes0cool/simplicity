@@ -126,3 +126,40 @@ ORDER BY
     cc.user_id ASC
 LIMIT sqlc.arg('limit')::int
 OFFSET sqlc.arg('offset')::int;
+
+-- name: CreateChallengeBoss :exec
+INSERT INTO challenge_bosses (challenge_id, boss_id)
+VALUES ($1, $2)
+ON CONFLICT DO NOTHING;
+
+-- name: DeleteChallengeBoss :exec
+DELETE FROM challenge_bosses
+WHERE challenge_id = $1 AND boss_id = $2;
+
+-- name: ListChallengeBosses :many
+SELECT b.* 
+FROM bosses b
+JOIN challenge_bosses cb ON cb.boss_id = b.id
+WHERE cb.challenge_id = $1;
+
+-- name: CreateChallengeSoundtrack :exec
+INSERT INTO challenge_soundtracks (challenge_id, soundtrack_id)
+VALUES ($1, $2)
+ON CONFLICT DO NOTHING;
+
+-- name: DeleteChallengeSoundtrack :exec
+DELETE FROM challenge_soundtracks
+WHERE challenge_id = $1 AND soundtrack_id = $2;
+
+-- name: ListChallengeSoundtracks :many
+SELECT s.* 
+FROM soundtracks s
+JOIN challenge_soundtracks cs ON cs.soundtrack_id = s.id
+WHERE cs.challenge_id = $1;
+
+-- name: CreateChallenge :one
+INSERT INTO challenges (
+    slug, title, description, kind, visibility, starts_at, ends_at, is_active, created_by
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
+) RETURNING *;

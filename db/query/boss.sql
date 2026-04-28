@@ -34,6 +34,10 @@ ORDER BY name ASC
 LIMIT $1
 OFFSET $2;
 
+-- name: CountBosses :one
+SELECT count(*) FROM bosses
+WHERE status = 'ACTIVE';
+
 -- name: UpdateBoss :one
 UPDATE bosses
 SET
@@ -53,3 +57,11 @@ RETURNING *;
 -- name: DeleteBoss :exec
 DELETE FROM bosses
 WHERE id = $1;
+
+-- name: ListPendingBosses :many
+SELECT uuid FROM bosses
+WHERE status = 'PENDING' AND created_at < NOW() - INTERVAL '15 minutes';
+
+-- name: DeletePendingBosses :exec
+DELETE FROM bosses
+WHERE status = 'PENDING' AND created_at < NOW() - INTERVAL '15 minutes';

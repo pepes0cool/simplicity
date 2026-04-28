@@ -682,18 +682,6 @@ type AdminFinalizeBossRequest struct {
 	AttackSpeed int32   `json:"attack_speed" binding:"required,min=1"`
 }
 
-// AdminFinalizeBoss godoc
-// @Summary      Finalize a new boss template (Admin only)
-// @Description  Allows administrators to finalize a boss creation with all metadata.
-// @Tags         Admin
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Param        boss  body      AdminFinalizeBossRequest   true  "Boss details"
-// @Success      200   {object}  ResponseAPI "Boss finalized successfully"
-// @Failure      400   {object}  ResponseAPI "Bad Request"
-// @Failure      500   {object}  ResponseAPI "Internal Server Error"
-// @Router       /api/admin/bosses [post]
 func newBossResponse(boss db.Boss) BossResponse {
 	resp := BossResponse{
 		ID:          boss.ID,
@@ -726,6 +714,18 @@ func newBossResponse(boss db.Boss) BossResponse {
 	return resp
 }
 
+// AdminFinalizeBoss godoc
+// @Summary      Finalize a new boss template (Admin only)
+// @Description  Allows administrators to finalize a boss creation with all metadata.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        boss  body      AdminFinalizeBossRequest   true  "Boss details"
+// @Success      200   {object}  ResponseAPI "Boss finalized successfully"
+// @Failure      400   {object}  ResponseAPI "Bad Request"
+// @Failure      500   {object}  ResponseAPI "Internal Server Error"
+// @Router       /api/admin/bosses [post]
 func (server *Server) AdminFinalizeBoss(ctx *gin.Context) {
 	var req AdminFinalizeBossRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
@@ -811,6 +811,17 @@ func (server *Server) AdminListBosses(ctx *gin.Context) {
 		return
 	}
 
+	totalBosses, err := server.store.CountBosses(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	totalPages := int(totalBosses) / int(req.PageSize)
+	if int(totalBosses)%int(req.PageSize) != 0 {
+		totalPages++
+	}
+
 	var response []BossResponse
 	for _, b := range bosses {
 		response = append(response, newBossResponse(b))
@@ -819,9 +830,11 @@ func (server *Server) AdminListBosses(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, ResponseAPI{
 		Success: true,
 		Data: map[string]interface{}{
-			"bosses":    response,
-			"page_id":   req.PageID,
-			"page_size": req.PageSize,
+			"bosses":      response,
+			"total_count": totalBosses,
+			"total_pages": totalPages,
+			"page_id":     req.PageID,
+			"page_size":   req.PageSize,
 		},
 	})
 }
@@ -1219,18 +1232,6 @@ type AdminFinalizeSoundtrackRequest struct {
 	Duration int32  `json:"duration" binding:"required,min=1"`
 }
 
-// AdminFinalizeSoundtrack godoc
-// @Summary      Finalize a soundtrack creation (Admin only)
-// @Description  Allows administrators to finalize a soundtrack upload and activate its metadata.
-// @Tags         Admin
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Param        soundtrack  body      AdminFinalizeSoundtrackRequest   true  "Soundtrack details"
-// @Success      200   {object}  ResponseAPI "Soundtrack finalized successfully"
-// @Failure      400   {object}  ResponseAPI "Bad Request"
-// @Failure      500   {object}  ResponseAPI "Internal Server Error"
-// @Router       /api/admin/soundtracks [post]
 func newSoundtrackResponse(st db.Soundtrack) SoundtrackResponse {
 	resp := SoundtrackResponse{
 		ID:        st.ID,
@@ -1251,6 +1252,18 @@ func newSoundtrackResponse(st db.Soundtrack) SoundtrackResponse {
 	return resp
 }
 
+// AdminFinalizeSoundtrack godoc
+// @Summary      Finalize a soundtrack creation (Admin only)
+// @Description  Allows administrators to finalize a soundtrack upload and activate its metadata.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        soundtrack  body      AdminFinalizeSoundtrackRequest   true  "Soundtrack details"
+// @Success      200   {object}  ResponseAPI "Soundtrack finalized successfully"
+// @Failure      400   {object}  ResponseAPI "Bad Request"
+// @Failure      500   {object}  ResponseAPI "Internal Server Error"
+// @Router       /api/admin/soundtracks [post]
 func (server *Server) AdminFinalizeSoundtrack(ctx *gin.Context) {
 	var req AdminFinalizeSoundtrackRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
@@ -1327,6 +1340,17 @@ func (server *Server) AdminListSoundtracks(ctx *gin.Context) {
 		return
 	}
 
+	totalSoundtracks, err := server.store.CountSoundtracks(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	totalPages := int(totalSoundtracks) / int(req.PageSize)
+	if int(totalSoundtracks)%int(req.PageSize) != 0 {
+		totalPages++
+	}
+
 	var response []SoundtrackResponse
 	for _, s := range soundtracks {
 		response = append(response, newSoundtrackResponse(s))
@@ -1336,6 +1360,8 @@ func (server *Server) AdminListSoundtracks(ctx *gin.Context) {
 		Success: true,
 		Data: map[string]interface{}{
 			"soundtracks": response,
+			"total_count": totalSoundtracks,
+			"total_pages": totalPages,
 			"page_id":     req.PageID,
 			"page_size":   req.PageSize,
 		},

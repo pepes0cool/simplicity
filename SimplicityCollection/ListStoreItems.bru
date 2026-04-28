@@ -1,0 +1,15 @@
+meta {
+  name: ListStoreItems
+  type: http
+  seq: 89
+}
+
+get {
+  url: http://localhost:8080/api/store?page_id=1&page_size=10
+  body: none
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
