@@ -16,14 +16,14 @@ Quick verification query:
 psql "postgresql://root:secret@localhost:5432/simplicity?sslmode=disable" -c "
 SELECT
   (SELECT COUNT(*) FROM challenges WHERE slug IN ('7-day-workout-streak','daily-nutrition-logging','10k-steps-daily')) AS challenge_count,
-  (SELECT COUNT(*) FROM forums WHERE lower(name) IN (lower('General Fitness'), lower('Nutrition Tips'), lower('Weekly Challenge'))) AS forum_count;
+  (SELECT COUNT(*) FROM forums WHERE lower(name) IN (lower('General Fitness'), lower('Nutrition Tips'), lower('Weekly Challenge'), lower('AI Training'))) AS forum_count;
 "
 ```
 
 Expected:
 
 - `challenge_count = 3`
-- `forum_count = 3`
+- `forum_count = 4`
 
 ## Rerun Safety
 

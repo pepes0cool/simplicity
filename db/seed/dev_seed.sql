@@ -20,6 +20,12 @@ WHERE NOT EXISTS (
     SELECT 1 FROM forums WHERE lower(name) = lower('Weekly Challenge')
 );
 
+INSERT INTO forums (name, description)
+SELECT 'AI Training', 'AI-assisted training plans, recovery insights, and coaching workflows.'
+WHERE NOT EXISTS (
+    SELECT 1 FROM forums WHERE lower(name) = lower('AI Training')
+);
+
 -- 2) Upsert deterministic challenge catalog (slug-based idempotency)
 WITH now_utc AS (
     SELECT date_trunc('day', timezone('utc', now())) AS day_utc
