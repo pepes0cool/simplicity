@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
@@ -20,18 +21,18 @@ import (
 
 type mockWorkoutStore struct {
 	db.Store
-	createWorkoutTxFn       func(ctx context.Context, arg db.CreateWorkoutRequest) (db.Workout, error)
-	getWorkoutDetailFn      func(ctx context.Context, arg db.GetWorkoutDetailParams) (db.GetWorkoutDetailRow, error)
-	listPublicWorkoutsFn    func(ctx context.Context, arg db.ListPublicWorkoutsParams) ([]db.ListPublicWorkoutsRow, error)
-	listMyWorkoutsFn        func(ctx context.Context, arg db.ListMyWorkoutsParams) ([]db.ListMyWorkoutsRow, error)
-	checkActiveConnectionFn func(ctx context.Context, arg db.CheckActiveConnectionParams) (bool, error)
-	startWorkoutSessionTxFn func(ctx context.Context, arg db.StartSessionParams) (db.StartSessionResult, error)
-	getActiveSessionFn      func(ctx context.Context, userID int32) (db.GetActiveSessionRow, error)
-	getNextSessionStepFn    func(ctx context.Context, sessionID int32) (db.GetNextSessionStepRow, error)
-	logWorkoutSetFn         func(ctx context.Context, arg db.LogWorkoutSetParams) (db.WorkoutExerciseSessionSet, error)
+	createWorkoutTxFn        func(ctx context.Context, arg db.CreateWorkoutRequest) (db.Workout, error)
+	getWorkoutDetailFn       func(ctx context.Context, arg db.GetWorkoutDetailParams) (db.GetWorkoutDetailRow, error)
+	listPublicWorkoutsFn     func(ctx context.Context, arg db.ListPublicWorkoutsParams) ([]db.ListPublicWorkoutsRow, error)
+	listMyWorkoutsFn         func(ctx context.Context, arg db.ListMyWorkoutsParams) ([]db.ListMyWorkoutsRow, error)
+	checkActiveConnectionFn  func(ctx context.Context, arg db.CheckActiveConnectionParams) (bool, error)
+	startWorkoutSessionTxFn  func(ctx context.Context, arg db.StartSessionParams) (db.StartSessionResult, error)
+	getActiveSessionFn       func(ctx context.Context, userID int32) (db.GetActiveSessionRow, error)
+	getNextSessionStepFn     func(ctx context.Context, sessionID int32) (db.GetNextSessionStepRow, error)
+	logWorkoutSetFn          func(ctx context.Context, arg db.LogWorkoutSetParams) (db.WorkoutExerciseSessionSet, error)
 	completeWorkoutSessionFn func(ctx context.Context, arg db.CompleteWorkoutSessionParams) (db.WorkoutSession, error)
-	countWorkoutExercisesFn func(ctx context.Context, workoutID int32) (int32, error)
-	deleteWorkoutExerciseFn func(ctx context.Context, arg db.DeleteWorkoutExerciseParams) (db.DeleteWorkoutExerciseRow, error)
+	countWorkoutExercisesFn  func(ctx context.Context, workoutID int32) (int32, error)
+	deleteWorkoutExerciseFn  func(ctx context.Context, arg db.DeleteWorkoutExerciseParams) (db.DeleteWorkoutExerciseRow, error)
 }
 
 func (m *mockWorkoutStore) CreateWorkoutTx(ctx context.Context, arg db.CreateWorkoutRequest) (db.Workout, error) {
@@ -411,4 +412,240 @@ func TestWorkoutSessionLifecycle(t *testing.T) {
 		require.Equal(t, http.StatusOK, recorder.Code)
 		require.Contains(t, recorder.Body.String(), `"success":true`)
 	})
+}
+
+func TestServer_createWorkout(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.createWorkout(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_UpdateWorkoutImage(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.UpdateWorkoutImage(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_DeleteWorkoutExercise(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.DeleteWorkoutExercise(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_listWorkouts(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.listWorkouts(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_getWorkoutDetail(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.getWorkoutDetail(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_StartWorkoutSession(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.StartWorkoutSession(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_GetActiveSession(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.GetActiveSession(tt.args.ctx)
+		})
+	}
+}
+
+func Test_sessionStepPayload(t *testing.T) {
+	type args struct {
+		nextStep db.GetNextSessionStepRow
+	}
+	tests := []struct {
+		name string
+		args args
+		want gin.H
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := sessionStepPayload(tt.args.nextStep); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("sessionStepPayload() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestServer_LogWorkoutSet(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.LogWorkoutSet(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_GetSessionSummary(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.GetSessionSummary(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_FinishWorkoutSession(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.FinishWorkoutSession(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_GetWorkoutHistory(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.GetWorkoutHistory(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_GetWorkoutHistoryDetail(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.GetWorkoutHistoryDetail(tt.args.ctx)
+		})
+	}
 }

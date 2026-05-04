@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
@@ -437,4 +438,96 @@ func newTestServer(t *testing.T, store db.Store) *Server {
 
 	server.router = router
 	return server
+}
+
+func Test_toProApplicationResponse(t *testing.T) {
+	type args struct {
+		app db.ProfessionalApplication
+	}
+	tests := []struct {
+		name string
+		args args
+		want ProfessionalApplicationResponse
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := toProApplicationResponse(tt.args.app); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("toProApplicationResponse() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestServer_ApplyForProfessionalRole(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.ApplyForProfessionalRole(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_ListProfessionalApplications(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.ListProfessionalApplications(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_ReviewProfessionalApplication(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.ReviewProfessionalApplication(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_GetMyApplicationStatus(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.GetMyApplicationStatus(tt.args.ctx)
+		})
+	}
 }
