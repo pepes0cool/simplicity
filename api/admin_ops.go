@@ -991,6 +991,9 @@ func (server *Server) AdminExportReportPDF(ctx *gin.Context) {
 }
 
 func createRetentionBarChart(values []float64) []byte {
+	if len(values) == 0 {
+		return []byte{}
+	}
 	p, err := charts.BarRender(
 		[][]float64{values},
 		charts.TitleTextOptionFunc("User Retention Rates"),
@@ -1008,6 +1011,9 @@ func createRetentionBarChart(values []float64) []byte {
 
 // createPieChart - Reusable for Gender, Age, Location, Goal
 func createPieChart(title string, labels []string, values []float64) []byte {
+	if len(values) == 0 {
+		return []byte{}
+	}
 	p, err := charts.PieRender(
 		values,
 		charts.TitleOptionFunc(charts.TitleOption{
