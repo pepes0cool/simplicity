@@ -87,3 +87,11 @@ type EmailPayload struct {
 	Subject string
 	Content string
 }
+
+type MockEmailSender struct {
+	SendEmailFn func(subject string, content string, to []string, cc []string, bcc []string, attachFiles []string) error
+}
+
+func (m *MockEmailSender) SendEmail(subject string, content string, to []string, cc []string, bcc []string, attachFiles []string) error {
+	return m.SendEmailFn(subject, content, to, cc, bcc, attachFiles)
+}

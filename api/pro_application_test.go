@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -449,7 +450,70 @@ func Test_toProApplicationResponse(t *testing.T) {
 		args args
 		want ProfessionalApplicationResponse
 	}{
-		// TODO: Add test cases.
+		{
+			name: "Full Data",
+			args: args{
+				app: db.ProfessionalApplication{
+					ID:                 1,
+					UserID:             10,
+					RequestedRole:      db.UserRoleTRAINER,
+					LicenseNumber:      "LIC123",
+					IssuingAuthority:   "Authority",
+					LicenseDocumentUrl: "http://example.com/doc.pdf",
+					Specialty:          "Fitness",
+					Status:             db.ApplicationStatusAPPROVED,
+					StaffNote:          sql.NullString{String: "Good", Valid: true},
+					ReviewedBy:         sql.NullInt32{Int32: 2, Valid: true},
+					ReviewedAt:         sql.NullTime{Time: time.Date(2023, 10, 27, 0, 0, 0, 0, time.UTC), Valid: true},
+					CreatedAt:          time.Date(2023, 10, 20, 0, 0, 0, 0, time.UTC),
+					UpdatedAt:          time.Date(2023, 10, 21, 0, 0, 0, 0, time.UTC),
+				},
+			},
+			want: ProfessionalApplicationResponse{
+				ID:                 1,
+				UserID:             10,
+				RequestedRole:      db.UserRoleTRAINER,
+				LicenseNumber:      "LIC123",
+				IssuingAuthority:   "Authority",
+				LicenseDocumentUrl: "http://example.com/doc.pdf",
+				Specialty:          "Fitness",
+				Status:             db.ApplicationStatusAPPROVED,
+				StaffNote:          pointerToString("Good"),
+				ReviewedBy:         pointerToInt32(2),
+				ReviewedAt:         pointerToTime(time.Date(2023, 10, 27, 0, 0, 0, 0, time.UTC)),
+				CreatedAt:          time.Date(2023, 10, 20, 0, 0, 0, 0, time.UTC),
+				UpdatedAt:          time.Date(2023, 10, 21, 0, 0, 0, 0, time.UTC),
+			},
+		},
+		{
+			name: "Minimal Data",
+			args: args{
+				app: db.ProfessionalApplication{
+					ID:                 2,
+					UserID:             20,
+					RequestedRole:      db.UserRoleNUTRITIONIST,
+					LicenseNumber:      "LIC456",
+					IssuingAuthority:   "Auth",
+					LicenseDocumentUrl: "http://example.com/doc2.pdf",
+					Specialty:          "Nutrition",
+					Status:             db.ApplicationStatusPENDING,
+					CreatedAt:          time.Date(2023, 10, 20, 0, 0, 0, 0, time.UTC),
+					UpdatedAt:          time.Date(2023, 10, 20, 0, 0, 0, 0, time.UTC),
+				},
+			},
+			want: ProfessionalApplicationResponse{
+				ID:                 2,
+				UserID:             20,
+				RequestedRole:      db.UserRoleNUTRITIONIST,
+				LicenseNumber:      "LIC456",
+				IssuingAuthority:   "Auth",
+				LicenseDocumentUrl: "http://example.com/doc2.pdf",
+				Specialty:          "Nutrition",
+				Status:             db.ApplicationStatusPENDING,
+				CreatedAt:          time.Date(2023, 10, 20, 0, 0, 0, 0, time.UTC),
+				UpdatedAt:          time.Date(2023, 10, 20, 0, 0, 0, 0, time.UTC),
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -461,73 +525,242 @@ func Test_toProApplicationResponse(t *testing.T) {
 }
 
 func TestServer_ApplyForProfessionalRole(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
-	}
+	user := db.User{ID: 1, Role: db.UserRoleUSER}
+
 	tests := []struct {
-		name   string
-		server *Server
-		args   args
+		name          string
+		body          gin.H
+		setupMock     func(m *mockProStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
-		// TODO: Add test cases.
+		{
+			name: "BadRequest_MissingBody",
+			body: gin.H{},
+			setupMock: func(m *mockProStore) {},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "InternalError_OnCreate",
+			body: gin.H{
+				"requested_role":       "TRAINER",
+				"license_number":       "LIC123",
+				"issuing_authority":    "Body",
+				"license_document_url": "https://example.com/doc.pdf",
+				"specialty":            "Fitness",
+			},
+			setupMock: func(m *mockProStore) {
+				m.lastAppErr = sql.ErrNoRows
+				m.createAppErr = errors.New("db error")
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tt.server.ApplyForProfessionalRole(tt.args.ctx)
+			store := &mockProStore{}
+			tt.setupMock(store)
+
+			server := newTestServer(t, store)
+			recorder := httptest.NewRecorder()
+
+			data, err := json.Marshal(tt.body)
+			require.NoError(t, err)
+
+			req, err := http.NewRequest(http.MethodPost, "/api/pro/apply", bytes.NewReader(data))
+			require.NoError(t, err)
+
+			payload := token.NewUserPayload(user)
+			authToken, err := server.tokenMaker.CreateToken(payload, time.Minute)
+			require.NoError(t, err)
+			req.Header.Set("Authorization", "Bearer "+authToken)
+
+			server.router.ServeHTTP(recorder, req)
+			tt.checkResponse(t, recorder)
 		})
 	}
 }
 
 func TestServer_ListProfessionalApplications(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
-	}
+	staff := db.User{ID: 2, Role: db.UserRoleSTAFF}
+
 	tests := []struct {
-		name   string
-		server *Server
-		args   args
+		name          string
+		query         string
+		setupMock     func(m *mockProStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
-		// TODO: Add test cases.
+		{
+			name:  "StoreError",
+			query: "",
+			setupMock: func(m *mockProStore) {
+				m.listAppsErr = errors.New("db error")
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name:  "EmptyList",
+			query: "?status=APPROVED",
+			setupMock: func(m *mockProStore) {
+				m.listApps = []db.ProfessionalApplication{}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tt.server.ListProfessionalApplications(tt.args.ctx)
+			store := &mockProStore{}
+			tt.setupMock(store)
+
+			server := newTestServer(t, store)
+			recorder := httptest.NewRecorder()
+
+			req, err := http.NewRequest(http.MethodGet, "/api/pro/applications"+tt.query, nil)
+			require.NoError(t, err)
+
+			payload := token.NewUserPayload(staff)
+			authToken, err := server.tokenMaker.CreateToken(payload, time.Minute)
+			require.NoError(t, err)
+			req.Header.Set("Authorization", "Bearer "+authToken)
+
+			server.router.ServeHTTP(recorder, req)
+			tt.checkResponse(t, recorder)
 		})
 	}
 }
 
 func TestServer_ReviewProfessionalApplication(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
-	}
+	staff := db.User{ID: 2, Role: db.UserRoleSTAFF}
+
 	tests := []struct {
-		name   string
-		server *Server
-		args   args
+		name          string
+		appID         int32
+		body          gin.H
+		setupMock     func(m *mockProStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
-		// TODO: Add test cases.
+		{
+			name:  "AlreadyReviewed",
+			appID: 5,
+			body:  gin.H{"status": "APPROVED", "staff_note": "ok"},
+			setupMock: func(m *mockProStore) {
+				// ExecTx calls fn(m), which calls GetApplicationByID then ReviewApplication.
+				// The app is already APPROVED so the tx fn returns an error.
+				m.getAppByID = db.ProfessionalApplication{
+					ID:     5,
+					Status: db.ApplicationStatusAPPROVED,
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name:  "NotFound",
+			appID: 999,
+			body:  gin.H{"status": "REJECTED", "staff_note": "no"},
+			setupMock: func(m *mockProStore) {
+				m.getAppByIDErr = sql.ErrNoRows
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusNotFound, recorder.Code)
+			},
+		},
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tt.server.ReviewProfessionalApplication(tt.args.ctx)
+			store := &mockProStore{}
+			tt.setupMock(store)
+
+			server := newTestServer(t, store)
+			recorder := httptest.NewRecorder()
+
+			data, err := json.Marshal(tt.body)
+			require.NoError(t, err)
+
+			url := fmt.Sprintf("/api/pro/applications/%d/review", tt.appID)
+			req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(data))
+			require.NoError(t, err)
+
+			payload := token.NewUserPayload(staff)
+			authToken, err := server.tokenMaker.CreateToken(payload, time.Minute)
+			require.NoError(t, err)
+			req.Header.Set("Authorization", "Bearer "+authToken)
+
+			server.router.ServeHTTP(recorder, req)
+			tt.checkResponse(t, recorder)
 		})
 	}
 }
 
 func TestServer_GetMyApplicationStatus(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
-	}
+	user := db.User{ID: 1, Role: db.UserRoleUSER}
+
 	tests := []struct {
-		name   string
-		server *Server
-		args   args
+		name          string
+		setupMock     func(m *mockProStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
-		// TODO: Add test cases.
+		{
+			name: "StoreError",
+			setupMock: func(m *mockProStore) {
+				m.lastAppErr = errors.New("db connection error")
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "HasApplication",
+			setupMock: func(m *mockProStore) {
+				m.lastApp = db.ProfessionalApplication{
+					ID:            42,
+					UserID:        1,
+					RequestedRole: db.UserRoleNUTRITIONIST,
+					Status:        db.ApplicationStatusPENDING,
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+				var resp ResponseAPI
+				require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
+				require.True(t, resp.Success)
+				require.NotNil(t, resp.Data["application"])
+			},
+		},
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tt.server.GetMyApplicationStatus(tt.args.ctx)
+			store := &mockProStore{}
+			tt.setupMock(store)
+
+			server := newTestServer(t, store)
+			recorder := httptest.NewRecorder()
+
+			req, err := http.NewRequest(http.MethodGet, "/api/pro/my-application", nil)
+			require.NoError(t, err)
+
+			payload := token.NewUserPayload(user)
+			authToken, err := server.tokenMaker.CreateToken(payload, time.Minute)
+			require.NoError(t, err)
+			req.Header.Set("Authorization", "Bearer "+authToken)
+
+			server.router.ServeHTTP(recorder, req)
+			tt.checkResponse(t, recorder)
 		})
 	}
 }
+
+
+

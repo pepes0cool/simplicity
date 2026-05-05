@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -293,150 +294,164 @@ func TestGetDailyDiary(t *testing.T) {
 	require.Equal(t, "BREAKFAST", resp.Meals[0].MealTime)
 }
 
-func TestServer_CreateMealPlan(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
-	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
+func TestApplyMealPlan(t *testing.T) {
+	testCases := []struct {
+		name          string
+		id            int32
+		body          gin.H
+		setupMock     func(m *mockNutritionStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
-		// TODO: Add test cases.
+		{
+			name: "Success",
+			id:   1,
+			body: gin.H{"start_date": "2023-10-27"},
+			setupMock: func(m *mockNutritionStore) {
+				m.applyMealPlanTxFn = func(ctx context.Context, arg db.ApplyMealPlanTxParams) error {
+					return nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name: "InvalidDate",
+			id:   1,
+			body: gin.H{"start_date": "invalid-date"},
+			setupMock: func(m *mockNutritionStore) {},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.CreateMealPlan(tt.args.ctx)
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockNutritionStore{}
+			tc.setupMock(store)
+
+			router, authToken, _ := newNutritionTestRouter(t, store, db.UserRoleUSER)
+			recorder := httptest.NewRecorder()
+
+			data, _ := json.Marshal(tc.body)
+			req, _ := http.NewRequest(http.MethodPut, fmt.Sprintf("/api/nutrition/meal_plan/%d/apply", tc.id), bytes.NewReader(data))
+			req.Header.Set("Authorization", "Bearer "+authToken)
+
+			router.ServeHTTP(recorder, req)
+			tc.checkResponse(t, recorder)
 		})
 	}
 }
 
-func TestServer_ListMealPlans(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
-	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
+func TestConsumePlannedLog(t *testing.T) {
+	testCases := []struct {
+		name          string
+		id            int32
+		setupMock     func(m *mockNutritionStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
-		// TODO: Add test cases.
+		{
+			name: "Success",
+			id:   1,
+			setupMock: func(m *mockNutritionStore) {
+				m.consumePlannedLogFn = func(ctx context.Context, arg db.ConsumePlannedLogParams) (db.UserNutritionLog, error) {
+					return db.UserNutritionLog{ID: arg.ID, Status: db.LogStatusLOGGED}, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name: "NotFound",
+			id:   999,
+			setupMock: func(m *mockNutritionStore) {
+				m.consumePlannedLogFn = func(ctx context.Context, arg db.ConsumePlannedLogParams) (db.UserNutritionLog, error) {
+					return db.UserNutritionLog{}, sql.ErrNoRows
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusNotFound, recorder.Code)
+			},
+		},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.ListMealPlans(tt.args.ctx)
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockNutritionStore{}
+			tc.setupMock(store)
+
+			router, authToken, _ := newNutritionTestRouter(t, store, db.UserRoleUSER)
+			recorder := httptest.NewRecorder()
+
+			req, _ := http.NewRequest(http.MethodPut, fmt.Sprintf("/api/nutrition/consume/%d", tc.id), nil)
+			req.Header.Set("Authorization", "Bearer "+authToken)
+
+			router.ServeHTTP(recorder, req)
+			tc.checkResponse(t, recorder)
 		})
 	}
 }
 
-func TestServer_GetMealPlanDetail(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
-	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
+func TestCreateManualNutritionLog(t *testing.T) {
+	testCases := []struct {
+		name          string
+		body          gin.H
+		setupMock     func(m *mockNutritionStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
-		// TODO: Add test cases.
+		{
+			name: "Success",
+			body: gin.H{
+				"food_id":          1,
+				"log_date":         "2023-10-27",
+				"meal_time":        "LUNCH",
+				"portion_consumed": 1.0,
+			},
+			setupMock: func(m *mockNutritionStore) {
+				m.createManualNutritionLogFn = func(ctx context.Context, arg db.CreateManualNutritionLogParams) (db.UserNutritionLog, error) {
+					return db.UserNutritionLog{ID: 1, FoodID: sql.NullInt32{Int32: 1, Valid: true}}, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name: "InvalidMealTime",
+			body: gin.H{
+				"food_id":          1,
+				"log_date":         "2023-10-27",
+				"meal_time":        "INVALID",
+				"portion_consumed": 1.0,
+			},
+			setupMock: func(m *mockNutritionStore) {},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.GetMealPlanDetail(tt.args.ctx)
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockNutritionStore{}
+			tc.setupMock(store)
+
+			router, authToken, _ := newNutritionTestRouter(t, store, db.UserRoleUSER)
+			recorder := httptest.NewRecorder()
+
+			data, _ := json.Marshal(tc.body)
+			req, _ := http.NewRequest(http.MethodPost, "/api/nutrition/log_food", bytes.NewReader(data))
+			req.Header.Set("Authorization", "Bearer "+authToken)
+
+			router.ServeHTTP(recorder, req)
+			tc.checkResponse(t, recorder)
 		})
 	}
 }
 
-func TestServer_ApplyMealPlan(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
-	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.ApplyMealPlan(tt.args.ctx)
-		})
-	}
-}
 
-func TestServer_GetDailyDiary(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
-	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.GetDailyDiary(tt.args.ctx)
-		})
-	}
-}
-
-func TestServer_ConsumePlannedLog(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
-	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.ConsumePlannedLog(tt.args.ctx)
-		})
-	}
-}
-
-func TestServer_AnalyzeNutritionPhoto(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
-	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.AnalyzeNutritionPhoto(tt.args.ctx)
-		})
-	}
-}
-
-func TestServer_handleAnalyzePhotoInferenceError(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
-		err error
-	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.handleAnalyzePhotoInferenceError(tt.args.ctx, tt.args.err)
-		})
-	}
-}
 
 func Test_collectAnalyzePhotoLabels(t *testing.T) {
 	type args struct {
@@ -448,7 +463,37 @@ func Test_collectAnalyzePhotoLabels(t *testing.T) {
 		want  []string
 		want1 map[string]float64
 	}{
-		// TODO: Add test cases.
+		{
+			// DishName is added with a nil score pointer, so it never appears in scoreByLabel.
+			// Only predictions with a real Score end up in the map.
+			name: "Normal Analysis",
+			args: args{
+				analysis: InferencePredictResponse{
+					DishName: pointerToString("Burger"),
+					Predictions: []InferencePrediction{
+						{Label: "Fast Food", Score: 0.9},
+					},
+				},
+			},
+			want:  []string{"Burger", "Fast Food"},
+			want1: map[string]float64{"fast food": 0.9},
+		},
+		{
+			// When a Prediction label matches DishName (case-insensitive), the label is
+			// deduplicated in the returned slice but its score IS stored in scoreByLabel.
+			name: "DishName Deduplication With Score",
+			args: args{
+				analysis: InferencePredictResponse{
+					DishName: pointerToString("Pho"),
+					Predictions: []InferencePrediction{
+						{Label: "Pho", Score: 0.95},
+						{Label: "Noodle", Score: 0.6},
+					},
+				},
+			},
+			want:  []string{"Pho", "Noodle"},
+			want1: map[string]float64{"pho": 0.95, "noodle": 0.6},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -475,7 +520,30 @@ func Test_buildSuggestedPortion(t *testing.T) {
 		want1 *float64
 		want2 string
 	}{
-		// TODO: Add test cases.
+		{
+			name: "Match With AI Calories",
+			args: args{
+				aiCalories: pointerToFloat64(500),
+				food: db.Food{
+					Calories: sql.NullFloat64{Float64: 200, Valid: true},
+				},
+			},
+			want:  2.5,
+			want1: pointerToFloat64(500),
+			want2: "ai_calories_ratio",
+		},
+		{
+			name: "No AI Calories",
+			args: args{
+				aiCalories: nil,
+				food: db.Food{
+					Calories: sql.NullFloat64{Float64: 300, Valid: true},
+				},
+			},
+			want:  1.0,
+			want1: pointerToFloat64(300),
+			want2: "default_1x",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -502,7 +570,21 @@ func Test_roundToQuarter(t *testing.T) {
 		args args
 		want float64
 	}{
-		// TODO: Add test cases.
+		{
+			name: "Round Up",
+			args: args{value: 1.15},
+			want: 1.25,
+		},
+		{
+			name: "Round Down",
+			args: args{value: 1.1},
+			want: 1.0,
+		},
+		{
+			name: "Zero",
+			args: args{value: -1},
+			want: 0,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -513,38 +595,467 @@ func Test_roundToQuarter(t *testing.T) {
 	}
 }
 
-func TestServer_CreateManualNutritionLog(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
-	}
+func TestServer_CreateMealPlan(t *testing.T) {
 	tests := []struct {
-		name   string
-		server *Server
-		args   args
+		name          string
+		role          db.UserRole
+		body          gin.H
+		setupMock     func(m *mockNutritionStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
-		// TODO: Add test cases.
+		{
+			name: "BadRequest_MissingBody",
+			role: db.UserRoleUSER,
+			body: gin.H{},
+			setupMock: func(m *mockNutritionStore) {},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "Forbidden_NonNutritionistPublic",
+			role: db.UserRoleUSER,
+			body: gin.H{
+				"title":     "My Plan",
+				"is_public": true,
+				"diet_tags": []string{"NONE"},
+				"items":     []gin.H{},
+			},
+			setupMock: func(m *mockNutritionStore) {},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusForbidden, recorder.Code)
+			},
+		},
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tt.server.CreateManualNutritionLog(tt.args.ctx)
+			store := &mockNutritionStore{}
+			tt.setupMock(store)
+
+			router, authToken, _ := newNutritionTestRouter(t, store, tt.role)
+			recorder := httptest.NewRecorder()
+
+			data, _ := json.Marshal(tt.body)
+			req, _ := http.NewRequest(http.MethodPost, "/api/nutrition/meal_plan", bytes.NewReader(data))
+			req.Header.Set("Authorization", "Bearer "+authToken)
+
+			router.ServeHTTP(recorder, req)
+			tt.checkResponse(t, recorder)
+		})
+	}
+}
+
+func TestServer_ListMealPlans(t *testing.T) {
+	tests := []struct {
+		name          string
+		query         string
+		setupMock     func(m *mockNutritionStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name:      "BadRequest_MissingQuery",
+			query:     "",
+			setupMock: func(m *mockNutritionStore) {},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name:  "MyPlansOK",
+			query: "?page_size=10&page_number=1",
+			setupMock: func(m *mockNutritionStore) {
+				m.listMyMealPlansFn = func(ctx context.Context, arg db.ListMyMealPlansParams) ([]db.ListMyMealPlansRow, error) {
+					return []db.ListMyMealPlansRow{}, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &mockNutritionStore{}
+			tt.setupMock(store)
+
+			router, authToken, _ := newNutritionTestRouter(t, store, db.UserRoleUSER)
+			recorder := httptest.NewRecorder()
+
+			req, _ := http.NewRequest(http.MethodGet, "/api/nutrition/meal_plan"+tt.query, nil)
+			req.Header.Set("Authorization", "Bearer "+authToken)
+
+			router.ServeHTTP(recorder, req)
+			tt.checkResponse(t, recorder)
+		})
+	}
+}
+
+func TestServer_GetMealPlanDetail(t *testing.T) {
+	tests := []struct {
+		name          string
+		id            int32
+		setupMock     func(m *mockNutritionStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name: "NotFound",
+			id:   42,
+			setupMock: func(m *mockNutritionStore) {
+				m.getMealPlanFn = func(ctx context.Context, id int32) (db.MealPlan, error) {
+					return db.MealPlan{}, sql.ErrNoRows
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusNotFound, recorder.Code)
+			},
+		},
+		{
+			name: "OwnedPrivatePlan",
+			id:   7,
+			setupMock: func(m *mockNutritionStore) {
+				m.getMealPlanFn = func(ctx context.Context, id int32) (db.MealPlan, error) {
+					// user ID in newNutritionTestRouter is 1; CreatorID matches
+					return db.MealPlan{ID: 7, CreatorID: 1, IsPublic: sql.NullBool{Bool: false, Valid: true}}, nil
+				}
+				m.listMealPlanItemsWithFoodFn = func(ctx context.Context, mealPlanID int32) ([]db.ListMealPlanItemsWithFoodRow, error) {
+					return []db.ListMealPlanItemsWithFoodRow{}, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &mockNutritionStore{}
+			tt.setupMock(store)
+
+			router, authToken, _ := newNutritionTestRouter(t, store, db.UserRoleUSER)
+			recorder := httptest.NewRecorder()
+
+			req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("/api/nutrition/meal_plan/%d", tt.id), nil)
+			req.Header.Set("Authorization", "Bearer "+authToken)
+
+			router.ServeHTTP(recorder, req)
+			tt.checkResponse(t, recorder)
+		})
+	}
+}
+
+func TestServer_ApplyMealPlan(t *testing.T) {
+	tests := []struct {
+		name          string
+		id            int32
+		body          gin.H
+		setupMock     func(m *mockNutritionStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name: "BadRequest_BadDate",
+			id:   1,
+			body: gin.H{"start_date": "not-a-date"},
+			setupMock: func(m *mockNutritionStore) {},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "InternalError",
+			id:   1,
+			body: gin.H{"start_date": "2024-01-01"},
+			setupMock: func(m *mockNutritionStore) {
+				m.applyMealPlanTxFn = func(ctx context.Context, arg db.ApplyMealPlanTxParams) error {
+					return errors.New("tx failed")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &mockNutritionStore{}
+			tt.setupMock(store)
+
+			router, authToken, _ := newNutritionTestRouter(t, store, db.UserRoleUSER)
+			recorder := httptest.NewRecorder()
+
+			data, _ := json.Marshal(tt.body)
+			req, _ := http.NewRequest(http.MethodPut, fmt.Sprintf("/api/nutrition/meal_plan/%d/apply", tt.id), bytes.NewReader(data))
+			req.Header.Set("Authorization", "Bearer "+authToken)
+
+			router.ServeHTTP(recorder, req)
+			tt.checkResponse(t, recorder)
+		})
+	}
+}
+
+func TestServer_GetDailyDiary(t *testing.T) {
+	tests := []struct {
+		name          string
+		query         string
+		setupMock     func(m *mockNutritionStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name:      "BadRequest_MissingDate",
+			query:     "",
+			setupMock: func(m *mockNutritionStore) {},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name:  "InternalError",
+			query: "?date=2024-01-01",
+			setupMock: func(m *mockNutritionStore) {
+				m.getDailyNutritionDiaryFn = func(ctx context.Context, arg db.GetDailyNutritionDiaryParams) ([]db.UserNutritionLog, error) {
+					return nil, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &mockNutritionStore{}
+			tt.setupMock(store)
+
+			router, authToken, _ := newNutritionTestRouter(t, store, db.UserRoleUSER)
+			recorder := httptest.NewRecorder()
+
+			req, _ := http.NewRequest(http.MethodGet, "/api/nutrition/diary"+tt.query, nil)
+			req.Header.Set("Authorization", "Bearer "+authToken)
+
+			router.ServeHTTP(recorder, req)
+			tt.checkResponse(t, recorder)
+		})
+	}
+}
+
+func TestServer_ConsumePlannedLog(t *testing.T) {
+	tests := []struct {
+		name          string
+		id            int32
+		setupMock     func(m *mockNutritionStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name: "InternalError",
+			id:   1,
+			setupMock: func(m *mockNutritionStore) {
+				m.consumePlannedLogFn = func(ctx context.Context, arg db.ConsumePlannedLogParams) (db.UserNutritionLog, error) {
+					return db.UserNutritionLog{}, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "NotFound",
+			id:   99,
+			setupMock: func(m *mockNutritionStore) {
+				m.consumePlannedLogFn = func(ctx context.Context, arg db.ConsumePlannedLogParams) (db.UserNutritionLog, error) {
+					return db.UserNutritionLog{}, sql.ErrNoRows
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusNotFound, recorder.Code)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &mockNutritionStore{}
+			tt.setupMock(store)
+
+			router, authToken, _ := newNutritionTestRouter(t, store, db.UserRoleUSER)
+			recorder := httptest.NewRecorder()
+
+			req, _ := http.NewRequest(http.MethodPut, fmt.Sprintf("/api/nutrition/consume/%d", tt.id), nil)
+			req.Header.Set("Authorization", "Bearer "+authToken)
+
+			router.ServeHTTP(recorder, req)
+			tt.checkResponse(t, recorder)
+		})
+	}
+}
+
+func TestServer_CreateManualNutritionLog(t *testing.T) {
+	tests := []struct {
+		name          string
+		body          gin.H
+		setupMock     func(m *mockNutritionStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name: "BadRequest_InvalidBody",
+			body: gin.H{},
+			setupMock: func(m *mockNutritionStore) {},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "FoodNotFound",
+			body: gin.H{
+				"food_id":          999,
+				"log_date":         "2024-01-01",
+				"meal_time":        "LUNCH",
+				"portion_consumed": 1.0,
+			},
+			setupMock: func(m *mockNutritionStore) {
+				m.createManualNutritionLogFn = func(ctx context.Context, arg db.CreateManualNutritionLogParams) (db.UserNutritionLog, error) {
+					return db.UserNutritionLog{}, sql.ErrNoRows
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusNotFound, recorder.Code)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &mockNutritionStore{}
+			tt.setupMock(store)
+
+			router, authToken, _ := newNutritionTestRouter(t, store, db.UserRoleUSER)
+			recorder := httptest.NewRecorder()
+
+			data, _ := json.Marshal(tt.body)
+			req, _ := http.NewRequest(http.MethodPost, "/api/nutrition/log_food", bytes.NewReader(data))
+			req.Header.Set("Authorization", "Bearer "+authToken)
+
+			router.ServeHTTP(recorder, req)
+			tt.checkResponse(t, recorder)
 		})
 	}
 }
 
 func TestServer_GenerateMealPlan(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
-	}
+	// GenerateMealPlan calls store.ListFoods etc, which are not in mockNutritionStore.
+	// We verify the route exists and auth is enforced.
 	tests := []struct {
-		name   string
-		server *Server
-		args   args
+		name          string
+		withAuth      bool
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
-		// TODO: Add test cases.
+		{
+			name:     "Unauthorized",
+			withAuth: false,
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusUnauthorized, recorder.Code)
+			},
+		},
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tt.server.GenerateMealPlan(tt.args.ctx)
+			store := &mockNutritionStore{}
+
+			gin.SetMode(gin.TestMode)
+			maker, _ := token.NewPasetoMaker("12345678901234567890123456789012")
+			server := &Server{store: store, tokenMaker: maker, Cloud: &CloudOps{redis: redisTestClient}}
+			router := gin.New()
+			authGroup := router.Group("/", AuthMiddleware(server))
+			authGroup.POST("/api/nutrition/generate", server.GenerateMealPlan)
+
+			recorder := httptest.NewRecorder()
+			req, _ := http.NewRequest(http.MethodPost, "/api/nutrition/generate", nil)
+			// no auth header → 401
+
+			router.ServeHTTP(recorder, req)
+			tt.checkResponse(t, recorder)
 		})
 	}
 }
+
+func TestServer_AnalyzeNutritionPhoto(t *testing.T) {
+	// Full coverage is in nutrition_analyze_route_test.go.
+	// Here we verify that the handler returns 503 when inference is not configured.
+	tests := []struct {
+		name          string
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name: "ServiceUnavailable_NoInferenceClient",
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &mockNutritionStore{}
+			// Build a custom server without inference/foodLookup set.
+			gin.SetMode(gin.TestMode)
+			maker, _ := token.NewPasetoMaker("12345678901234567890123456789012")
+			server := &Server{store: store, tokenMaker: maker, Cloud: &CloudOps{redis: redisTestClient}}
+			r := gin.New()
+			ag := r.Group("/", AuthMiddleware(server))
+			ag.POST("/api/nutrition/analyze_photo", server.AnalyzeNutritionPhoto)
+
+			user := db.User{ID: 1, Role: db.UserRoleUSER}
+			authToken, _ := maker.CreateToken(token.NewUserPayload(user), time.Minute)
+
+			recorder := httptest.NewRecorder()
+			req, _ := http.NewRequest(http.MethodPost, "/api/nutrition/analyze_photo", nil)
+			req.Header.Set("Authorization", "Bearer "+authToken)
+
+			r.ServeHTTP(recorder, req)
+			tt.checkResponse(t, recorder)
+		})
+	}
+}
+
+func TestServer_handleAnalyzePhotoInferenceError(t *testing.T) {
+	// handleAnalyzePhotoInferenceError is a private method that writes a gin.Context response.
+	// We verify both branches: InferenceClientError and generic error.
+	tests := []struct {
+		name           string
+		err            error
+		wantStatusCode int
+	}{
+		{
+			name:           "InferenceClientError_BadRequest",
+			err:            &InferenceClientError{StatusCode: http.StatusBadRequest, Body: `{"detail":"bad file"}`},
+			wantStatusCode: http.StatusBadRequest,
+		},
+		{
+			name:           "GenericError",
+			err:            errors.New("network timeout"),
+			wantStatusCode: http.StatusBadGateway,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &mockNutritionStore{}
+			gin.SetMode(gin.TestMode)
+			maker, _ := token.NewPasetoMaker("12345678901234567890123456789012")
+			server := &Server{store: store, tokenMaker: maker}
+
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+
+			server.handleAnalyzePhotoInferenceError(c, tt.err)
+			require.Equal(t, tt.wantStatusCode, recorder.Code)
+		})
+	}
+}
+
+
+

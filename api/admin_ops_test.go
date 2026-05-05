@@ -21,47 +21,48 @@ import (
 	"github.com/johnfercher/maroto/v2/pkg/props"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"github.com/pepes0cool/simplicity/token"
+	"github.com/pepes0cool/simplicity/util"
 	validator2 "github.com/pepes0cool/simplicity/validator"
 	"github.com/stretchr/testify/require"
 )
 
 type mockAdminStore struct {
 	db.Store
-	listUsersFn             func(ctx context.Context, arg db.ListUsersParams) ([]db.User, error)
-	countTotalUsersFn       func(ctx context.Context, arg db.CountTotalUsersParams) (int64, error)
-	listActiveUsersFn       func(ctx context.Context, arg db.ListActiveUsersParams) ([]db.User, error)
-	countActiveUsersFn      func(ctx context.Context) (int64, error)
-	getUserByMailFn         func(ctx context.Context, email string) (db.User, error)
-	createUserFn            func(ctx context.Context, arg db.CreateUserParams) (db.User, error)
-	countNewUsersLastDaysFn func(ctx context.Context, days string) (int64, error)
-	getDAUFn                func(ctx context.Context) (int64, error)
-	getMAUFn                func(ctx context.Context) (int64, error)
-	getRetentionRateFn      func(ctx context.Context, days string) (sql.NullFloat64, error)
-	getChurnRateFn          func(ctx context.Context) (sql.NullFloat64, error)
-	getGenderSegFn          func(ctx context.Context) ([]db.GetGenderSegmentationRow, error)
-	getAgeSegFn             func(ctx context.Context) ([]db.GetAgeSegmentationRow, error)
-	getLocSegFn             func(ctx context.Context) ([]db.GetLocationSegmentationRow, error)
-	getGoalSegFn            func(ctx context.Context) ([]db.GetGoalSegmentationRow, error)
-	createFoodFn            func(ctx context.Context, arg db.CreateFoodParams) (db.Food, error)
-	deleteFoodFn            func(ctx context.Context, id int32) error
-	createExerciseTxFn      func(ctx context.Context, arg db.CreateExerciseTxParams) (db.CreateExerciseTxResult, error)
-	deleteExerciseFn        func(ctx context.Context, id string) error
-	getFoodFn               func(ctx context.Context, id int32) (db.Food, error)
-	getExerciseImagesByIdFn func(ctx context.Context, id string) ([]db.GetExerciseImagesByIdRow, error)
-	initializeBossFn        func(ctx context.Context, uuid uuid.UUID) (db.Boss, error)
-	finalizeBossFn          func(ctx context.Context, arg db.FinalizeBossParams) (db.Boss, error)
-	deleteBossFn            func(ctx context.Context, id int32) error
-	getBossFn               func(ctx context.Context, id int32) (db.Boss, error)
-	listBossesFn            func(ctx context.Context, arg db.ListBossesParams) ([]db.Boss, error)
-	initializeSoundtrackFn  func(ctx context.Context, uuid uuid.UUID) (db.Soundtrack, error)
-	finalizeSoundtrackFn    func(ctx context.Context, arg db.FinalizeSoundtrackParams) (db.Soundtrack, error)
-	getSoundtrackFn         func(ctx context.Context, id int32) (db.Soundtrack, error)
-	listSoundtracksFn       func(ctx context.Context, arg db.ListSoundtracksParams) ([]db.Soundtrack, error)
-	deleteSoundtrackFn      func(ctx context.Context, id int32) error
-	countBossesFn           func(ctx context.Context) (int64, error)
-	countSoundtracksFn      func(ctx context.Context) (int64, error)
-	initializeHeroFn        func(ctx context.Context, uuid uuid.UUID) (db.Hero, error)
-	finalizeHeroFn          func(ctx context.Context, arg db.FinalizeHeroParams) (db.Hero, error)
+	listUsersFn                    func(ctx context.Context, arg db.ListUsersParams) ([]db.User, error)
+	countTotalUsersFn              func(ctx context.Context, arg db.CountTotalUsersParams) (int64, error)
+	listActiveUsersFn              func(ctx context.Context, arg db.ListActiveUsersParams) ([]db.User, error)
+	countActiveUsersFn             func(ctx context.Context) (int64, error)
+	getUserByMailFn                func(ctx context.Context, email string) (db.User, error)
+	createUserFn                   func(ctx context.Context, arg db.CreateUserParams) (db.User, error)
+	countNewUsersLastDaysFn        func(ctx context.Context, days string) (int64, error)
+	getDAUFn                       func(ctx context.Context) (int64, error)
+	getMAUFn                       func(ctx context.Context) (int64, error)
+	getRetentionRateFn             func(ctx context.Context, days string) (sql.NullFloat64, error)
+	getChurnRateFn                 func(ctx context.Context) (sql.NullFloat64, error)
+	getGenderSegFn                 func(ctx context.Context) ([]db.GetGenderSegmentationRow, error)
+	getAgeSegFn                    func(ctx context.Context) ([]db.GetAgeSegmentationRow, error)
+	getLocSegFn                    func(ctx context.Context) ([]db.GetLocationSegmentationRow, error)
+	getGoalSegFn                   func(ctx context.Context) ([]db.GetGoalSegmentationRow, error)
+	createFoodFn                   func(ctx context.Context, arg db.CreateFoodParams) (db.Food, error)
+	deleteFoodFn                   func(ctx context.Context, id int32) error
+	createExerciseTxFn             func(ctx context.Context, arg db.CreateExerciseTxParams) (db.CreateExerciseTxResult, error)
+	deleteExerciseFn               func(ctx context.Context, id string) error
+	getFoodFn                      func(ctx context.Context, id int32) (db.Food, error)
+	getExerciseImagesByIdFn        func(ctx context.Context, id string) ([]db.GetExerciseImagesByIdRow, error)
+	initializeBossFn               func(ctx context.Context, uuid uuid.UUID) (db.Boss, error)
+	finalizeBossFn                 func(ctx context.Context, arg db.FinalizeBossParams) (db.Boss, error)
+	deleteBossFn                   func(ctx context.Context, id int32) error
+	getBossFn                      func(ctx context.Context, id int32) (db.Boss, error)
+	listBossesFn                   func(ctx context.Context, arg db.ListBossesParams) ([]db.Boss, error)
+	initializeSoundtrackFn         func(ctx context.Context, uuid uuid.UUID) (db.Soundtrack, error)
+	finalizeSoundtrackFn           func(ctx context.Context, arg db.FinalizeSoundtrackParams) (db.Soundtrack, error)
+	getSoundtrackFn                func(ctx context.Context, id int32) (db.Soundtrack, error)
+	listSoundtracksFn              func(ctx context.Context, arg db.ListSoundtracksParams) ([]db.Soundtrack, error)
+	deleteSoundtrackFn             func(ctx context.Context, id int32) error
+	countBossesFn                  func(ctx context.Context) (int64, error)
+	countSoundtracksFn             func(ctx context.Context) (int64, error)
+	initializeHeroFn               func(ctx context.Context, uuid uuid.UUID) (db.Hero, error)
+	finalizeHeroFn                 func(ctx context.Context, arg db.FinalizeHeroParams) (db.Hero, error)
 	listHeroesFn                   func(ctx context.Context, arg db.ListHeroesParams) ([]db.Hero, error)
 	countHeroesFn                  func(ctx context.Context) (int64, error)
 	getUserConnectionsFn           func(ctx context.Context, userID int32) ([]db.GetUserConnectionsRow, error)
@@ -97,30 +98,53 @@ type mockAdminStore struct {
 	upsertCommentReactionFn        func(ctx context.Context, arg db.UpsertCommentReactionParams) (db.Reaction, error)
 	getCommentReactionSummaryFn    func(ctx context.Context, arg db.GetCommentReactionSummaryParams) (db.GetCommentReactionSummaryRow, error)
 	deleteCommentReactionFn        func(ctx context.Context, arg db.DeleteCommentReactionParams) error
-	createNotificationFn          func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error)
-	registerDevicePushTokenFn     func(ctx context.Context, arg db.RegisterDevicePushTokenParams) (db.DevicePushToken, error)
-	deactivateDevicePushTokenFn   func(ctx context.Context, arg db.DeactivateDevicePushTokenParams) (int64, error)
-	listNotificationsFn           func(ctx context.Context, arg db.ListNotificationsParams) ([]db.ListNotificationsRow, error)
-	countNotificationsFn          func(ctx context.Context, arg db.CountNotificationsParams) (int64, error)
-	countUnreadNotificationsFn    func(ctx context.Context, userID int32) (int64, error)
-	getNotificationDetailByIDFn   func(ctx context.Context, id int32) (db.GetNotificationDetailByIDRow, error)
-	markNotificationReadFn        func(ctx context.Context, arg db.MarkNotificationReadParams) (db.Notification, error)
-	markNotificationsReadFn       func(ctx context.Context, arg db.MarkNotificationsReadParams) (int64, error)
-	markAllNotificationsReadFn    func(ctx context.Context, userID int32) (int64, error)
-	createHeroSkillFn             func(ctx context.Context, arg db.CreateHeroSkillParams) (db.HeroSkill, error)
-	listUserHeroesFn              func(ctx context.Context, userID int32) ([]db.ListUserHeroesRow, error)
-	getHeroFn                     func(ctx context.Context, id int32) (db.Hero, error)
-	listHeroSkillsFn              func(ctx context.Context, heroID int32) ([]db.HeroSkill, error)
-	getUserHeroFn                 func(ctx context.Context, arg db.GetUserHeroParams) (db.UserHero, error)
-	subtractUserCoinsFn           func(ctx context.Context, arg db.SubtractUserCoinsParams) (int32, error)
-	upgradeUserHeroFn             func(ctx context.Context, arg db.UpgradeUserHeroParams) (db.UserHero, error)
-	createUserHeroFn              func(ctx context.Context, arg db.CreateUserHeroParams) (db.UserHero, error)
+	createNotificationFn           func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error)
+	registerDevicePushTokenFn      func(ctx context.Context, arg db.RegisterDevicePushTokenParams) (db.DevicePushToken, error)
+	deactivateDevicePushTokenFn    func(ctx context.Context, arg db.DeactivateDevicePushTokenParams) (int64, error)
+	listNotificationsFn            func(ctx context.Context, arg db.ListNotificationsParams) ([]db.ListNotificationsRow, error)
+	countNotificationsFn           func(ctx context.Context, arg db.CountNotificationsParams) (int64, error)
+	countUnreadNotificationsFn     func(ctx context.Context, userID int32) (int64, error)
+	getNotificationDetailByIDFn    func(ctx context.Context, id int32) (db.GetNotificationDetailByIDRow, error)
+	markNotificationReadFn         func(ctx context.Context, arg db.MarkNotificationReadParams) (db.Notification, error)
+	markNotificationsReadFn        func(ctx context.Context, arg db.MarkNotificationsReadParams) (int64, error)
+	markAllNotificationsReadFn     func(ctx context.Context, userID int32) (int64, error)
+	createHeroSkillFn              func(ctx context.Context, arg db.CreateHeroSkillParams) (db.HeroSkill, error)
+	listUserHeroesFn               func(ctx context.Context, userID int32) ([]db.ListUserHeroesRow, error)
+	getHeroFn                      func(ctx context.Context, id int32) (db.Hero, error)
+	listHeroSkillsFn               func(ctx context.Context, heroID int32) ([]db.HeroSkill, error)
+	getUserHeroFn                  func(ctx context.Context, arg db.GetUserHeroParams) (db.UserHero, error)
+	subtractUserCoinsFn            func(ctx context.Context, arg db.SubtractUserCoinsParams) (int32, error)
+	upgradeUserHeroFn              func(ctx context.Context, arg db.UpgradeUserHeroParams) (db.UserHero, error)
+	createUserHeroFn               func(ctx context.Context, arg db.CreateUserHeroParams) (db.UserHero, error)
+	updateUserFn                   func(ctx context.Context, arg db.UpdateUserParams) (db.UpdateUserRow, error)
+	deleteUserFn                   func(ctx context.Context, id int32) error
+
+	// store operations
+	initializeStoreItemFn func(ctx context.Context, argUuid uuid.UUID) (db.StoreItem, error)
+	finalizeStoreItemFn   func(ctx context.Context, arg db.FinalizeStoreItemParams) (db.StoreItem, error)
+	getStoreItemByUuidFn  func(ctx context.Context, argUuid uuid.UUID) (db.StoreItem, error)
+	getStoreItemFn        func(ctx context.Context, id int32) (db.StoreItem, error)
+	updateStoreItemFn     func(ctx context.Context, arg db.UpdateStoreItemParams) (db.StoreItem, error)
+	deleteStoreItemFn     func(ctx context.Context, argUuid uuid.UUID) error
+	listStoreItemsFn      func(ctx context.Context, arg db.ListStoreItemsParams) ([]db.StoreItem, error)
+	redeemStoreItemTxFn   func(ctx context.Context, arg db.RedeemStoreItemTxParams) (db.RedeemStoreItemTxResult, error)
+
+	// user location operations
+	getUserLocationFn  func(ctx context.Context, userID int32) (db.GetUserLocationRow, error)
+	findNearbyUsersFn  func(ctx context.Context, arg db.FindNearbyUsersParams) ([]db.FindNearbyUsersRow, error)
+	countNearbyUsersFn func(ctx context.Context, arg db.CountNearbyUsersParams) (int64, error)
 }
 
 type mockCloudStorage struct{}
 
 func (m *mockCloudStorage) GeneratePresignedURL(ctx context.Context, key string, contentType string, expires time.Duration) (string, string, error) {
 	return "http://upload.url", "http://public.url", nil
+}
+
+type mockMailer struct{}
+
+func (m *mockMailer) SendEmail(subject string, content string, to []string, cc []string, bcc []string, attachFiles []string) error {
+	return nil
 }
 
 func (m *mockCloudStorage) DeleteFile(ctx context.Context, key string) error {
@@ -469,6 +493,9 @@ func (m *mockAdminStore) CountLeaderboardEntries(ctx context.Context, challengeI
 	return 0, nil
 }
 func (m *mockAdminStore) CountNearbyUsers(ctx context.Context, arg db.CountNearbyUsersParams) (int64, error) {
+	if m.countNearbyUsersFn != nil {
+		return m.countNearbyUsersFn(ctx, arg)
+	}
 	return 0, nil
 }
 func (m *mockAdminStore) CountNotifications(ctx context.Context, arg db.CountNotificationsParams) (int64, error) {
@@ -631,9 +658,22 @@ func (m *mockAdminStore) DeletePostReaction(ctx context.Context, arg db.DeletePo
 	}
 	return nil
 }
-func (m *mockAdminStore) DeleteStoreItem(ctx context.Context, argUuid uuid.UUID) error { return nil }
-func (m *mockAdminStore) DeleteUser(ctx context.Context, id int32) error               { return nil }
+func (m *mockAdminStore) DeleteStoreItem(ctx context.Context, argUuid uuid.UUID) error {
+	if m.deleteStoreItemFn != nil {
+		return m.deleteStoreItemFn(ctx, argUuid)
+	}
+	return nil
+}
+func (m *mockAdminStore) DeleteUser(ctx context.Context, id int32) error {
+	if m.deleteUserFn != nil {
+		return m.deleteUserFn(ctx, id)
+	}
+	return nil
+}
 func (m *mockAdminStore) FindNearbyUsers(ctx context.Context, arg db.FindNearbyUsersParams) ([]db.FindNearbyUsersRow, error) {
+	if m.findNearbyUsersFn != nil {
+		return m.findNearbyUsersFn(ctx, arg)
+	}
 	return nil, nil
 }
 func (m *mockAdminStore) FindNearbyUsersByGoals(ctx context.Context, arg db.FindNearbyUsersByGoalsParams) ([]db.FindNearbyUsersByGoalsRow, error) {
@@ -763,6 +803,9 @@ func (m *mockAdminStore) GetSessionSummary(ctx context.Context, arg db.GetSessio
 	return db.GetSessionSummaryRow{}, nil
 }
 func (m *mockAdminStore) GetStoreItem(ctx context.Context, id int32) (db.StoreItem, error) {
+	if m.getStoreItemFn != nil {
+		return m.getStoreItemFn(ctx, id)
+	}
 	return db.StoreItem{}, nil
 }
 func (m *mockAdminStore) GetUserById(ctx context.Context, id int32) (db.User, error) {
@@ -787,6 +830,9 @@ func (m *mockAdminStore) GetUserHero(ctx context.Context, arg db.GetUserHeroPara
 	return db.UserHero{}, nil
 }
 func (m *mockAdminStore) GetUserLocation(ctx context.Context, userID int32) (db.GetUserLocationRow, error) {
+	if m.getUserLocationFn != nil {
+		return m.getUserLocationFn(ctx, userID)
+	}
 	return db.GetUserLocationRow{}, nil
 }
 func (m *mockAdminStore) GetWorkoutDetail(ctx context.Context, arg db.GetWorkoutDetailParams) (db.GetWorkoutDetailRow, error) {
@@ -868,6 +914,9 @@ func (m *mockAdminStore) ListPublicWorkouts(ctx context.Context, arg db.ListPubl
 	return nil, nil
 }
 func (m *mockAdminStore) ListStoreItems(ctx context.Context, arg db.ListStoreItemsParams) ([]db.StoreItem, error) {
+	if m.listStoreItemsFn != nil {
+		return m.listStoreItemsFn(ctx, arg)
+	}
 	return nil, nil
 }
 func (m *mockAdminStore) ListUserCheckins(ctx context.Context, arg db.ListUserCheckinsParams) ([]db.ChallengeCheckin, error) {
@@ -922,9 +971,15 @@ func (m *mockAdminStore) UpdateRedemptionStatus(ctx context.Context, arg db.Upda
 	return db.UserRedemption{}, nil
 }
 func (m *mockAdminStore) UpdateStoreItem(ctx context.Context, arg db.UpdateStoreItemParams) (db.StoreItem, error) {
+	if m.updateStoreItemFn != nil {
+		return m.updateStoreItemFn(ctx, arg)
+	}
 	return db.StoreItem{}, nil
 }
 func (m *mockAdminStore) UpdateUser(ctx context.Context, arg db.UpdateUserParams) (db.UpdateUserRow, error) {
+	if m.updateUserFn != nil {
+		return m.updateUserFn(ctx, arg)
+	}
 	return db.UpdateUserRow{}, nil
 }
 func (m *mockAdminStore) UpdateUserRole(ctx context.Context, arg db.UpdateUserRoleParams) (db.User, error) {
@@ -990,6 +1045,33 @@ func (m *mockAdminStore) SearchFoodsByNormalizedName(ctx context.Context, query 
 	}
 	return nil, nil
 }
+func (m *mockAdminStore) InitializeStoreItem(ctx context.Context, argUuid uuid.UUID) (db.StoreItem, error) {
+	if m.initializeStoreItemFn != nil {
+		return m.initializeStoreItemFn(ctx, argUuid)
+	}
+	return db.StoreItem{Uuid: argUuid, Name: "PENDING"}, nil
+}
+
+func (m *mockAdminStore) FinalizeStoreItem(ctx context.Context, arg db.FinalizeStoreItemParams) (db.StoreItem, error) {
+	if m.finalizeStoreItemFn != nil {
+		return m.finalizeStoreItemFn(ctx, arg)
+	}
+	return db.StoreItem{Uuid: arg.Uuid, Name: arg.Name}, nil
+}
+
+func (m *mockAdminStore) GetStoreItemByUuid(ctx context.Context, argUuid uuid.UUID) (db.StoreItem, error) {
+	if m.getStoreItemByUuidFn != nil {
+		return m.getStoreItemByUuidFn(ctx, argUuid)
+	}
+	return db.StoreItem{Uuid: argUuid}, nil
+}
+
+func (m *mockAdminStore) RedeemStoreItemTx(ctx context.Context, arg db.RedeemStoreItemTxParams) (db.RedeemStoreItemTxResult, error) {
+	if m.redeemStoreItemTxFn != nil {
+		return m.redeemStoreItemTxFn(ctx, arg)
+	}
+	return db.RedeemStoreItemTxResult{}, nil
+}
 
 func newAdminTestRouter(t *testing.T, store db.Store, requestUser *db.User) (*gin.Engine, string) {
 	gin.SetMode(gin.TestMode)
@@ -1001,6 +1083,14 @@ func newAdminTestRouter(t *testing.T, store db.Store, requestUser *db.User) (*gi
 		tokenMaker: maker,
 		Cloud: &CloudOps{
 			S3Storage: &mockCloudStorage{},
+			redis:     redisTestClient,
+		},
+		util: &Util{
+			config: util.Config{
+				AccessTokenDuration:  time.Minute,
+				RefreshTokenDuration: time.Hour,
+			},
+			mailer: &mockMailer{},
 		},
 	}
 
@@ -1030,7 +1120,31 @@ func newAdminTestRouter(t *testing.T, store db.Store, requestUser *db.User) (*gi
 	adminGroup.POST("/api/admin/soundtracks", server.AdminFinalizeSoundtrack)
 	adminGroup.GET("/api/admin/soundtracks", server.AdminListSoundtracks)
 	adminGroup.DELETE("/api/admin/soundtracks/:id", server.AdminDeleteSoundtrack)
+
+	// Added store routes
+	adminGroup.POST("/api/admin/store/init", server.AdminInitializeStoreItem)
+	adminGroup.POST("/api/admin/store", server.AdminCreateStoreItem)
+	adminGroup.PUT("/api/admin/store/:uuid", server.AdminUpdateStoreItem)
+	adminGroup.DELETE("/api/admin/store/:uuid", server.AdminDeleteStoreItem)
+	adminGroup.POST("/api/admin/store/:uuid/upload", server.AdminInitStoreItemUpload)
+
+	authGroup.GET("/api/store", server.ListStoreItems)
+	authGroup.POST("/api/store/redeem", server.RedeemStoreItem)
+	authGroup.GET("/api/nearby", server.FindNearbyUsers)
+
 	authGroup.GET("/api/get_upload_url", server.GeneratePresignedURLForUpload)
+
+	// User routes
+	router.POST("/api/checkemail", server.CheckEmailAvailability)
+	router.POST("/api/login", server.LoginUser)
+	router.POST("/api/refresh", server.RefreshToken)
+	router.POST("/api/signup/otp", server.RequestOTP)
+	router.POST("/api/signup/verify", server.VerifyOTP)
+
+	authGroup.GET("/api/user_info", server.ViewUserInformation)
+	authGroup.POST("/api/user/update/:id", server.UpdateUser)
+	authGroup.DELETE("/api/user/:id", server.DeleteUser)
+	authGroup.POST("/api/logout", server.Logout)
 
 	server.router = router
 
