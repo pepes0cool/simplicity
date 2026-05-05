@@ -4,11 +4,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"github.com/gin-gonic/gin"
-	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/gin-gonic/gin"
+	db "github.com/pepes0cool/simplicity/db/sqlc"
 )
 
 type CreateForumRequest struct {
@@ -33,7 +34,7 @@ func (server *Server) CreateForum(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
 	}
-	forum, err := server.store.CreateForum(ctx, db.CreateForumParams{Name: req.Name, Description: sql.NullString{req.Description, true}})
+	forum, err := server.store.CreateForum(ctx, db.CreateForumParams{Name: req.Name, Description: sql.NullString{String: req.Description, Valid: true}})
 	if err != nil {
 		writeCatalogError(ctx, http.StatusInternalServerError, "FORUM_LIST_FAILED", "Unable to load forums right now.", withRetryable(true))
 		return

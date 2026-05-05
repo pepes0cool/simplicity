@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"testing"
 	"time"
 
@@ -21,18 +20,22 @@ import (
 
 type mockWorkoutStore struct {
 	db.Store
-	createWorkoutTxFn        func(ctx context.Context, arg db.CreateWorkoutRequest) (db.Workout, error)
-	getWorkoutDetailFn       func(ctx context.Context, arg db.GetWorkoutDetailParams) (db.GetWorkoutDetailRow, error)
-	listPublicWorkoutsFn     func(ctx context.Context, arg db.ListPublicWorkoutsParams) ([]db.ListPublicWorkoutsRow, error)
-	listMyWorkoutsFn         func(ctx context.Context, arg db.ListMyWorkoutsParams) ([]db.ListMyWorkoutsRow, error)
-	checkActiveConnectionFn  func(ctx context.Context, arg db.CheckActiveConnectionParams) (bool, error)
-	startWorkoutSessionTxFn  func(ctx context.Context, arg db.StartSessionParams) (db.StartSessionResult, error)
-	getActiveSessionFn       func(ctx context.Context, userID int32) (db.GetActiveSessionRow, error)
-	getNextSessionStepFn     func(ctx context.Context, sessionID int32) (db.GetNextSessionStepRow, error)
-	logWorkoutSetFn          func(ctx context.Context, arg db.LogWorkoutSetParams) (db.WorkoutExerciseSessionSet, error)
-	completeWorkoutSessionFn func(ctx context.Context, arg db.CompleteWorkoutSessionParams) (db.WorkoutSession, error)
-	countWorkoutExercisesFn  func(ctx context.Context, workoutID int32) (int32, error)
-	deleteWorkoutExerciseFn  func(ctx context.Context, arg db.DeleteWorkoutExerciseParams) (db.DeleteWorkoutExerciseRow, error)
+	createWorkoutTxFn          func(ctx context.Context, arg db.CreateWorkoutRequest) (db.Workout, error)
+	getWorkoutDetailFn         func(ctx context.Context, arg db.GetWorkoutDetailParams) (db.GetWorkoutDetailRow, error)
+	listPublicWorkoutsFn       func(ctx context.Context, arg db.ListPublicWorkoutsParams) ([]db.ListPublicWorkoutsRow, error)
+	listMyWorkoutsFn           func(ctx context.Context, arg db.ListMyWorkoutsParams) ([]db.ListMyWorkoutsRow, error)
+	checkActiveConnectionFn    func(ctx context.Context, arg db.CheckActiveConnectionParams) (bool, error)
+	startWorkoutSessionTxFn    func(ctx context.Context, arg db.StartSessionParams) (db.StartSessionResult, error)
+	getActiveSessionFn         func(ctx context.Context, userID int32) (db.GetActiveSessionRow, error)
+	getNextSessionStepFn       func(ctx context.Context, sessionID int32) (db.GetNextSessionStepRow, error)
+	logWorkoutSetFn            func(ctx context.Context, arg db.LogWorkoutSetParams) (db.WorkoutExerciseSessionSet, error)
+	completeWorkoutSessionFn   func(ctx context.Context, arg db.CompleteWorkoutSessionParams) (db.WorkoutSession, error)
+	countWorkoutExercisesFn    func(ctx context.Context, workoutID int32) (int32, error)
+	deleteWorkoutExerciseFn    func(ctx context.Context, arg db.DeleteWorkoutExerciseParams) (db.DeleteWorkoutExerciseRow, error)
+	updateWorkoutImageFn       func(ctx context.Context, arg db.UpdateWorkoutImageParams) (db.UpdateWorkoutImageRow, error)
+	getSessionSummaryFn        func(ctx context.Context, arg db.GetSessionSummaryParams) (db.GetSessionSummaryRow, error)
+	getWorkoutHistoryFn        func(ctx context.Context, userID int32) ([]db.GetWorkoutHistoryRow, error)
+	getWorkoutHistoryDetailFn  func(ctx context.Context, arg db.GetWorkoutHistoryDetailParams) (db.GetWorkoutHistoryDetailRow, error)
 }
 
 func (m *mockWorkoutStore) CreateWorkoutTx(ctx context.Context, arg db.CreateWorkoutRequest) (db.Workout, error) {
@@ -71,6 +74,18 @@ func (m *mockWorkoutStore) CountWorkoutExercises(ctx context.Context, workoutID 
 func (m *mockWorkoutStore) DeleteWorkoutExercise(ctx context.Context, arg db.DeleteWorkoutExerciseParams) (db.DeleteWorkoutExerciseRow, error) {
 	return m.deleteWorkoutExerciseFn(ctx, arg)
 }
+func (m *mockWorkoutStore) UpdateWorkoutImage(ctx context.Context, arg db.UpdateWorkoutImageParams) (db.UpdateWorkoutImageRow, error) {
+	return m.updateWorkoutImageFn(ctx, arg)
+}
+func (m *mockWorkoutStore) GetSessionSummary(ctx context.Context, arg db.GetSessionSummaryParams) (db.GetSessionSummaryRow, error) {
+	return m.getSessionSummaryFn(ctx, arg)
+}
+func (m *mockWorkoutStore) GetWorkoutHistory(ctx context.Context, userID int32) ([]db.GetWorkoutHistoryRow, error) {
+	return m.getWorkoutHistoryFn(ctx, userID)
+}
+func (m *mockWorkoutStore) GetWorkoutHistoryDetail(ctx context.Context, arg db.GetWorkoutHistoryDetailParams) (db.GetWorkoutHistoryDetailRow, error) {
+	return m.getWorkoutHistoryDetailFn(ctx, arg)
+}
 
 func newWorkoutTestRouter(t *testing.T, store db.Store) (*gin.Engine, string, db.User) {
 	gin.SetMode(gin.TestMode)
@@ -98,10 +113,15 @@ func newWorkoutTestRouter(t *testing.T, store db.Store) (*gin.Engine, string, db
 	authGroup.POST("/api/workout/create", server.createWorkout)
 	authGroup.GET("/api/workout", server.listWorkouts)
 	authGroup.GET("/api/workout/:id", server.getWorkoutDetail)
+	authGroup.POST("/api/workout/:id/image", server.UpdateWorkoutImage)
+	authGroup.DELETE("/api/workout/:id/exercises/:exercise_id", server.DeleteWorkoutExercise)
 	authGroup.POST("/api/session/start", server.StartWorkoutSession)
 	authGroup.GET("/api/session/me", server.GetActiveSession)
 	authGroup.POST("/api/workout/logs", server.LogWorkoutSet)
+	authGroup.GET("/api/sessions/:id/summary", server.GetSessionSummary)
 	authGroup.POST("/api/sessions/:id/finish", server.FinishWorkoutSession)
+	authGroup.GET("/api/workout/history", server.GetWorkoutHistory)
+	authGroup.GET("/api/workout/history/:id", server.GetWorkoutHistoryDetail)
 
 	payload := token.NewUserPayload(user)
 	authToken, err := maker.CreateToken(payload, time.Minute)
@@ -415,237 +435,219 @@ func TestWorkoutSessionLifecycle(t *testing.T) {
 }
 
 func TestServer_createWorkout(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
+	store := &mockWorkoutStore{}
+	store.createWorkoutTxFn = func(ctx context.Context, arg db.CreateWorkoutRequest) (db.Workout, error) {
+		return db.Workout{ID: 1}, nil
 	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
+	router, authToken, _ := newWorkoutTestRouter(t, store)
+	
+	body := gin.H{
+		"title": "Test", "description": "Desc", "difficulty": "BEGINNER", "category": "STRENGTH",
+		"duration_min": 30, "calories_burned": 100, "exercises": []gin.H{
+			{"exercise_id": "e1", "order_no": 1, "sets": 1, "reps": 1, "min_reps": 1, "max_reps": 1, "rest_seconds": 60},
+		},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.createWorkout(tt.args.ctx)
-		})
-	}
+	data, _ := json.Marshal(body)
+	req, _ := http.NewRequest(http.MethodPost, "/api/workout/create", bytes.NewReader(data))
+	req.Header.Set("Authorization", "Bearer "+authToken)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 }
 
 func TestServer_UpdateWorkoutImage(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
+	store := &mockWorkoutStore{}
+	store.getWorkoutDetailFn = func(ctx context.Context, arg db.GetWorkoutDetailParams) (db.GetWorkoutDetailRow, error) {
+		return db.GetWorkoutDetailRow{ID: 1, CreatedBy: 1}, nil
 	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
+	store.updateWorkoutImageFn = func(ctx context.Context, arg db.UpdateWorkoutImageParams) (db.UpdateWorkoutImageRow, error) {
+		return db.UpdateWorkoutImageRow{ID: 1, ImageUrl: arg.ImageUrl}, nil
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.UpdateWorkoutImage(tt.args.ctx)
-		})
-	}
+	router, authToken, _ := newWorkoutTestRouter(t, store)
+
+	body := gin.H{"image_url": "http://example.com/image.jpg"}
+	data, _ := json.Marshal(body)
+	req, _ := http.NewRequest(http.MethodPost, "/api/workout/1/image", bytes.NewReader(data))
+	req.Header.Set("Authorization", "Bearer "+authToken)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
 }
 
 func TestServer_DeleteWorkoutExercise(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
+	store := &mockWorkoutStore{}
+	store.getWorkoutDetailFn = func(ctx context.Context, arg db.GetWorkoutDetailParams) (db.GetWorkoutDetailRow, error) {
+		return db.GetWorkoutDetailRow{ID: 1, CreatedBy: 1}, nil
 	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
+	store.countWorkoutExercisesFn = func(ctx context.Context, workoutID int32) (int32, error) {
+		return 2, nil
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.DeleteWorkoutExercise(tt.args.ctx)
-		})
+	store.deleteWorkoutExerciseFn = func(ctx context.Context, arg db.DeleteWorkoutExerciseParams) (db.DeleteWorkoutExerciseRow, error) {
+		return db.DeleteWorkoutExerciseRow{ID: 1, WorkoutID: 1}, nil
 	}
+	router, authToken, _ := newWorkoutTestRouter(t, store)
+
+	req, _ := http.NewRequest(http.MethodDelete, "/api/workout/1/exercises/1", nil)
+	req.Header.Set("Authorization", "Bearer "+authToken)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
 }
 
 func TestServer_listWorkouts(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
+	store := &mockWorkoutStore{}
+	store.listPublicWorkoutsFn = func(ctx context.Context, arg db.ListPublicWorkoutsParams) ([]db.ListPublicWorkoutsRow, error) {
+		return []db.ListPublicWorkoutsRow{{ID: 1, Title: "Public"}}, nil
 	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.listWorkouts(tt.args.ctx)
-		})
-	}
+	router, authToken, _ := newWorkoutTestRouter(t, store)
+
+	req, _ := http.NewRequest(http.MethodGet, "/api/workout?page_id=1&page_size=10&is_published=true", nil)
+	req.Header.Set("Authorization", "Bearer "+authToken)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
 }
 
 func TestServer_getWorkoutDetail(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
+	store := &mockWorkoutStore{}
+	store.getWorkoutDetailFn = func(ctx context.Context, arg db.GetWorkoutDetailParams) (db.GetWorkoutDetailRow, error) {
+		return db.GetWorkoutDetailRow{ID: 1, Title: "Test", CreatedAt: sql.NullTime{Time: time.Now(), Valid: true}}, nil
 	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.getWorkoutDetail(tt.args.ctx)
-		})
-	}
+	router, authToken, _ := newWorkoutTestRouter(t, store)
+
+	req, _ := http.NewRequest(http.MethodGet, "/api/workout/1", nil)
+	req.Header.Set("Authorization", "Bearer "+authToken)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
 }
 
 func TestServer_StartWorkoutSession(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
+	store := &mockWorkoutStore{}
+	store.getActiveSessionFn = func(ctx context.Context, userID int32) (db.GetActiveSessionRow, error) {
+		return db.GetActiveSessionRow{}, sql.ErrNoRows
 	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
+	store.startWorkoutSessionTxFn = func(ctx context.Context, arg db.StartSessionParams) (db.StartSessionResult, error) {
+		return db.StartSessionResult{Session: db.WorkoutSession{ID: 1}}, nil
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.StartWorkoutSession(tt.args.ctx)
-		})
-	}
+	router, authToken, _ := newWorkoutTestRouter(t, store)
+
+	body := gin.H{"workout_id": 1}
+	data, _ := json.Marshal(body)
+	req, _ := http.NewRequest(http.MethodPost, "/api/session/start", bytes.NewReader(data))
+	req.Header.Set("Authorization", "Bearer "+authToken)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusCreated, w.Code)
 }
 
 func TestServer_GetActiveSession(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
+	store := &mockWorkoutStore{}
+	store.getActiveSessionFn = func(ctx context.Context, userID int32) (db.GetActiveSessionRow, error) {
+		return db.GetActiveSessionRow{SessionID: 1, WorkoutID: sql.NullInt32{Int32: 1, Valid: true}}, nil
 	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
+	store.getNextSessionStepFn = func(ctx context.Context, sessionID int32) (db.GetNextSessionStepRow, error) {
+		return db.GetNextSessionStepRow{BlueprintID: 1}, nil
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.GetActiveSession(tt.args.ctx)
-		})
-	}
+	router, authToken, _ := newWorkoutTestRouter(t, store)
+
+	req, _ := http.NewRequest(http.MethodGet, "/api/session/me", nil)
+	req.Header.Set("Authorization", "Bearer "+authToken)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
 }
 
 func Test_sessionStepPayload(t *testing.T) {
-	type args struct {
-		nextStep db.GetNextSessionStepRow
+	nextStep := db.GetNextSessionStepRow{
+		BlueprintID: 1,
+		ExerciseNameSnapshot: "Push up",
+		MinReps: 10,
+		MaxReps: 15,
+		RestSeconds: 60,
+		OrderNo: 1,
+		TargetSets: 3,
+		CompletedSets: 1,
 	}
-	tests := []struct {
-		name string
-		args args
-		want gin.H
-	}{
-		// TODO: Add test cases.
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := sessionStepPayload(tt.args.nextStep); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("sessionStepPayload() = %v, want %v", got, tt.want)
-			}
-		})
-	}
+	got := sessionStepPayload(nextStep)
+	require.Equal(t, nextStep.BlueprintID, got["blueprint_id"])
+	require.Equal(t, nextStep.ExerciseNameSnapshot, got["exercise_name"])
 }
 
 func TestServer_LogWorkoutSet(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
+	store := &mockWorkoutStore{}
+	store.getNextSessionStepFn = func(ctx context.Context, sessionID int32) (db.GetNextSessionStepRow, error) {
+		return db.GetNextSessionStepRow{BlueprintID: 1}, nil
 	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
+	store.logWorkoutSetFn = func(ctx context.Context, arg db.LogWorkoutSetParams) (db.WorkoutExerciseSessionSet, error) {
+		return db.WorkoutExerciseSessionSet{ID: 1}, nil
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.LogWorkoutSet(tt.args.ctx)
-		})
-	}
+	router, authToken, _ := newWorkoutTestRouter(t, store)
+
+	body := gin.H{"session_id": 1, "reps_completed": 10, "time_taken_seconds": 30}
+	data, _ := json.Marshal(body)
+	req, _ := http.NewRequest(http.MethodPost, "/api/workout/logs", bytes.NewReader(data))
+	req.Header.Set("Authorization", "Bearer "+authToken)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
 }
 
 func TestServer_GetSessionSummary(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
+	store := &mockWorkoutStore{}
+	store.getSessionSummaryFn = func(ctx context.Context, arg db.GetSessionSummaryParams) (db.GetSessionSummaryRow, error) {
+		return db.GetSessionSummaryRow{
+			SessionID: 1,
+			EndTime: sql.NullTime{Time: time.Now(), Valid: true},
+		}, nil
 	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.GetSessionSummary(tt.args.ctx)
-		})
-	}
+	router, authToken, _ := newWorkoutTestRouter(t, store)
+
+	req, _ := http.NewRequest(http.MethodGet, "/api/sessions/1/summary", nil)
+	req.Header.Set("Authorization", "Bearer "+authToken)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
 }
 
 func TestServer_FinishWorkoutSession(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
+	store := &mockWorkoutStore{}
+	store.completeWorkoutSessionFn = func(ctx context.Context, arg db.CompleteWorkoutSessionParams) (db.WorkoutSession, error) {
+		return db.WorkoutSession{ID: 1}, nil
 	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.FinishWorkoutSession(tt.args.ctx)
-		})
-	}
+	router, authToken, _ := newWorkoutTestRouter(t, store)
+
+	req, _ := http.NewRequest(http.MethodPost, "/api/sessions/1/finish", nil)
+	req.Header.Set("Authorization", "Bearer "+authToken)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
 }
 
 func TestServer_GetWorkoutHistory(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
+	store := &mockWorkoutStore{}
+	store.getWorkoutHistoryFn = func(ctx context.Context, userID int32) ([]db.GetWorkoutHistoryRow, error) {
+		return []db.GetWorkoutHistoryRow{{ID: 1, Title: "Past"}}, nil
 	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.GetWorkoutHistory(tt.args.ctx)
-		})
-	}
+	router, authToken, _ := newWorkoutTestRouter(t, store)
+
+	req, _ := http.NewRequest(http.MethodGet, "/api/workout/history", nil)
+	req.Header.Set("Authorization", "Bearer "+authToken)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
 }
 
 func TestServer_GetWorkoutHistoryDetail(t *testing.T) {
-	type args struct {
-		ctx *gin.Context
+	store := &mockWorkoutStore{}
+	store.getWorkoutHistoryDetailFn = func(ctx context.Context, arg db.GetWorkoutHistoryDetailParams) (db.GetWorkoutHistoryDetailRow, error) {
+		return db.GetWorkoutHistoryDetailRow{ID: 1, WorkoutTitleSnapshot: "Past"}, nil
 	}
-	tests := []struct {
-		name   string
-		server *Server
-		args   args
-	}{
-		// TODO: Add test cases.
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.server.GetWorkoutHistoryDetail(tt.args.ctx)
-		})
-	}
+	router, authToken, _ := newWorkoutTestRouter(t, store)
+
+	req, _ := http.NewRequest(http.MethodGet, "/api/workout/history/1", nil)
+	req.Header.Set("Authorization", "Bearer "+authToken)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
 }
