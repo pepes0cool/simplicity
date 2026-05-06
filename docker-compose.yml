@@ -2,8 +2,6 @@ version: "3.9"
 services:
   postgres:
     image: postgis/postgis:17-3.5
-    env_file:
-      - app.docker.env
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
@@ -22,8 +20,6 @@ services:
     image: getmeili/meilisearch:v1.12
     ports:
       - "7700:7700"
-    env_file:
-      - app.docker.env
     environment:
       - MEILI_MASTER_KEY=${MEILI_MASTER_KEY}
       - MEILI_NO_ANALYTICS=true
@@ -38,10 +34,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    env_file:
-      - app.docker.env
-    ports:
-      - "8080:8080"
+    expose:
+      - "8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -49,6 +43,21 @@ services:
         condition: service_healthy
     entrypoint: ["/app/start.sh"]
     command: ["/app/main"]
+
+  proxy:
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.prod.conf:/etc/nginx/nginx.conf
+      - /etc/letsencrypt:/etc/letsencrypt
+      - ./static:/app/static
+    depends_on:
+      - api
+
 volumes:
   data-volume:
   meili_data:

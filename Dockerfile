@@ -1,5 +1,5 @@
 #build stage
-FROM golang:1.24.2-alpine3.21 AS builder
+FROM golang:1.26.2-alpine3.22 AS builder
 WORKDIR /app
 COPY . .
 RUN go build -o main main.go
