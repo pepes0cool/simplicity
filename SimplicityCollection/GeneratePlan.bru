@@ -1,0 +1,29 @@
+meta {
+  name: GeneratePlan
+  type: http
+  seq: 96
+}
+
+post {
+  url: http://localhost:8080/api/ai/plans/generate
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "uuid": "cb12eb2e-34b0-4bf4-abbe-a8f8484f5a2e",
+    "name": "A Cup",
+    "description": "200ml Cup",
+    "price_points": 250,
+    "stock": 50,
+    "is_active": true,
+    "image_urls": [
+      "https://simplicityfitness.site/static/store/cb12eb2e-34b0-4bf4-abbe-a8f8484f5a2e/img/1777371934632317800.png"
+    ]
+  }
+}

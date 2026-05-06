@@ -160,6 +160,8 @@ flutter:
     - assets/images/workout/workout.svg
     - assets/images/workout/play.png
     - assets/images/workout/detail.png
+    - assets/images/forum/
+    - assets/images/forum1.avif
     - assets/images/meal/avocado_egg_toast.svg
     - assets/images/meal/banana_smoothie.svg
     - assets/images/meal/arrow.svg

@@ -964,7 +964,7 @@ func (m *mockAdminStore) UpdateForum(ctx context.Context, arg db.UpdateForumPara
 	}
 	return db.Forum{}, nil
 }
-func (m *mockAdminStore) UpdateMealPlanTotalCalories(ctx context.Context, dollar_1 sql.NullInt32) (db.MealPlan, error) {
+func (m *mockAdminStore) UpdateMealPlanTotalCalories(ctx context.Context, id sql.NullInt32) (db.MealPlan, error) {
 	return db.MealPlan{}, nil
 }
 func (m *mockAdminStore) UpdateRedemptionStatus(ctx context.Context, arg db.UpdateRedemptionStatusParams) (db.UserRedemption, error) {

@@ -38,8 +38,9 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('reps increment, voice speaks, haptic fires, Done pops result',
-      (WidgetTester tester) async {
+  testWidgets('reps increment, voice speaks, haptic fires, Done pops result', (
+    WidgetTester tester,
+  ) async {
     final voice = FakeVoiceEngine();
     final haptic = FakeHapticEngine();
     final wsClient = FakePoseWsClient();
@@ -117,8 +118,7 @@ void main() {
 
     final voice = FakeVoiceEngine();
     final wsClient = FakePoseWsClient();
-    final frameSource =
-        ReplayFrameSource(frames: [_makeSyntheticJpeg()]);
+    final frameSource = ReplayFrameSource(frames: [_makeSyntheticJpeg()]);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -144,11 +144,68 @@ void main() {
     expect(voice.spoken, isEmpty);
   });
 
-  testWidgets('settings icon is Icons.settings with tooltip',
-      (tester) async {
+  testWidgets('jumped rep messages announce every missed rep', (tester) async {
+    final voice = FakeVoiceEngine();
+    final haptic = FakeHapticEngine();
     final wsClient = FakePoseWsClient();
-    final frameSource =
-        ReplayFrameSource(frames: [_makeSyntheticJpeg()]);
+    final frameSource = ReplayFrameSource(frames: [_makeSyntheticJpeg()]);
+
+    AiCameraSessionResult? poppedResult;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (ctx) => ElevatedButton(
+            onPressed: () async {
+              poppedResult = await Navigator.push<AiCameraSessionResult>(
+                ctx,
+                MaterialPageRoute(
+                  builder: (_) => AiCameraScreen(
+                    wsUrl: 'ws://test-host/ws',
+                    workoutToken: 'fake-token',
+                    exerciseKey: 'pushup',
+                    exerciseName: 'Push-up',
+                    frameSource: frameSource,
+                    poseWsClient: wsClient,
+                    voiceEngine: voice,
+                    hapticEngine: haptic,
+                  ),
+                ),
+              );
+            },
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await _pumpBootstrap(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+
+    wsClient.pushMessage({'reps': 3, 'form_status': 'good', 'violations': []});
+    await tester.pump();
+
+    expect(find.text('3'), findsOneWidget);
+    expect(voice.spoken, containsAllInOrder(['one', 'two', 'three']));
+    expect(haptic.impactCount, equals(3));
+
+    await tester.tap(find.text('Done'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(poppedResult, isNotNull);
+    expect(poppedResult!.reps, equals(3));
+    expect(
+      poppedResult!.timeline.map((entry) => entry['rep']),
+      equals([1, 2, 3]),
+    );
+  });
+
+  testWidgets('settings icon is Icons.settings with tooltip', (tester) async {
+    final wsClient = FakePoseWsClient();
+    final frameSource = ReplayFrameSource(frames: [_makeSyntheticJpeg()]);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -180,8 +237,7 @@ void main() {
   testWidgets('Stop button pops screen', (tester) async {
     bool popped = false;
     final wsClient = FakePoseWsClient();
-    final frameSource =
-        ReplayFrameSource(frames: [_makeSyntheticJpeg()]);
+    final frameSource = ReplayFrameSource(frames: [_makeSyntheticJpeg()]);
 
     await tester.pumpWidget(
       MaterialApp(

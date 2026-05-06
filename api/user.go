@@ -498,12 +498,8 @@ func (server *Server) ViewUserInformation(ctx *gin.Context) {
 			return
 		}
 	} else {
-		if location.Latitude.Valid {
-			latitude = location.Latitude.Float64
-		}
-		if location.Longitude.Valid {
-			longitude = location.Longitude.Float64
-		}
+		latitude = interfaceFloat64(location.Latitude)
+		longitude = interfaceFloat64(location.Longitude)
 	}
 	ctx.JSON(http.StatusOK, GetUserInfoResponse{
 		ID:                userPayload.User.ID,
