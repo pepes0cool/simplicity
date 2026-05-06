@@ -105,12 +105,22 @@ func formatNullTime(t sql.NullTime) string {
 	return t.Time.Format(time.RFC3339)
 }
 
-// nullStringPtr returns a *string from sql.NullString (nil if not valid).
-func nullStringPtr(ns sql.NullString) *string {
-	if !ns.Valid {
+// nullStringPtr returns a *string from nullable database values.
+func nullStringPtr(value interface{}) *string {
+	switch v := value.(type) {
+	case sql.NullString:
+		if !v.Valid {
+			return nil
+		}
+		return &v.String
+	case string:
+		return &v
+	case []byte:
+		s := string(v)
+		return &s
+	default:
 		return nil
 	}
-	return &ns.String
 }
 
 // --- Handlers ---

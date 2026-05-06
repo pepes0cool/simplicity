@@ -141,7 +141,7 @@ class ForumPostTile extends StatelessWidget {
                 ),
                 if (hasImages) ...[
                   const SizedBox(height: AppSpacing.xs),
-                  _PostImagePreview(url: post.images.first),
+                  _PostImageGrid(urls: post.images),
                 ],
                 if (post.content.trim().isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.xs),
@@ -220,31 +220,80 @@ class ForumPostTile extends StatelessWidget {
   }
 }
 
-class _PostImagePreview extends StatelessWidget {
-  final String url;
+class _PostImageGrid extends StatelessWidget {
+  final List<String> urls;
 
-  const _PostImagePreview({required this.url});
+  const _PostImageGrid({required this.urls});
 
   @override
   Widget build(BuildContext context) {
-    return AppNetworkImage(
-      imageUrl: url,
-      width: double.infinity,
-      height: 148,
-      borderRadius: BorderRadius.circular(AppRadii.lg),
-      fallback: Container(
-        height: 148,
-        decoration: BoxDecoration(
-          color: AppColors.panel,
-          borderRadius: BorderRadius.circular(AppRadii.lg),
-          border: Border.all(color: AppColors.border.withValues(alpha: 0.65)),
+    final visible = urls.take(4).toList(growable: false);
+    final extraCount = urls.length - visible.length;
+    final crossAxisCount = visible.length == 1 ? 1 : 2;
+    final height = visible.length == 1 ? 148.0 : 188.0;
+
+    return SizedBox(
+      height: height,
+      child: GridView.builder(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        itemCount: visible.length,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: crossAxisCount,
+          mainAxisSpacing: AppSpacing.xs,
+          crossAxisSpacing: AppSpacing.xs,
+          childAspectRatio: visible.length == 1 ? 16 / 9 : 1.55,
         ),
-        child: const Center(
-          child: Icon(
-            Icons.image_not_supported_outlined,
-            color: Colors.white54,
-            size: 20,
-          ),
+        itemBuilder: (context, index) => Stack(
+          fit: StackFit.expand,
+          children: [
+            AppNetworkImage(
+              imageUrl: visible[index],
+              width: double.infinity,
+              height: double.infinity,
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+              fallback: _ImageFallback(compact: visible.length > 1),
+            ),
+            if (index == visible.length - 1 && extraCount > 0)
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.48),
+                  borderRadius: BorderRadius.circular(AppRadii.lg),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '+$extraCount',
+                  style: AppTextStyles.bodyStrong.copyWith(
+                    color: Colors.white,
+                    fontSize: 22,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ImageFallback extends StatelessWidget {
+  final bool compact;
+
+  const _ImageFallback({this.compact = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.panel,
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.65)),
+      ),
+      child: Center(
+        child: Icon(
+          Icons.image_not_supported_outlined,
+          color: Colors.white54,
+          size: compact ? 18 : 20,
         ),
       ),
     );

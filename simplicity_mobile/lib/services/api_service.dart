@@ -13,6 +13,7 @@ import '../models/nutrition.dart';
 import '../models/signup_data.dart';
 import '../models/workout.dart';
 import '../models/workout_session.dart';
+import '../models/ai_backend_plan.dart';
 import '../models/workout_tracking.dart';
 import '../utils/api_config.dart';
 
@@ -86,6 +87,11 @@ class ApiService {
   _mealPlanListRequests = {};
   static final Map<int, NutritionMealPlan> _mealPlanDetailCache = {};
   static final Map<int, Future<NutritionMealPlan>> _mealPlanDetailRequests = {};
+  // AI backend plan caches
+  static AiBackendPlan? _currentAiPlanCache;
+  static Future<AiBackendPlan?>? _currentAiPlanRequest;
+  static final Map<int, AiBackendPlan> _aiPlanCalendarCache = {};
+  static final Map<int, Future<AiBackendPlan>> _aiPlanCalendarRequests = {};
   static const Map<String, String> _errorCodeMessageOverrides = {
     'AUTH_ACCESS_TOKEN_MISSING': 'Please sign in to continue.',
     'AUTH_ACCESS_TOKEN_INVALID':
@@ -153,6 +159,7 @@ class ApiService {
     _mealPlanListRequests.clear();
     _mealPlanDetailCache.clear();
     _mealPlanDetailRequests.clear();
+    _invalidateAiPlanCaches();
     _notifyProfileChanged();
     _notifyNutritionChanged();
   }
@@ -1724,7 +1731,7 @@ class ApiService {
       mapKeys: const ['post', 'item'],
     );
     if (map == null) return null;
-    return ForumPostItem.fromMap(map);
+    return ForumPostItem.fromMap(_mergeWrappedCommunityImages(decoded, map));
   }
 
   static Future<CommunityPage<ForumCommentItem>> listPostComments({
@@ -1767,7 +1774,22 @@ class ApiService {
       mapKeys: const ['comment', 'item'],
     );
     if (map == null) return null;
-    return ForumCommentItem.fromMap(map);
+    return ForumCommentItem.fromMap(_mergeWrappedCommunityImages(decoded, map));
+  }
+
+  static Map<String, dynamic> _mergeWrappedCommunityImages(
+    Map<String, dynamic>? decoded,
+    Map<String, dynamic> item,
+  ) {
+    if (item.containsKey('images')) {
+      return item;
+    }
+    final data = _extractDataMap(decoded);
+    final images = data?['images'] ?? decoded?['images'];
+    if (images == null) {
+      return item;
+    }
+    return {...item, 'images': images};
   }
 
   static Future<CommunityReactionState> reactPost({
@@ -2398,6 +2420,138 @@ class ApiService {
       );
     }
     return wsUrl;
+  }
+
+  // ---------------------------------------------------------------------------
+  // AI Backend Plan Service
+  // ---------------------------------------------------------------------------
+
+  /// Fetches the currently active backend AI plan for the authenticated user.
+  ///
+  /// Results are cached for the lifetime of the session; call
+  /// [_invalidateAiPlanCaches] (done automatically after [generateAiPlan] and
+  /// [adjustAiPlan]) to force a fresh fetch.
+  static Future<AiBackendPlan?> getCurrentAiPlan({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _currentAiPlanCache != null) {
+      return _currentAiPlanCache;
+    }
+    if (!forceRefresh && _currentAiPlanRequest != null) {
+      return _currentAiPlanRequest!;
+    }
+
+    final request = _getCurrentAiPlanInternal();
+    _currentAiPlanRequest = request;
+    try {
+      final plan = await request;
+      _currentAiPlanCache = plan;
+      return plan;
+    } finally {
+      if (identical(_currentAiPlanRequest, request)) {
+        _currentAiPlanRequest = null;
+      }
+    }
+  }
+
+  static Future<AiBackendPlan?> _getCurrentAiPlanInternal() async {
+    final uri = Uri.parse('$apiBaseUrl/ai/plans/current');
+    final resp = await _getAuthorized(uri);
+    // 404 means no plan exists yet; return null instead of throwing.
+    if (resp.statusCode == 404) return null;
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid AI plan response.');
+    }
+    return AiBackendPlan.fromMap(decoded);
+  }
+
+  /// Generates a new backend AI plan for the authenticated user.
+  ///
+  /// Optionally accepts [preferences] to guide the generation.
+  /// Clears the current plan cache after a successful response.
+  static Future<AiBackendPlan> generateAiPlan({
+    AiPlanPreferences? preferences,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/ai/plans/generate');
+    final body = jsonEncode(preferences?.toMap() ?? const {});
+    final resp = await _postAuthorized(uri, body: body);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid AI plan generation response.');
+    }
+    final plan = AiBackendPlan.fromMap(decoded);
+    _invalidateAiPlanCaches();
+    return plan;
+  }
+
+  /// Fetches the full 7-day calendar view of a specific AI plan by [planId].
+  ///
+  /// Responses are cached per plan id.
+  static Future<AiBackendPlan> getAiPlanCalendar(int planId) async {
+    final cached = _aiPlanCalendarCache[planId];
+    if (cached != null) return cached;
+    final pending = _aiPlanCalendarRequests[planId];
+    if (pending != null) return pending;
+
+    final request = _getAiPlanCalendarInternal(planId);
+    _aiPlanCalendarRequests[planId] = request;
+    try {
+      final plan = await request;
+      _aiPlanCalendarCache[planId] = plan;
+      return plan;
+    } finally {
+      if (identical(_aiPlanCalendarRequests[planId], request)) {
+        _aiPlanCalendarRequests.remove(planId);
+      }
+    }
+  }
+
+  static Future<AiBackendPlan> _getAiPlanCalendarInternal(int planId) async {
+    final uri = Uri.parse('$apiBaseUrl/ai/plans/$planId/calendar');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid AI plan calendar response.');
+    }
+    return AiBackendPlan.fromMap(decoded);
+  }
+
+  /// Submits a supported adjustment request for plan [planId].
+  ///
+  /// [adjustment] must be one of: easier, harder, fewer_sessions, more_sessions.
+  /// Clears current plan + calendar caches after a successful response.
+  static Future<AiBackendPlan> adjustAiPlan(
+    int planId,
+    String adjustment,
+  ) async {
+    final uri = Uri.parse('$apiBaseUrl/ai/plans/$planId/adjust');
+    final resp = await _postAuthorized(
+      uri,
+      body: jsonEncode({'adjustment': adjustment.trim()}),
+    );
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid AI plan adjust response.');
+    }
+    final plan = AiBackendPlan.fromMap(decoded);
+    _invalidateAiPlanCaches();
+    return plan;
+  }
+
+  /// Clears all cached AI backend plan data.
+  ///
+  /// Called automatically after [generateAiPlan] / [adjustAiPlan], and as
+  /// part of the global [_clearDataCaches] on sign-out / session change.
+  static void _invalidateAiPlanCaches() {
+    _currentAiPlanCache = null;
+    _currentAiPlanRequest = null;
+    _aiPlanCalendarCache.clear();
+    _aiPlanCalendarRequests.clear();
   }
 
   static void _throwIfFailed(http.Response resp) {
