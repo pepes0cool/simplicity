@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -269,6 +270,7 @@ func (server *Server) VerifyOTP(ctx *gin.Context) {
 }
 
 type UserResponse struct {
+	ID          int32          `json:"id"`
 	FirstName   string         `json:"first_name"`
 	LastName    string         `json:"last_name"`
 	Email       string         `json:"email"`
@@ -282,8 +284,25 @@ type UserResponse struct {
 	Location    sql.NullString `json:"location"`
 }
 
+func toNullString(value interface{}) sql.NullString {
+	switch typed := value.(type) {
+	case nil:
+		return sql.NullString{}
+	case sql.NullString:
+		return typed
+	case string:
+		return sql.NullString{String: typed, Valid: typed != ""}
+	case []byte:
+		str := string(typed)
+		return sql.NullString{String: str, Valid: str != ""}
+	default:
+		return sql.NullString{}
+	}
+}
+
 func NewUserResponse(user db.User) UserResponse {
 	return UserResponse{
+		ID:          user.ID,
 		FirstName:   user.FirstName,
 		LastName:    user.LastName,
 		Email:       user.Email,
@@ -294,6 +313,7 @@ func NewUserResponse(user db.User) UserResponse {
 		Role:        user.Role,
 		Goals:       user.Goals,
 		ActiveType:  user.ActiveType,
+		Location:    toNullString(user.Location),
 	}
 }
 
@@ -396,6 +416,7 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 	}
 	user, err := server.store.GetUserByMail(ctx, loginUserReq.Email)
 	if err != nil {
+		log.Printf("login error: get user by email failed for email=%s: %v", loginUserReq.Email, err)
 		if errors.Is(err, sql.ErrNoRows) {
 			writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_EMAIL_NOT_FOUND", "Email does not exist.", withField("email"))
 			return
@@ -405,30 +426,26 @@ func (server *Server) LoginUser(ctx *gin.Context) {
 	}
 	err = util.CheckPassword(loginUserReq.Password, user.PasswordHash)
 	if err != nil {
+		log.Printf("login error: password check failed for email=%s: %v", loginUserReq.Email, err)
 		writeCatalogError(ctx, http.StatusUnauthorized, "AUTH_PASSWORD_INCORRECT", "Incorrect password.", withField("password"))
 		return
 	}
 
 	token, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.util.config.AccessTokenDuration)
 	if err != nil {
+		log.Printf("login error: create access token failed for user_id=%d email=%s: %v", user.ID, loginUserReq.Email, err)
 		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 		return
 	}
-	refreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.util.config.RefreshTokenDuration, user.ID)
+	refreshToken := ""
+	refreshTokenCandidate, _, refreshErr := server.tokenMaker.CreateRefreshToken(server.util.config.RefreshTokenDuration, user.ID)
 	// _ la refreshPayload
-	if err != nil {
-		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
-		return
-	}
-	//ctx.SetCookie("refresh_token",
-	//	refreshToken,
-	//	int(server.util.config.RefreshTokenDuration.Seconds()),
-	//	"/",
-	//	"",
-	//	true, true)
-	if err := server.storeCurrentRefreshToken(ctx, user.ID, refreshToken); err != nil {
-		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
-		return
+	if refreshErr != nil {
+		log.Printf("login warning: create refresh token failed for user_id=%d: %v", user.ID, refreshErr)
+	} else if err := server.storeCurrentRefreshToken(ctx, user.ID, refreshTokenCandidate); err != nil {
+		log.Printf("login warning: store refresh token failed for user_id=%d: %v", user.ID, err)
+	} else {
+		refreshToken = refreshTokenCandidate
 	}
 	ctx.JSON(http.StatusOK, ResponseAPI{
 		Success: true,
