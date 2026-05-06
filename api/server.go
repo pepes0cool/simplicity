@@ -139,6 +139,9 @@ func (server *Server) SetUpRouter() {
 	router.POST("/api/checkemail", authLimiter, server.CheckEmailAvailability)
 	router.POST("/api/login", publicLimiter, server.LoginUser)
 	router.POST("/api/refresh", publicLimiter, server.RefreshToken)
+	router.GET("/api/health", func(ctx *gin.Context) {
+		ctx.JSON(200, gin.H{"status": "ok"})
+	})
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
 	authGroup.GET("/api/user_info", server.ViewUserInformation)
