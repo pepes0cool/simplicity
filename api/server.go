@@ -93,10 +93,12 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 
 func (server *Server) SetUpRouter() {
 	router := gin.Default()
-	//err := router.SetTrustedProxies([]string{"127.0.0.1"})
-	//if err != nil {
-	//	return
-	//}
+	// In Docker, we trust all proxies to allow Nginx to pass the real client IP
+	err := router.SetTrustedProxies(nil)
+	if err != nil {
+		log.Printf("Failed to set trusted proxies: %v", err)
+	}
+
 	router.Use(cors.New(cors.Config{
 		AllowOrigins:     []string{"http://localhost:3000", "http://127.0.0.1:3000"},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
