@@ -19,7 +19,8 @@ jobs:
           password: ${{ secrets.VPS_PASSWORD }}
           script: |
             cd ~/simplicity
-            git pull origin ${{ github.ref_name }}
+            git fetch origin ${{ github.ref_name }}
+            git reset --hard origin/${{ github.ref_name }}
             
             # Install Phase if missing (first time only)
             if ! command -v phase &> /dev/null; then
