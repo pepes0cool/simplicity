@@ -7,6 +7,7 @@ import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_text_styles.dart';
+import 'package:simplicity_mobile/widgets/app_network_image.dart';
 import 'package:simplicity_mobile/widgets/community/forum_post_tile.dart';
 import 'package:simplicity_mobile/widgets/community/nearby_user_tile.dart';
 import 'package:simplicity_mobile/widgets/community/pending_request_tile.dart';
@@ -2877,13 +2878,8 @@ class _PostCommentsSheetState extends State<_PostCommentsSheet> {
                 ),
               ),
               if (comment.images.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  '${comment.images.length} image(s) attached',
-                  style: AppTextStyles.caption.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
+                const SizedBox(height: AppSpacing.xs),
+                _CommentImageGrid(urls: comment.images),
               ],
               const SizedBox(height: AppSpacing.xxs),
               Row(
@@ -2913,6 +2909,86 @@ class _PostCommentsSheetState extends State<_PostCommentsSheet> {
           ),
         );
       },
+    );
+  }
+}
+
+class _CommentImageGrid extends StatelessWidget {
+  final List<String> urls;
+
+  const _CommentImageGrid({required this.urls});
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = urls.take(4).toList(growable: false);
+    final extraCount = urls.length - visible.length;
+    final crossAxisCount = visible.length == 1 ? 1 : 2;
+    final height = visible.length == 1 ? 136.0 : 176.0;
+
+    return SizedBox(
+      height: height,
+      child: GridView.builder(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        itemCount: visible.length,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: crossAxisCount,
+          mainAxisSpacing: AppSpacing.xs,
+          crossAxisSpacing: AppSpacing.xs,
+          childAspectRatio: visible.length == 1 ? 16 / 9 : 1.45,
+        ),
+        itemBuilder: (context, index) => Stack(
+          fit: StackFit.expand,
+          children: [
+            AppNetworkImage(
+              imageUrl: visible[index],
+              width: double.infinity,
+              height: double.infinity,
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              fallback: _CommentImageFallback(compact: visible.length > 1),
+            ),
+            if (index == visible.length - 1 && extraCount > 0)
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.48),
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '+$extraCount',
+                  style: AppTextStyles.bodyStrong.copyWith(
+                    color: Colors.white,
+                    fontSize: 20,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CommentImageFallback extends StatelessWidget {
+  final bool compact;
+
+  const _CommentImageFallback({this.compact = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.panel,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.65)),
+      ),
+      child: Center(
+        child: Icon(
+          Icons.image_not_supported_outlined,
+          color: Colors.white54,
+          size: compact ? 16 : 18,
+        ),
+      ),
     );
   }
 }

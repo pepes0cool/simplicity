@@ -37,6 +37,7 @@ type Server struct {
 	router        *gin.Engine
 	meili         *MeiliClient
 	inference     *InferenceClient
+	planner       AIPlanner
 	workoutClient *WorkoutTrackingClient
 	foodLookup    *FoodLookupService
 	Cloud         *CloudOps
@@ -208,6 +209,10 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/nutrition/meal_plan", server.ListMealPlans)
 	authGroup.GET("/api/nutrition/meal_plan/:id", server.GetMealPlanDetail)
 	authGroup.PUT("/api/nutrition/meal_plan/:id/apply", server.ApplyMealPlan)
+	authGroup.POST("/api/ai/plans/generate", server.GenerateAIPlan)
+	authGroup.GET("/api/ai/plans/current", server.GetCurrentAIPlan)
+	authGroup.GET("/api/ai/plans/:id/calendar", server.GetAIPlanCalendar)
+	authGroup.POST("/api/ai/plans/:id/adjust", server.AdjustAIPlan)
 	authGroup.POST("/api/nutrition/analyze_photo", server.AnalyzeNutritionPhoto)
 
 	// Workout-tracking service routes

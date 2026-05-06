@@ -26,6 +26,30 @@ WHERE NOT EXISTS (
     SELECT 1 FROM forums WHERE lower(name) = lower('AI Training')
 );
 
+INSERT INTO forums (name, description)
+SELECT 'Strength Training', 'Lifting technique, progressive overload, and gym programming.'
+WHERE NOT EXISTS (
+    SELECT 1 FROM forums WHERE lower(name) = lower('Strength Training')
+);
+
+INSERT INTO forums (name, description)
+SELECT 'Home Gym', 'Compact equipment, training spaces, and budget setup ideas.'
+WHERE NOT EXISTS (
+    SELECT 1 FROM forums WHERE lower(name) = lower('Home Gym')
+);
+
+INSERT INTO forums (name, description)
+SELECT 'Recovery Room', 'Mobility, sleep, soreness, and injury-prevention habits.'
+WHERE NOT EXISTS (
+    SELECT 1 FROM forums WHERE lower(name) = lower('Recovery Room')
+);
+
+INSERT INTO forums (name, description)
+SELECT 'Progress Photos', 'Community progress updates, form snapshots, and milestone photos.'
+WHERE NOT EXISTS (
+    SELECT 1 FROM forums WHERE lower(name) = lower('Progress Photos')
+);
+
 -- 2) Upsert deterministic challenge catalog (slug-based idempotency)
 WITH now_utc AS (
     SELECT date_trunc('day', timezone('utc', now())) AS day_utc
@@ -128,15 +152,32 @@ SELECT
     timezone('utc', now())
 FROM (
     VALUES
-        ('Demo', 'Member', 'demo.member@simplicity.local', 'male', DATE '1998-04-12', 172.0::float, 68.0::float, 'USER', 'GENERAL_FITNESS', 'MODERATELY ACTIVE'),
-        ('Demo', 'Trainer', 'demo.trainer@simplicity.local', 'female', DATE '1994-09-08', 165.0::float, 55.0::float, 'TRAINER', 'MUSCLE_GAIN', 'VERY_ACTIVE'),
-        ('Demo', 'Nutritionist', 'demo.nutrition@simplicity.local', 'female', DATE '1992-11-21', 160.0::float, 52.0::float, 'NUTRITIONIST', 'HEALTH_MANAGEMENT', 'LIGHTLY ACTIVE')
+        ('Alex', 'Morgan', 'demo.member@simplicity.local', 'male', DATE '1998-04-12', 172.0::float, 68.0::float, 'USER', 'GENERAL_FITNESS', 'MODERATELY ACTIVE'),
+        ('Maya', 'Coach', 'demo.trainer@simplicity.local', 'female', DATE '1994-09-08', 165.0::float, 55.0::float, 'TRAINER', 'MUSCLE_GAIN', 'VERY_ACTIVE'),
+        ('Lina', 'Pham', 'demo.nutrition@simplicity.local', 'female', DATE '1992-11-21', 160.0::float, 52.0::float, 'NUTRITIONIST', 'HEALTH_MANAGEMENT', 'LIGHTLY ACTIVE')
 ) AS s(first_name, last_name, email, gender, date_of_birth, height_cm, weight_kg, role, goal, active_type)
 WHERE NOT EXISTS (
     SELECT 1
     FROM users u
     WHERE lower(u.email) = lower(s.email)
 );
+
+UPDATE users
+SET first_name = s.first_name,
+    last_name = s.last_name,
+    updated_at = timezone('utc', now())
+FROM (
+    VALUES
+        ('Alex', 'Morgan', 'demo.member@simplicity.local'),
+        ('Maya', 'Coach', 'demo.trainer@simplicity.local'),
+        ('Lina', 'Pham', 'demo.nutrition@simplicity.local')
+) AS s(first_name, last_name, email)
+WHERE lower(users.email) = lower(s.email)
+  AND (users.first_name IS DISTINCT FROM s.first_name OR users.last_name IS DISTINCT FROM s.last_name);
+
+DELETE FROM forum_posts
+WHERE title IN ('FDFs', 'hehe', 'SHbxhsx')
+   OR content IN ('sasa');
 
 -- 4) Optional sample location cluster for users missing location (rerun-safe)
 WITH users_missing_location AS (
@@ -431,6 +472,261 @@ WHERE p.post_id IS NOT NULL
       WHERE c.post_id = p.post_id
         AND c.content = p.content
   );
+
+-- 8.1) Seed extra local forum activity and imagery for mobile dev assets (idempotent)
+WITH fallback_user AS (
+    SELECT id FROM users ORDER BY id LIMIT 1
+),
+extra_forum_seed AS (
+    SELECT
+        'Home Gym'::text AS forum_name,
+        'Home gym setup ideas'::text AS title,
+        'Small spaces can still work well. Share your favorite compact equipment and layout tricks.'::text AS content
+    UNION ALL
+    SELECT
+        'Recovery Room',
+        'Mobility after leg day',
+        'What stretches or recovery work help you walk normally after a heavy squat session?'
+    UNION ALL
+    SELECT
+        'Progress Photos',
+        'Post-workout meal photos',
+        'Drop the meals that help you recover without feeling too heavy.'
+    UNION ALL
+    SELECT
+        'AI Training',
+        'AI form check results',
+        'Share screenshots or notes from your latest AI form check and what you adjusted next.'
+)
+INSERT INTO forum_posts (forum_id, user_id, title, content, like_count, dislike_count, created_at, updated_at)
+SELECT
+    f.id,
+    u.id,
+    s.title,
+    s.content,
+    0,
+    0,
+    timezone('utc', now()),
+    timezone('utc', now())
+FROM extra_forum_seed s
+JOIN forums f ON lower(f.name) = lower(s.forum_name)
+CROSS JOIN fallback_user u
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM forum_posts p
+    WHERE p.forum_id = f.id
+      AND p.title = s.title
+);
+
+DELETE FROM forum_posts p
+USING forums f
+WHERE p.forum_id = f.id
+  AND lower(f.name) = lower('Home Gym')
+  AND p.title = 'Weekly training wins'
+  AND p.content = 'Share one training win from this week and what helped you stay consistent.';
+
+DELETE FROM forum_posts p
+USING forums f
+WHERE p.forum_id = f.id
+  AND lower(f.name) = lower('General Fitness')
+  AND p.title = 'Home gym setup ideas'
+  AND p.content = 'Small spaces can still work well. Share your favorite compact equipment and layout tricks.';
+
+WITH fallback_comment_user AS (
+    SELECT COALESCE(
+        (SELECT id FROM users ORDER BY id OFFSET 1 LIMIT 1),
+        (SELECT id FROM users ORDER BY id LIMIT 1)
+    ) AS id
+),
+extra_comment_seed AS (
+    SELECT
+        'Home gym setup ideas'::text AS title,
+        'Adjustable dumbbells and a foldable bench have been the best space savers for me.'::text AS content
+    UNION ALL
+    SELECT
+        'Mobility after leg day',
+        'Five minutes of couch stretch and light cycling makes a big difference.'
+    UNION ALL
+    SELECT
+        'Post-workout meal photos',
+        'Rice, eggs, greens, and fruit is my easiest recovery plate.'
+    UNION ALL
+    SELECT
+        'AI form check results',
+        'The elbow cue helped my push-ups feel much more stable.'
+),
+target_extra_posts AS (
+    SELECT
+        c.content,
+        (
+            SELECT p.id
+            FROM forum_posts p
+            WHERE p.title = c.title
+            ORDER BY p.id
+            LIMIT 1
+        ) AS post_id
+    FROM extra_comment_seed c
+)
+INSERT INTO forum_comments (post_id, user_id, content, like_count, dislike_count, created_at, updated_at)
+SELECT
+    p.post_id,
+    u.id,
+    p.content,
+    0,
+    0,
+    timezone('utc', now()),
+    timezone('utc', now())
+FROM target_extra_posts p
+CROSS JOIN fallback_comment_user u
+WHERE p.post_id IS NOT NULL
+  AND u.id IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1
+      FROM forum_comments c
+      WHERE c.post_id = p.post_id
+        AND c.content = p.content
+  );
+
+DELETE FROM post_comment_images
+WHERE image_url LIKE 'assets/images/forum/%.avif'
+   OR image_url LIKE 'assets/images/forum/%.webp';
+
+WITH post_image_seed AS (
+    SELECT
+        'Weekly training wins'::text AS title,
+        unnest(ARRAY[
+            'assets/images/forum/1.jpg',
+            'assets/images/forum/2.jpg',
+            'assets/images/forum/5.jpeg'
+        ]::text[]) AS image_url
+    UNION ALL
+    SELECT
+        'Simple protein prep ideas',
+        unnest(ARRAY[
+            'assets/images/forum/5.jpeg',
+            'assets/images/forum/6.jpg',
+            'assets/images/forum/9.jpeg'
+        ]::text[])
+    UNION ALL
+    SELECT
+        'This week challenge check-in',
+        unnest(ARRAY[
+            'assets/images/forum/7.jpeg',
+            'assets/images/forum/8.jpg',
+            'assets/images/forum/9.jpeg'
+        ]::text[])
+    UNION ALL
+    SELECT
+        'Home gym setup ideas',
+        unnest(ARRAY[
+            'assets/images/forum/1.jpg',
+            'assets/images/forum/6.jpg',
+            'assets/images/forum/8.jpg'
+        ]::text[])
+    UNION ALL
+    SELECT
+        'Mobility after leg day',
+        unnest(ARRAY[
+            'assets/images/forum/7.jpeg',
+            'assets/images/forum/8.jpg'
+        ]::text[])
+    UNION ALL
+    SELECT
+        'Post-workout meal photos',
+        unnest(ARRAY[
+            'assets/images/forum/5.jpeg',
+            'assets/images/forum/9.jpeg'
+        ]::text[])
+    UNION ALL
+    SELECT
+        'AI form check results',
+        unnest(ARRAY[
+            'assets/images/forum/2.jpg',
+            'assets/images/forum/7.jpeg',
+            'assets/images/forum/8.jpg'
+        ]::text[])
+),
+target_post_images AS (
+    SELECT
+        p.id AS target_id,
+        s.image_url
+    FROM post_image_seed s
+    JOIN forum_posts p ON p.title = s.title
+)
+INSERT INTO post_comment_images (target_type, target_id, image_url)
+SELECT 'POST', target_id, image_url
+FROM target_post_images
+ON CONFLICT (target_type, target_id, image_url) DO NOTHING;
+
+WITH comment_image_seed AS (
+    SELECT
+        'My win: 4 sessions done before Friday. Pre-scheduling workouts helped a lot.'::text AS content,
+        'assets/images/forum/2.jpg'::text AS image_url
+    UNION ALL
+    SELECT
+        'I prep chicken + tofu for 3 days and rotate sauces to keep it easy.',
+        'assets/images/forum/5.jpeg'
+    UNION ALL
+    SELECT
+        'Current streak: 5 days. Logging before bedtime keeps me on track.',
+        'assets/images/forum/8.jpg'
+    UNION ALL
+    SELECT
+        'Adjustable dumbbells and a foldable bench have been the best space savers for me.',
+        'assets/images/forum/6.jpg'
+    UNION ALL
+    SELECT
+        'Five minutes of couch stretch and light cycling makes a big difference.',
+        'assets/images/forum/7.jpeg'
+    UNION ALL
+    SELECT
+        'Rice, eggs, greens, and fruit is my easiest recovery plate.',
+        'assets/images/forum/9.jpeg'
+    UNION ALL
+    SELECT
+        'The elbow cue helped my push-ups feel much more stable.',
+        'assets/images/forum/2.jpg'
+),
+target_comment_images AS (
+    SELECT
+        c.id AS target_id,
+        s.image_url
+    FROM comment_image_seed s
+    JOIN forum_comments c ON c.content = s.content
+)
+INSERT INTO post_comment_images (target_type, target_id, image_url)
+SELECT 'COMMENT', target_id, image_url
+FROM target_comment_images
+ON CONFLICT (target_type, target_id, image_url) DO NOTHING;
+
+WITH demo_author_assignment AS (
+    SELECT
+        title,
+        email
+    FROM (
+        VALUES
+            ('Weekly training wins', 'demo.member@simplicity.local'),
+            ('Simple protein prep ideas', 'demo.nutrition@simplicity.local'),
+            ('This week challenge check-in', 'demo.member@simplicity.local'),
+            ('Home gym setup ideas', 'demo.member@simplicity.local'),
+            ('Mobility after leg day', 'demo.trainer@simplicity.local'),
+            ('Post-workout meal photos', 'demo.nutrition@simplicity.local'),
+            ('AI form check results', 'demo.trainer@simplicity.local')
+    ) AS s(title, email)
+),
+demo_author_users AS (
+    SELECT
+        a.title,
+        u.id AS user_id
+    FROM demo_author_assignment a
+    JOIN users u ON lower(u.email) = lower(a.email)
+)
+UPDATE forum_posts p
+SET user_id = u.user_id,
+    updated_at = timezone('utc', now())
+FROM demo_author_users u
+WHERE p.title = u.title
+  AND p.user_id IS DISTINCT FROM u.user_id;
 
 -- 9) Seed fallback user locations so Nearby can work in dev
 WITH users_without_location AS (

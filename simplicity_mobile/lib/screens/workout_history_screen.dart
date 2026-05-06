@@ -169,18 +169,18 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  Row(
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
                     children: [
                       _HistoryPill(
                         label: item.category ?? 'Workout',
                         icon: Icons.fitness_center_rounded,
                       ),
-                      const SizedBox(width: AppSpacing.xs),
                       _HistoryPill(
                         label: '${item.exerciseCount} exercises',
                         icon: Icons.format_list_numbered_rounded,
                       ),
-                      const SizedBox(width: AppSpacing.xs),
                       _HistoryPill(
                         label: '${item.totalCaloriesBurned.round()} kcal',
                         icon: Icons.local_fire_department_outlined,
@@ -236,12 +236,16 @@ class _HistoryPill extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: Colors.white70),
           const SizedBox(width: AppSpacing.s6),
-          Text(
-            label,
-            style: const TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 12,
-              color: Colors.white70,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 12,
+                color: Colors.white70,
+              ),
             ),
           ),
         ],

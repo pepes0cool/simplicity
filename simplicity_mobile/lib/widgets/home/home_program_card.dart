@@ -1,321 +1,460 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/models/workout.dart';
+import 'package:simplicity_mobile/models/workout_session.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/widgets/home/home_design.dart';
 
-class HomeProgramCard extends StatelessWidget {
+class HomeProgramCard extends StatefulWidget {
   final Color cardColor;
 
   const HomeProgramCard({super.key, required this.cardColor});
 
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final isCompact = width < 360;
-        final metricSpacing = isCompact ? AppSpacing.xs : AppSpacing.sm;
-        final ringSize = ((width - (metricSpacing * 2)) / 3).clamp(72.0, 93.0);
-        final metrics = [
-          const _ProgramMetric(
-            color: Color(0xFF1D88FE),
-            progress: 0.75,
-            valueText: '12',
-            label: 'Programs',
-          ),
-          _ProgramMetric(
-            color: const Color(0xFFFF5A65),
-            progress: 0.80,
-            valueText: '20.000+',
-            label: isCompact ? 'Kcal' : 'Kcal burned',
-          ),
-          _ProgramMetric(
-            color: const Color(0xFF05C168),
-            progress: 0.62,
-            valueText: '1.125 min',
-            label: isCompact ? 'Minutes' : 'Workout',
-          ),
-        ];
+  State<HomeProgramCard> createState() => _HomeProgramCardState();
+}
 
-        return Container(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(
-            color: cardColor,
-            borderRadius: BorderRadius.circular(AppRadii.r15),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Current',
-                style: homeTextStyle(size: 12, color: homeMutedTextColor),
+class _HomeProgramCardState extends State<HomeProgramCard> {
+  late Future<_ProgramSnapshot> _snapshotFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _snapshotFuture = _loadSnapshot();
+  }
+
+  Future<_ProgramSnapshot> _loadSnapshot() async {
+    final results = await Future.wait<Object>([
+      ApiService.getActiveWorkoutSession(),
+      ApiService.getWorkoutHistory(),
+      ApiService.getWorkouts(page: 1, pageSize: 50, isPublished: true),
+    ]);
+
+    return _ProgramSnapshot.fromData(
+      activeSession: results[0] as WorkoutActiveSession,
+      history: results[1] as List<WorkoutHistoryItem>,
+      workouts: results[2] as List<WorkoutSummary>,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<_ProgramSnapshot>(
+      future: _snapshotFuture,
+      builder: (context, snapshot) {
+        final data = snapshot.data ?? _ProgramSnapshot.empty();
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final isCompact = width < 360;
+            final metrics = data.metrics(isCompact: isCompact);
+
+            return Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: widget.cardColor,
+                borderRadius: BorderRadius.circular(AppRadii.r15),
               ),
-              const SizedBox(height: AppSpacing.s5),
-              Text(
-                '3 active programs',
-                style: homeTextStyle(size: 14, weight: FontWeight.w600),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              const Divider(color: homeDividerColor, thickness: 1, height: 1),
-              const SizedBox(height: AppSpacing.md),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const _SquareButton(icon: Icons.keyboard_arrow_left_rounded),
-                  SizedBox(width: isCompact ? 8 : 16),
-                  _MonthPill(compact: isCompact),
-                  SizedBox(width: isCompact ? 8 : 16),
-                  const _SquareButton(icon: Icons.keyboard_arrow_right_rounded),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Row(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (var i = 0; i < metrics.length; i++) ...[
-                    Expanded(
-                      child: _RingStat(
-                        metric: metrics[i],
-                        ringSize: ringSize,
-                        compact: isCompact,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Training progress',
+                          style: homeTextStyle(
+                            size: 16,
+                            weight: FontWeight.w700,
+                          ),
+                        ),
                       ),
-                    ),
-                    if (i != metrics.length - 1) SizedBox(width: metricSpacing),
-                  ],
-                ],
-              ),
-              const SizedBox(height: AppSpacing.s14),
-              const Divider(color: homeDividerColor, thickness: 1, height: 1),
-              const SizedBox(height: AppSpacing.xs),
-              Row(
-                children: [
-                  Expanded(
-                    child: _ActionLink(label: 'Pause plan', compact: isCompact),
+                      const _PassivePill(
+                        icon: Icons.calendar_today_rounded,
+                        label: 'This month',
+                      ),
+                    ],
                   ),
-                  SizedBox(
-                    height: 40,
-                    child: VerticalDivider(
-                      color: homeDividerColor,
-                      thickness: 1,
-                      width: isCompact ? 10 : 16,
-                    ),
+                  const SizedBox(height: AppSpacing.md),
+                  _StatusPanel(data: data),
+                  const SizedBox(height: AppSpacing.md),
+                  _ProgressStrip(
+                    progress: data.monthProgress,
+                    label: data.progressLabel,
                   ),
-                  Expanded(
-                    child: _ActionLink(
-                      label: isCompact ? 'Switch plan' : 'Change plan',
-                      compact: isCompact,
-                    ),
+                  const SizedBox(height: AppSpacing.md),
+                  Row(
+                    children: [
+                      for (var i = 0; i < metrics.length; i++) ...[
+                        Expanded(child: _MetricTile(metric: metrics[i])),
+                        if (i != metrics.length - 1)
+                          SizedBox(width: isCompact ? 8 : 10),
+                      ],
+                    ],
                   ),
                 ],
               ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
   }
 }
 
-class _ProgramMetric {
-  final Color color;
-  final double progress;
-  final String valueText;
-  final String label;
+class _StatusPanel extends StatelessWidget {
+  final _ProgramSnapshot data;
 
-  const _ProgramMetric({
-    required this.color,
-    required this.progress,
-    required this.valueText,
-    required this.label,
-  });
+  const _StatusPanel({required this.data});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1C1C1F),
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: const Color(0xFF2D2D31)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: data.hasActiveSession
+                  ? const Color(0x331D88FE)
+                  : const Color(0x33FF5A65),
+              borderRadius: BorderRadius.circular(AppRadii.md),
+            ),
+            child: Icon(
+              data.hasActiveSession
+                  ? Icons.play_arrow_rounded
+                  : Icons.fitness_center_rounded,
+              color: data.hasActiveSession
+                  ? const Color(0xFF1D88FE)
+                  : const Color(0xFFFF5A65),
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  data.eyebrow,
+                  style: homeTextStyle(size: 12, color: homeMutedTextColor),
+                ),
+                const SizedBox(height: AppSpacing.s3),
+                Text(
+                  data.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: homeTextStyle(size: 14, weight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _RingStat extends StatelessWidget {
-  final _ProgramMetric metric;
-  final double ringSize;
-  final bool compact;
+class _ProgressStrip extends StatelessWidget {
+  final double progress;
+  final String label;
 
-  const _RingStat({
-    required this.metric,
-    required this.ringSize,
-    required this.compact,
-  });
+  const _ProgressStrip({required this.progress, required this.label});
 
   @override
   Widget build(BuildContext context) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: ringSize,
-          height: ringSize,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              CustomPaint(
-                size: Size.square(ringSize),
-                painter: _RingPainter(
-                  color: metric.color,
-                  progress: metric.progress,
-                ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: homeTextStyle(size: 13, color: homeMutedTextColor),
               ),
-              const Icon(
-                Icons.keyboard_arrow_down_rounded,
-                color: Colors.white,
-                size: 24,
-              ),
-            ],
+            ),
+            Text(
+              '${(progress * 100).round()}%',
+              style: homeTextStyle(size: 13, weight: FontWeight.w700),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadii.r3),
+          child: LinearProgressIndicator(
+            minHeight: 7,
+            value: progress.clamp(0.0, 1.0),
+            backgroundColor: const Color(0xFF303034),
+            valueColor: const AlwaysStoppedAnimation(Color(0xFFFF5A65)),
           ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          metric.valueText,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: homeTextStyle(size: 14, weight: FontWeight.w700, height: 1.4),
-        ),
-        const SizedBox(height: AppSpacing.s2),
-        Text(
-          metric.label,
-          textAlign: TextAlign.center,
-          maxLines: compact ? 2 : 1,
-          overflow: TextOverflow.ellipsis,
-          style: homeTextStyle(size: compact ? 13 : 14),
         ),
       ],
     );
   }
 }
 
-class _RingPainter extends CustomPainter {
-  final Color color;
-  final double progress;
+class _MetricTile extends StatelessWidget {
+  final _ProgramMetric metric;
 
-  const _RingPainter({required this.color, required this.progress});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const strokeWidth = 12.0;
-    final center = size.center(Offset.zero);
-    final radius = (size.width - strokeWidth) / 2;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    final basePaint = Paint()
-      ..color = Color.alphaBlend(
-        color.withValues(alpha: 0.16),
-        const Color(0xFF393939),
-      )
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-    final activePaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-
-    canvas.drawCircle(center, radius, basePaint);
-    canvas.drawArc(
-      rect,
-      -math.pi / 2,
-      (math.pi * 2) * progress.clamp(0.0, 1.0),
-      false,
-      activePaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _RingPainter oldDelegate) {
-    return oldDelegate.color != color || oldDelegate.progress != progress;
-  }
-}
-
-class _ActionLink extends StatelessWidget {
-  final String label;
-  final bool compact;
-
-  const _ActionLink({required this.label, this.compact = false});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.keyboard_arrow_down_rounded,
-              size: compact ? 16 : 18,
-              color: Colors.white,
-            ),
-            SizedBox(width: compact ? 4 : 8),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: homeTextStyle(size: compact ? 13 : 14),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SquareButton extends StatelessWidget {
-  final IconData icon;
-
-  const _SquareButton({required this.icon});
+  const _MetricTile({required this.metric});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: const Color(0xFF393939),
-        borderRadius: BorderRadius.circular(AppRadii.md),
-      ),
-      child: Icon(icon, color: Colors.white, size: 20),
-    );
-  }
-}
-
-class _MonthPill extends StatelessWidget {
-  final bool compact;
-
-  const _MonthPill({required this.compact});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 40,
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? AppSpacing.s10 : AppSpacing.md,
+      constraints: const BoxConstraints(minHeight: 96),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.sm,
       ),
       decoration: BoxDecoration(
-        color: const Color(0xFF393939),
+        color: const Color(0xFF1C1C1F),
         borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: const Color(0xFF2D2D31)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          Icon(metric.icon, color: metric.color, size: 17),
+          const SizedBox(height: AppSpacing.s10),
           Text(
-            compact ? 'This month' : 'For the month',
+            metric.valueText,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: homeTextStyle(size: compact ? 13 : 14),
+            style: homeTextStyle(
+              size: 13,
+              weight: FontWeight.w800,
+              height: 1.1,
+            ),
           ),
-          const SizedBox(width: AppSpacing.xs),
-          const Icon(
-            Icons.keyboard_arrow_down_rounded,
-            color: Colors.white,
-            size: 18,
+          const SizedBox(height: 1),
+          Text(
+            metric.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: homeTextStyle(
+              size: 10,
+              color: homeMutedTextColor,
+              height: 1.1,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.s6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadii.r3),
+            child: LinearProgressIndicator(
+              minHeight: 3,
+              value: metric.progress,
+              backgroundColor: const Color(0xFF303034),
+              valueColor: AlwaysStoppedAnimation(metric.color),
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+class _PassivePill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _PassivePill({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: const Color(0xFF242427),
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: const Color(0xFF343438)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: homeMutedTextColor, size: 14),
+          const SizedBox(width: AppSpacing.xs),
+          Text(
+            label,
+            style: homeTextStyle(size: 12, color: homeMutedTextColor),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProgramSnapshot {
+  final bool hasActiveSession;
+  final String? activeTitle;
+  final int activeProgramCount;
+  final int sessionsThisMonth;
+  final int caloriesThisMonth;
+  final int minutesThisMonth;
+  final int availablePrograms;
+
+  const _ProgramSnapshot({
+    required this.hasActiveSession,
+    required this.activeTitle,
+    required this.activeProgramCount,
+    required this.sessionsThisMonth,
+    required this.caloriesThisMonth,
+    required this.minutesThisMonth,
+    required this.availablePrograms,
+  });
+
+  factory _ProgramSnapshot.empty() {
+    return const _ProgramSnapshot(
+      hasActiveSession: false,
+      activeTitle: null,
+      activeProgramCount: 0,
+      sessionsThisMonth: 0,
+      caloriesThisMonth: 0,
+      minutesThisMonth: 0,
+      availablePrograms: 0,
+    );
+  }
+
+  factory _ProgramSnapshot.fromData({
+    required WorkoutActiveSession activeSession,
+    required List<WorkoutHistoryItem> history,
+    required List<WorkoutSummary> workouts,
+  }) {
+    final now = DateTime.now();
+    final monthHistory = history
+        .where((item) {
+          final started = item.startTime;
+          return started != null &&
+              started.year == now.year &&
+              started.month == now.month;
+        })
+        .toList(growable: false);
+    final activeTitles = <String>{};
+    if (activeSession.hasActiveSession && activeSession.session != null) {
+      final title = activeSession.session!.workoutTitle.trim();
+      if (title.isNotEmpty) activeTitles.add(title.toLowerCase());
+    }
+    for (final item in monthHistory) {
+      final title = item.title.trim();
+      if (title.isNotEmpty) activeTitles.add(title.toLowerCase());
+      if (activeTitles.length >= 3) break;
+    }
+
+    return _ProgramSnapshot(
+      hasActiveSession: activeSession.hasActiveSession,
+      activeTitle: activeSession.session?.workoutTitle,
+      activeProgramCount: activeTitles.length,
+      sessionsThisMonth: monthHistory.length,
+      caloriesThisMonth: monthHistory.fold<int>(
+        0,
+        (sum, item) => sum + item.totalCaloriesBurned.round(),
+      ),
+      minutesThisMonth: monthHistory.fold<int>(
+        0,
+        (sum, item) => sum + _durationMinutes(item),
+      ),
+      availablePrograms: workouts.length,
+    );
+  }
+
+  String get eyebrow => hasActiveSession ? 'Current session' : 'This month';
+
+  double get monthProgress => _progress(sessionsThisMonth, 12);
+
+  String get progressLabel {
+    if (sessionsThisMonth == 0) return 'No completed sessions this month';
+    return '$sessionsThisMonth of 12 monthly sessions';
+  }
+
+  String get title {
+    final cleanActiveTitle = activeTitle?.trim();
+    if (hasActiveSession &&
+        cleanActiveTitle != null &&
+        cleanActiveTitle.isNotEmpty) {
+      return cleanActiveTitle;
+    }
+    if (activeProgramCount > 0) {
+      final noun = activeProgramCount == 1 ? 'program' : 'programs';
+      return '$activeProgramCount active $noun';
+    }
+    if (availablePrograms > 0) {
+      return '$availablePrograms programs available';
+    }
+    return 'No active program yet';
+  }
+
+  List<_ProgramMetric> metrics({required bool isCompact}) {
+    return [
+      _ProgramMetric(
+        color: const Color(0xFF1D88FE),
+        icon: Icons.local_fire_department_rounded,
+        progress: _progress(sessionsThisMonth, 12),
+        valueText: '$sessionsThisMonth',
+        label: 'Sessions',
+      ),
+      _ProgramMetric(
+        color: const Color(0xFFFF5A65),
+        icon: Icons.bolt_rounded,
+        progress: _progress(caloriesThisMonth, 2000),
+        valueText: _compactNumber(caloriesThisMonth),
+        label: isCompact ? 'Kcal' : 'Kcal burned',
+      ),
+      _ProgramMetric(
+        color: const Color(0xFF05C168),
+        icon: Icons.timer_rounded,
+        progress: _progress(minutesThisMonth, 720),
+        valueText: '$minutesThisMonth min',
+        label: isCompact ? 'Minutes' : 'Workout',
+      ),
+    ];
+  }
+
+  static int _durationMinutes(WorkoutHistoryItem item) {
+    final started = item.startTime;
+    final ended = item.endTime;
+    if (started == null || ended == null || ended.isBefore(started)) return 0;
+    return ended.difference(started).inMinutes;
+  }
+
+  static double _progress(num value, num goal) {
+    if (goal <= 0) return 0;
+    return (value / goal).clamp(0.0, 1.0).toDouble();
+  }
+
+  static String _compactNumber(int value) {
+    if (value >= 1000) {
+      final compact = value / 1000;
+      return '${compact.toStringAsFixed(compact >= 10 ? 0 : 1)}k';
+    }
+    return '$value';
+  }
+}
+
+class _ProgramMetric {
+  final Color color;
+  final IconData icon;
+  final double progress;
+  final String valueText;
+  final String label;
+
+  const _ProgramMetric({
+    required this.color,
+    required this.icon,
+    required this.progress,
+    required this.valueText,
+    required this.label,
+  });
 }

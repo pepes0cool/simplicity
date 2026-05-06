@@ -309,13 +309,15 @@ class _AiCameraScreenState extends State<AiCameraScreen> {
 
       if (reps > prevReps) {
         final startedAt = _sessionStartedAt ?? now;
-        _timeline.add({
-          'timestamp_ms': now.difference(startedAt).inMilliseconds,
-          'form_status': formStatus,
-          'rep': reps,
-          if (vList.isNotEmpty) 'violations': List<String>.from(vList),
-        });
-        unawaited(_feedback?.onRep(reps));
+        for (var rep = prevReps + 1; rep <= reps; rep++) {
+          _timeline.add({
+            'timestamp_ms': now.difference(startedAt).inMilliseconds,
+            'form_status': formStatus,
+            'rep': rep,
+            if (vList.isNotEmpty) 'violations': List<String>.from(vList),
+          });
+        }
+        unawaited(_announceRepRange(prevReps + 1, reps));
       }
 
       _maybySpeakFormCue(formStatus, vList);
@@ -330,6 +332,15 @@ class _AiCameraScreenState extends State<AiCameraScreen> {
         if (_showNoPoseHint) _showNoPoseHint = false;
       });
     } catch (_) {}
+  }
+
+  Future<void> _announceRepRange(int firstRep, int lastRep) async {
+    final feedback = _feedback;
+    if (feedback == null) return;
+    for (var rep = firstRep; rep <= lastRep; rep++) {
+      if (_isDisposed) return;
+      await feedback.onRep(rep);
+    }
   }
 
   void _maybySpeakFormCue(String formStatus, List<String> violations) {

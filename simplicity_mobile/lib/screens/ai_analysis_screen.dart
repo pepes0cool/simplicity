@@ -7,7 +7,7 @@ import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
 import 'package:simplicity_mobile/models/ai_plan.dart';
 import 'package:simplicity_mobile/screens/ai_plan_screen.dart';
-import 'package:simplicity_mobile/services/ai_personalization_service.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class AiAnalysisScreen extends StatefulWidget {
@@ -56,7 +56,7 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
   }
 
   Future<void> _runGeneration() async {
-    final plan = await AiPersonalizationService.generatePlan();
+    final plan = await ApiService.generateAiPlan();
     if (!mounted) return;
     _timer?.cancel();
     _progress = 1.0;

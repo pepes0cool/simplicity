@@ -4,12 +4,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/gin-gonic/gin"
+	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"net/http"
 	"strconv"
 	"strings"
-
-	"github.com/gin-gonic/gin"
-	db "github.com/pepes0cool/simplicity/db/sqlc"
 )
 
 type CreateForumRequest struct {
@@ -34,7 +33,7 @@ func (server *Server) CreateForum(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
 	}
-	forum, err := server.store.CreateForum(ctx, db.CreateForumParams{Name: req.Name, Description: sql.NullString{String: req.Description, Valid: true}})
+	forum, err := server.store.CreateForum(ctx, db.CreateForumParams{Name: req.Name, Description: sql.NullString{req.Description, true}})
 	if err != nil {
 		writeCatalogError(ctx, http.StatusInternalServerError, "FORUM_LIST_FAILED", "Unable to load forums right now.", withRetryable(true))
 		return
@@ -308,6 +307,7 @@ type communityPostListItem struct {
 	CommentCount int32    `json:"comment_count"`
 	CreatedAt    string   `json:"created_at,omitempty"`
 	UpdatedAt    string   `json:"updated_at,omitempty"`
+	AuthorName   string   `json:"author_name,omitempty"`
 	UserReaction *string  `json:"user_reaction"`
 	Images       []string `json:"images"`
 }
@@ -321,6 +321,7 @@ type communityCommentListItem struct {
 	DislikeCount int32    `json:"dislike_count"`
 	CreatedAt    string   `json:"created_at,omitempty"`
 	UpdatedAt    string   `json:"updated_at,omitempty"`
+	AuthorName   string   `json:"author_name,omitempty"`
 	UserReaction *string  `json:"user_reaction"`
 	Images       []string `json:"images"`
 }
@@ -503,6 +504,7 @@ func (server *Server) GetPostByForum(ctx *gin.Context) {
 			CommentCount: post.CommentCount,
 			CreatedAt:    formatNullTime(post.CreatedAt),
 			UpdatedAt:    formatNullTime(post.UpdatedAt),
+			AuthorName:   strings.TrimSpace(post.AuthorName),
 			UserReaction: normalizeUserReaction(post.UserReaction.String),
 			Images:       parseImageURLs(post.Images.RawMessage),
 		})
@@ -591,6 +593,7 @@ func (server *Server) GetCommentByPost(ctx *gin.Context) {
 			DislikeCount: comment.DislikeCount,
 			CreatedAt:    formatNullTime(comment.CreatedAt),
 			UpdatedAt:    formatNullTime(comment.UpdatedAt),
+			AuthorName:   strings.TrimSpace(comment.AuthorName),
 			UserReaction: normalizeUserReaction(comment.UserReaction.String),
 			Images:       parseImageURLs(comment.Images.RawMessage),
 		})
