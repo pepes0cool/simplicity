@@ -597,8 +597,18 @@ func formatUTCTimestamp(value time.Time) string {
 	return utcDateTime(value).Format(time.RFC3339)
 }
 
-func formatUTCDate(value time.Time) string {
-	return utcDate(value).Format("2006-01-02")
+func formatUTCDate(value interface{}) string {
+	switch v := value.(type) {
+	case time.Time:
+		return utcDate(v).Format("2006-01-02")
+	case sql.NullTime:
+		if !v.Valid {
+			return ""
+		}
+		return utcDate(v.Time).Format("2006-01-02")
+	default:
+		return ""
+	}
 }
 
 type AdminCreateChallengeRequest struct {
@@ -671,4 +681,3 @@ func (server *Server) AdminCreateChallenge(ctx *gin.Context) {
 		},
 	})
 }
-

@@ -62,12 +62,12 @@ func (server *Server) FindNearbyUsers(ctx *gin.Context) {
 		writeCatalogError(ctx, http.StatusInternalServerError, "NEARBY_SEARCH_FAILED", "Unable to search nearby users right now.", withRetryable(true))
 		return
 	}
-	if !userLocation.Latitude.Valid || !userLocation.Longitude.Valid {
+	latitude, hasLatitude := nullableInterfaceFloat64(userLocation.Latitude)
+	longitude, hasLongitude := nullableInterfaceFloat64(userLocation.Longitude)
+	if !hasLatitude || !hasLongitude {
 		writeCatalogError(ctx, http.StatusBadRequest, "NEARBY_LOCATION_REQUIRED", "You need to set your location before searching nearby users.")
 		return
 	}
-	latitude := userLocation.Latitude.Float64
-	longitude := userLocation.Longitude.Float64
 
 	var role db.NullUserRole
 	if req.Role != "" {
@@ -126,14 +126,13 @@ func (server *Server) FindNearbyUsers(ctx *gin.Context) {
 			Goals:            user.Goals,
 			ConnectionStatus: user.ConnectionStatus,
 		}
-		if user.DistanceMeters.Valid {
-			m := user.DistanceMeters.Float64
+		if m, ok := nullableInterfaceFloat64(user.DistanceMeters); ok {
 			km := m / 1000
 			res.DistanceMeters = &m
 			res.DistanceKm = &km
 		}
-		if user.ConnectionType.Valid && strings.TrimSpace(user.ConnectionType.String) != "" {
-			connectionType := db.ConnectionType(user.ConnectionType.String)
+		if connectionTypeValue := nullStringPtr(user.ConnectionType); connectionTypeValue != nil && strings.TrimSpace(*connectionTypeValue) != "" {
+			connectionType := db.ConnectionType(*connectionTypeValue)
 			res.ConnectionType = &connectionType
 		}
 

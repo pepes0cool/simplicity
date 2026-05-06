@@ -1724,7 +1724,7 @@ class ApiService {
       mapKeys: const ['post', 'item'],
     );
     if (map == null) return null;
-    return ForumPostItem.fromMap(map);
+    return ForumPostItem.fromMap(_mergeWrappedCommunityImages(decoded, map));
   }
 
   static Future<CommunityPage<ForumCommentItem>> listPostComments({
@@ -1767,7 +1767,22 @@ class ApiService {
       mapKeys: const ['comment', 'item'],
     );
     if (map == null) return null;
-    return ForumCommentItem.fromMap(map);
+    return ForumCommentItem.fromMap(_mergeWrappedCommunityImages(decoded, map));
+  }
+
+  static Map<String, dynamic> _mergeWrappedCommunityImages(
+    Map<String, dynamic>? decoded,
+    Map<String, dynamic> item,
+  ) {
+    if (item.containsKey('images')) {
+      return item;
+    }
+    final data = _extractDataMap(decoded);
+    final images = data?['images'] ?? decoded?['images'];
+    if (images == null) {
+      return item;
+    }
+    return {...item, 'images': images};
   }
 
   static Future<CommunityReactionState> reactPost({

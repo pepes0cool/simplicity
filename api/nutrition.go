@@ -244,8 +244,8 @@ func (server *Server) ListMealPlans(ctx *gin.Context) {
 
 		// Cache Miss: Query DB
 		arg := db.ListPublicMealPlansParams{
-			Limit:       req.PageSize,
-			Offset:      (req.PageNumber - 1) * req.PageSize,
+			Limit:       int32(req.PageSize),
+			Offset:      int32((req.PageNumber - 1) * req.PageSize),
 			MinCalories: minCal,
 			MaxCalories: maxCal,
 		}
@@ -271,8 +271,8 @@ func (server *Server) ListMealPlans(ctx *gin.Context) {
 	} else {
 		arg := db.ListMyMealPlansParams{
 			UserID:      sql.NullInt32{Int32: payload.User.ID, Valid: true},
-			Limit:       req.PageSize,
-			Offset:      (req.PageNumber - 1) * req.PageSize,
+			Limit:       int32(req.PageSize),
+			Offset:      int32((req.PageNumber - 1) * req.PageSize),
 			MinCalories: minCal,
 			MaxCalories: maxCal,
 		}

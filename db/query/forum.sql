@@ -28,17 +28,20 @@ SELECT
     p.dislike_count,
     p.created_at,
     p.updated_at,
+    concat_ws(' ', u.first_name, u.last_name)::text AS author_name,
     COALESCE(
         (SELECT COUNT(*) FROM forum_comments AS fc WHERE fc.post_id = p.id),
         0
     )::int AS comment_count,
     COALESCE(MAX(r.reaction::text), '') AS user_reaction,
     COALESCE(
-            json_agg(json_build_object('id', i.id, 'image_url', i.image_url))
+            json_agg(json_build_object('id', i.id, 'image_url', i.image_url) ORDER BY i.id)
             FILTER (WHERE i.id IS NOT NULL),
             '[]'
     ) AS images
 FROM forum_posts AS p
+         JOIN users AS u
+            ON u.id = p.user_id
          LEFT JOIN post_comment_images AS i
             ON i.target_type = 'POST' AND i.target_id = p.id
          LEFT JOIN reactions AS r
@@ -46,7 +49,7 @@ FROM forum_posts AS p
                 AND r.target_id = p.id
                 AND r.user_id = $2
 WHERE p.forum_id = $1
-GROUP BY p.id
+GROUP BY p.id, u.first_name, u.last_name
 ORDER BY p.created_at DESC
     LIMIT $3 OFFSET $4;
 
@@ -65,13 +68,16 @@ WHERE forum_id = $1;
            c.dislike_count,
            c.created_at,
            c.updated_at,
+           concat_ws(' ', u.first_name, u.last_name)::text AS author_name,
            COALESCE(MAX(r.reaction::text), '') AS user_reaction,
            COALESCE(
-                json_agg(json_build_object('id', i.id, 'url',i.image_url))
+                json_agg(json_build_object('id', i.id, 'url',i.image_url) ORDER BY i.id)
                 FILTER(WHERE i.id IS NOT NULL),
                 '[]'
            ) AS images
     FROM forum_comments as c
+    JOIN users AS u
+        ON u.id = c.user_id
     LEFT JOIN post_comment_images AS i
         ON i.target_type = 'COMMENT' AND i.target_id = c.id
     LEFT JOIN reactions AS r
@@ -79,7 +85,7 @@ WHERE forum_id = $1;
             AND r.target_id = c.id
             AND r.user_id = $2
     WHERE c.post_id = $1
-    GROUP BY c.id
+    GROUP BY c.id, u.first_name, u.last_name
     ORDER BY c.created_at ASC
     LIMIT $3 OFFSET $4;
 

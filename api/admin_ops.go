@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -35,6 +36,47 @@ type AdminListUsersRequest struct {
 	MinHeight *float64     `form:"min_height"`
 	MaxHeight *float64     `form:"max_height"`
 	Goal      *db.UserGoal `form:"goal"`
+}
+
+func interfaceFloat64(value interface{}) float64 {
+	result, _ := nullableInterfaceFloat64(value)
+	return result
+}
+
+func nullableInterfaceFloat64(value interface{}) (float64, bool) {
+	switch v := value.(type) {
+	case nil:
+		return 0, false
+	case float64:
+		return v, true
+	case float32:
+		return float64(v), true
+	case int:
+		return float64(v), true
+	case int32:
+		return float64(v), true
+	case int64:
+		return float64(v), true
+	case []byte:
+		parsed, err := strconv.ParseFloat(string(v), 64)
+		if err != nil {
+			return 0, false
+		}
+		return parsed, true
+	case string:
+		parsed, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			return 0, false
+		}
+		return parsed, true
+	case sql.NullFloat64:
+		if !v.Valid {
+			return 0, false
+		}
+		return v.Float64, true
+	default:
+		return 0, false
+	}
 }
 
 // AdminListUsers godoc
@@ -320,6 +362,10 @@ func (server *Server) AdminGetStatistics(ctx *gin.Context) {
 	retentionD7, _ := server.store.GetRetentionRate(ctx, "7")
 	retentionD30, _ := server.store.GetRetentionRate(ctx, "30")
 	churnRate, _ := server.store.GetChurnRate(ctx)
+	retentionD1Value := interfaceFloat64(retentionD1)
+	retentionD7Value := interfaceFloat64(retentionD7)
+	retentionD30Value := interfaceFloat64(retentionD30)
+	churnRateValue := interfaceFloat64(churnRate)
 
 	// Segments
 	genderSeg, _ := server.store.GetGenderSegmentation(ctx)
@@ -337,11 +383,11 @@ func (server *Server) AdminGetStatistics(ctx *gin.Context) {
 				"dau":                  dau,
 				"mau":                  mau,
 				"retention": map[string]float64{
-					"day_1":  retentionD1.Float64,
-					"day_7":  retentionD7.Float64,
-					"day_30": retentionD30.Float64,
+					"day_1":  retentionD1Value,
+					"day_7":  retentionD7Value,
+					"day_30": retentionD30Value,
 				},
-				"churn_rate": churnRate.Float64,
+				"churn_rate": churnRateValue,
 			},
 			"segments": map[string]interface{}{
 				"gender":   genderSeg,
@@ -801,8 +847,8 @@ func (server *Server) AdminListBosses(ctx *gin.Context) {
 	}
 
 	arg := db.ListBossesParams{
-		Limit:  int64(req.PageSize),
-		Offset: int64((req.PageID - 1) * req.PageSize),
+		Limit:  req.PageSize,
+		Offset: (req.PageID - 1) * req.PageSize,
 	}
 
 	bosses, err := server.store.ListBosses(ctx, arg)
@@ -903,6 +949,10 @@ func (server *Server) AdminExportReportPDF(ctx *gin.Context) {
 	retentionD7, _ := server.store.GetRetentionRate(ctx, "7")
 	retentionD30, _ := server.store.GetRetentionRate(ctx, "30")
 	churnRate, _ := server.store.GetChurnRate(ctx)
+	retentionD1Value := interfaceFloat64(retentionD1)
+	retentionD7Value := interfaceFloat64(retentionD7)
+	retentionD30Value := interfaceFloat64(retentionD30)
+	churnRateValue := interfaceFloat64(churnRate)
 
 	genderSeg, _ := server.store.GetGenderSegmentation(ctx)
 	ageSeg, _ := server.store.GetAgeSegmentation(ctx)
@@ -935,7 +985,7 @@ func (server *Server) AdminExportReportPDF(ctx *gin.Context) {
 		row.New(38).Add(
 			kpiComponent("Total Users", fmt.Sprintf("%d", totalUsers), "TOTAL", primary, dark, mute),
 			kpiComponent("Active (30d)", fmt.Sprintf("%d", activeUsers), "ACTIVE", &props.Color{Red: 16, Green: 185, Blue: 129}, dark, mute),
-			kpiComponent("Churn Rate", fmt.Sprintf("%.1f%%", churnRate.Float64), "CHURN", &props.Color{Red: 239, Green: 68, Blue: 68}, dark, mute),
+			kpiComponent("Churn Rate", fmt.Sprintf("%.1f%%", churnRateValue), "CHURN", &props.Color{Red: 239, Green: 68, Blue: 68}, dark, mute),
 		),
 		row.New(38).Add(
 			kpiComponent("Daily Active", fmt.Sprintf("%d", dau), "DAU", &props.Color{Red: 99, Green: 102, Blue: 141}, dark, mute),
@@ -949,7 +999,7 @@ func (server *Server) AdminExportReportPDF(ctx *gin.Context) {
 
 	// Retention Bar Chart
 	retentionChartBytes := createRetentionBarChart([]float64{
-		retentionD1.Float64, retentionD7.Float64, retentionD30.Float64,
+		retentionD1Value, retentionD7Value, retentionD30Value,
 	})
 
 	m.AddRow(75, image.NewFromBytesCol(12, retentionChartBytes, "png", props.Rect{Center: true, Percent: 95}))
@@ -1336,8 +1386,8 @@ func (server *Server) AdminListSoundtracks(ctx *gin.Context) {
 	}
 
 	arg := db.ListSoundtracksParams{
-		Limit:  int64(req.PageSize),
-		Offset: int64((req.PageID - 1) * req.PageSize),
+		Limit:  req.PageSize,
+		Offset: (req.PageID - 1) * req.PageSize,
 	}
 
 	soundtracks, err := server.store.ListSoundtracks(ctx, arg)

@@ -373,13 +373,13 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 			}
 		}
 
-		arg := db.ListPublicWorkoutsParams{
-			SortBy:      sortBy,
-			Limit:       req.PageSize,
-			Offset:      (req.PageNumber - 1) * req.PageSize,
-			Difficulty:  diffDB,
-			Category:    catDB,
-			MinCalories: minCDB,
+			arg := db.ListPublicWorkoutsParams{
+				SortBy:      sortBy,
+				Limit:       int32(req.PageSize),
+				Offset:      int32((req.PageNumber - 1) * req.PageSize),
+				Difficulty:  diffDB,
+				Category:    catDB,
+				MinCalories: minCDB,
 			MaxCalories: maxCDB,
 		}
 
@@ -419,13 +419,13 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 			targetUserDB = sql.NullInt32{Int32: *req.TargetUser, Valid: true}
 		}
 
-		arg := db.ListMyWorkoutsParams{
-			UserID:      sql.NullInt32{Int32: payload.User.ID, Valid: true},
-			SortBy:      sortBy,
-			Limit:       req.PageSize,
-			Offset:      (req.PageNumber - 1) * req.PageSize,
-			Difficulty:  diffDB,
-			Category:    catDB,
+			arg := db.ListMyWorkoutsParams{
+				UserID:      sql.NullInt32{Int32: payload.User.ID, Valid: true},
+				SortBy:      sortBy,
+				Limit:       int32(req.PageSize),
+				Offset:      int32((req.PageNumber - 1) * req.PageSize),
+				Difficulty:  diffDB,
+				Category:    catDB,
 			MinCalories: minCDB,
 			MaxCalories: maxCDB,
 			TargetUser:  targetUserDB,
@@ -510,6 +510,21 @@ type WorkoutExerciseDetailResponse struct {
 	FirstImageUrl     *string `json:"first_image_url"`
 }
 
+func interfaceRawJSON(value interface{}) json.RawMessage {
+	switch v := value.(type) {
+	case nil:
+		return nil
+	case json.RawMessage:
+		return v
+	case []byte:
+		return json.RawMessage(v)
+	case string:
+		return json.RawMessage(v)
+	default:
+		return nil
+	}
+}
+
 type WorkoutDetailResponse struct {
 	ID             int32                           `json:"id"`
 	Title          string                          `json:"title"`
@@ -561,8 +576,9 @@ func (server *Server) getWorkoutDetail(ctx *gin.Context) {
 	// 2. Unmarshal the exercises JSON array
 	var parsedExercises []WorkoutExerciseDetailResponse
 
-	if workout.Exercises.Valid && len(workout.Exercises.RawMessage) > 0 {
-		if err := json.Unmarshal(workout.Exercises.RawMessage, &parsedExercises); err != nil {
+	exerciseBytes := interfaceRawJSON(workout.Exercises)
+	if len(exerciseBytes) > 0 && string(exerciseBytes) != "null" {
+		if err := json.Unmarshal(exerciseBytes, &parsedExercises); err != nil {
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to parse exercises"})
 			return
 		}

@@ -227,8 +227,8 @@ func (server *Server) ListHeroes(ctx *gin.Context) {
 	}
 
 	heroes, err := server.store.ListHeroes(ctx, db.ListHeroesParams{
-		Limit:  pageSize,
-		Offset: (page - 1) * pageSize,
+		Limit:  int32(pageSize),
+		Offset: int32((page - 1) * pageSize),
 	})
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))

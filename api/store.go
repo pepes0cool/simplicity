@@ -220,8 +220,8 @@ func (server *Server) ListStoreItems(ctx *gin.Context) {
 	}
 
 	items, err := server.store.ListStoreItems(ctx, db.ListStoreItemsParams{
-		Limit:  int64(pageSize),
-		Offset: int64((page - 1) * pageSize),
+		Limit:  int32(pageSize),
+		Offset: int32((page - 1) * pageSize),
 	})
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))

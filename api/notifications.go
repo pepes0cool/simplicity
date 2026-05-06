@@ -179,8 +179,8 @@ func (server *Server) ListNotifications(ctx *gin.Context) {
 	items, err := server.store.ListNotifications(ctx, db.ListNotificationsParams{
 		UserID:      payload.User.ID,
 		UnreadOnly:  req.UnreadOnly,
-		LimitCount:  req.PageSize,
-		OffsetCount: (req.Page - 1) * req.PageSize,
+		LimitCount:  int32(req.PageSize),
+		OffsetCount: int32((req.Page - 1) * req.PageSize),
 	})
 	if err != nil {
 		writeCatalogError(ctx, http.StatusInternalServerError, "NOTIFICATION_LIST_FAILED", "Unable to load notifications right now.", withRetryable(true))

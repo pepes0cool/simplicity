@@ -692,6 +692,7 @@ class _WorkoutSessionDetailScreenState
       );
       if (!mounted) return;
       if (result != null) {
+        setState(() => _repsCompleted = result.reps);
         await _saveAiSession(
           aiKey: aiKey,
           workoutToken: workoutToken,
@@ -715,7 +716,9 @@ class _WorkoutSessionDetailScreenState
     required String workoutToken,
     required AiCameraSessionResult result,
   }) async {
-    final durationMs = result.endedAt.difference(result.startedAt).inMilliseconds;
+    final durationMs = result.endedAt
+        .difference(result.startedAt)
+        .inMilliseconds;
     final session = WorkoutTrackingSession(
       clientSessionId: _generateClientSessionId(),
       exercise: aiKey,
@@ -743,9 +746,9 @@ class _WorkoutSessionDetailScreenState
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not save AI session: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not save AI session: $e')));
     }
   }
 
@@ -758,6 +761,7 @@ class _WorkoutSessionDetailScreenState
       }
       return buf.toString();
     }
+
     return '${hex(4)}-${hex(2)}-${hex(2)}-${hex(2)}-${hex(6)}';
   }
 
