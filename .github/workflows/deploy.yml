@@ -2,7 +2,8 @@ name: CD - Deploy to VPS
 
 on:
   push:
-    branches: [ "main", "feature/foods" ]
+    branches:
+      - main
 
 jobs:
   deploy:
