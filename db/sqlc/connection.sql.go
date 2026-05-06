@@ -156,7 +156,7 @@ type GetPendingConnectionRequestsRow struct {
 	InitiatedBy       int32            `json:"initiated_by"`
 	ConnectionType    ConnectionType   `json:"connection_type"`
 	CreatedAt         sql.NullTime     `json:"created_at"`
-	RequesterNote     interface{}      `json:"requester_note"`
+	RequesterNote     sql.NullString   `json:"requester_note"`
 	RequesterID       int32            `json:"requester_id"`
 	FirstName         string           `json:"first_name"`
 	LastName          string           `json:"last_name"`

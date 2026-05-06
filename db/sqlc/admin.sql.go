@@ -127,9 +127,9 @@ SELECT
 FROM users
 `
 
-func (q *Queries) GetChurnRate(ctx context.Context) (interface{}, error) {
+func (q *Queries) GetChurnRate(ctx context.Context) (sql.NullFloat64, error) {
 	row := q.db.QueryRowContext(ctx, getChurnRate)
-	var churn_rate interface{}
+	var churn_rate sql.NullFloat64
 	err := row.Scan(&churn_rate)
 	return churn_rate, err
 }
@@ -298,9 +298,9 @@ FROM cohort c
 LEFT JOIN active_in_period a ON c.id = a.user_id
 `
 
-func (q *Queries) GetRetentionRate(ctx context.Context, days string) (interface{}, error) {
+func (q *Queries) GetRetentionRate(ctx context.Context, days string) (sql.NullFloat64, error) {
 	row := q.db.QueryRowContext(ctx, getRetentionRate, days)
-	var retention_rate interface{}
+	var retention_rate sql.NullFloat64
 	err := row.Scan(&retention_rate)
 	return retention_rate, err
 }

@@ -375,8 +375,8 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 
 			arg := db.ListPublicWorkoutsParams{
 				SortBy:      sortBy,
-				Limit:       int32(req.PageSize),
-				Offset:      int32((req.PageNumber - 1) * req.PageSize),
+				Limit:       req.PageSize,
+				Offset:      (req.PageNumber - 1) * req.PageSize,
 				Difficulty:  diffDB,
 				Category:    catDB,
 				MinCalories: minCDB,
@@ -422,8 +422,8 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 			arg := db.ListMyWorkoutsParams{
 				UserID:      sql.NullInt32{Int32: payload.User.ID, Valid: true},
 				SortBy:      sortBy,
-				Limit:       int32(req.PageSize),
-				Offset:      int32((req.PageNumber - 1) * req.PageSize),
+				Limit:       req.PageSize,
+				Offset:      (req.PageNumber - 1) * req.PageSize,
 				Difficulty:  diffDB,
 				Category:    catDB,
 			MinCalories: minCDB,

@@ -51,7 +51,7 @@ func (store *SQLStore) CreateMealPlanTx(ctx context.Context, arg CreateMealPlanT
 
 			result.Items = append(result.Items, createdItem)
 		}
-		updatedPlan, err := q.UpdateMealPlanTotalCalories(ctx, result.MealPlan.ID)
+		updatedPlan, err := q.UpdateMealPlanTotalCalories(ctx, sql.NullInt32{Int32: result.MealPlan.ID, Valid: true})
 		if err != nil {
 			return err
 		}

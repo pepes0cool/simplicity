@@ -317,7 +317,7 @@ type LeaderboardByCheckinsRow struct {
 	ProfilePictureUrl sql.NullString `json:"profile_picture_url"`
 	CheckinDays       int64          `json:"checkin_days"`
 	TotalValue        int64          `json:"total_value"`
-	LastCheckinDate   interface{}    `json:"last_checkin_date"`
+	LastCheckinDate   time.Time      `json:"last_checkin_date"`
 }
 
 func (q *Queries) LeaderboardByCheckins(ctx context.Context, arg LeaderboardByCheckinsParams) ([]LeaderboardByCheckinsRow, error) {

@@ -417,8 +417,8 @@ LIMIT $1 OFFSET $2
 `
 
 type ListHeroesParams struct {
-	Limit  int32 `json:"limit"`
-	Offset int32 `json:"offset"`
+	Limit  int64 `json:"limit"`
+	Offset int64 `json:"offset"`
 }
 
 func (q *Queries) ListHeroes(ctx context.Context, arg ListHeroesParams) ([]Hero, error) {

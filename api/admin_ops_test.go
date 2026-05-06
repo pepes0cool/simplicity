@@ -37,8 +37,8 @@ type mockAdminStore struct {
 	countNewUsersLastDaysFn        func(ctx context.Context, days string) (int64, error)
 	getDAUFn                       func(ctx context.Context) (int64, error)
 	getMAUFn                       func(ctx context.Context) (int64, error)
-	getRetentionRateFn             func(ctx context.Context, days string) (interface{}, error)
-	getChurnRateFn                 func(ctx context.Context) (interface{}, error)
+	getRetentionRateFn             func(ctx context.Context, days string) (sql.NullFloat64, error)
+	getChurnRateFn                 func(ctx context.Context) (sql.NullFloat64, error)
 	getGenderSegFn                 func(ctx context.Context) ([]db.GetGenderSegmentationRow, error)
 	getAgeSegFn                    func(ctx context.Context) ([]db.GetAgeSegmentationRow, error)
 	getLocSegFn                    func(ctx context.Context) ([]db.GetLocationSegmentationRow, error)
@@ -179,13 +179,13 @@ func (m *mockAdminStore) GetMAU(ctx context.Context) (int64, error) {
 	}
 	return 0, nil
 }
-func (m *mockAdminStore) GetRetentionRate(ctx context.Context, days string) (interface{}, error) {
+func (m *mockAdminStore) GetRetentionRate(ctx context.Context, days string) (sql.NullFloat64, error) {
 	if m.getRetentionRateFn != nil {
 		return m.getRetentionRateFn(ctx, days)
 	}
 	return sql.NullFloat64{}, nil
 }
-func (m *mockAdminStore) GetChurnRate(ctx context.Context) (interface{}, error) {
+func (m *mockAdminStore) GetChurnRate(ctx context.Context) (sql.NullFloat64, error) {
 	if m.getChurnRateFn != nil {
 		return m.getChurnRateFn(ctx)
 	}
@@ -781,10 +781,10 @@ func (m *mockAdminStore) GetProApplicationByUserID(ctx context.Context, userID i
 func (m *mockAdminStore) GetProProfileByUserID(ctx context.Context, userID int32) (db.ProfessionalProfile, error) {
 	return db.ProfessionalProfile{}, nil
 }
-func (m *mockAdminStore) GetRandomFoods(ctx context.Context, limit int32) ([]db.GetRandomFoodsRow, error) {
+func (m *mockAdminStore) GetRandomFoods(ctx context.Context, limit int64) ([]db.GetRandomFoodsRow, error) {
 	return nil, nil
 }
-func (m *mockAdminStore) GetRandomHighProteinFoods(ctx context.Context, limit int32) ([]db.GetRandomHighProteinFoodsRow, error) {
+func (m *mockAdminStore) GetRandomHighProteinFoods(ctx context.Context, limit int64) ([]db.GetRandomHighProteinFoodsRow, error) {
 	return nil, nil
 }
 func (m *mockAdminStore) GetRecentDuplicateComment(ctx context.Context, arg db.GetRecentDuplicateCommentParams) (db.ForumComment, error) {
@@ -820,7 +820,7 @@ func (m *mockAdminStore) GetUserConnections(ctx context.Context, userID int32) (
 	}
 	return nil, nil
 }
-func (m *mockAdminStore) GetUserDistance(ctx context.Context, arg db.GetUserDistanceParams) (interface{}, error) {
+func (m *mockAdminStore) GetUserDistance(ctx context.Context, arg db.GetUserDistanceParams) (sql.NullFloat64, error) {
 	return sql.NullFloat64{}, nil
 }
 func (m *mockAdminStore) GetUserHero(ctx context.Context, arg db.GetUserHeroParams) (db.UserHero, error) {
@@ -964,7 +964,7 @@ func (m *mockAdminStore) UpdateForum(ctx context.Context, arg db.UpdateForumPara
 	}
 	return db.Forum{}, nil
 }
-func (m *mockAdminStore) UpdateMealPlanTotalCalories(ctx context.Context, id int32) (db.MealPlan, error) {
+func (m *mockAdminStore) UpdateMealPlanTotalCalories(ctx context.Context, id sql.NullInt32) (db.MealPlan, error) {
 	return db.MealPlan{}, nil
 }
 func (m *mockAdminStore) UpdateRedemptionStatus(ctx context.Context, arg db.UpdateRedemptionStatusParams) (db.UserRedemption, error) {

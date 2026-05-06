@@ -9,6 +9,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+
+	"github.com/sqlc-dev/pqtype"
 )
 
 const completeWorkoutSession = `-- name: CompleteWorkoutSession :one
@@ -470,21 +472,21 @@ type GetWorkoutDetailParams struct {
 }
 
 type GetWorkoutDetailRow struct {
-	ID             int32           `json:"id"`
-	Title          string          `json:"title"`
-	Description    string          `json:"description"`
-	Difficulty     DifficultyLevel `json:"difficulty"`
-	Category       WorkoutCategory `json:"category"`
-	DurationMin    int32           `json:"duration_min"`
-	CaloriesBurned int32           `json:"calories_burned"`
-	CreatedBy      int32           `json:"created_by"`
-	CreatedFor     sql.NullInt32   `json:"created_for"`
-	Published      bool            `json:"published"`
-	ImageUrl       string          `json:"image_url"`
-	LikeCount      int32           `json:"like_count"`
-	DislikeCount   int32           `json:"dislike_count"`
-	CreatedAt      sql.NullTime    `json:"created_at"`
-	Exercises      interface{}     `json:"exercises"`
+	ID             int32                 `json:"id"`
+	Title          string                `json:"title"`
+	Description    string                `json:"description"`
+	Difficulty     DifficultyLevel       `json:"difficulty"`
+	Category       WorkoutCategory       `json:"category"`
+	DurationMin    int32                 `json:"duration_min"`
+	CaloriesBurned int32                 `json:"calories_burned"`
+	CreatedBy      int32                 `json:"created_by"`
+	CreatedFor     sql.NullInt32         `json:"created_for"`
+	Published      bool                  `json:"published"`
+	ImageUrl       string                `json:"image_url"`
+	LikeCount      int32                 `json:"like_count"`
+	DislikeCount   int32                 `json:"dislike_count"`
+	CreatedAt      sql.NullTime          `json:"created_at"`
+	Exercises      pqtype.NullRawMessage `json:"exercises"`
 }
 
 func (q *Queries) GetWorkoutDetail(ctx context.Context, arg GetWorkoutDetailParams) (GetWorkoutDetailRow, error) {
@@ -778,8 +780,8 @@ type ListMyWorkoutsParams struct {
 	MaxCalories sql.NullInt32       `json:"max_calories"`
 	TargetUser  sql.NullInt32       `json:"target_user"`
 	SortBy      string              `json:"sort_by"`
-	Offset      int32               `json:"offset"`
-	Limit       int32               `json:"limit"`
+	Offset      int64               `json:"offset"`
+	Limit       int64               `json:"limit"`
 }
 
 type ListMyWorkoutsRow struct {
@@ -870,8 +872,8 @@ type ListPublicWorkoutsParams struct {
 	MinCalories sql.NullInt32       `json:"min_calories"`
 	MaxCalories sql.NullInt32       `json:"max_calories"`
 	SortBy      string              `json:"sort_by"`
-	Offset      int32               `json:"offset"`
-	Limit       int32               `json:"limit"`
+	Offset      int64               `json:"offset"`
+	Limit       int64               `json:"limit"`
 }
 
 type ListPublicWorkoutsRow struct {

@@ -190,8 +190,8 @@ OFFSET $2
 `
 
 type ListSoundtracksParams struct {
-	Limit  int32 `json:"limit"`
-	Offset int32 `json:"offset"`
+	Limit  int64 `json:"limit"`
+	Offset int64 `json:"offset"`
 }
 
 func (q *Queries) ListSoundtracks(ctx context.Context, arg ListSoundtracksParams) ([]Soundtrack, error) {

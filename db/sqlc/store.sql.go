@@ -241,8 +241,8 @@ LIMIT $1 OFFSET $2
 `
 
 type ListStoreItemsParams struct {
-	Limit  int32 `json:"limit"`
-	Offset int32 `json:"offset"`
+	Limit  int64 `json:"limit"`
+	Offset int64 `json:"offset"`
 }
 
 func (q *Queries) ListStoreItems(ctx context.Context, arg ListStoreItemsParams) ([]StoreItem, error) {
@@ -284,8 +284,8 @@ SELECT id, user_id, store_item_id, status, full_name, phone_number, shipping_add
 
 type ListUserRedemptionsParams struct {
 	UserID int32 `json:"user_id"`
-	Limit  int32 `json:"limit"`
-	Offset int32 `json:"offset"`
+	Limit  int64 `json:"limit"`
+	Offset int64 `json:"offset"`
 }
 
 func (q *Queries) ListUserRedemptions(ctx context.Context, arg ListUserRedemptionsParams) ([]UserRedemption, error) {

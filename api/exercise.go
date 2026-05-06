@@ -32,7 +32,7 @@ func (server *Server) ListExercise(ctx *gin.Context) {
 
 	arg := db.ListExercisesParams{
 		Limit:  20,
-		Offset: int32(offset),
+		Offset: offset,
 	}
 
 	exercises, err := server.store.ListExercises(ctx, arg)

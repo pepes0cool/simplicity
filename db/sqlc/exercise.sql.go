@@ -115,7 +115,7 @@ type AddWorkoutExerciseParams struct {
 	MaxReps     int32          `json:"max_reps"`
 	RestSeconds int32          `json:"rest_seconds"`
 	Tempo       sql.NullString `json:"tempo"`
-	Column10    interface{}    `json:"column_10"`
+	Column10    sql.NullBool   `json:"column_10"`
 }
 
 func (q *Queries) AddWorkoutExercise(ctx context.Context, arg AddWorkoutExerciseParams) error {
@@ -195,7 +195,7 @@ type CreateWorkoutParams struct {
 	DurationMin    int32           `json:"duration_min"`
 	CaloriesBurned int32           `json:"calories_burned"`
 	CreatedBy      int32           `json:"created_by"`
-	Column8        interface{}     `json:"column_8"`
+	Column8        sql.NullBool    `json:"column_8"`
 	ImageUrl       string          `json:"image_url"`
 	CreatedFor     sql.NullInt32   `json:"created_for"`
 }
@@ -390,8 +390,8 @@ ORDER BY e.name
 `
 
 type ListExercisesParams struct {
-	Limit  int32 `json:"limit"`
-	Offset int32 `json:"offset"`
+	Limit  int64 `json:"limit"`
+	Offset int64 `json:"offset"`
 }
 
 type ListExercisesRow struct {

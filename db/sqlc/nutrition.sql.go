@@ -497,7 +497,7 @@ type GetRandomFoodsRow struct {
 	ImageUrl sql.NullString   `json:"image_url"`
 }
 
-func (q *Queries) GetRandomFoods(ctx context.Context, limit int32) ([]GetRandomFoodsRow, error) {
+func (q *Queries) GetRandomFoods(ctx context.Context, limit int64) ([]GetRandomFoodsRow, error) {
 	rows, err := q.db.QueryContext(ctx, getRandomFoods, limit)
 	if err != nil {
 		return nil, err
@@ -547,7 +547,7 @@ type GetRandomHighProteinFoodsRow struct {
 	ImageUrl sql.NullString   `json:"image_url"`
 }
 
-func (q *Queries) GetRandomHighProteinFoods(ctx context.Context, limit int32) ([]GetRandomHighProteinFoodsRow, error) {
+func (q *Queries) GetRandomHighProteinFoods(ctx context.Context, limit int64) ([]GetRandomHighProteinFoodsRow, error) {
 	rows, err := q.db.QueryContext(ctx, getRandomHighProteinFoods, limit)
 	if err != nil {
 		return nil, err
@@ -686,8 +686,8 @@ type ListMyMealPlansParams struct {
 	UserID      sql.NullInt32 `json:"user_id"`
 	MinCalories sql.NullInt32 `json:"min_calories"`
 	MaxCalories sql.NullInt32 `json:"max_calories"`
-	Offset      int32         `json:"offset"`
-	Limit       int32         `json:"limit"`
+	Offset      int64         `json:"offset"`
+	Limit       int64         `json:"limit"`
 }
 
 type ListMyMealPlansRow struct {
@@ -759,8 +759,8 @@ ORDER BY created_at DESC
 type ListPublicMealPlansParams struct {
 	MinCalories sql.NullInt32 `json:"min_calories"`
 	MaxCalories sql.NullInt32 `json:"max_calories"`
-	Offset      int32         `json:"offset"`
-	Limit       int32         `json:"limit"`
+	Offset      int64         `json:"offset"`
+	Limit       int64         `json:"limit"`
 }
 
 type ListPublicMealPlansRow struct {
@@ -825,12 +825,12 @@ SET total_calories = (
              JOIN foods f ON f.id = mpi.food_id
     WHERE mpi.meal_plan_id = meal_plans.id
 )
-WHERE meal_plans.id = $1
+WHERE id = $1
     RETURNING id, title, description, creator_id, is_public, total_calories, diet_tags, created_at, updated_at, created_for, image_url
 `
 
-func (q *Queries) UpdateMealPlanTotalCalories(ctx context.Context, id int32) (MealPlan, error) {
-	row := q.db.QueryRowContext(ctx, updateMealPlanTotalCalories, id)
+func (q *Queries) UpdateMealPlanTotalCalories(ctx context.Context, dollar_1 sql.NullInt32) (MealPlan, error) {
+	row := q.db.QueryRowContext(ctx, updateMealPlanTotalCalories, dollar_1)
 	var i MealPlan
 	err := row.Scan(
 		&i.ID,

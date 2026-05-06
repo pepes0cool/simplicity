@@ -847,8 +847,8 @@ func (server *Server) AdminListBosses(ctx *gin.Context) {
 	}
 
 	arg := db.ListBossesParams{
-		Limit:  req.PageSize,
-		Offset: (req.PageID - 1) * req.PageSize,
+		Limit:  int64(req.PageSize),
+		Offset: int64((req.PageID - 1) * req.PageSize),
 	}
 
 	bosses, err := server.store.ListBosses(ctx, arg)
@@ -1386,8 +1386,8 @@ func (server *Server) AdminListSoundtracks(ctx *gin.Context) {
 	}
 
 	arg := db.ListSoundtracksParams{
-		Limit:  req.PageSize,
-		Offset: (req.PageID - 1) * req.PageSize,
+		Limit:  int64(req.PageSize),
+		Offset: int64((req.PageID - 1) * req.PageSize),
 	}
 
 	soundtracks, err := server.store.ListSoundtracks(ctx, arg)

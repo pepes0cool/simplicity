@@ -6,6 +6,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,6 +40,10 @@ type Querier interface {
 	CountUnreadNotifications(ctx context.Context, userID int32) (int64, error)
 	CountUserCheckins(ctx context.Context, arg CountUserCheckinsParams) (int64, error)
 	CountWorkoutExercises(ctx context.Context, workoutID int32) (int32, error)
+	CreateAIPlan(ctx context.Context, arg CreateAIPlanParams) (AiPlan, error)
+	CreateAIPlanDay(ctx context.Context, arg CreateAIPlanDayParams) (AiPlanDay, error)
+	CreateAIPlanDayMeal(ctx context.Context, arg CreateAIPlanDayMealParams) (AiPlanDayMeal, error)
+	CreateAIPlanDayWorkout(ctx context.Context, arg CreateAIPlanDayWorkoutParams) (AiPlanDayWorkout, error)
 	CreateChallenge(ctx context.Context, arg CreateChallengeParams) (Challenge, error)
 	CreateChallengeBoss(ctx context.Context, arg CreateChallengeBossParams) error
 	CreateChallengeSoundtrack(ctx context.Context, arg CreateChallengeSoundtrackParams) error
@@ -69,6 +74,7 @@ type Querier interface {
 	CreateUserRedemption(ctx context.Context, arg CreateUserRedemptionParams) (UserRedemption, error)
 	CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (CreateWorkoutRow, error)
 	CreateWorkoutSession(ctx context.Context, arg CreateWorkoutSessionParams) (WorkoutSession, error)
+	DeactivateCurrentAIPlans(ctx context.Context, userID int32) error
 	DeactivateDevicePushToken(ctx context.Context, arg DeactivateDevicePushTokenParams) (int64, error)
 	DecreaseStoreItemStock(ctx context.Context, id int32) (int32, error)
 	DeleteBoss(ctx context.Context, id int32) error
@@ -97,15 +103,18 @@ type Querier interface {
 	FindNearbyUsers(ctx context.Context, arg FindNearbyUsersParams) ([]FindNearbyUsersRow, error)
 	// Find users with similar goals within a certain distance
 	FindNearbyUsersByGoals(ctx context.Context, arg FindNearbyUsersByGoalsParams) ([]FindNearbyUsersByGoalsRow, error)
+	GetAIPlanByIDForUser(ctx context.Context, arg GetAIPlanByIDForUserParams) (AiPlan, error)
+	GetAIPlanWorkoutsByIDs(ctx context.Context, arg GetAIPlanWorkoutsByIDsParams) ([]GetAIPlanWorkoutsByIDsRow, error)
 	GetActiveSession(ctx context.Context, userID int32) (GetActiveSessionRow, error)
 	GetAgeSegmentation(ctx context.Context) ([]GetAgeSegmentationRow, error)
 	GetApplicationByID(ctx context.Context, id int32) (ProfessionalApplication, error)
 	GetBoss(ctx context.Context, id int32) (Boss, error)
 	GetChallengeByID(ctx context.Context, id int32) (Challenge, error)
-	GetChurnRate(ctx context.Context) (interface{}, error)
+	GetChurnRate(ctx context.Context) (sql.NullFloat64, error)
 	GetCommentById(ctx context.Context, id int32) (ForumComment, error)
 	GetCommentReactionSummary(ctx context.Context, arg GetCommentReactionSummaryParams) (GetCommentReactionSummaryRow, error)
 	GetConnection(ctx context.Context, arg GetConnectionParams) (UserConnection, error)
+	GetCurrentAIPlan(ctx context.Context, userID int32) (AiPlan, error)
 	GetDAU(ctx context.Context) (int64, error)
 	GetDailyNutritionDiary(ctx context.Context, arg GetDailyNutritionDiaryParams) ([]UserNutritionLog, error)
 	GetExerciseImagesById(ctx context.Context, exerciseID string) ([]GetExerciseImagesByIdRow, error)
@@ -129,11 +138,11 @@ type Querier interface {
 	GetPostReactionSummary(ctx context.Context, arg GetPostReactionSummaryParams) (GetPostReactionSummaryRow, error)
 	GetProApplicationByUserID(ctx context.Context, userID int32) (ProfessionalApplication, error)
 	GetProProfileByUserID(ctx context.Context, userID int32) (ProfessionalProfile, error)
-	GetRandomFoods(ctx context.Context, limit int32) ([]GetRandomFoodsRow, error)
-	GetRandomHighProteinFoods(ctx context.Context, limit int32) ([]GetRandomHighProteinFoodsRow, error)
+	GetRandomFoods(ctx context.Context, limit int64) ([]GetRandomFoodsRow, error)
+	GetRandomHighProteinFoods(ctx context.Context, limit int64) ([]GetRandomHighProteinFoodsRow, error)
 	GetRecentDuplicateComment(ctx context.Context, arg GetRecentDuplicateCommentParams) (ForumComment, error)
 	GetRecentDuplicatePost(ctx context.Context, arg GetRecentDuplicatePostParams) (ForumPost, error)
-	GetRetentionRate(ctx context.Context, days string) (interface{}, error)
+	GetRetentionRate(ctx context.Context, days string) (sql.NullFloat64, error)
 	GetSessionSummary(ctx context.Context, arg GetSessionSummaryParams) (GetSessionSummaryRow, error)
 	GetSoundtrack(ctx context.Context, id int32) (Soundtrack, error)
 	GetSoundtrackByUuid(ctx context.Context, argUuid uuid.UUID) (Soundtrack, error)
@@ -143,7 +152,7 @@ type Querier interface {
 	GetUserByMail(ctx context.Context, email string) (User, error)
 	GetUserConnections(ctx context.Context, userID int32) ([]GetUserConnectionsRow, error)
 	// Get distance between two users
-	GetUserDistance(ctx context.Context, arg GetUserDistanceParams) (interface{}, error)
+	GetUserDistance(ctx context.Context, arg GetUserDistanceParams) (sql.NullFloat64, error)
 	GetUserHero(ctx context.Context, arg GetUserHeroParams) (UserHero, error)
 	// Get user's latitude and longitude from their location
 	GetUserLocation(ctx context.Context, userID int32) (GetUserLocationRow, error)
@@ -156,6 +165,10 @@ type Querier interface {
 	InitializeSoundtrack(ctx context.Context, argUuid uuid.UUID) (Soundtrack, error)
 	InitializeStoreItem(ctx context.Context, argUuid uuid.UUID) (StoreItem, error)
 	LeaderboardByCheckins(ctx context.Context, arg LeaderboardByCheckinsParams) ([]LeaderboardByCheckinsRow, error)
+	ListAIPlanCandidateWorkouts(ctx context.Context, userID sql.NullInt32) ([]ListAIPlanCandidateWorkoutsRow, error)
+	ListAIPlanDayMealsForPlan(ctx context.Context, planID int32) ([]ListAIPlanDayMealsForPlanRow, error)
+	ListAIPlanDayWorkoutsForPlan(ctx context.Context, planID int32) ([]ListAIPlanDayWorkoutsForPlanRow, error)
+	ListAIPlanDaysForPlan(ctx context.Context, planID int32) ([]AiPlanDay, error)
 	ListActiveChallenges(ctx context.Context, arg ListActiveChallengesParams) ([]Challenge, error)
 	ListActiveUsers(ctx context.Context, arg ListActiveUsersParams) ([]User, error)
 	ListApplicationsByStatus(ctx context.Context, status NullApplicationStatus) ([]ProfessionalApplication, error)
@@ -197,7 +210,7 @@ type Querier interface {
 	UpdateConnectionStatus(ctx context.Context, arg UpdateConnectionStatusParams) (UserConnection, error)
 	UpdateForum(ctx context.Context, arg UpdateForumParams) (Forum, error)
 	UpdateHero(ctx context.Context, arg UpdateHeroParams) (Hero, error)
-	UpdateMealPlanTotalCalories(ctx context.Context, id int32) (MealPlan, error)
+	UpdateMealPlanTotalCalories(ctx context.Context, dollar_1 sql.NullInt32) (MealPlan, error)
 	UpdateRedemptionStatus(ctx context.Context, arg UpdateRedemptionStatusParams) (UserRedemption, error)
 	UpdateSoundtrack(ctx context.Context, arg UpdateSoundtrackParams) (Soundtrack, error)
 	UpdateStoreItem(ctx context.Context, arg UpdateStoreItemParams) (StoreItem, error)

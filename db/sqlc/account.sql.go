@@ -155,16 +155,16 @@ RETURNING id, first_name, last_name, email, gender, date_of_birth, height_cm, we
 `
 
 type UpdateUserParams struct {
-	FirstName   string      `json:"first_name"`
-	LastName    string      `json:"last_name"`
-	Gender      string      `json:"gender"`
-	DateOfBirth time.Time   `json:"date_of_birth"`
-	HeightCm    float64     `json:"height_cm"`
-	WeightKg    float64     `json:"weight_kg"`
-	Goals       []UserGoal  `json:"goals"`
-	Location    interface{} `json:"location"`
-	Column9     interface{} `json:"column_9"`
-	ID          int32       `json:"id"`
+	FirstName   string         `json:"first_name"`
+	LastName    string         `json:"last_name"`
+	Gender      string         `json:"gender"`
+	DateOfBirth time.Time      `json:"date_of_birth"`
+	HeightCm    float64        `json:"height_cm"`
+	WeightKg    float64        `json:"weight_kg"`
+	Goals       []UserGoal     `json:"goals"`
+	Location    interface{}    `json:"location"`
+	Column9     sql.NullString `json:"column_9"`
+	ID          int32          `json:"id"`
 }
 
 type UpdateUserRow struct {

@@ -112,24 +112,24 @@ type FindNearbyUsersParams struct {
 }
 
 type FindNearbyUsersRow struct {
-	ID               int32        `json:"id"`
-	FirstName        string       `json:"first_name"`
-	LastName         string       `json:"last_name"`
-	Email            string       `json:"email"`
-	Gender           string       `json:"gender"`
-	DateOfBirth      time.Time    `json:"date_of_birth"`
-	HeightCm         float64      `json:"height_cm"`
-	WeightKg         float64      `json:"weight_kg"`
-	Role             UserRole     `json:"role"`
-	EmailVerified    sql.NullBool `json:"email_verified"`
-	Goals            []UserGoal   `json:"goals"`
-	ActiveType       ActiveType   `json:"active_type"`
-	Location         interface{}  `json:"location"`
-	CreatedAt        sql.NullTime `json:"created_at"`
-	UpdatedAt        sql.NullTime `json:"updated_at"`
-	DistanceMeters   interface{}  `json:"distance_meters"`
-	ConnectionStatus string       `json:"connection_status"`
-	ConnectionType   interface{}  `json:"connection_type"`
+	ID               int32           `json:"id"`
+	FirstName        string          `json:"first_name"`
+	LastName         string          `json:"last_name"`
+	Email            string          `json:"email"`
+	Gender           string          `json:"gender"`
+	DateOfBirth      time.Time       `json:"date_of_birth"`
+	HeightCm         float64         `json:"height_cm"`
+	WeightKg         float64         `json:"weight_kg"`
+	Role             UserRole        `json:"role"`
+	EmailVerified    sql.NullBool    `json:"email_verified"`
+	Goals            []UserGoal      `json:"goals"`
+	ActiveType       ActiveType      `json:"active_type"`
+	Location         interface{}     `json:"location"`
+	CreatedAt        sql.NullTime    `json:"created_at"`
+	UpdatedAt        sql.NullTime    `json:"updated_at"`
+	DistanceMeters   sql.NullFloat64 `json:"distance_meters"`
+	ConnectionStatus string          `json:"connection_status"`
+	ConnectionType   sql.NullString  `json:"connection_type"`
 }
 
 func (q *Queries) FindNearbyUsers(ctx context.Context, arg FindNearbyUsersParams) ([]FindNearbyUsersRow, error) {
@@ -217,15 +217,15 @@ type FindNearbyUsersByGoalsParams struct {
 }
 
 type FindNearbyUsersByGoalsRow struct {
-	ID             int32       `json:"id"`
-	FirstName      string      `json:"first_name"`
-	LastName       string      `json:"last_name"`
-	Email          string      `json:"email"`
-	Gender         string      `json:"gender"`
-	Role           UserRole    `json:"role"`
-	Goals          []UserGoal  `json:"goals"`
-	Location       interface{} `json:"location"`
-	DistanceMeters interface{} `json:"distance_meters"`
+	ID             int32           `json:"id"`
+	FirstName      string          `json:"first_name"`
+	LastName       string          `json:"last_name"`
+	Email          string          `json:"email"`
+	Gender         string          `json:"gender"`
+	Role           UserRole        `json:"role"`
+	Goals          []UserGoal      `json:"goals"`
+	Location       interface{}     `json:"location"`
+	DistanceMeters sql.NullFloat64 `json:"distance_meters"`
 }
 
 // Find users with similar goals within a certain distance
@@ -283,9 +283,9 @@ type GetUserDistanceParams struct {
 }
 
 // Get distance between two users
-func (q *Queries) GetUserDistance(ctx context.Context, arg GetUserDistanceParams) (interface{}, error) {
+func (q *Queries) GetUserDistance(ctx context.Context, arg GetUserDistanceParams) (sql.NullFloat64, error) {
 	row := q.db.QueryRowContext(ctx, getUserDistance, arg.UserID1, arg.UserID2)
-	var distance_meters interface{}
+	var distance_meters sql.NullFloat64
 	err := row.Scan(&distance_meters)
 	return distance_meters, err
 }
@@ -300,8 +300,8 @@ AND location IS NOT NULL
 `
 
 type GetUserLocationRow struct {
-	Latitude  interface{} `json:"latitude"`
-	Longitude interface{} `json:"longitude"`
+	Latitude  sql.NullFloat64 `json:"latitude"`
+	Longitude sql.NullFloat64 `json:"longitude"`
 }
 
 // Get user's latitude and longitude from their location
