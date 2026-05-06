@@ -12,7 +12,6 @@ FROM alpine:3.21
 WORKDIR /app
 COPY --from=builder /app/main .
 COPY --from=builder /app/migrate .
-COPY app.env .
 COPY start.sh .
 COPY wait-for.sh .
 RUN chmod +x /app/wait-for.sh /app/start.sh
