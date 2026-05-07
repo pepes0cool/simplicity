@@ -239,7 +239,7 @@ func (server *Server) AdminListActiveUsers(ctx *gin.Context) {
 type AdminCreateUserRequest struct {
 	FirstName   string        `json:"first_name" binding:"required" example:"John"`
 	LastName    string        `json:"last_name" binding:"required" example:"Doe"`
-	Email       string        `json:"email" binding:"required,email_validation" example:"john.doe@example.com"`
+	Email       string        `json:"email" binding:"required,email" example:"john.doe@example.com"`
 	Password    string        `json:"password" binding:"required,min=8" example:"password123"`
 	Gender      string        `json:"gender" binding:"required" example:"male"`
 	DateOfBirth time.Time     `json:"date_of_birth" binding:"required" example:"1995-10-15" time_format:"2006-01-02"`
