@@ -20,7 +20,10 @@ composeup:
 server:
 	go run main.go
 testall:
-	go test -v ./... -cover
+	go test -v ./...
+testcover:
+	go test -v -coverprofile=coverage.out ./...
+	go tool cover -html=coverage.out
 uml:
 	goplantuml -recursive ./. >> class_diagram.uml
 seed:
