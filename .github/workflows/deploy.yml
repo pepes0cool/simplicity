@@ -32,7 +32,7 @@ jobs:
             export PHASE_SERVICE_TOKEN=${{ secrets.PHASE_SERVICE_TOKEN }}
             
             # Deploy using Phase to inject production secrets
-            phase run --env Production -- docker-compose up -d --build
+            phase run --env Production -- docker compose up -d --build
             
             # Cleanup old images to save space
             docker image prune -f
