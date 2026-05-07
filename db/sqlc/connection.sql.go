@@ -103,6 +103,42 @@ func (q *Queries) CreateConnectionRequest(ctx context.Context, arg CreateConnect
 	return i, err
 }
 
+const deletePendingConnectionRequest = `-- name: DeletePendingConnectionRequest :one
+DELETE FROM user_connections
+WHERE user_a_id = LEAST($1::int, $2::int)
+  AND user_b_id = GREATEST($1::int, $2::int)
+  AND initiated_by = $1::int
+  AND status = 'PENDING'
+RETURNING id, user_a_id, user_b_id, status, connection_type, initiated_by, user_a_shares_nutrition, user_b_shares_nutrition, user_a_shares_workouts, user_b_shares_workouts, user_a_notes, user_b_notes, created_at, updated_at
+`
+
+type DeletePendingConnectionRequestParams struct {
+	SenderID int32 `json:"sender_id"`
+	TargetID int32 `json:"target_id"`
+}
+
+func (q *Queries) DeletePendingConnectionRequest(ctx context.Context, arg DeletePendingConnectionRequestParams) (UserConnection, error) {
+	row := q.db.QueryRowContext(ctx, deletePendingConnectionRequest, arg.SenderID, arg.TargetID)
+	var i UserConnection
+	err := row.Scan(
+		&i.ID,
+		&i.UserAID,
+		&i.UserBID,
+		&i.Status,
+		&i.ConnectionType,
+		&i.InitiatedBy,
+		&i.UserASharesNutrition,
+		&i.UserBSharesNutrition,
+		&i.UserASharesWorkouts,
+		&i.UserBSharesWorkouts,
+		&i.UserANotes,
+		&i.UserBNotes,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getConnection = `-- name: GetConnection :one
 SELECT id, user_a_id, user_b_id, status, connection_type, initiated_by, user_a_shares_nutrition, user_b_shares_nutrition, user_a_shares_workouts, user_b_shares_workouts, user_a_notes, user_b_notes, created_at, updated_at FROM user_connections
 WHERE user_a_id = LEAST($1::int, $2::int)
@@ -138,14 +174,26 @@ func (q *Queries) GetConnection(ctx context.Context, arg GetConnectionParams) (U
 }
 
 const getPendingConnectionRequests = `-- name: GetPendingConnectionRequests :many
+WITH pending_rows AS (
+    SELECT c.id, c.user_a_id, c.user_b_id, c.status, c.initiated_by, c.connection_type, c.created_at,
+           c.user_a_notes, c.user_b_notes
+    FROM user_connections c
+    WHERE c.user_a_id = $1
+      AND c.initiated_by != $1
+      AND c.status = 'PENDING'
+    UNION ALL
+    SELECT c.id, c.user_a_id, c.user_b_id, c.status, c.initiated_by, c.connection_type, c.created_at,
+           c.user_a_notes, c.user_b_notes
+    FROM user_connections c
+    WHERE c.user_b_id = $1
+      AND c.initiated_by != $1
+      AND c.status = 'PENDING'
+)
 SELECT c.id, c.user_a_id, c.user_b_id, c.status, c.initiated_by, c.connection_type, c.created_at,
        CASE WHEN c.initiated_by = c.user_a_id THEN c.user_a_notes ELSE c.user_b_notes END AS requester_note,
-       u.id AS requester_id, u.first_name, u.last_name, u.profile_picture_url
-FROM user_connections c
+       u.id AS requester_id, u.first_name, u.last_name, u.profile_picture_url, u.role
+FROM pending_rows c
 JOIN users u ON c.initiated_by = u.id
-WHERE (c.user_a_id = $1 OR c.user_b_id = $1)
-  AND c.initiated_by != $1
-  AND c.status = 'PENDING'
 `
 
 type GetPendingConnectionRequestsRow struct {
@@ -161,6 +209,7 @@ type GetPendingConnectionRequestsRow struct {
 	FirstName         string           `json:"first_name"`
 	LastName          string           `json:"last_name"`
 	ProfilePictureUrl sql.NullString   `json:"profile_picture_url"`
+	Role              UserRole         `json:"role"`
 }
 
 func (q *Queries) GetPendingConnectionRequests(ctx context.Context, userID int32) ([]GetPendingConnectionRequestsRow, error) {
@@ -185,6 +234,7 @@ func (q *Queries) GetPendingConnectionRequests(ctx context.Context, userID int32
 			&i.FirstName,
 			&i.LastName,
 			&i.ProfilePictureUrl,
+			&i.Role,
 		); err != nil {
 			return nil, err
 		}
@@ -200,15 +250,31 @@ func (q *Queries) GetPendingConnectionRequests(ctx context.Context, userID int32
 }
 
 const getUserConnections = `-- name: GetUserConnections :many
+WITH connection_rows AS (
+    SELECT c.id, c.user_a_id, c.user_b_id, c.status, c.connection_type, c.created_at,
+           c.user_b_id AS connected_user_id
+    FROM user_connections c
+    WHERE c.user_a_id = $1
+      AND c.status = 'ACTIVE'
+      AND ($2::connection_type IS NULL OR c.connection_type = $2::connection_type)
+    UNION ALL
+    SELECT c.id, c.user_a_id, c.user_b_id, c.status, c.connection_type, c.created_at,
+           c.user_a_id AS connected_user_id
+    FROM user_connections c
+    WHERE c.user_b_id = $1
+      AND c.status = 'ACTIVE'
+      AND ($2::connection_type IS NULL OR c.connection_type = $2::connection_type)
+)
 SELECT c.id, c.user_a_id, c.user_b_id, c.status, c.connection_type, c.created_at,
-       u.id AS connected_user_id, u.first_name, u.last_name, u.profile_picture_url
-FROM user_connections c
-JOIN users u ON
-    (c.user_a_id = $1 AND c.user_b_id = u.id) OR
-    (c.user_b_id = $1 AND c.user_a_id = u.id)
-WHERE (c.user_a_id = $1 OR c.user_b_id = $1)
-  AND c.status = 'ACTIVE'
+       u.id AS connected_user_id, u.first_name, u.last_name, u.profile_picture_url, u.role
+FROM connection_rows c
+JOIN users u ON u.id = c.connected_user_id
 `
+
+type GetUserConnectionsParams struct {
+	UserID         int32              `json:"user_id"`
+	ConnectionType NullConnectionType `json:"connection_type"`
+}
 
 type GetUserConnectionsRow struct {
 	ID                int32            `json:"id"`
@@ -221,10 +287,11 @@ type GetUserConnectionsRow struct {
 	FirstName         string           `json:"first_name"`
 	LastName          string           `json:"last_name"`
 	ProfilePictureUrl sql.NullString   `json:"profile_picture_url"`
+	Role              UserRole         `json:"role"`
 }
 
-func (q *Queries) GetUserConnections(ctx context.Context, userID int32) ([]GetUserConnectionsRow, error) {
-	rows, err := q.db.QueryContext(ctx, getUserConnections, userID)
+func (q *Queries) GetUserConnections(ctx context.Context, arg GetUserConnectionsParams) ([]GetUserConnectionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getUserConnections, arg.UserID, arg.ConnectionType)
 	if err != nil {
 		return nil, err
 	}
@@ -243,6 +310,7 @@ func (q *Queries) GetUserConnections(ctx context.Context, userID int32) ([]GetUs
 			&i.FirstName,
 			&i.LastName,
 			&i.ProfilePictureUrl,
+			&i.Role,
 		); err != nil {
 			return nil, err
 		}

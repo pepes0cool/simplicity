@@ -230,6 +230,12 @@ func (server *Server) SetUpRouter() {
 	authGroup.POST("/api/connections/request", server.InitiateConnection)
 	authGroup.PUT("/api/connections/:user_id/accept", server.AcceptConnection)
 	authGroup.PUT("/api/connections/:user_id/reject", server.RejectConnection)
+	authGroup.DELETE("/api/connections/:user_id/request", server.CancelConnectionRequest)
+	authGroup.GET("/api/chat/conversations", server.ListDirectConversations)
+	authGroup.GET("/api/chat/conversations/:id/messages", server.GetDirectConversationMessages)
+	authGroup.POST("/api/chat/conversations/direct", server.CreateDirectConversation)
+	authGroup.POST("/api/chat/conversations/:id/messages", server.CreateDirectMessage)
+	authGroup.POST("/api/chat/conversations/:id/read", server.MarkDirectConversationRead)
 
 	// Heroes & Store
 	adminGroup.POST("/api/admin/heroes/setup", server.AdminInitHeroUpload)

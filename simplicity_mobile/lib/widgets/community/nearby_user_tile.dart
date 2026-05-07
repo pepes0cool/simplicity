@@ -10,7 +10,9 @@ class NearbyUserTile extends StatelessWidget {
   final NearbyUser user;
   final NearbyConnectionStatus status;
   final bool isSendingRequest;
+  final bool isCancellingRequest;
   final VoidCallback onConnect;
+  final VoidCallback? onCancel;
 
   const NearbyUserTile({
     super.key,
@@ -18,13 +20,19 @@ class NearbyUserTile extends StatelessWidget {
     required this.status,
     required this.isSendingRequest,
     required this.onConnect,
+    this.isCancellingRequest = false,
+    this.onCancel,
   });
 
   @override
   Widget build(BuildContext context) {
-    final canRequest =
-        status == NearbyConnectionStatus.none && !isSendingRequest;
-    final label = _actionLabel(status, isSendingRequest);
+    final isOutgoing = status == NearbyConnectionStatus.pendingOutgoing;
+    final isBusy = isSendingRequest || isCancellingRequest;
+
+    final canConnect = status == NearbyConnectionStatus.none && !isBusy;
+    final canCancel = isOutgoing && !isBusy && onCancel != null;
+
+    final label = _actionLabel(status, isSendingRequest, isCancellingRequest);
 
     return Container(
       decoration: BoxDecoration(
@@ -80,13 +88,21 @@ class NearbyUserTile extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.sm),
           OutlinedButton(
-            onPressed: canRequest ? onConnect : null,
+            onPressed: canConnect
+                ? onConnect
+                : canCancel
+                    ? onCancel
+                    : null,
             style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.primary,
+              foregroundColor: isOutgoing
+                  ? const Color(0xFFFFB347)
+                  : AppColors.primary,
               side: BorderSide(
-                color: canRequest
+                color: canConnect
                     ? AppColors.primary
-                    : AppColors.borderStrong.withValues(alpha: 0.55),
+                    : isOutgoing
+                        ? const Color(0xFFFFB347).withValues(alpha: 0.75)
+                        : AppColors.borderStrong.withValues(alpha: 0.55),
               ),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppRadii.pill),
@@ -97,13 +113,15 @@ class NearbyUserTile extends StatelessWidget {
               ),
               minimumSize: const Size(132, 34),
             ),
-            child: isSendingRequest
-                ? const SizedBox(
+            child: isBusy
+                ? SizedBox(
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: AppColors.primary,
+                      color: isCancellingRequest
+                          ? const Color(0xFFFFB347)
+                          : AppColors.primary,
                     ),
                   )
                 : Text(
@@ -111,9 +129,11 @@ class NearbyUserTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.caption.copyWith(
-                      color: canRequest
+                      color: canConnect
                           ? AppColors.primary
-                          : AppColors.textMuted,
+                          : isOutgoing
+                              ? const Color(0xFFFFB347)
+                              : AppColors.textHint,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -133,11 +153,17 @@ String _subtitle(NearbyUser user) {
   return '$role • $distanceText';
 }
 
-String _actionLabel(NearbyConnectionStatus status, bool isSendingRequest) {
-  if (isSendingRequest) return 'Connect';
+String _actionLabel(
+  NearbyConnectionStatus status,
+  bool isSendingRequest,
+  bool isCancellingRequest,
+) {
+  if (isSendingRequest || isCancellingRequest) {
+    return isCancellingRequest ? 'Cancel' : 'Connect';
+  }
   switch (status) {
     case NearbyConnectionStatus.pendingOutgoing:
-      return 'Requested';
+      return 'Cancel';
     case NearbyConnectionStatus.pendingIncoming:
       return 'Respond in Requests';
     case NearbyConnectionStatus.active:

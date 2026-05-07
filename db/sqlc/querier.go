@@ -27,6 +27,7 @@ type Querier interface {
 	CountActiveUsers(ctx context.Context) (int64, error)
 	CountBosses(ctx context.Context) (int64, error)
 	CountCommentsByPost(ctx context.Context, postID int32) (int64, error)
+	CountDirectMessagesForConversationForUser(ctx context.Context, arg CountDirectMessagesForConversationForUserParams) (int64, error)
 	CountForums(ctx context.Context) (int64, error)
 	CountHeroes(ctx context.Context) (int64, error)
 	CountLeaderboardEntries(ctx context.Context, challengeID int32) (int64, error)
@@ -53,6 +54,7 @@ type Querier interface {
 	//   NUTRITIONIST_CLIENT → both users share nutrition
 	//   FRIEND            → no sharing by default
 	CreateConnectionRequest(ctx context.Context, arg CreateConnectionRequestParams) (UserConnection, error)
+	CreateDirectMessage(ctx context.Context, arg CreateDirectMessageParams) (DirectMessage, error)
 	CreateExercise(ctx context.Context, arg CreateExerciseParams) (Exercise, error)
 	CreateFood(ctx context.Context, arg CreateFoodParams) (Food, error)
 	CreateForum(ctx context.Context, arg CreateForumParams) (Forum, error)
@@ -88,6 +90,7 @@ type Querier interface {
 	DeleteHero(ctx context.Context, id int32) error
 	DeleteHeroSkill(ctx context.Context, id int32) error
 	DeletePendingBosses(ctx context.Context) error
+	DeletePendingConnectionRequest(ctx context.Context, arg DeletePendingConnectionRequestParams) (UserConnection, error)
 	DeletePendingHeroes(ctx context.Context) error
 	DeletePendingSoundtracks(ctx context.Context) error
 	DeletePlannedMealPlanLogsInRange(ctx context.Context, arg DeletePlannedMealPlanLogsInRangeParams) error
@@ -117,6 +120,7 @@ type Querier interface {
 	GetCurrentAIPlan(ctx context.Context, userID int32) (AiPlan, error)
 	GetDAU(ctx context.Context) (int64, error)
 	GetDailyNutritionDiary(ctx context.Context, arg GetDailyNutritionDiaryParams) ([]UserNutritionLog, error)
+	GetDirectConversationByIDForUser(ctx context.Context, arg GetDirectConversationByIDForUserParams) (GetDirectConversationByIDForUserRow, error)
 	GetExerciseImagesById(ctx context.Context, exerciseID string) ([]GetExerciseImagesByIdRow, error)
 	GetExerciseInfo(ctx context.Context, exerciseID string) (GetExerciseInfoRow, error)
 	GetFood(ctx context.Context, id int32) (Food, error)
@@ -150,7 +154,7 @@ type Querier interface {
 	GetStoreItemByUuid(ctx context.Context, argUuid uuid.UUID) (StoreItem, error)
 	GetUserById(ctx context.Context, id int32) (User, error)
 	GetUserByMail(ctx context.Context, email string) (User, error)
-	GetUserConnections(ctx context.Context, userID int32) ([]GetUserConnectionsRow, error)
+	GetUserConnections(ctx context.Context, arg GetUserConnectionsParams) ([]GetUserConnectionsRow, error)
 	// Get distance between two users
 	GetUserDistance(ctx context.Context, arg GetUserDistanceParams) (sql.NullFloat64, error)
 	GetUserHero(ctx context.Context, arg GetUserHeroParams) (UserHero, error)
@@ -160,6 +164,7 @@ type Querier interface {
 	GetWorkoutHistory(ctx context.Context, userID int32) ([]GetWorkoutHistoryRow, error)
 	GetWorkoutHistoryDetail(ctx context.Context, arg GetWorkoutHistoryDetailParams) (GetWorkoutHistoryDetailRow, error)
 	GetWorkoutTemplateForSession(ctx context.Context, arg GetWorkoutTemplateForSessionParams) ([]GetWorkoutTemplateForSessionRow, error)
+	HasActiveConnectionBetweenUsers(ctx context.Context, arg HasActiveConnectionBetweenUsersParams) (bool, error)
 	InitializeBoss(ctx context.Context, argUuid uuid.UUID) (Boss, error)
 	InitializeHero(ctx context.Context, argUuid uuid.UUID) (Hero, error)
 	InitializeSoundtrack(ctx context.Context, argUuid uuid.UUID) (Soundtrack, error)
@@ -176,6 +181,8 @@ type Querier interface {
 	ListChallengeBosses(ctx context.Context, challengeID int32) ([]Boss, error)
 	ListChallengeSoundtracks(ctx context.Context, challengeID int32) ([]Soundtrack, error)
 	ListCommentByPost(ctx context.Context, arg ListCommentByPostParams) ([]ListCommentByPostRow, error)
+	ListDirectConversationsForUser(ctx context.Context, userID int32) ([]ListDirectConversationsForUserRow, error)
+	ListDirectMessagesForConversationForUser(ctx context.Context, arg ListDirectMessagesForConversationForUserParams) ([]ListDirectMessagesForConversationForUserRow, error)
 	ListExercises(ctx context.Context, arg ListExercisesParams) ([]ListExercisesRow, error)
 	ListForum(ctx context.Context, arg ListForumParams) ([]Forum, error)
 	ListHeroSkills(ctx context.Context, heroID int32) ([]HeroSkill, error)
@@ -199,6 +206,7 @@ type Querier interface {
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]User, error)
 	LogWorkoutSet(ctx context.Context, arg LogWorkoutSetParams) (WorkoutExerciseSessionSet, error)
 	MarkAllNotificationsRead(ctx context.Context, userID int32) (int64, error)
+	MarkDirectConversationRead(ctx context.Context, arg MarkDirectConversationReadParams) (DirectConversationParticipant, error)
 	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (Notification, error)
 	MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) (int64, error)
 	RegisterDevicePushToken(ctx context.Context, arg RegisterDevicePushTokenParams) (DevicePushToken, error)
@@ -206,6 +214,7 @@ type Querier interface {
 	SubtractUserChallengePoints(ctx context.Context, arg SubtractUserChallengePointsParams) (int32, error)
 	SubtractUserCoins(ctx context.Context, arg SubtractUserCoinsParams) (int32, error)
 	SumUserCheckinValue(ctx context.Context, arg SumUserCheckinValueParams) (int64, error)
+	TouchDirectConversationAfterMessage(ctx context.Context, arg TouchDirectConversationAfterMessageParams) error
 	UpdateBoss(ctx context.Context, arg UpdateBossParams) (Boss, error)
 	UpdateConnectionStatus(ctx context.Context, arg UpdateConnectionStatusParams) (UserConnection, error)
 	UpdateForum(ctx context.Context, arg UpdateForumParams) (Forum, error)
@@ -220,6 +229,8 @@ type Querier interface {
 	UpgradeUserHero(ctx context.Context, arg UpgradeUserHeroParams) (UserHero, error)
 	UpsertCommentReaction(ctx context.Context, arg UpsertCommentReactionParams) (Reaction, error)
 	UpsertDailyCheckin(ctx context.Context, arg UpsertDailyCheckinParams) (ChallengeCheckin, error)
+	UpsertDirectConversation(ctx context.Context, arg UpsertDirectConversationParams) (DirectConversation, error)
+	UpsertDirectConversationParticipant(ctx context.Context, arg UpsertDirectConversationParticipantParams) error
 	UpsertPostReaction(ctx context.Context, arg UpsertPostReactionParams) (Reaction, error)
 }
 

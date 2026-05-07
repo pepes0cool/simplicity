@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:simplicity_mobile/models/challenge.dart';
+import 'package:simplicity_mobile/models/chat.dart';
 import 'package:simplicity_mobile/models/community.dart';
+import 'package:simplicity_mobile/screens/chat_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
@@ -19,9 +23,10 @@ class CommunityScreen extends StatefulWidget {
   State<CommunityScreen> createState() => _CommunityScreenState();
 }
 
-enum _CommunityTab { forum, nearby, requests }
+enum _CommunityTab { forum, nearby, requests, chats }
 
-class _CommunityScreenState extends State<CommunityScreen> {
+class _CommunityScreenState extends State<CommunityScreen>
+    with WidgetsBindingObserver {
   static const int _nearbyPageSize = 20;
   static const List<int> _radiusOptions = [5000, 10000, 25000, 50000];
   static const List<String?> _roleOptions = [
@@ -62,6 +67,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   String? _nearbyRoleFilter;
   List<NearbyUser> _nearbyUsers = const [];
   final Set<int> _pendingConnectUserIds = <int>{};
+  final Set<int> _cancellingUserIds = <int>{};
   final Set<int> _requestedUserIds = <int>{};
   bool _nearbyHasMore = true;
   int _nearbyPage = 1;
@@ -71,15 +77,69 @@ class _CommunityScreenState extends State<CommunityScreen> {
   String? _requestsError;
   List<PendingConnectionRequest> _pendingRequests = const [];
   final Set<int> _processingRequestUserIds = <int>{};
+  Timer? _requestsPollingTimer;
+
+  bool _chatsInitialized = false;
+  bool _chatsLoading = false;
+  String? _chatsError;
+  List<ActiveConnection> _connections = const [];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadForums();
     _loadChallenges();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _requestsPollingTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _activeTab == _CommunityTab.requests) {
+      _loadPendingRequests(showLoading: false);
+    }
+  }
+
   Future<void> _loadForums({bool showLoading = true}) async {
+    // SWR: if we have valid cached data and the screen is currently blank,
+    // render it immediately so the user never sees a bare loading spinner
+    // on revisit or first open when cache is warm.
+    if (_forums.isEmpty) {
+      final cached = ApiService.cachedForumList;
+      if (cached != null) {
+        final selected = _resolveSelectedForum(cached.items);
+        setState(() {
+          _forumLoading = false;
+          _forumError = null;
+          _forums = cached.items;
+          _selectedForum = selected;
+          _challengeForum = _findChallengeForum(cached.items);
+        });
+        // Also restore cached posts for the selected forum.
+        if (selected != null && _posts.isEmpty) {
+          final cachedPosts = ApiService.cachedForumPosts(selected.id);
+          if (cachedPosts != null) {
+            setState(() {
+              _posts = cachedPosts.items;
+              _postsPage = cachedPosts.page;
+              _postsHasMore = cachedPosts.hasNext;
+              _postsLoading = false;
+              _postsError = null;
+            });
+          }
+        }
+        // Downgrade to a silent background refresh; no loading spinner needed.
+        showLoading = false;
+      }
+    }
+
     if (showLoading) {
       setState(() {
         _forumLoading = true;
@@ -109,7 +169,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         await _loadForumPosts(
           forumId: selected.id,
           reset: true,
-          showLoading: true,
+          showLoading: _posts.isEmpty, // skip spinner if posts already visible
         );
       } else {
         setState(() {
@@ -342,14 +402,25 @@ class _CommunityScreenState extends State<CommunityScreen> {
     bool showLoading = false,
   }) async {
     if (reset) {
-      setState(() {
-        _postsPage = 1;
-        _postsHasMore = true;
-        _postsError = null;
-        if (showLoading) {
-          _postsLoading = true;
-        }
-      });
+      // SWR: show cached posts immediately so the forum switch feels instant.
+      final cached = ApiService.cachedForumPosts(forumId);
+      if (cached != null && _selectedForum?.id == forumId) {
+        setState(() {
+          _posts = cached.items;
+          _postsPage = cached.page;
+          _postsHasMore = cached.hasNext;
+          _postsLoading = false;
+          _postsError = null;
+        });
+        showLoading = false; // Background refresh only
+      } else {
+        setState(() {
+          _postsPage = 1;
+          _postsHasMore = true;
+          _postsError = null;
+          if (showLoading) _postsLoading = true;
+        });
+      }
     } else {
       if (_postsLoadingMore || !_postsHasMore) return;
       setState(() {
@@ -399,14 +470,27 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   Future<void> _selectForum(ForumItem forum) async {
     if (_selectedForum?.id == forum.id) return;
+    // Check cache before clearing the post list — avoids a blank-then-refill.
+    final cached = ApiService.cachedForumPosts(forum.id);
     setState(() {
       _selectedForum = forum;
-      _posts = const [];
-      _postsPage = 1;
-      _postsHasMore = true;
       _postsError = null;
+      if (cached != null) {
+        _posts = cached.items;
+        _postsPage = cached.page;
+        _postsHasMore = cached.hasNext;
+        _postsLoading = false;
+      } else {
+        _posts = const [];
+        _postsPage = 1;
+        _postsHasMore = true;
+      }
     });
-    await _loadForumPosts(forumId: forum.id, reset: true, showLoading: true);
+    await _loadForumPosts(
+      forumId: forum.id,
+      reset: true,
+      showLoading: cached == null,
+    );
   }
 
   Future<void> _openCreatePostSheet() async {
@@ -505,16 +589,134 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
   void _activateTab(_CommunityTab tab) {
     if (_activeTab == tab) return;
+
+    // Stop requests polling when leaving that tab.
+    if (_activeTab == _CommunityTab.requests) {
+      _stopRequestsPolling();
+    }
+
     setState(() => _activeTab = tab);
 
-    if (tab == _CommunityTab.nearby && !_nearbyInitialized) {
+    if (tab == _CommunityTab.nearby) {
+      final firstVisit = !_nearbyInitialized;
       _nearbyInitialized = true;
-      _loadNearby(reset: true, showLoading: true);
+      // Always bg-refresh on every visit; show spinner only on first visit.
+      _loadNearby(reset: true, showLoading: firstVisit);
     }
-    if (tab == _CommunityTab.requests && !_requestsInitialized) {
+    if (tab == _CommunityTab.requests) {
+      // Always reload on every visit, not just the first time.
+      _loadPendingRequests(showLoading: !_requestsInitialized);
       _requestsInitialized = true;
-      _loadPendingRequests(showLoading: true);
+      _startRequestsPolling();
     }
+    if (tab == _CommunityTab.chats) {
+      final firstVisit = !_chatsInitialized;
+      _chatsInitialized = true;
+      // Always bg-refresh on every visit; show spinner only on first visit.
+      _loadConnections(showLoading: firstVisit);
+    }
+  }
+
+  void _startRequestsPolling() {
+    _requestsPollingTimer?.cancel();
+    _requestsPollingTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) {
+        if (!mounted || _activeTab != _CommunityTab.requests) return;
+        if (_requestsLoading) return;
+        _loadPendingRequests(showLoading: false);
+      },
+    );
+  }
+
+  void _stopRequestsPolling() {
+    _requestsPollingTimer?.cancel();
+    _requestsPollingTimer = null;
+  }
+
+  Future<void> _loadConnections({bool showLoading = true}) async {
+    if (showLoading) {
+      setState(() {
+        _chatsLoading = true;
+        _chatsError = null;
+      });
+    } else {
+      setState(() => _chatsError = null);
+    }
+
+    try {
+      // Fire both requests in parallel.
+      final connectionsFuture = ApiService.listActiveConnections();
+      final conversationsFuture = ApiService.listChatConversations();
+
+      final connections = await connectionsFuture;
+      if (!mounted) return;
+
+      // Attempt to enrich with conversation metadata (best-effort).
+      List<ActiveConnection> enriched;
+      try {
+        final conversations = await conversationsFuture;
+        final byUserId = {
+          for (final c in conversations) c.otherUserId: c,
+        };
+        enriched = connections
+            .map((c) {
+              final conv = byUserId[c.userId];
+              return conv != null ? c.withConversation(conv) : c;
+            })
+            .toList(growable: false);
+      } catch (_) {
+        enriched = connections;
+      }
+
+      // Sort: most recent message first, then alphabetically.
+      enriched.sort((a, b) {
+        final ta = a.lastMessageAt;
+        final tb = b.lastMessageAt;
+        if (ta != null && tb != null) return tb.compareTo(ta);
+        if (ta != null) return -1;
+        if (tb != null) return 1;
+        return a.displayName.compareTo(b.displayName);
+      });
+
+      if (!mounted) return;
+      setState(() {
+        _chatsLoading = false;
+        _chatsError = null;
+        _connections = enriched;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _chatsLoading = false;
+        _chatsError = error.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _chatsLoading = false;
+        _chatsError = 'Unable to load connections right now.';
+      });
+    }
+  }
+
+  void _openChat(ActiveConnection connection) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(
+          otherUserId: connection.userId,
+          otherUserName: connection.displayName,
+          otherUserProfilePicture: connection.profilePictureUrl,
+          otherUserRole: connection.role,
+          conversationId: connection.conversationId,
+        ),
+      ),
+    ).then((_) {
+      // Refresh connection list after returning from chat.
+      if (mounted && _chatsInitialized) {
+        _loadConnections(showLoading: false);
+      }
+    });
   }
 
   Future<void> _loadNearby({
@@ -522,6 +724,24 @@ class _CommunityScreenState extends State<CommunityScreen> {
     bool showLoading = false,
   }) async {
     if (reset) {
+      // Show stale cached data immediately while fresh data loads.
+      if (_nearbyUsers.isEmpty) {
+        final cacheKey = ApiService.nearbyUsersCacheKey(
+          radiusMeters: _nearbyRadiusMeters,
+          role: _nearbyRoleFilter,
+        );
+        final cached = ApiService.cachedNearby(cacheKey);
+        if (cached != null) {
+          setState(() {
+            _nearbyUsers = cached.items;
+            _nearbyPage = cached.page;
+            _nearbyHasMore = cached.hasNext;
+            _nearbyLoading = false;
+            _nearbyError = null;
+          });
+          showLoading = false;
+        }
+      }
       if (showLoading) {
         setState(() {
           _nearbyLoading = true;
@@ -597,8 +817,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
       return;
     }
 
+    // Optimistic: immediately treat as pendingOutgoing so the button flips
+    // to "Cancel" without waiting for the API round-trip.
     setState(() {
       _pendingConnectUserIds.add(user.id);
+      _requestedUserIds.add(user.id);
     });
 
     try {
@@ -607,26 +830,20 @@ class _CommunityScreenState extends State<CommunityScreen> {
         connectionType: 'FRIEND',
       );
       if (!mounted) return;
-      setState(() {
-        _requestedUserIds.add(user.id);
-      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(result.message ?? 'Connection request sent.')),
       );
-      await _loadPendingRequests(showLoading: false);
       await _loadNearby(reset: true, showLoading: false);
-      try {
-        await ApiService.listConnections();
-      } catch (_) {
-        // Keep the UI responsive even if this sync call fails.
-      }
     } on ApiException catch (error) {
       if (!mounted) return;
+      // Revert optimistic update on failure.
+      setState(() => _requestedUserIds.remove(user.id));
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(error.message)));
     } catch (_) {
       if (!mounted) return;
+      setState(() => _requestedUserIds.remove(user.id));
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Unable to send request right now.')),
       );
@@ -635,6 +852,55 @@ class _CommunityScreenState extends State<CommunityScreen> {
         setState(() {
           _pendingConnectUserIds.remove(user.id);
         });
+      }
+    }
+  }
+
+  Future<void> _cancelConnectionRequest(NearbyUser user) async {
+    if (_cancellingUserIds.contains(user.id)) return;
+    if (_effectiveNearbyStatus(user) != NearbyConnectionStatus.pendingOutgoing) {
+      return;
+    }
+
+    setState(() => _cancellingUserIds.add(user.id));
+
+    try {
+      await ApiService.cancelConnectionRequest(user.id);
+      if (!mounted) return;
+      setState(() {
+        _requestedUserIds.remove(user.id);
+        // Revert the server-side status in the list so the tile immediately
+        // shows "Connect" without waiting for a full reload.
+        _nearbyUsers = _nearbyUsers.map((u) {
+          if (u.id != user.id) return u;
+          return NearbyUser(
+            id: u.id,
+            firstName: u.firstName,
+            lastName: u.lastName,
+            email: u.email,
+            role: u.role,
+            distanceKm: u.distanceKm,
+            profilePictureUrl: u.profilePictureUrl,
+            latitude: u.latitude,
+            longitude: u.longitude,
+            connectionStatus: NearbyConnectionStatus.none,
+            connectionType: u.connectionType,
+          );
+        }).toList(growable: false);
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to cancel request right now.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _cancellingUserIds.remove(user.id));
       }
     }
   }
@@ -687,8 +953,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }) async {
     if (_processingRequestUserIds.contains(request.userId)) return;
 
+    // Optimistic: remove from list immediately so the UI feels instant.
+    final removedAt = _pendingRequests.indexOf(request);
     setState(() {
       _processingRequestUserIds.add(request.userId);
+      _pendingRequests = _pendingRequests
+          .where((r) => r.userId != request.userId)
+          .toList(growable: false);
     });
 
     try {
@@ -707,11 +978,35 @@ class _CommunityScreenState extends State<CommunityScreen> {
       await _refreshConnectionRelatedState();
     } on ApiException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      if (_isStaleRequestError(error)) {
+        // Sender cancelled before we could respond — keep removed, reload.
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('This request is no longer available.'),
+          ),
+        );
+        await _loadPendingRequests(showLoading: false);
+      } else {
+        // Restore on real error so the user can retry.
+        setState(() {
+          final restored = List<PendingConnectionRequest>.from(_pendingRequests);
+          final insertIdx = removedAt.clamp(0, restored.length);
+          restored.insert(insertIdx, request);
+          _pendingRequests = restored;
+        });
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
     } catch (_) {
       if (!mounted) return;
+      // Restore on unexpected error.
+      setState(() {
+        final restored = List<PendingConnectionRequest>.from(_pendingRequests);
+        final insertIdx = removedAt.clamp(0, restored.length);
+        restored.insert(insertIdx, request);
+        _pendingRequests = restored;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -730,16 +1025,19 @@ class _CommunityScreenState extends State<CommunityScreen> {
     }
   }
 
+  bool _isStaleRequestError(ApiException error) {
+    if (error.statusCode == 404) return true;
+    final code = error.errorCode?.toUpperCase() ?? '';
+    return code == 'RESOURCE_NOT_FOUND' ||
+        code == 'CONNECTION_REQUEST_NOT_FOUND' ||
+        code == 'NOT_FOUND';
+  }
+
   Future<void> _refreshConnectionRelatedState() async {
-    await _loadPendingRequests(showLoading: false);
-    if (_nearbyInitialized) {
-      await _loadNearby(reset: true, showLoading: false);
-    }
-    try {
-      await ApiService.listConnections();
-    } catch (_) {
-      // No-op: this refresh is optional for UI consistency.
-    }
+    await Future.wait([
+      _loadPendingRequests(showLoading: false),
+      if (_nearbyInitialized) _loadNearby(reset: true, showLoading: false),
+    ]);
   }
 
   @override
@@ -768,6 +1066,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 _CommunityTab.forum => _buildForumTab(),
                 _CommunityTab.nearby => _buildNearbyTab(),
                 _CommunityTab.requests => _buildRequestsTab(),
+                _CommunityTab.chats => _buildChatsTab(),
               },
             ),
           ),
@@ -1633,7 +1932,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
             user: user,
             status: status,
             isSendingRequest: _pendingConnectUserIds.contains(user.id),
+            isCancellingRequest: _cancellingUserIds.contains(user.id),
             onConnect: () => _sendFriendRequest(user),
+            onCancel: () => _cancelConnectionRequest(user),
           );
         },
       ),
@@ -1703,6 +2004,69 @@ class _CommunityScreenState extends State<CommunityScreen> {
       ),
     );
   }
+
+  Widget _buildChatsTab() {
+    if (_chatsLoading && _connections.isEmpty) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.primary),
+      );
+    }
+
+    if (_chatsError != null && _connections.isEmpty) {
+      return _StateMessage(
+        message: _chatsError!,
+        actionLabel: 'Retry',
+        onAction: () => _loadConnections(showLoading: true),
+      );
+    }
+
+    if (_connections.isEmpty) {
+      return RefreshIndicator(
+        color: AppColors.primary,
+        backgroundColor: AppColors.surface,
+        onRefresh: () => _loadConnections(showLoading: false),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          children: const [
+            SizedBox(height: 120),
+            _StateMessage(
+              message:
+                  'No connections yet.\nConnect with nearby users to start chatting.',
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      color: AppColors.primary,
+      backgroundColor: AppColors.surface,
+      onRefresh: () => _loadConnections(showLoading: false),
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.xs,
+          AppSpacing.md,
+          AppSpacing.md,
+        ),
+        itemCount: _connections.length,
+        separatorBuilder: (context, index) =>
+            const Divider(color: AppColors.border, height: 1, thickness: 0.5),
+        itemBuilder: (context, index) {
+          final conn = _connections[index];
+          return _ConnectionChatTile(
+            connection: conn,
+            onTap: () => _openChat(conn),
+          );
+        },
+      ),
+    );
+  }
 }
 
 class _CommunityTabSelector extends StatelessWidget {
@@ -1732,7 +2096,7 @@ class _CommunityTabSelector extends StatelessWidget {
               onTap: () => onSelect(_CommunityTab.forum),
             ),
           ),
-          const SizedBox(width: AppSpacing.xs),
+          const SizedBox(width: AppSpacing.xxs),
           Expanded(
             child: _TabChip(
               label: 'Nearby',
@@ -1740,7 +2104,7 @@ class _CommunityTabSelector extends StatelessWidget {
               onTap: () => onSelect(_CommunityTab.nearby),
             ),
           ),
-          const SizedBox(width: AppSpacing.xs),
+          const SizedBox(width: AppSpacing.xxs),
           Expanded(
             child: _TabChip(
               label: 'Requests',
@@ -1748,9 +2112,205 @@ class _CommunityTabSelector extends StatelessWidget {
               onTap: () => onSelect(_CommunityTab.requests),
             ),
           ),
+          const SizedBox(width: AppSpacing.xxs),
+          Expanded(
+            child: _TabChip(
+              label: 'Chats',
+              selected: activeTab == _CommunityTab.chats,
+              onTap: () => onSelect(_CommunityTab.chats),
+            ),
+          ),
         ],
       ),
     );
+  }
+}
+
+class _ConnectionChatTile extends StatelessWidget {
+  final ActiveConnection connection;
+  final VoidCallback onTap;
+
+  const _ConnectionChatTile({
+    required this.connection,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasUnread = connection.unreadCount > 0;
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          vertical: AppSpacing.sm,
+          horizontal: AppSpacing.xxs,
+        ),
+        child: Row(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                ClipOval(
+                  child: AppNetworkImage(
+                    imageUrl: connection.profilePictureUrl,
+                    width: 48,
+                    height: 48,
+                    fallback: Container(
+                      width: 48,
+                      height: 48,
+                      color: AppColors.inputBackground,
+                      child: const Icon(
+                        Icons.person_outline_rounded,
+                        color: Colors.white70,
+                        size: 24,
+                      ),
+                    ),
+                  ),
+                ),
+                if (hasUnread)
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(
+                      constraints: const BoxConstraints(
+                        minWidth: 18,
+                        minHeight: 18,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
+                        border: Border.all(
+                          color: AppColors.scaffold,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          connection.unreadCount > 99
+                              ? '99+'
+                              : '${connection.unreadCount}',
+                          style: const TextStyle(
+                            fontFamily: 'Barlow',
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          connection.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.bodyStrong.copyWith(
+                            fontWeight: hasUnread
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      if (connection.lastMessageAt != null) ...[
+                        const SizedBox(width: AppSpacing.xs),
+                        Text(
+                          _formatMessageTime(connection.lastMessageAt!),
+                          style: AppTextStyles.caption.copyWith(
+                            fontSize: 11,
+                            color: hasUnread
+                                ? AppColors.primary
+                                : AppColors.textMuted,
+                            fontWeight: hasUnread
+                                ? FontWeight.w700
+                                : FontWeight.w400,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  if (connection.role != null && connection.role!.isNotEmpty)
+                    Text(
+                      connection.role!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.textMuted,
+                        fontSize: 11,
+                      ),
+                    ),
+                  if (connection.lastMessageText != null &&
+                      connection.lastMessageText!.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      connection.isLastMessageMine
+                          ? 'You: ${connection.lastMessageText!}'
+                          : connection.lastMessageText!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.caption.copyWith(
+                        color: hasUnread
+                            ? AppColors.textSecondary
+                            : AppColors.textMuted,
+                        fontWeight: hasUnread
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                    ),
+                  ] else
+                    Text(
+                      'Tap to start chatting',
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.textHint,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.textMuted,
+              size: 20,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _formatMessageTime(DateTime dt) {
+    final now = DateTime.now();
+    final diff = now.difference(dt);
+
+    if (diff.inDays == 0) {
+      final h = dt.hour.toString().padLeft(2, '0');
+      final m = dt.minute.toString().padLeft(2, '0');
+      return '$h:$m';
+    }
+    if (diff.inDays == 1) return 'Yesterday';
+    if (diff.inDays < 7) {
+      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      return days[dt.weekday - 1];
+    }
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${months[dt.month - 1]} ${dt.day}';
   }
 }
 
@@ -1771,10 +2331,8 @@ class _TabChip extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(
-          vertical: AppSpacing.s10,
-          horizontal: AppSpacing.xs,
-        ),
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected
@@ -1789,6 +2347,13 @@ class _TabChip extends StatelessWidget {
         ),
         child: Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          softWrap: false,
+          // Opt out of system text-scale so the chip height stays fixed
+          // across all accessibility text-scale settings. This is standard
+          // Flutter practice for fixed-size UI chrome.
+          textScaler: TextScaler.noScaling,
           style: AppTextStyles.bodyStrong.copyWith(
             fontSize: 13,
             color: selected ? AppColors.primary : Colors.white70,

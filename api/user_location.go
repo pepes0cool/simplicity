@@ -12,23 +12,24 @@ import (
 
 type FindNearbyUsersRequest struct {
 	RadiusMeters float64 `form:"radius_meters" binding:"required,min=100,max=500000"`
-	Role         string  `form:"role" binding:"oneof=TRAINER NUTRITIONIST USER"`
+	Role         string  `form:"role" binding:"omitempty,oneof=TRAINER NUTRITIONIST USER"`
 	Page         int32   `form:"page" binding:"omitempty,min=1"`
 	PageSize     int32   `form:"page_size" binding:"omitempty,min=1,max=100"`
 }
 
 type NearbyUserResponse struct {
-	ID               int32              `json:"id"`
-	FirstName        string             `json:"first_name"`
-	LastName         string             `json:"last_name"`
-	Email            string             `json:"email"`
-	Gender           string             `json:"gender"`
-	Role             db.UserRole        `json:"role"`
-	Goals            []db.UserGoal      `json:"goals"`
-	DistanceMeters   *float64           `json:"distance_meters"`
-	DistanceKm       *float64           `json:"distance_km"`
-	ConnectionStatus string             `json:"connection_status"`
-	ConnectionType   *db.ConnectionType `json:"connection_type,omitempty"`
+	ID                int32              `json:"id"`
+	FirstName         string             `json:"first_name"`
+	LastName          string             `json:"last_name"`
+	ProfilePictureURL *string            `json:"profile_picture_url"`
+	Email             string             `json:"email"`
+	Gender            string             `json:"gender"`
+	Role              db.UserRole        `json:"role"`
+	Goals             []db.UserGoal      `json:"goals"`
+	DistanceMeters    *float64           `json:"distance_meters"`
+	DistanceKm        *float64           `json:"distance_km"`
+	ConnectionStatus  string             `json:"connection_status"`
+	ConnectionType    *db.ConnectionType `json:"connection_type,omitempty"`
 }
 
 func (server *Server) FindNearbyUsers(ctx *gin.Context) {
@@ -117,14 +118,15 @@ func (server *Server) FindNearbyUsers(ctx *gin.Context) {
 	nearbyUsers := make([]NearbyUserResponse, len(users))
 	for i, user := range users {
 		res := NearbyUserResponse{
-			ID:               user.ID,
-			FirstName:        user.FirstName,
-			LastName:         user.LastName,
-			Email:            user.Email,
-			Gender:           user.Gender,
-			Role:             user.Role,
-			Goals:            user.Goals,
-			ConnectionStatus: user.ConnectionStatus,
+			ID:                user.ID,
+			FirstName:         user.FirstName,
+			LastName:          user.LastName,
+			ProfilePictureURL: nullStringPtr(user.ProfilePictureUrl),
+			Email:             user.Email,
+			Gender:            user.Gender,
+			Role:              user.Role,
+			Goals:             user.Goals,
+			ConnectionStatus:  user.ConnectionStatus,
 		}
 		if m, ok := nullableInterfaceFloat64(user.DistanceMeters); ok {
 			km := m / 1000

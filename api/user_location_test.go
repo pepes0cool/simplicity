@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -25,10 +26,15 @@ func TestServer_FindNearbyUsers(t *testing.T) {
 			require.Equal(t, user.ID, arg.ExcludeUserID)
 			return []db.FindNearbyUsersRow{
 				{
-					ID:        2,
-					FirstName: "Nearby",
-					LastName:  "User",
-					DistanceMeters: sql.NullFloat64{Float64: 500, Valid: true},
+					ID:                2,
+					FirstName:         "Nearby",
+					LastName:          "User",
+					ProfilePictureUrl: sql.NullString{String: "https://cdn.example.com/nearby.png", Valid: true},
+					Email:             "nearby@example.com",
+					Gender:            "female",
+					Role:              db.UserRoleTRAINER,
+					DistanceMeters:    sql.NullFloat64{Float64: 500, Valid: true},
+					ConnectionStatus:  "NONE",
 				},
 			}, nil
 		},
@@ -43,6 +49,21 @@ func TestServer_FindNearbyUsers(t *testing.T) {
 	router.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusOK, w.Code)
+
+	var resp ResponseAPI
+	err := json.Unmarshal(w.Body.Bytes(), &resp)
+	require.NoError(t, err)
+
+	items := resp.Data["items"].([]interface{})
+	require.Len(t, items, 1)
+
+	item := items[0].(map[string]interface{})
+	require.EqualValues(t, 2, item["id"])
+	require.Equal(t, "Nearby", item["first_name"])
+	require.Equal(t, "User", item["last_name"])
+	require.Equal(t, "https://cdn.example.com/nearby.png", item["profile_picture_url"])
+	require.Equal(t, "TRAINER", item["role"])
+	require.Equal(t, "NONE", item["connection_status"])
 
 	// Test missing radius (should fail validation)
 	req, _ = http.NewRequest(http.MethodGet, "/api/nearby?role=USER", nil)

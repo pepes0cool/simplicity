@@ -56,6 +56,8 @@ class PendingRequestTile extends StatelessWidget {
               children: [
                 Text(
                   request.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.bodyStrong.copyWith(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,

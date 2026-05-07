@@ -48,24 +48,48 @@ WHERE user_a_id = LEAST(sqlc.arg('user_1')::int, sqlc.arg('user_2')::int)
 LIMIT 1;
 
 -- name: GetUserConnections :many
+WITH connection_rows AS (
+    SELECT c.id, c.user_a_id, c.user_b_id, c.status, c.connection_type, c.created_at,
+           c.user_b_id AS connected_user_id
+    FROM user_connections c
+    WHERE c.user_a_id = sqlc.arg('user_id')
+      AND c.status = 'ACTIVE'
+      AND (sqlc.narg('connection_type')::connection_type IS NULL OR c.connection_type = sqlc.narg('connection_type')::connection_type)
+    UNION ALL
+    SELECT c.id, c.user_a_id, c.user_b_id, c.status, c.connection_type, c.created_at,
+           c.user_a_id AS connected_user_id
+    FROM user_connections c
+    WHERE c.user_b_id = sqlc.arg('user_id')
+      AND c.status = 'ACTIVE'
+      AND (sqlc.narg('connection_type')::connection_type IS NULL OR c.connection_type = sqlc.narg('connection_type')::connection_type)
+)
 SELECT c.id, c.user_a_id, c.user_b_id, c.status, c.connection_type, c.created_at,
-       u.id AS connected_user_id, u.first_name, u.last_name, u.profile_picture_url
-FROM user_connections c
-JOIN users u ON
-    (c.user_a_id = sqlc.arg('user_id') AND c.user_b_id = u.id) OR
-    (c.user_b_id = sqlc.arg('user_id') AND c.user_a_id = u.id)
-WHERE (c.user_a_id = sqlc.arg('user_id') OR c.user_b_id = sqlc.arg('user_id'))
-  AND c.status = 'ACTIVE';
+       u.id AS connected_user_id, u.first_name, u.last_name, u.profile_picture_url, u.role
+FROM connection_rows c
+JOIN users u ON u.id = c.connected_user_id;
 
 -- name: GetPendingConnectionRequests :many
+WITH pending_rows AS (
+    SELECT c.id, c.user_a_id, c.user_b_id, c.status, c.initiated_by, c.connection_type, c.created_at,
+           c.user_a_notes, c.user_b_notes
+    FROM user_connections c
+    WHERE c.user_a_id = sqlc.arg('user_id')
+      AND c.initiated_by != sqlc.arg('user_id')
+      AND c.status = 'PENDING'
+    UNION ALL
+    SELECT c.id, c.user_a_id, c.user_b_id, c.status, c.initiated_by, c.connection_type, c.created_at,
+           c.user_a_notes, c.user_b_notes
+    FROM user_connections c
+    WHERE c.user_b_id = sqlc.arg('user_id')
+      AND c.initiated_by != sqlc.arg('user_id')
+      AND c.status = 'PENDING'
+)
 SELECT c.id, c.user_a_id, c.user_b_id, c.status, c.initiated_by, c.connection_type, c.created_at,
        CASE WHEN c.initiated_by = c.user_a_id THEN c.user_a_notes ELSE c.user_b_notes END AS requester_note,
-       u.id AS requester_id, u.first_name, u.last_name, u.profile_picture_url
-FROM user_connections c
+       u.id AS requester_id, u.first_name, u.last_name, u.profile_picture_url, u.role
+FROM pending_rows c
 JOIN users u ON c.initiated_by = u.id
-WHERE (c.user_a_id = sqlc.arg('user_id') OR c.user_b_id = sqlc.arg('user_id'))
-  AND c.initiated_by != sqlc.arg('user_id')
-  AND c.status = 'PENDING';
+;
 
 -- name: UpdateConnectionStatus :one
 UPDATE user_connections
@@ -73,4 +97,12 @@ SET status = sqlc.arg('status')::connection_status,
     updated_at = NOW()
 WHERE user_a_id = LEAST(sqlc.arg('user_1')::int, sqlc.arg('user_2')::int)
   AND user_b_id = GREATEST(sqlc.arg('user_1')::int, sqlc.arg('user_2')::int)
+RETURNING *;
+
+-- name: DeletePendingConnectionRequest :one
+DELETE FROM user_connections
+WHERE user_a_id = LEAST(sqlc.arg('sender_id')::int, sqlc.arg('target_id')::int)
+  AND user_b_id = GREATEST(sqlc.arg('sender_id')::int, sqlc.arg('target_id')::int)
+  AND initiated_by = sqlc.arg('sender_id')::int
+  AND status = 'PENDING'
 RETURNING *;

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/challenge.dart';
+import '../models/chat.dart';
 import '../models/community.dart';
 import '../models/exercise.dart';
 import '../models/notification.dart';
@@ -92,6 +93,17 @@ class ApiService {
   static Future<AiBackendPlan?>? _currentAiPlanRequest;
   static final Map<int, AiBackendPlan> _aiPlanCalendarCache = {};
   static final Map<int, Future<AiBackendPlan>> _aiPlanCalendarRequests = {};
+
+  // Community / chat stale-while-revalidate (SWR) caches.
+  // These are TTL-bounded so stale connection status is never trusted long.
+  static final _SWREntry<CommunityPage<ForumItem>> _forumListSWR =
+      _SWREntry(const Duration(minutes: 5));
+  static final _SWRCache<int, CommunityPage<ForumPostItem>> _forumPostsSWR =
+      _SWRCache(const Duration(minutes: 2));
+  static final _SWRCache<String, CommunityPage<NearbyUser>> _nearbySWR =
+      _SWRCache(const Duration(seconds: 45));
+  static final _SWRCache<int, List<ChatMessage>> _chatMessagesSWR =
+      _SWRCache(const Duration(seconds: 60));
   static const Map<String, String> _errorCodeMessageOverrides = {
     'AUTH_ACCESS_TOKEN_MISSING': 'Please sign in to continue.',
     'AUTH_ACCESS_TOKEN_INVALID':
@@ -160,6 +172,10 @@ class ApiService {
     _mealPlanDetailCache.clear();
     _mealPlanDetailRequests.clear();
     _invalidateAiPlanCaches();
+    _forumListSWR.clear();
+    _forumPostsSWR.clear();
+    _nearbySWR.clear();
+    _chatMessagesSWR.clear();
     _notifyProfileChanged();
     _notifyNutritionChanged();
   }
@@ -167,6 +183,21 @@ class ApiService {
   static ValueListenable<int> get profileChanges => _profileVersion;
   static ValueListenable<int> get nutritionChanges => _nutritionVersion;
   static SignupData? get cachedUserProfile => _cachedUserProfile;
+
+  // SWR cache reads — used by screens to show stale data while fetching fresh.
+  static CommunityPage<ForumItem>? get cachedForumList => _forumListSWR.value;
+  static CommunityPage<ForumPostItem>? cachedForumPosts(int forumId) =>
+      _forumPostsSWR.get(forumId);
+  static CommunityPage<NearbyUser>? cachedNearby(String key) =>
+      _nearbySWR.get(key);
+  static List<ChatMessage>? cachedChatMessages(int convId) =>
+      _chatMessagesSWR.get(convId);
+
+  // Canonical key used by both findNearbyUsers and the screen.
+  static String nearbyUsersCacheKey({
+    required int radiusMeters,
+    String? role,
+  }) => '${radiusMeters}_${role ?? ''}';
 
   static void _notifyProfileChanged() {
     _profileVersion.value++;
@@ -1687,7 +1718,12 @@ class ApiService {
       listKeys: const ['forums', 'items', 'rows'],
     );
     final items = list.map(ForumItem.fromMap).toList(growable: false);
-    return CommunityPage<ForumItem>.fromDataMap(data ?? const {}, items: items);
+    final result = CommunityPage<ForumItem>.fromDataMap(
+      data ?? const {},
+      items: items,
+    );
+    _forumListSWR.set(result);
+    return result;
   }
 
   static Future<CommunityPage<ForumPostItem>> listForumPosts({
@@ -1707,10 +1743,13 @@ class ApiService {
       listKeys: const ['posts', 'items', 'rows'],
     );
     final items = list.map(ForumPostItem.fromMap).toList(growable: false);
-    return CommunityPage<ForumPostItem>.fromDataMap(
+    final result = CommunityPage<ForumPostItem>.fromDataMap(
       data ?? const {},
       items: items,
     );
+    // Cache only page 1 — it's what we restore on revisit.
+    if (page == 1) _forumPostsSWR.set(forumId, result);
+    return result;
   }
 
   static Future<ForumPostItem?> createForumPost({
@@ -1859,10 +1898,16 @@ class ApiService {
       listKeys: const ['users', 'nearby_users', 'items', 'rows'],
     );
     final items = list.map(NearbyUser.fromMap).toList(growable: false);
-    return CommunityPage<NearbyUser>.fromDataMap(
+    final result = CommunityPage<NearbyUser>.fromDataMap(
       data ?? const {},
       items: items,
     );
+    // Cache page 1 keyed by filter combo; TTL is short (45 s) so
+    // connection-status changes don't linger in the preview.
+    if (page == 1) {
+      _nearbySWR.set(nearbyUsersCacheKey(radiusMeters: radiusMeters, role: role), result);
+    }
+    return result;
   }
 
   static Future<List<Map<String, dynamic>>> listConnections() async {
@@ -1942,6 +1987,118 @@ class ApiService {
       'message': decoded?['message'],
       if (connection != null) ...connection,
     }, defaultSuccess: true);
+  }
+
+  static Future<ConnectionActionResult> cancelConnectionRequest(
+    int userId,
+  ) async {
+    final uri = Uri.parse('$apiBaseUrl/connections/$userId/request');
+    final resp = await _deleteAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    return ConnectionActionResult.fromMap({
+      'success': decoded?['success'],
+      'message': decoded?['message'],
+    }, defaultSuccess: true);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Chat / Direct Messaging
+  // ---------------------------------------------------------------------------
+
+  static Future<List<ActiveConnection>> listActiveConnections() async {
+    final raw = await listConnections();
+    return raw.map(ActiveConnection.fromMap).toList(growable: false);
+  }
+
+  static Future<List<ChatConversation>> listChatConversations() async {
+    final uri = Uri.parse('$apiBaseUrl/chat/conversations');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded);
+    final list = _extractListFromDataMap(
+      data,
+      listKeys: const ['conversations', 'items'],
+    );
+    return list.map(ChatConversation.fromMap).toList(growable: false);
+  }
+
+  static Future<ChatConversation> getOrCreateDirectConversation(
+    int otherUserId,
+  ) async {
+    final uri = Uri.parse('$apiBaseUrl/chat/conversations/direct');
+    final resp = await _postAuthorized(
+      uri,
+      body: jsonEncode({'target_user_id': otherUserId}),
+    );
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded);
+    final conv = _extractMapByKeys(data, const ['conversation']) ?? data;
+    if (conv == null || conv.isEmpty) {
+      throw const ApiException(500, 'Invalid conversation response.');
+    }
+    return ChatConversation.fromMap(conv);
+  }
+
+  static Future<List<ChatMessage>> listChatMessages(
+    int conversationId, {
+    int page = 1,
+    int pageSize = 30,
+  }) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/chat/conversations/$conversationId/messages',
+    ).replace(
+      queryParameters: {'page': '$page', 'page_size': '$pageSize'},
+    );
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded);
+    final list = _extractListFromDataMap(
+      data,
+      listKeys: const ['messages', 'items'],
+    );
+    final messages = list.map(ChatMessage.fromMap).toList(growable: false);
+    // Cache page 1 only; the ChatScreen's 5-second poll keeps it current.
+    if (page == 1) _chatMessagesSWR.set(conversationId, messages);
+    return messages;
+  }
+
+  static Future<ChatMessage> sendChatMessage(
+    int conversationId,
+    String text,
+  ) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/chat/conversations/$conversationId/messages',
+    );
+    final resp = await _postAuthorized(
+      uri,
+      body: jsonEncode({
+        'text': text.trim(),
+        'content': text.trim(),
+      }),
+    );
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded);
+    final msg = _extractMapByKeys(data, const ['message']) ?? data;
+    if (msg == null || msg.isEmpty) {
+      throw const ApiException(500, 'Invalid message response.');
+    }
+    return ChatMessage.fromMap(msg);
+  }
+
+  static Future<void> markConversationRead(int conversationId) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/chat/conversations/$conversationId/read',
+    );
+    try {
+      await _postAuthorized(uri, body: '{}');
+    } catch (_) {
+      // Best-effort; do not propagate.
+    }
   }
 
   static Map<String, String> _authHeadersWithoutContentType() {
@@ -2589,4 +2746,53 @@ class ApiService {
       requestId: json?['request_id']?.toString(),
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// Lightweight TTL cache helpers used by ApiService's SWR caches above.
+// ---------------------------------------------------------------------------
+
+/// Single-value TTL cache (no key needed).
+class _SWREntry<V> {
+  final Duration ttl;
+  (V, DateTime)? _entry;
+
+  _SWREntry(this.ttl);
+
+  V? get value {
+    final e = _entry;
+    if (e == null) return null;
+    if (DateTime.now().isAfter(e.$2)) {
+      _entry = null;
+      return null;
+    }
+    return e.$1;
+  }
+
+  void set(V data) => _entry = (data, DateTime.now().add(ttl));
+
+  void clear() => _entry = null;
+}
+
+/// Keyed TTL cache.
+class _SWRCache<K, V> {
+  final Duration ttl;
+  final Map<K, (V, DateTime)> _entries = {};
+
+  _SWRCache(this.ttl);
+
+  V? get(K key) {
+    final e = _entries[key];
+    if (e == null) return null;
+    if (DateTime.now().isAfter(e.$2)) {
+      _entries.remove(key);
+      return null;
+    }
+    return e.$1;
+  }
+
+  void set(K key, V value) =>
+      _entries[key] = (value, DateTime.now().add(ttl));
+
+  void clear() => _entries.clear();
 }

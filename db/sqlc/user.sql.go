@@ -8,40 +8,43 @@ package db
 import (
 	"context"
 	"database/sql"
-	"time"
 
 	"github.com/lib/pq"
 )
 
 const countNearbyUsers = `-- name: CountNearbyUsers :one
+WITH search_origin AS (
+    SELECT ST_SetSRID(ST_MakePoint($4::float, $5::float), 4326)::geography AS location
+)
 SELECT COUNT(*) as total
 FROM users
+       CROSS JOIN search_origin
 WHERE
-    location IS NOT NULL
+    users.location IS NOT NULL
   AND ST_DWithin(
-        location,
-        ST_SetSRID(ST_MakePoint($1::float, $2::float), 4326)::geography,
-        $3::float
+        users.location,
+        search_origin.location,
+        $1::float
       )
-  AND ($4::user_role IS NULL OR role = $4::user_role)
-  AND id != $5::int
+  AND ($2::user_role IS NULL OR role = $2::user_role)
+  AND id != $3::int
 `
 
 type CountNearbyUsersParams struct {
-	Longitude     float64      `json:"longitude"`
-	Latitude      float64      `json:"latitude"`
 	RadiusMeters  float64      `json:"radius_meters"`
 	Role          NullUserRole `json:"role"`
 	ExcludeUserID int32        `json:"exclude_user_id"`
+	Longitude     float64      `json:"longitude"`
+	Latitude      float64      `json:"latitude"`
 }
 
 func (q *Queries) CountNearbyUsers(ctx context.Context, arg CountNearbyUsersParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countNearbyUsers,
-		arg.Longitude,
-		arg.Latitude,
 		arg.RadiusMeters,
 		arg.Role,
 		arg.ExcludeUserID,
+		arg.Longitude,
+		arg.Latitude,
 	)
 	var total int64
 	err := row.Scan(&total)
@@ -49,37 +52,59 @@ func (q *Queries) CountNearbyUsers(ctx context.Context, arg CountNearbyUsersPara
 }
 
 const findNearbyUsers = `-- name: FindNearbyUsers :many
+WITH search_origin AS (
+    SELECT ST_SetSRID(ST_MakePoint($2::float, $3::float), 4326)::geography AS location
+),
+nearby AS (
+    SELECT
+        users.id,
+        users.first_name,
+        users.last_name,
+        users.profile_picture_url,
+        users.email,
+        users.gender,
+        users.role,
+        users.goals,
+        ST_Distance(users.location, search_origin.location) as distance_meters
+    FROM users
+    CROSS JOIN search_origin
+    WHERE
+        users.location IS NOT NULL
+      AND ST_DWithin(
+            users.location,
+            search_origin.location,
+            $4::float
+          )
+      AND ($5::user_role IS NULL OR users.role = $5::user_role)
+      AND users.id != $1::int
+    ORDER BY distance_meters ASC
+        LIMIT $7::int
+    OFFSET $6::int
+)
 SELECT
-    users.id,
-    users.first_name,
-    users.last_name,
-    users.email,
-    users.gender,
-    users.date_of_birth,
-    users.height_cm,
-    users.weight_kg,
-    users.role,
-    users.email_verified,
-    users.goals,
-    users.active_type,
-    users.location,
-    users.created_at,
-    users.updated_at,
-    ST_Distance(users.location, ST_SetSRID(ST_MakePoint($1::float, $2::float), 4326)::geography) as distance_meters,
+    nearby.id,
+    nearby.first_name,
+    nearby.last_name,
+    nearby.profile_picture_url,
+    nearby.email,
+    nearby.gender,
+    nearby.role,
+    nearby.goals,
+    nearby.distance_meters,
     CASE
         WHEN conn.id IS NULL THEN 'NONE'
         WHEN conn.status = 'ACTIVE' THEN 'ACTIVE'
-        WHEN conn.status = 'PENDING' AND conn.initiated_by = $3::int THEN 'PENDING_OUTGOING'
+        WHEN conn.status = 'PENDING' AND conn.initiated_by = $1::int THEN 'PENDING_OUTGOING'
         WHEN conn.status = 'PENDING' THEN 'PENDING_INCOMING'
         ELSE 'NONE'
     END AS connection_status,
     COALESCE(conn.connection_type::text, '') AS connection_type
-FROM users
+FROM nearby
 LEFT JOIN LATERAL (
     SELECT c.id, c.status, c.initiated_by, c.connection_type, c.updated_at, c.created_at
     FROM user_connections c
-    WHERE c.user_a_id = LEAST(users.id, $3::int)
-      AND c.user_b_id = GREATEST(users.id, $3::int)
+    WHERE c.user_a_id = LEAST(nearby.id, $1::int)
+      AND c.user_b_id = GREATEST(nearby.id, $1::int)
       AND c.status IN ('ACTIVE', 'PENDING')
     ORDER BY
       CASE WHEN c.status = 'ACTIVE' THEN 0 ELSE 1 END,
@@ -87,24 +112,13 @@ LEFT JOIN LATERAL (
       c.created_at DESC NULLS LAST
     LIMIT 1
 ) conn ON TRUE
-WHERE
-    users.location IS NOT NULL
-  AND ST_DWithin(
-        users.location,
-        ST_SetSRID(ST_MakePoint($1::float, $2::float), 4326)::geography,
-        $4::float
-      )
-  AND ($5::user_role IS NULL OR users.role = $5::user_role)
-  AND users.id != $3::int
-ORDER BY distance_meters ASC
-    LIMIT $7::int
-OFFSET $6::int
+ORDER BY nearby.distance_meters ASC
 `
 
 type FindNearbyUsersParams struct {
+	ExcludeUserID int32        `json:"exclude_user_id"`
 	Longitude     float64      `json:"longitude"`
 	Latitude      float64      `json:"latitude"`
-	ExcludeUserID int32        `json:"exclude_user_id"`
 	RadiusMeters  float64      `json:"radius_meters"`
 	Role          NullUserRole `json:"role"`
 	OffsetCount   int32        `json:"offset_count"`
@@ -112,31 +126,24 @@ type FindNearbyUsersParams struct {
 }
 
 type FindNearbyUsersRow struct {
-	ID               int32           `json:"id"`
-	FirstName        string          `json:"first_name"`
-	LastName         string          `json:"last_name"`
-	Email            string          `json:"email"`
-	Gender           string          `json:"gender"`
-	DateOfBirth      time.Time       `json:"date_of_birth"`
-	HeightCm         float64         `json:"height_cm"`
-	WeightKg         float64         `json:"weight_kg"`
-	Role             UserRole        `json:"role"`
-	EmailVerified    sql.NullBool    `json:"email_verified"`
-	Goals            []UserGoal      `json:"goals"`
-	ActiveType       ActiveType      `json:"active_type"`
-	Location         interface{}     `json:"location"`
-	CreatedAt        sql.NullTime    `json:"created_at"`
-	UpdatedAt        sql.NullTime    `json:"updated_at"`
-	DistanceMeters   sql.NullFloat64 `json:"distance_meters"`
-	ConnectionStatus string          `json:"connection_status"`
-	ConnectionType   sql.NullString  `json:"connection_type"`
+	ID                int32           `json:"id"`
+	FirstName         string          `json:"first_name"`
+	LastName          string          `json:"last_name"`
+	ProfilePictureUrl sql.NullString  `json:"profile_picture_url"`
+	Email             string          `json:"email"`
+	Gender            string          `json:"gender"`
+	Role              UserRole        `json:"role"`
+	Goals             []UserGoal      `json:"goals"`
+	DistanceMeters    sql.NullFloat64 `json:"distance_meters"`
+	ConnectionStatus  string          `json:"connection_status"`
+	ConnectionType    sql.NullString  `json:"connection_type"`
 }
 
 func (q *Queries) FindNearbyUsers(ctx context.Context, arg FindNearbyUsersParams) ([]FindNearbyUsersRow, error) {
 	rows, err := q.db.QueryContext(ctx, findNearbyUsers,
+		arg.ExcludeUserID,
 		arg.Longitude,
 		arg.Latitude,
-		arg.ExcludeUserID,
 		arg.RadiusMeters,
 		arg.Role,
 		arg.OffsetCount,
@@ -153,18 +160,11 @@ func (q *Queries) FindNearbyUsers(ctx context.Context, arg FindNearbyUsersParams
 			&i.ID,
 			&i.FirstName,
 			&i.LastName,
+			&i.ProfilePictureUrl,
 			&i.Email,
 			&i.Gender,
-			&i.DateOfBirth,
-			&i.HeightCm,
-			&i.WeightKg,
 			&i.Role,
-			&i.EmailVerified,
 			pq.Array(&i.Goals),
-			&i.ActiveType,
-			&i.Location,
-			&i.CreatedAt,
-			&i.UpdatedAt,
 			&i.DistanceMeters,
 			&i.ConnectionStatus,
 			&i.ConnectionType,
@@ -187,6 +187,7 @@ SELECT
     id,
     first_name,
     last_name,
+    profile_picture_url,
     email,
     gender,
     role,
@@ -217,15 +218,16 @@ type FindNearbyUsersByGoalsParams struct {
 }
 
 type FindNearbyUsersByGoalsRow struct {
-	ID             int32           `json:"id"`
-	FirstName      string          `json:"first_name"`
-	LastName       string          `json:"last_name"`
-	Email          string          `json:"email"`
-	Gender         string          `json:"gender"`
-	Role           UserRole        `json:"role"`
-	Goals          []UserGoal      `json:"goals"`
-	Location       interface{}     `json:"location"`
-	DistanceMeters sql.NullFloat64 `json:"distance_meters"`
+	ID                int32           `json:"id"`
+	FirstName         string          `json:"first_name"`
+	LastName          string          `json:"last_name"`
+	ProfilePictureUrl sql.NullString  `json:"profile_picture_url"`
+	Email             string          `json:"email"`
+	Gender            string          `json:"gender"`
+	Role              UserRole        `json:"role"`
+	Goals             []UserGoal      `json:"goals"`
+	Location          interface{}     `json:"location"`
+	DistanceMeters    sql.NullFloat64 `json:"distance_meters"`
 }
 
 // Find users with similar goals within a certain distance
@@ -249,6 +251,7 @@ func (q *Queries) FindNearbyUsersByGoals(ctx context.Context, arg FindNearbyUser
 			&i.ID,
 			&i.FirstName,
 			&i.LastName,
+			&i.ProfilePictureUrl,
 			&i.Email,
 			&i.Gender,
 			&i.Role,

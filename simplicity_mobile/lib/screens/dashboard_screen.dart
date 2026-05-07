@@ -121,6 +121,9 @@ class _DashboardScreenState extends State<DashboardScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _isForeground = state == AppLifecycleState.resumed;
     if (_isForeground) {
+      // Refresh badge count immediately on foreground, regardless of which
+      // tab is active, then attempt a popup if appropriate.
+      unawaited(NotificationCenterService.instance.refreshUnreadCount());
       unawaited(_pollForegroundNotificationPopup());
     }
   }
@@ -145,6 +148,11 @@ class _DashboardScreenState extends State<DashboardScreen>
         _pages[index] ??= _buildPage(index);
       }
     });
+    // Opportunistically check for pending notifications on every tab switch.
+    // Non-blocking; failures are silenced inside the method.
+    if (index != _inboxTabIndex) {
+      unawaited(_pollForegroundNotificationPopup());
+    }
   }
 
   Future<void> _bootstrapNotifications() async {
@@ -152,7 +160,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     if (!mounted) return;
     _notificationPollingTimer?.cancel();
     _notificationPollingTimer = Timer.periodic(
-      const Duration(seconds: 25),
+      const Duration(seconds: 10),
       (_) => _pollForegroundNotificationPopup(),
     );
     await _pollForegroundNotificationPopup();
@@ -271,16 +279,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       ),
       bottomNavigationBar: AppBottomNav(
         currentIndex: _currentIndex,
-        onChanged: (index) {
-          setState(() {
-            _currentIndex = index;
-            if (index == _inboxTabIndex) {
-              _pages[index] = _buildPage(index);
-            } else {
-              _pages[index] ??= _buildPage(index);
-            }
-          });
-        },
+        onChanged: _switchToTab,
       ),
     );
   }
