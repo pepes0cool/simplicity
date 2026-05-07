@@ -1,9 +1,9 @@
 name: Tests
 
 on:
-  push:
-    branches: [main]
   pull_request:
+    branches: [main]
+
 
 permissions:
   contents: read
@@ -62,7 +62,6 @@ jobs:
         env:
           DB_SOURCE: postgresql://root:password@localhost:5432/simplicity?sslmode=disable
           DB_DRIVER: postgres
-          # Testcontainers will handle Redis automatically since Docker is available
         run: go test -v -race -shuffle=on ./...
 
       - name: Check go mod tidy
