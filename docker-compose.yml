@@ -53,7 +53,7 @@ services:
       start_period: 10s
     restart: unless-stopped
     volumes:
-      - data-volume:/var/lib/postgresql/data
+      - postgres_prod:/var/lib/postgresql/data
   redis:
     image: redis:7-alpine
     ports:
@@ -73,7 +73,7 @@ services:
       <<: *common-env
       MEILI_NO_ANALYTICS: "true"
     volumes:
-      - meili_data:/meili_data
+      - simplicity_meili_prod:/meili_data
     healthcheck:
       test: [ "CMD", "curl", "http://localhost:7700/health" ]
       interval: 10s
@@ -128,5 +128,7 @@ services:
     entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
 
 volumes:
-  data-volume:
-  meili_data:
+  simplicity_postgres_prod:
+    external: true
+  simplicity_meili_prod:
+    external: true
