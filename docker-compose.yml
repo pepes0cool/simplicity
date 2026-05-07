@@ -1,10 +1,48 @@
+x-common-env: &common-env
+  DB_SOURCE:
+  DB_DRIVER:
+  DB_NAME:
+  DB_USER:
+  DB_PASSWORD:
+  DB_HOST:
+  DB_PORT:
+  SERVER_ADDRESS:
+  TOKEN_SYMMETRIC_KEY:
+  ACCESS_TOKEN_DURATION:
+  REFRESH_TOKEN_DURATION:
+  MEILI_HOST:
+  MEILI_MASTER_KEY:
+  REDIS_URL:
+  EMAIL_SENDER_NAME:
+  SMTP_HOST:
+  SMTP_PORT:
+  SMTP_USERNAME:
+  SMTP_PASSWORD:
+  RESEND_API_KEY:
+  RESEND_FROM_EMAIL:
+  RESEND_NAME:
+  GOOGLE_CLIENT_ID:
+  GOOGLE_CLIENT_SECRET:
+  GOOGLE_REDIRECT_URL:
+  R2_TOKEN_VALUE:
+  R2_ACCESS_KEY_ID:
+  R2_SECRET_ACCESS_KEY:
+  R2_JURISDICTION_ENDPOINT:
+  R2_APP_BUCKET:
+  R2_ACCOUNT_ID:
+  R2_PUBLIC_DOMAIN:
+  R2_API:
+  IMAGE_BASE_URL:
+  MEILI_ENV:
+
 services:
   postgres:
     image: postgis/postgis:17-3.5
     environment:
-      - POSTGRES_USER=${DB_USER}
-      - POSTGRES_PASSWORD=${DB_PASSWORD}
-      - POSTGRES_DB=${DB_NAME}
+      <<: *common-env
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
     ports:
       - "5432:5432"
     healthcheck:
@@ -32,9 +70,8 @@ services:
       - "7700:7700"
     restart: unless-stopped
     environment:
-      - MEILI_MASTER_KEY=${MEILI_MASTER_KEY}
-      - MEILI_NO_ANALYTICS=true
-      - MEILI_ENV=${MEILI_ENV}
+      <<: *common-env
+      MEILI_NO_ANALYTICS: "true"
     volumes:
       - meili_data:/meili_data
     healthcheck:
@@ -47,8 +84,10 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
-    expose:
-      - "8080"
+    ports:
+      - "8080:8080"
+    environment:
+      <<: *common-env
     depends_on:
       postgres:
         condition: service_healthy
@@ -76,9 +115,17 @@ services:
     volumes:
       - ./nginx/nginx.prod.conf:/etc/nginx/nginx.conf
       - /etc/letsencrypt:/etc/letsencrypt
+      - ./nginx/certbot-www:/var/www/certbot
       - ./static:/app/static
     depends_on:
       - api
+
+  certbot:
+    image: certbot/certbot
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt
+      - ./nginx/certbot-www:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
 
 volumes:
   data-volume:
