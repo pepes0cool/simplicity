@@ -35,12 +35,10 @@ func main() {
 	if err != nil {
 		log.Fatal("cannot load config:", err)
 	}
-	if config.DBSource == "" {
-		log.Fatal("DB_SOURCE environment variable is empty! Check your Phase/Docker config.")
+	if err := config.ValidateForServer(); err != nil {
+		log.Fatal("invalid config:", err)
 	}
-
 	log.Println("Server Address:", config.ServerAddress)
-
 	conn, err := sql.Open(config.DBDriver, config.DBSource)
 	if err != nil {
 		log.Fatalf("cannot connect to DB using driver %s and source %s: %v", config.DBDriver, config.DBSource, err)

@@ -26,3 +26,18 @@ func TestLoadConfig(t *testing.T) {
 	require.Equal(t, "postgres", config.DBDriver)
 	require.Equal(t, "0.0.0.0:8080", config.ServerAddress)
 }
+
+func TestLoadConfigFromEnvironmentWithoutFile(t *testing.T) {
+	t.Setenv("DB_DRIVER", "postgres")
+	t.Setenv("DB_SOURCE", "postgresql://env-user:env-pass@localhost:5432/envdb?sslmode=disable")
+	t.Setenv("SERVER_ADDRESS", "127.0.0.1:8080")
+
+	tmpDir, err := os.MkdirTemp("", "config_env_test")
+	require.NoError(t, err)
+	defer os.RemoveAll(tmpDir)
+
+	config, err := LoadConfig(tmpDir)
+	require.NoError(t, err)
+	require.Equal(t, "postgres", config.DBDriver)
+	require.Equal(t, "127.0.0.1:8080", config.ServerAddress)
+}

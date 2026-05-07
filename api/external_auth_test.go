@@ -127,8 +127,8 @@ func TestServer_resolveClientBaseURL(t *testing.T) {
 		{
 			name:    "From Query",
 			query:   "https://client.com",
-			want:    "https://client.com",
-			wantErr: false,
+			want:    "",
+			wantErr: true,
 		},
 		{
 			name:    "From Default Config",

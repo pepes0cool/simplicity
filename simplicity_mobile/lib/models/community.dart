@@ -434,6 +434,7 @@ class PendingConnectionRequest {
         actor?['profile_picture_url'],
         actor?['avatar_url'],
         json['profile_picture_url'],
+        json['avatar_url'],
       ]),
     );
   }

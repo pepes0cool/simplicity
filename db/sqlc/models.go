@@ -1291,6 +1291,33 @@ type DevicePushToken struct {
 	UpdatedAt  time.Time      `json:"updated_at"`
 }
 
+type DirectConversation struct {
+	ID            int32        `json:"id"`
+	UserAID       int32        `json:"user_a_id"`
+	UserBID       int32        `json:"user_b_id"`
+	CreatedAt     time.Time    `json:"created_at"`
+	UpdatedAt     time.Time    `json:"updated_at"`
+	LastMessageAt sql.NullTime `json:"last_message_at"`
+}
+
+type DirectConversationParticipant struct {
+	ConversationID    int32         `json:"conversation_id"`
+	UserID            int32         `json:"user_id"`
+	LastReadMessageID sql.NullInt64 `json:"last_read_message_id"`
+	LastReadAt        sql.NullTime  `json:"last_read_at"`
+	CreatedAt         time.Time     `json:"created_at"`
+	UpdatedAt         time.Time     `json:"updated_at"`
+}
+
+type DirectMessage struct {
+	ID             int64     `json:"id"`
+	ConversationID int32     `json:"conversation_id"`
+	SenderUserID   int32     `json:"sender_user_id"`
+	Content        string    `json:"content"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
 type Exercise struct {
 	ID        string                     `json:"id"`
 	Name      string                     `json:"name"`

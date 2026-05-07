@@ -78,19 +78,25 @@ class _HomeGreetingCardState extends State<HomeGreetingCard> {
             ),
           ),
           const SizedBox(width: AppSpacing.s14),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name == null ? 'Hello!' : 'Hello $name!',
-                style: homeTextStyle(size: 16, color: homeSoftTextColor),
-              ),
-              const SizedBox(height: AppSpacing.s5),
-              Text(
-                'Ready to workout?',
-                style: homeTextStyle(size: 18, weight: FontWeight.w600),
-              ),
-            ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name == null ? 'Hello!' : 'Hello $name!',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: homeTextStyle(size: 16, color: homeSoftTextColor),
+                ),
+                const SizedBox(height: AppSpacing.s5),
+                Text(
+                  'Ready to workout?',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: homeTextStyle(size: 18, weight: FontWeight.w600),
+                ),
+              ],
+            ),
           ),
         ],
       ),

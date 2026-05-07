@@ -175,7 +175,7 @@ void main() {
   // AiPlanDay helpers
   // ---------------------------------------------------------------------------
   group('AiPlanDay helpers', () {
-    AiPlanDay _buildDay(String dayType) => AiPlanDay.fromMap({
+    AiPlanDay buildDay(String dayType) => AiPlanDay.fromMap({
       'id': 1,
       'day_number': 1,
       'date': '2026-05-06',
@@ -188,18 +188,18 @@ void main() {
     });
 
     test('isWorkoutDay is true only for WORKOUT', () {
-      expect(_buildDay('WORKOUT').isWorkoutDay, isTrue);
-      expect(_buildDay('RECOVERY').isWorkoutDay, isFalse);
+      expect(buildDay('WORKOUT').isWorkoutDay, isTrue);
+      expect(buildDay('RECOVERY').isWorkoutDay, isFalse);
     });
 
     test('isRecoveryDay is true only for RECOVERY', () {
-      expect(_buildDay('RECOVERY').isRecoveryDay, isTrue);
-      expect(_buildDay('REST').isRecoveryDay, isFalse);
+      expect(buildDay('RECOVERY').isRecoveryDay, isTrue);
+      expect(buildDay('REST').isRecoveryDay, isFalse);
     });
 
     test('isRestDay is true only for REST', () {
-      expect(_buildDay('REST').isRestDay, isTrue);
-      expect(_buildDay('RECOVERY').isRestDay, isFalse);
+      expect(buildDay('REST').isRestDay, isTrue);
+      expect(buildDay('RECOVERY').isRestDay, isFalse);
     });
   });
 

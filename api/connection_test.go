@@ -82,6 +82,7 @@ func Test_mapConnectedUserResponse(t *testing.T) {
 					FirstName:         "John",
 					LastName:          "Doe",
 					ProfilePictureUrl: sql.NullString{String: "http://pic.url", Valid: true},
+					Role:              db.UserRoleTRAINER,
 					CreatedAt:         sql.NullTime{Time: now, Valid: true},
 				},
 			},
@@ -92,6 +93,7 @@ func Test_mapConnectedUserResponse(t *testing.T) {
 				FirstName:         "John",
 				LastName:          "Doe",
 				ProfilePictureUrl: func() *string { s := "http://pic.url"; return &s }(),
+				Role:              "TRAINER",
 				ConnectedAt:       now.Format(time.RFC3339),
 			},
 		},
@@ -125,6 +127,7 @@ func Test_mapPendingRequestResponse(t *testing.T) {
 					FirstName:         "Jane",
 					LastName:          "Doe",
 					ProfilePictureUrl: sql.NullString{String: "http://pic.url", Valid: true},
+					Role:              db.UserRoleUSER,
 					RequesterNote:     sql.NullString{String: "Hello", Valid: true},
 					CreatedAt:         sql.NullTime{Time: now, Valid: true},
 				},
@@ -136,6 +139,7 @@ func Test_mapPendingRequestResponse(t *testing.T) {
 				FirstName:         "Jane",
 				LastName:          "Doe",
 				ProfilePictureUrl: func() *string { s := "http://pic.url"; return &s }(),
+				Role:              "USER",
 				Note:              func() *string { s := "Hello"; return &s }(),
 				RequestedAt:       now.Format(time.RFC3339),
 			},
@@ -231,6 +235,8 @@ func newConnectionTestRouter(t *testing.T, store db.Store, requestUser *db.User)
 	authGroup.POST("/api/connections/request", server.InitiateConnection)
 	authGroup.PUT("/api/connections/:user_id/accept", server.AcceptConnection)
 	authGroup.PUT("/api/connections/:user_id/reject", server.RejectConnection)
+	authGroup.DELETE("/api/connections/:user_id", server.DisconnectConnection)
+	authGroup.DELETE("/api/connections/:user_id/request", server.CancelConnectionRequest)
 
 	var authToken string
 	if requestUser != nil {
@@ -246,17 +252,20 @@ func TestServer_GetConnections(t *testing.T) {
 	user := db.User{ID: 1}
 	connections := []db.GetUserConnectionsRow{
 		{
-			ID:              10,
-			ConnectionType:  db.ConnectionTypeFRIEND,
-			ConnectedUserID: 2,
-			FirstName:       "Friend",
-			LastName:        "One",
+			ID:                10,
+			ConnectionType:    db.ConnectionTypeFRIEND,
+			ConnectedUserID:   2,
+			FirstName:         "Friend",
+			LastName:          "One",
+			ProfilePictureUrl: sql.NullString{String: "https://cdn.example.com/friend.png", Valid: true},
+			Role:              db.UserRoleTRAINER,
+			CreatedAt:         sql.NullTime{Time: time.Date(2026, 5, 7, 9, 0, 0, 0, time.UTC), Valid: true},
 		},
 	}
 
 	store := &mockAdminStore{
-		getUserConnectionsFn: func(ctx context.Context, userID int32) ([]db.GetUserConnectionsRow, error) {
-			require.Equal(t, user.ID, userID)
+		getUserConnectionsFn: func(ctx context.Context, arg db.GetUserConnectionsParams) ([]db.GetUserConnectionsRow, error) {
+			require.Equal(t, user.ID, arg.UserID)
 			return connections, nil
 		},
 	}
@@ -269,17 +278,36 @@ func TestServer_GetConnections(t *testing.T) {
 	router.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusOK, w.Code)
+
+	var resp ResponseAPI
+	err := json.Unmarshal(w.Body.Bytes(), &resp)
+	require.NoError(t, err)
+
+	items := resp.Data["items"].([]interface{})
+	require.Len(t, items, 1)
+
+	item := items[0].(map[string]interface{})
+	require.EqualValues(t, 10, item["connection_id"])
+	require.EqualValues(t, 2, item["connected_user_id"])
+	require.Equal(t, "Friend", item["first_name"])
+	require.Equal(t, "One", item["last_name"])
+	require.Equal(t, "https://cdn.example.com/friend.png", item["profile_picture_url"])
+	require.Equal(t, "TRAINER", item["role"])
+	require.Equal(t, "FRIEND", item["connection_type"])
+	require.NotEmpty(t, item["connected_at"])
 }
 
 func TestServer_GetPendingRequests(t *testing.T) {
 	user := db.User{ID: 1}
 	requests := []db.GetPendingConnectionRequestsRow{
 		{
-			ID:             10,
-			ConnectionType: db.ConnectionTypeFRIEND,
-			RequesterID:    2,
-			FirstName:      "Requester",
-			LastName:       "One",
+			ID:                10,
+			ConnectionType:    db.ConnectionTypeFRIEND,
+			RequesterID:       2,
+			FirstName:         "Requester",
+			LastName:          "One",
+			ProfilePictureUrl: sql.NullString{String: "https://cdn.example.com/requester.png", Valid: true},
+			Role:              db.UserRoleUSER,
 		},
 	}
 
@@ -298,6 +326,20 @@ func TestServer_GetPendingRequests(t *testing.T) {
 	router.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusOK, w.Code)
+
+	var resp ResponseAPI
+	err := json.Unmarshal(w.Body.Bytes(), &resp)
+	require.NoError(t, err)
+
+	items := resp.Data["items"].([]interface{})
+	require.Len(t, items, 1)
+
+	item := items[0].(map[string]interface{})
+	require.EqualValues(t, 2, item["requester_id"])
+	require.Equal(t, "Requester", item["first_name"])
+	require.Equal(t, "One", item["last_name"])
+	require.Equal(t, "https://cdn.example.com/requester.png", item["profile_picture_url"])
+	require.Equal(t, "USER", item["role"])
 }
 
 func TestServer_InitiateConnection(t *testing.T) {
@@ -397,6 +439,226 @@ func TestServer_RejectConnection(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 }
 
+func TestServer_DisconnectConnection_ActiveConnection(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		authUserID int32
+		targetID   int32
+	}{
+		{name: "requester disconnects", authUserID: 1, targetID: 2},
+		{name: "target disconnects", authUserID: 2, targetID: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			user := db.User{ID: tc.authUserID}
+
+			store := &mockAdminStore{
+				getConnectionFn: func(ctx context.Context, arg db.GetConnectionParams) (db.UserConnection, error) {
+					require.Equal(t, tc.authUserID, arg.User1)
+					require.Equal(t, tc.targetID, arg.User2)
+					return db.UserConnection{
+						ID:             10,
+						Status:         db.ConnectionStatusACTIVE,
+						ConnectionType: db.ConnectionTypeFRIEND,
+						InitiatedBy:    1,
+					}, nil
+				},
+				deleteActiveConnectionFn: func(ctx context.Context, arg db.DeleteActiveConnectionParams) (db.UserConnection, error) {
+					require.Equal(t, tc.authUserID, arg.User1)
+					require.Equal(t, tc.targetID, arg.User2)
+					return db.UserConnection{
+						ID:             10,
+						Status:         db.ConnectionStatusACTIVE,
+						ConnectionType: db.ConnectionTypeFRIEND,
+						InitiatedBy:    1,
+					}, nil
+				},
+			}
+
+			router, token, _ := newConnectionTestRouter(t, store, &user)
+
+			req, _ := http.NewRequest(http.MethodDelete, fmt.Sprintf("/api/connections/%d", tc.targetID), nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+
+			require.Equal(t, http.StatusOK, w.Code)
+
+			var resp ResponseAPI
+			err := json.Unmarshal(w.Body.Bytes(), &resp)
+			require.NoError(t, err)
+			require.True(t, resp.Success)
+			require.Equal(t, "Connection disconnected successfully", resp.Message)
+		})
+	}
+}
+
+func TestServer_DisconnectConnection_NonActiveConnectionCannotDisconnect(t *testing.T) {
+	user := db.User{ID: 1}
+	targetID := int32(2)
+	deleteCalled := false
+
+	store := &mockAdminStore{
+		getConnectionFn: func(ctx context.Context, arg db.GetConnectionParams) (db.UserConnection, error) {
+			return db.UserConnection{
+				ID:             10,
+				Status:         db.ConnectionStatusPENDING,
+				ConnectionType: db.ConnectionTypeFRIEND,
+				InitiatedBy:    user.ID,
+			}, nil
+		},
+		deleteActiveConnectionFn: func(ctx context.Context, arg db.DeleteActiveConnectionParams) (db.UserConnection, error) {
+			deleteCalled = true
+			return db.UserConnection{}, nil
+		},
+	}
+
+	router, token, _ := newConnectionTestRouter(t, store, &user)
+
+	req, _ := http.NewRequest(http.MethodDelete, fmt.Sprintf("/api/connections/%d", targetID), nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.False(t, deleteCalled)
+}
+
+func TestServer_DisconnectConnection_UnrelatedUserCannotDisconnectOthers(t *testing.T) {
+	user := db.User{ID: 3}
+	targetID := int32(2)
+	deleteCalled := false
+
+	store := &mockAdminStore{
+		getConnectionFn: func(ctx context.Context, arg db.GetConnectionParams) (db.UserConnection, error) {
+			require.Equal(t, user.ID, arg.User1)
+			require.Equal(t, targetID, arg.User2)
+			return db.UserConnection{}, sql.ErrNoRows
+		},
+		deleteActiveConnectionFn: func(ctx context.Context, arg db.DeleteActiveConnectionParams) (db.UserConnection, error) {
+			deleteCalled = true
+			return db.UserConnection{}, nil
+		},
+	}
+
+	router, token, _ := newConnectionTestRouter(t, store, &user)
+
+	req, _ := http.NewRequest(http.MethodDelete, fmt.Sprintf("/api/connections/%d", targetID), nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusNotFound, w.Code)
+	require.False(t, deleteCalled)
+}
+
+func TestServer_CancelConnectionRequest(t *testing.T) {
+	user := db.User{ID: 1}
+	targetID := int32(2)
+
+	t.Run("initiator can cancel", func(t *testing.T) {
+		store := &mockAdminStore{
+			getConnectionFn: func(ctx context.Context, arg db.GetConnectionParams) (db.UserConnection, error) {
+				require.Equal(t, user.ID, arg.User1)
+				require.Equal(t, targetID, arg.User2)
+				return db.UserConnection{
+					ID:             10,
+					Status:         db.ConnectionStatusPENDING,
+					ConnectionType: db.ConnectionTypeFRIEND,
+					InitiatedBy:    user.ID,
+				}, nil
+			},
+			deletePendingConnectionRequestFn: func(ctx context.Context, arg db.DeletePendingConnectionRequestParams) (db.UserConnection, error) {
+				require.Equal(t, user.ID, arg.SenderID)
+				require.Equal(t, targetID, arg.TargetID)
+				return db.UserConnection{
+					ID:             10,
+					Status:         db.ConnectionStatusPENDING,
+					ConnectionType: db.ConnectionTypeFRIEND,
+					InitiatedBy:    user.ID,
+				}, nil
+			},
+		}
+
+		router, token, _ := newConnectionTestRouter(t, store, &user)
+		req, _ := http.NewRequest(http.MethodDelete, fmt.Sprintf("/api/connections/%d/request", targetID), nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+
+		var resp ResponseAPI
+		err := json.Unmarshal(w.Body.Bytes(), &resp)
+		require.NoError(t, err)
+		require.True(t, resp.Success)
+		require.Equal(t, "Connection request cancelled successfully", resp.Message)
+	})
+
+	t.Run("non initiator cannot cancel", func(t *testing.T) {
+		store := &mockAdminStore{
+			getConnectionFn: func(ctx context.Context, arg db.GetConnectionParams) (db.UserConnection, error) {
+				return db.UserConnection{
+					ID:          10,
+					Status:      db.ConnectionStatusPENDING,
+					InitiatedBy: targetID,
+				}, nil
+			},
+			deletePendingConnectionRequestFn: func(ctx context.Context, arg db.DeletePendingConnectionRequestParams) (db.UserConnection, error) {
+				t.Fatal("delete should not be called for non-initiator")
+				return db.UserConnection{}, nil
+			},
+		}
+
+		router, token, _ := newConnectionTestRouter(t, store, &user)
+		req, _ := http.NewRequest(http.MethodDelete, fmt.Sprintf("/api/connections/%d/request", targetID), nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusForbidden, w.Code)
+	})
+
+	t.Run("non pending request cannot cancel", func(t *testing.T) {
+		store := &mockAdminStore{
+			getConnectionFn: func(ctx context.Context, arg db.GetConnectionParams) (db.UserConnection, error) {
+				return db.UserConnection{
+					ID:          10,
+					Status:      db.ConnectionStatusACTIVE,
+					InitiatedBy: user.ID,
+				}, nil
+			},
+			deletePendingConnectionRequestFn: func(ctx context.Context, arg db.DeletePendingConnectionRequestParams) (db.UserConnection, error) {
+				t.Fatal("delete should not be called for non-pending connection")
+				return db.UserConnection{}, nil
+			},
+		}
+
+		router, token, _ := newConnectionTestRouter(t, store, &user)
+		req, _ := http.NewRequest(http.MethodDelete, fmt.Sprintf("/api/connections/%d/request", targetID), nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+	})
+
+	t.Run("missing request returns not found", func(t *testing.T) {
+		store := &mockAdminStore{
+			getConnectionFn: func(ctx context.Context, arg db.GetConnectionParams) (db.UserConnection, error) {
+				return db.UserConnection{}, sql.ErrNoRows
+			},
+		}
+
+		router, token, _ := newConnectionTestRouter(t, store, &user)
+		req, _ := http.NewRequest(http.MethodDelete, fmt.Sprintf("/api/connections/%d/request", targetID), nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusNotFound, w.Code)
+	})
+}
+
 func TestServer_updateConnectionStatus(t *testing.T) {
 	// Already tested via Accept/Reject but for completeness:
 	user := db.User{ID: 1}
@@ -416,7 +678,7 @@ func TestServer_updateConnectionStatus(t *testing.T) {
 	}
 
 	server := &Server{store: store}
-	
+
 	t.Run("Valid", func(t *testing.T) {
 		router, token, _ := newConnectionTestRouter(t, store, &user)
 		req, _ := http.NewRequest(http.MethodPut, fmt.Sprintf("/api/connections/%d/accept", targetID), nil)

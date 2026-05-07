@@ -44,6 +44,7 @@ type connectedUserResponse struct {
 	FirstName         string  `json:"first_name"`
 	LastName          string  `json:"last_name"`
 	ProfilePictureUrl *string `json:"profile_picture_url"`
+	Role              string  `json:"role"`
 	ConnectedAt       string  `json:"connected_at"`
 }
 
@@ -55,6 +56,7 @@ type pendingRequestResponse struct {
 	FirstName         string  `json:"first_name"`
 	LastName          string  `json:"last_name"`
 	ProfilePictureUrl *string `json:"profile_picture_url"`
+	Role              string  `json:"role"`
 	Note              *string `json:"note"`
 	RequestedAt       string  `json:"requested_at"`
 }
@@ -80,6 +82,7 @@ func mapConnectedUserResponse(row db.GetUserConnectionsRow) connectedUserRespons
 		FirstName:         row.FirstName,
 		LastName:          row.LastName,
 		ProfilePictureUrl: nullStringPtr(row.ProfilePictureUrl),
+		Role:              string(row.Role),
 		ConnectedAt:       formatNullTime(row.CreatedAt),
 	}
 }
@@ -92,6 +95,7 @@ func mapPendingRequestResponse(row db.GetPendingConnectionRequestsRow) pendingRe
 		FirstName:         row.FirstName,
 		LastName:          row.LastName,
 		ProfilePictureUrl: nullStringPtr(row.ProfilePictureUrl),
+		Role:              string(row.Role),
 		Note:              nullStringPtr(row.RequesterNote),
 		RequestedAt:       formatNullTime(row.CreatedAt),
 	}
@@ -149,7 +153,18 @@ func (server *Server) GetConnections(ctx *gin.Context) {
 		return
 	}
 
-	connections, err := server.store.GetUserConnections(ctx, payload.User.ID)
+	var connectionType db.NullConnectionType
+	if req.Type != "" {
+		connectionType = db.NullConnectionType{
+			ConnectionType: db.ConnectionType(req.Type),
+			Valid:          true,
+		}
+	}
+
+	connections, err := server.store.GetUserConnections(ctx, db.GetUserConnectionsParams{
+		UserID:         payload.User.ID,
+		ConnectionType: connectionType,
+	})
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
@@ -157,9 +172,7 @@ func (server *Server) GetConnections(ctx *gin.Context) {
 
 	result := make([]connectedUserResponse, 0, len(connections))
 	for _, conn := range connections {
-		if req.Type == "" || string(conn.ConnectionType) == req.Type {
-			result = append(result, mapConnectedUserResponse(conn))
-		}
+		result = append(result, mapConnectedUserResponse(conn))
 	}
 
 	ctx.JSON(http.StatusOK, ResponseAPI{
@@ -351,6 +364,145 @@ func (server *Server) AcceptConnection(ctx *gin.Context) {
 // @Router /api/connections/{user_id}/reject [put]
 func (server *Server) RejectConnection(ctx *gin.Context) {
 	server.updateConnectionStatus(ctx, db.ConnectionStatusREJECTED)
+}
+
+// DisconnectConnection godoc
+// @Summary Disconnect an active connection
+// @Description Disconnect from an active connection. Either participant can disconnect.
+// @Tags connection
+// @Produce json
+// @Param user_id path int true "Connected User ID"
+// @Success 200 {object} ResponseAPI
+// @Failure 400 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Failure 500 {object} map[string]string
+// @Router /api/connections/{user_id} [delete]
+func (server *Server) DisconnectConnection(ctx *gin.Context) {
+	var req updateConnectionURI
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	authPayload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	if authPayload.User.ID == req.UserID {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "cannot disconnect from yourself"})
+		return
+	}
+
+	conn, err := server.store.GetConnection(ctx, db.GetConnectionParams{
+		User1: authPayload.User.ID,
+		User2: req.UserID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "active connection not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	if conn.Status != db.ConnectionStatusACTIVE {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "connection is not active"})
+		return
+	}
+
+	deleted, err := server.store.DeleteActiveConnection(ctx, db.DeleteActiveConnectionParams{
+		User1: authPayload.User.ID,
+		User2: req.UserID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "connection is not active"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Connection disconnected successfully",
+		Data: map[string]interface{}{
+			"connection": mapConnectionResponse(deleted),
+		},
+	})
+}
+
+// CancelConnectionRequest godoc
+// @Summary Cancel a pending outgoing connection request
+// @Description Cancel a pending connection request initiated by the logged in user
+// @Tags connection
+// @Produce json
+// @Param user_id path int true "Target User ID"
+// @Success 200 {object} ResponseAPI
+// @Failure 400 {object} map[string]string
+// @Failure 403 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Failure 500 {object} map[string]string
+// @Router /api/connections/{user_id}/request [delete]
+func (server *Server) CancelConnectionRequest(ctx *gin.Context) {
+	var req updateConnectionURI
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	authPayload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	conn, err := server.store.GetConnection(ctx, db.GetConnectionParams{
+		User1: authPayload.User.ID,
+		User2: req.UserID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "connection request not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	if conn.Status != db.ConnectionStatusPENDING {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "connection is not pending"})
+		return
+	}
+
+	if conn.InitiatedBy != authPayload.User.ID {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": "only the request initiator can cancel this connection request"})
+		return
+	}
+
+	deleted, err := server.store.DeletePendingConnectionRequest(ctx, db.DeletePendingConnectionRequestParams{
+		SenderID: authPayload.User.ID,
+		TargetID: req.UserID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "connection request not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Connection request cancelled successfully",
+		Data: map[string]interface{}{
+			"connection": mapConnectionResponse(deleted),
+		},
+	})
 }
 
 func (server *Server) updateConnectionStatus(ctx *gin.Context, status db.ConnectionStatus) {

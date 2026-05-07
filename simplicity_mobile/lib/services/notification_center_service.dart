@@ -88,7 +88,9 @@ class NotificationCenterService {
     final page = await loadInbox(page: 1, pageSize: 20, unreadOnly: true);
     for (final item in page.items) {
       if (item.isRead) continue;
-      if (!item.isHighPriority) continue;
+      // Show foreground banners for high and normal priority.
+      // Low-priority items stay inbox-only.
+      if (item.priority == AppNotificationPriority.low) continue;
       if (_foregroundPopupShownIds.contains(item.id)) continue;
       _foregroundPopupShownIds.add(item.id);
       return item;

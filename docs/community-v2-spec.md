@@ -30,6 +30,7 @@ Compatibility keys are still included for existing consumers (`forums/forum`, `p
 
 Each nearby user now includes:
 
+- root-level identity fields: `id`, `first_name`, `last_name`, `profile_picture_url`, `role`
 - `connection_status`: `NONE | PENDING_OUTGOING | PENDING_INCOMING | ACTIVE`
 - `connection_type`: `FRIEND | TRAINER_CLIENT | NUTRITIONIST_CLIENT | null`
 
@@ -49,6 +50,14 @@ These endpoints now return the standard envelope:
 - `POST /api/connections/request`
 - `PUT /api/connections/:user_id/accept`
 - `PUT /api/connections/:user_id/reject`
+- `DELETE /api/connections/:user_id/request`
+
+`DELETE /api/connections/:user_id/request` cancels only a `PENDING` request initiated by the current user. Receivers must continue using reject; non-initiators receive `403`, non-pending rows receive `400`, and missing rows receive `404`.
+
+Connection and request list items include root-level identity fields for mobile rendering:
+
+- Active connections: `connected_user_id`, `first_name`, `last_name`, `profile_picture_url`, `role`, `connection_type`, `connected_at`
+- Incoming requests: `requester_id`, `first_name`, `last_name`, `profile_picture_url`, `role`, `connection_type`, `note`, `requested_at`
 
 Examples:
 

@@ -193,6 +193,8 @@ Tie-break rules (stable ordering):
 - Forum and comment pagination now enforce `page/page_size` bounds with deterministic `BAD_REQUEST`.
 - Post/comment reaction `PUT` + `DELETE` are idempotent and deterministic under duplicate requests.
 - Nearby route requires user location; missing location returns `NEARBY_LOCATION_REQUIRED`.
+- Community identity payloads used by Nearby, Requests, Connections, and Chats expose root-level `first_name`, `last_name`, `profile_picture_url`, and `role` where the row represents another user.
+- Pending outgoing connection requests can be cancelled with `DELETE /api/connections/:user_id/request`; only the original sender of a `PENDING` request may cancel.
 
 ## Error Codes (Final)
 

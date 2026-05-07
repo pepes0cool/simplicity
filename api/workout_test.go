@@ -92,6 +92,11 @@ func newWorkoutTestRouter(t *testing.T, store db.Store) (*gin.Engine, string, db
 	maker, err := token.NewPasetoMaker("12345678901234567890123456789012")
 	require.NoError(t, err)
 
+	if redisTestClient != nil {
+		err = redisTestClient.FlushDB(context.Background()).Err()
+		require.NoError(t, err)
+	}
+
 	user := db.User{
 		ID:        1,
 		Email:     "trainer@example.com",

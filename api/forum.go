@@ -506,7 +506,7 @@ func (server *Server) GetPostByForum(ctx *gin.Context) {
 			UpdatedAt:    formatNullTime(post.UpdatedAt),
 			AuthorName:   strings.TrimSpace(post.AuthorName),
 			UserReaction: normalizeUserReaction(post.UserReaction.String),
-			Images:       parseImageURLs(post.Images.RawMessage),
+			Images:       parseImageURLs(post.Images),
 		})
 	}
 
@@ -595,7 +595,7 @@ func (server *Server) GetCommentByPost(ctx *gin.Context) {
 			UpdatedAt:    formatNullTime(comment.UpdatedAt),
 			AuthorName:   strings.TrimSpace(comment.AuthorName),
 			UserReaction: normalizeUserReaction(comment.UserReaction.String),
-			Images:       parseImageURLs(comment.Images.RawMessage),
+			Images:       parseImageURLs(comment.Images),
 		})
 	}
 
