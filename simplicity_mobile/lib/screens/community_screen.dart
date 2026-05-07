@@ -84,6 +84,7 @@ class _CommunityScreenState extends State<CommunityScreen>
   String? _chatsError;
   List<ActiveConnection> _connections = const [];
   final Set<int> _disconnectingUserIds = {};
+  Timer? _chatsPollingTimer;
 
   @override
   void initState() {
@@ -97,14 +98,18 @@ class _CommunityScreenState extends State<CommunityScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _requestsPollingTimer?.cancel();
+    _chatsPollingTimer?.cancel();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        _activeTab == _CommunityTab.requests) {
-      _loadPendingRequests(showLoading: false);
+    if (state == AppLifecycleState.resumed) {
+      if (_activeTab == _CommunityTab.requests) {
+        _loadPendingRequests(showLoading: false);
+      } else if (_activeTab == _CommunityTab.chats && _chatsInitialized) {
+        _loadConnections(showLoading: false);
+      }
     }
   }
 
@@ -591,9 +596,12 @@ class _CommunityScreenState extends State<CommunityScreen>
   void _activateTab(_CommunityTab tab) {
     if (_activeTab == tab) return;
 
-    // Stop requests polling when leaving that tab.
+    // Stop polling timers when leaving those tabs.
     if (_activeTab == _CommunityTab.requests) {
       _stopRequestsPolling();
+    }
+    if (_activeTab == _CommunityTab.chats) {
+      _stopChatsPolling();
     }
 
     setState(() => _activeTab = tab);
@@ -615,6 +623,7 @@ class _CommunityScreenState extends State<CommunityScreen>
       _chatsInitialized = true;
       // Always bg-refresh on every visit; show spinner only on first visit.
       _loadConnections(showLoading: firstVisit);
+      _startChatsPolling();
     }
   }
 
@@ -633,6 +642,23 @@ class _CommunityScreenState extends State<CommunityScreen>
   void _stopRequestsPolling() {
     _requestsPollingTimer?.cancel();
     _requestsPollingTimer = null;
+  }
+
+  void _startChatsPolling() {
+    _chatsPollingTimer?.cancel();
+    _chatsPollingTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) {
+        if (!mounted || _activeTab != _CommunityTab.chats) return;
+        if (_chatsLoading) return;
+        _loadConnections(showLoading: false);
+      },
+    );
+  }
+
+  void _stopChatsPolling() {
+    _chatsPollingTimer?.cancel();
+    _chatsPollingTimer = null;
   }
 
   Future<void> _loadConnections({bool showLoading = true}) async {

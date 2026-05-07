@@ -129,7 +129,7 @@ class NearbyUserTile extends StatelessWidget {
                 horizontal: AppSpacing.sm,
                 vertical: AppSpacing.xs,
               ),
-              minimumSize: const Size(132, 34),
+              minimumSize: const Size(96, 34),
             ),
             child: isBusy
                 ? SizedBox(

@@ -302,24 +302,13 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    // Use whichever is larger: open keyboard (viewInsets) or home-indicator
-    // safe area (padding). This handles both states without double-counting.
-    final bottomInset = mq.viewInsets.bottom > 0
-        ? mq.viewInsets.bottom
-        : mq.padding.bottom;
-
     return Scaffold(
       backgroundColor: AppColors.scaffold,
-      // Disable Scaffold's built-in resize so we control insets manually.
-      // The Expanded message list shrinks automatically when bottomInset
-      // pushes the input bar up.
-      resizeToAvoidBottomInset: false,
       appBar: _buildAppBar(),
       body: Column(
         children: [
           Expanded(child: _buildBody()),
-          _buildInputBar(bottomInset),
+          _buildInputBar(),
         ],
       ),
     );
@@ -469,60 +458,65 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  Widget _buildInputBar(double bottomPad) {
-    return Container(
-      color: AppColors.surface,
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.xs,
-        AppSpacing.xs,
-        AppSpacing.xs + bottomPad,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _textController,
-              minLines: 1,
-              maxLines: 5,
-              textCapitalization: TextCapitalization.sentences,
-              style: AppTextStyles.body,
-              decoration: InputDecoration(
-                hintText: 'Message…',
-                hintStyle: AppTextStyles.body.copyWith(
-                  color: AppColors.textHint,
-                ),
-                filled: true,
-                fillColor: AppColors.inputBackground,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.s10,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadii.xxl),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadii.xxl),
-                  borderSide: const BorderSide(
-                    color: AppColors.border,
-                    width: 0.8,
+  Widget _buildInputBar() {
+    return SafeArea(
+      top: false,
+      left: false,
+      right: false,
+      child: Container(
+        color: AppColors.surface,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.xs,
+          AppSpacing.xs,
+          AppSpacing.xs,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _textController,
+                minLines: 1,
+                maxLines: 5,
+                textCapitalization: TextCapitalization.sentences,
+                style: AppTextStyles.body,
+                decoration: InputDecoration(
+                  hintText: 'Message…',
+                  hintStyle: AppTextStyles.body.copyWith(
+                    color: AppColors.textHint,
+                  ),
+                  filled: true,
+                  fillColor: AppColors.inputBackground,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.s10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.xxl),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.xxl),
+                    borderSide: const BorderSide(
+                      color: AppColors.border,
+                      width: 0.8,
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.xxl),
+                    borderSide: const BorderSide(
+                      color: AppColors.primary,
+                      width: 1,
+                    ),
                   ),
                 ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadii.xxl),
-                  borderSide: const BorderSide(
-                    color: AppColors.primary,
-                    width: 1,
-                  ),
-                ),
+                onSubmitted: (_) => _send(),
               ),
-              onSubmitted: (_) => _send(),
             ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          _SendButton(sending: _sending, onTap: _send),
-        ],
+            const SizedBox(width: AppSpacing.xs),
+            _SendButton(sending: _sending, onTap: _send),
+          ],
+        ),
       ),
     );
   }

@@ -34,6 +34,9 @@ func main() {
 	if err != nil {
 		log.Fatal("cannot load config:", err)
 	}
+	if err := config.ValidateForServer(); err != nil {
+		log.Fatal("invalid config:", err)
+	}
 	conn, err := sql.Open(config.DBDriver, config.DBSource)
 	if err != nil {
 		log.Fatal("cannot connect to DB:", err)

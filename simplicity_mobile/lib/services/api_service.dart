@@ -2457,24 +2457,6 @@ class ApiService {
     _workoutToken = token;
   }
 
-  /// Returns the cached workout service token, auto-logging in with [username]
-  /// and [password] if it has not been obtained yet.
-  static Future<String> _requireWorkoutToken({
-    required String username,
-    required String password,
-  }) async {
-    if (_workoutToken != null && _workoutToken!.isNotEmpty) {
-      return _workoutToken!;
-    }
-    await workoutServiceLogin(username: username, password: password);
-    return _workoutToken!;
-  }
-
-  static Map<String, String> _workoutAuthHeaders(String workoutToken) => {
-    'Content-Type': 'application/json',
-    if (_token != null && _token!.isNotEmpty) 'Authorization': 'Bearer $_token',
-    'X-Workout-Token': workoutToken,
-  };
 
   /// Returns a cached workout service token, silently logging in with the
   /// current user's email if no token has been obtained yet this session.

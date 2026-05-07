@@ -15,8 +15,10 @@ migratedown1:
 	migrate -path db/migration/ -database "postgresql://root:secret@localhost:5433/simplicity?sslmode=disable" -verbose down 1
 sqlc:
 	sqlc generate
+ENV_FILE ?=
 composeup:
-	docker compose down -v && docker compose --env-file app.docker.env up --build -d
+	docker compose down -v
+	docker compose $(if $(ENV_FILE),--env-file $(ENV_FILE),) up --build -d
 server:
 	go run main.go
 testall:

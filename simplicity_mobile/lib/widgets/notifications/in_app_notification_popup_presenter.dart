@@ -33,9 +33,12 @@ class InAppNotificationPopupPresenter {
         ),
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               notification.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontFamily: 'Barlow',
                 fontSize: 14,
@@ -46,6 +49,8 @@ class InAppNotificationPopupPresenter {
             const SizedBox(height: 4),
             Text(
               notification.body,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontFamily: 'Barlow',
                 fontSize: 13,

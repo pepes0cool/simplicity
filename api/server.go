@@ -59,7 +59,10 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 	}
 	redisClient := redis.NewClient(opt)
 	limiter := redis_rate.NewLimiter(redisClient)
-	mailer := util.NewResendEmailSender(config.ResendAPIKey, config.ResendFromEmail, config.ResendName)
+	mailer, err := util.NewEmailSender(config)
+	if err != nil {
+		return nil, fmt.Errorf("can not create email sender: %w", err)
+	}
 	CloudStorage, err := cloud_ops.NewR2Store(config.R2API, config.R2AccessKeyID, config.R2SecretAccessKey,
 		config.R2AppBucket, config.R2PublicDomain)
 	if err != nil {
@@ -98,7 +101,7 @@ func (server *Server) SetUpRouter() {
 	//	return
 	//}
 	router.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{"http://localhost:3000", "http://127.0.0.1:3000"},
+		AllowOrigins:     []string{"http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:8081", "http://127.0.0.1:8081"},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", "Accept"},
 		ExposeHeaders:    []string{"Content-Length"},
