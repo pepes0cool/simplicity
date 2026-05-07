@@ -96,10 +96,12 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 
 func (server *Server) SetUpRouter() {
 	router := gin.Default()
-	//err := router.SetTrustedProxies([]string{"127.0.0.1"})
-	//if err != nil {
-	//	return
-	//}
+	// In Docker, we trust all proxies to allow Nginx to pass the real client IP
+	err := router.SetTrustedProxies(nil)
+	if err != nil {
+		log.Printf("Failed to set trusted proxies: %v", err)
+	}
+
 	router.Use(cors.New(cors.Config{
 		AllowOrigins:     []string{"http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:8081", "http://127.0.0.1:8081"},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
@@ -140,6 +142,9 @@ func (server *Server) SetUpRouter() {
 	router.POST("/api/checkemail", authLimiter, server.CheckEmailAvailability)
 	router.POST("/api/login", publicLimiter, server.LoginUser)
 	router.POST("/api/refresh", publicLimiter, server.RefreshToken)
+	router.GET("/api/health", func(ctx *gin.Context) {
+		ctx.JSON(200, gin.H{"status": "ok"})
+	})
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
 	authGroup.GET("/api/user_info", server.ViewUserInformation)

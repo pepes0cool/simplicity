@@ -1,8 +1,45 @@
-version: "3.9"
+x-common-env: &common-env
+  DB_SOURCE:
+  DB_DRIVER:
+  DB_NAME:
+  DB_USER:
+  DB_PASSWORD:
+  DB_HOST:
+  DB_PORT:
+  SERVER_ADDRESS:
+  TOKEN_SYMMETRIC_KEY:
+  ACCESS_TOKEN_DURATION:
+  REFRESH_TOKEN_DURATION:
+  MEILI_HOST:
+  MEILI_MASTER_KEY:
+  REDIS_URL:
+  EMAIL_SENDER_NAME:
+  SMTP_HOST:
+  SMTP_PORT:
+  SMTP_USERNAME:
+  SMTP_PASSWORD:
+  RESEND_API_KEY:
+  RESEND_FROM_EMAIL:
+  RESEND_NAME:
+  GOOGLE_CLIENT_ID:
+  GOOGLE_CLIENT_SECRET:
+  GOOGLE_REDIRECT_URL:
+  R2_TOKEN_VALUE:
+  R2_ACCESS_KEY_ID:
+  R2_SECRET_ACCESS_KEY:
+  R2_JURISDICTION_ENDPOINT:
+  R2_APP_BUCKET:
+  R2_ACCOUNT_ID:
+  R2_PUBLIC_DOMAIN:
+  R2_API:
+  IMAGE_BASE_URL:
+  MEILI_ENV:
+
 services:
   postgres:
     image: postgis/postgis:17-3.5
     environment:
+      <<: *common-env
       POSTGRES_USER: ${DB_USER:?DB_USER is required}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
       POSTGRES_DB: ${DB_NAME:?DB_NAME is required}
@@ -14,12 +51,14 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    restart: unless-stopped
     volumes:
-      - data-volume:/var/lib/postgresql/data
+      - simplicity_postgres_prod:/var/lib/postgresql/data
   redis:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -29,11 +68,13 @@ services:
     image: getmeili/meilisearch:v1.12
     ports:
       - "7700:7700"
+    restart: unless-stopped
     environment:
+      <<: *common-env
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?MEILI_MASTER_KEY is required}
       MEILI_NO_ANALYTICS: "true"
     volumes:
-      - meili_data:/meili_data
+      - simplicity_meili_prod:/meili_data
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:7700/health"]
       interval: 10s
@@ -43,12 +84,13 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
     environment:
+      <<: *common-env
       DB_DRIVER: ${DB_DRIVER:-postgres}
       DB_SOURCE: ${DB_SOURCE:?DB_SOURCE is required}
-      DB_NAME: ${DB_NAME:-}
-      DB_USER: ${DB_USER:-}
-      DB_PASSWORD: ${DB_PASSWORD:-}
       DB_HOST: ${DB_HOST:-postgres}
       DB_PORT: ${DB_PORT:-5432}
       SERVER_ADDRESS: ${SERVER_ADDRESS:-0.0.0.0:8080}
@@ -79,8 +121,6 @@ services:
       R2_PUBLIC_DOMAIN: ${R2_PUBLIC_DOMAIN:?R2_PUBLIC_DOMAIN is required}
       R2_API: ${R2_API:?R2_API is required}
       ENABLE_STARTUP_SEED: ${ENABLE_STARTUP_SEED:-false}
-    ports:
-      - "8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -88,8 +128,40 @@ services:
         condition: service_healthy
       meilisearch:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     entrypoint: ["/app/start.sh"]
     command: ["/app/main"]
+
+  proxy:
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.prod.conf:/etc/nginx/nginx.conf
+      - /etc/letsencrypt:/etc/letsencrypt
+      - ./nginx/certbot-www:/var/www/certbot
+      - ./static:/app/static
+    depends_on:
+      - api
+
+  certbot:
+    image: certbot/certbot
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt
+      - ./nginx/certbot-www:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
+
 volumes:
-  data-volume:
-  meili_data:
+  simplicity_postgres_prod:
+    external: true
+  simplicity_meili_prod:
+    external: true

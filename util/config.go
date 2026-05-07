@@ -3,16 +3,20 @@ package util
 import (
 	"errors"
 	"fmt"
-	"github.com/spf13/viper"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/spf13/viper"
 )
 
 type Config struct {
 	DBDriver               string        `mapstructure:"DB_DRIVER"`
 	DBSource               string        `mapstructure:"DB_SOURCE"`
+	DBUser                 string        `mapstructure:"DB_USER"`
+	DBPassword             string        `mapstructure:"DB_PASSWORD"`
+	DBName                 string        `mapstructure:"DB_NAME"`
 	ServerAddress          string        `mapstructure:"SERVER_ADDRESS"`
 	TokenSymmetricKey      string        `mapstructure:"TOKEN_SYMMETRIC_KEY"`
 	AccessTokenDuration    time.Duration `mapstructure:"ACCESS_TOKEN_DURATION"`
@@ -58,6 +62,23 @@ func LoadConfig(path string) (config Config, err error) {
 		if !errors.As(err, &configNotFound) && !os.IsNotExist(err) {
 			return config, err
 		}
+	}
+
+	keys := []string{
+		"DB_DRIVER", "DB_SOURCE", "DB_USER", "DB_PASSWORD", "DB_NAME",
+		"DB_HOST", "DB_PORT", "SERVER_ADDRESS", "TOKEN_SYMMETRIC_KEY",
+		"ACCESS_TOKEN_DURATION", "REFRESH_TOKEN_DURATION", "MEILI_HOST",
+		"MEILI_MASTER_KEY", "INFERENCE_SERVICE_URL", "WORKOUT_SERVICE_URL",
+		"WORKOUT_PUBLIC_URL", "REDIS_URL", "EMAIL_SENDER_NAME", "SMTP_HOST",
+		"SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "RESEND_API_KEY",
+		"RESEND_FROM_EMAIL", "RESEND_NAME", "GOOGLE_CLIENT_ID",
+		"GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URL", "CLIENT_URL",
+		"R2_TOKEN_VALUE", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY",
+		"R2_JURISDICTION_ENDPOINT", "R2_APP_BUCKET", "R2_ACCOUNT_ID",
+		"R2_PUBLIC_DOMAIN", "R2_API", "ENABLE_STARTUP_SEED",
+	}
+	for _, key := range keys {
+		_ = v.BindEnv(key)
 	}
 
 	config = Config{

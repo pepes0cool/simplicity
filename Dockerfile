@@ -1,5 +1,5 @@
 #build stage
-FROM golang:1.26-alpine AS builder
+FROM golang:1.26.2-alpine3.22 AS builder
 WORKDIR /app
 COPY . .
 RUN go build -o main main.go
@@ -18,7 +18,7 @@ RUN chmod +x /app/wait-for.sh /app/start.sh
 COPY db/migration ./db/migration
 COPY static ./static
 
-RUN apk add --no-cache python3 py3-pip py3-psycopg2
+RUN apk add --no-cache python3 py3-pip py3-psycopg2 curl
 RUN pip3 install python-dotenv --break-system-packages requests meilisearch
 COPY seed_data.py .
 COPY MM-Food-100K_r2.csv .

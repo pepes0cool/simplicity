@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+
 	_ "github.com/lib/pq"
 	api "github.com/pepes0cool/simplicity/api"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
@@ -37,9 +38,10 @@ func main() {
 	if err := config.ValidateForServer(); err != nil {
 		log.Fatal("invalid config:", err)
 	}
+	log.Println("Server Address:", config.ServerAddress)
 	conn, err := sql.Open(config.DBDriver, config.DBSource)
 	if err != nil {
-		log.Fatal("cannot connect to DB:", err)
+		log.Fatalf("cannot connect to DB using driver %s and source %s: %v", config.DBDriver, config.DBSource, err)
 	}
 	store := db.NewStore(conn)
 	server, err := api.NewServer(config, store)
