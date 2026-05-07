@@ -366,6 +366,75 @@ func (server *Server) RejectConnection(ctx *gin.Context) {
 	server.updateConnectionStatus(ctx, db.ConnectionStatusREJECTED)
 }
 
+// DisconnectConnection godoc
+// @Summary Disconnect an active connection
+// @Description Disconnect from an active connection. Either participant can disconnect.
+// @Tags connection
+// @Produce json
+// @Param user_id path int true "Connected User ID"
+// @Success 200 {object} ResponseAPI
+// @Failure 400 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Failure 500 {object} map[string]string
+// @Router /api/connections/{user_id} [delete]
+func (server *Server) DisconnectConnection(ctx *gin.Context) {
+	var req updateConnectionURI
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	authPayload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	if authPayload.User.ID == req.UserID {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "cannot disconnect from yourself"})
+		return
+	}
+
+	conn, err := server.store.GetConnection(ctx, db.GetConnectionParams{
+		User1: authPayload.User.ID,
+		User2: req.UserID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "active connection not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	if conn.Status != db.ConnectionStatusACTIVE {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "connection is not active"})
+		return
+	}
+
+	deleted, err := server.store.DeleteActiveConnection(ctx, db.DeleteActiveConnectionParams{
+		User1: authPayload.User.ID,
+		User2: req.UserID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "connection is not active"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Connection disconnected successfully",
+		Data: map[string]interface{}{
+			"connection": mapConnectionResponse(deleted),
+		},
+	})
+}
+
 // CancelConnectionRequest godoc
 // @Summary Cancel a pending outgoing connection request
 // @Description Cancel a pending connection request initiated by the logged in user

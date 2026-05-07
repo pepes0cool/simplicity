@@ -188,3 +188,135 @@ func TestDirectChatReadAndUnreadFlow(t *testing.T) {
 		t.Fatalf("expected recent last message timestamp, got %s", detailAfterRead.LastMessageCreatedAt)
 	}
 }
+
+func TestDisconnectRemovesActiveConnectionAndChatAccess(t *testing.T) {
+	q, dbConn := requireIntegrationDB(t)
+	ctx := context.Background()
+
+	userA := createHardeningUser(t, q, "disconnect_a")
+	userB := createHardeningUser(t, q, "disconnect_b")
+
+	setUserLocation(t, dbConn, userA.ID, 106.6297, 10.8231)
+	setUserLocation(t, dbConn, userB.ID, 106.6300, 10.8232)
+
+	_, err := q.CreateConnectionRequest(ctx, CreateConnectionRequestParams{
+		RequesterID:    userA.ID,
+		TargetID:       userB.ID,
+		ConnectionType: ConnectionTypeFRIEND,
+		Notes:          sql.NullString{},
+	})
+	if err != nil {
+		t.Fatalf("create connection request failed: %v", err)
+	}
+	_, err = q.UpdateConnectionStatus(ctx, UpdateConnectionStatusParams{
+		Status: ConnectionStatusACTIVE,
+		User1:  userA.ID,
+		User2:  userB.ID,
+	})
+	if err != nil {
+		t.Fatalf("activate connection failed: %v", err)
+	}
+
+	activeConnections, err := q.GetUserConnections(ctx, GetUserConnectionsParams{
+		UserID:         userA.ID,
+		ConnectionType: NullConnectionType{},
+	})
+	if err != nil {
+		t.Fatalf("list active connections before disconnect failed: %v", err)
+	}
+	if len(activeConnections) != 1 || activeConnections[0].ConnectedUserID != userB.ID {
+		t.Fatalf("expected userB to be active before disconnect, got %+v", activeConnections)
+	}
+
+	nearbyBefore, err := q.FindNearbyUsers(ctx, FindNearbyUsersParams{
+		Longitude:     106.6297,
+		Latitude:      10.8231,
+		ExcludeUserID: userA.ID,
+		RadiusMeters:  5000,
+		Role:          NullUserRole{},
+		OffsetCount:   0,
+		LimitCount:    20,
+	})
+	if err != nil {
+		t.Fatalf("find nearby before disconnect failed: %v", err)
+	}
+	if status := nearbyStatusForUser(nearbyBefore, userB.ID); status != "ACTIVE" {
+		t.Fatalf("expected nearby ACTIVE before disconnect, got %q", status)
+	}
+
+	conversation, err := q.UpsertDirectConversation(ctx, UpsertDirectConversationParams{
+		User1: userA.ID,
+		User2: userB.ID,
+	})
+	if err != nil {
+		t.Fatalf("upsert direct conversation failed: %v", err)
+	}
+	for _, userID := range []int32{userA.ID, userB.ID} {
+		if err := q.UpsertDirectConversationParticipant(ctx, UpsertDirectConversationParticipantParams{
+			ConversationID: conversation.ID,
+			UserID:         userID,
+		}); err != nil {
+			t.Fatalf("upsert participant %d failed: %v", userID, err)
+		}
+	}
+	if _, err := q.CreateDirectMessage(ctx, CreateDirectMessageParams{
+		SenderUserID:   userA.ID,
+		Content:        "before disconnect",
+		ConversationID: conversation.ID,
+	}); err != nil {
+		t.Fatalf("expected message before disconnect to be allowed, got: %v", err)
+	}
+
+	_, err = q.DeleteActiveConnection(ctx, DeleteActiveConnectionParams{
+		User1: userB.ID,
+		User2: userA.ID,
+	})
+	if err != nil {
+		t.Fatalf("delete active connection failed: %v", err)
+	}
+
+	activeConnections, err = q.GetUserConnections(ctx, GetUserConnectionsParams{
+		UserID:         userA.ID,
+		ConnectionType: NullConnectionType{},
+	})
+	if err != nil {
+		t.Fatalf("list active connections after disconnect failed: %v", err)
+	}
+	if len(activeConnections) != 0 {
+		t.Fatalf("expected no active connections after disconnect, got %+v", activeConnections)
+	}
+
+	nearbyAfter, err := q.FindNearbyUsers(ctx, FindNearbyUsersParams{
+		Longitude:     106.6297,
+		Latitude:      10.8231,
+		ExcludeUserID: userA.ID,
+		RadiusMeters:  5000,
+		Role:          NullUserRole{},
+		OffsetCount:   0,
+		LimitCount:    20,
+	})
+	if err != nil {
+		t.Fatalf("find nearby after disconnect failed: %v", err)
+	}
+	if status := nearbyStatusForUser(nearbyAfter, userB.ID); status != "NONE" {
+		t.Fatalf("expected nearby NONE after disconnect, got %q", status)
+	}
+
+	_, err = q.CreateDirectMessage(ctx, CreateDirectMessageParams{
+		SenderUserID:   userA.ID,
+		Content:        "after disconnect",
+		ConversationID: conversation.ID,
+	})
+	if !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("expected sql.ErrNoRows after disconnect, got: %v", err)
+	}
+}
+
+func nearbyStatusForUser(rows []FindNearbyUsersRow, userID int32) string {
+	for _, row := range rows {
+		if row.ID == userID {
+			return row.ConnectionStatus
+		}
+	}
+	return ""
+}

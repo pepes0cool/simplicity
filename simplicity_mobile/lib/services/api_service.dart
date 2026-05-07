@@ -2002,6 +2002,19 @@ class ApiService {
     }, defaultSuccess: true);
   }
 
+  static Future<ConnectionActionResult> disconnectConnection(
+    int userId,
+  ) async {
+    final uri = Uri.parse('$apiBaseUrl/connections/$userId');
+    final resp = await _deleteAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    return ConnectionActionResult.fromMap({
+      'success': decoded?['success'],
+      'message': decoded?['message'],
+    }, defaultSuccess: true);
+  }
+
   // ---------------------------------------------------------------------------
   // Chat / Direct Messaging
   // ---------------------------------------------------------------------------

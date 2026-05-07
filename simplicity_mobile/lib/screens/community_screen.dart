@@ -83,6 +83,7 @@ class _CommunityScreenState extends State<CommunityScreen>
   bool _chatsLoading = false;
   String? _chatsError;
   List<ActiveConnection> _connections = const [];
+  final Set<int> _disconnectingUserIds = {};
 
   @override
   void initState() {
@@ -716,6 +717,134 @@ class _CommunityScreenState extends State<CommunityScreen>
       if (mounted && _chatsInitialized) {
         _loadConnections(showLoading: false);
       }
+    });
+  }
+
+  Future<void> _confirmDisconnect(int userId, String displayName) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text(
+          'Disconnect',
+          style: TextStyle(
+            fontFamily: 'Barlow',
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          'Are you sure you want to disconnect from $displayName?',
+          style: const TextStyle(
+            fontFamily: 'Barlow',
+            color: Colors.white70,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(fontFamily: 'Barlow', color: Colors.white70),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text(
+              'Disconnect',
+              style: TextStyle(fontFamily: 'Barlow', color: Colors.redAccent),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _doDisconnect(userId);
+  }
+
+  Future<void> _doDisconnect(int userId) async {
+    if (_disconnectingUserIds.contains(userId)) return;
+
+    // Optimistic: remove from connections list if present.
+    final removedAt = _connections.indexWhere((c) => c.userId == userId);
+    final removedConn = removedAt >= 0 ? _connections[removedAt] : null;
+
+    setState(() {
+      _disconnectingUserIds.add(userId);
+      if (removedAt >= 0) {
+        _connections = _connections
+            .where((c) => c.userId != userId)
+            .toList(growable: false);
+      }
+      // Optimistic nearby update: immediately flip status to none.
+      _nearbyUsers = _nearbyUsers.map((u) {
+        if (u.id != userId) return u;
+        return NearbyUser(
+          id: u.id,
+          firstName: u.firstName,
+          lastName: u.lastName,
+          email: u.email,
+          role: u.role,
+          distanceKm: u.distanceKm,
+          profilePictureUrl: u.profilePictureUrl,
+          latitude: u.latitude,
+          longitude: u.longitude,
+          connectionStatus: NearbyConnectionStatus.none,
+          connectionType: u.connectionType,
+        );
+      }).toList(growable: false);
+    });
+
+    try {
+      await ApiService.disconnectConnection(userId);
+      if (!mounted) return;
+      if (_nearbyInitialized) {
+        unawaited(_loadNearby(reset: true, showLoading: false));
+      }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      _revertDisconnect(userId, removedAt, removedConn);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      _revertDisconnect(userId, removedAt, removedConn);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to disconnect right now.')),
+      );
+    } finally {
+      if (mounted) setState(() => _disconnectingUserIds.remove(userId));
+    }
+  }
+
+  void _revertDisconnect(
+    int userId,
+    int removedAt,
+    ActiveConnection? removedConn,
+  ) {
+    setState(() {
+      if (removedConn != null) {
+        final restored = List<ActiveConnection>.from(_connections);
+        restored.insert(removedAt.clamp(0, restored.length), removedConn);
+        _connections = List.unmodifiable(restored);
+      }
+      // Revert nearby status back to active.
+      _nearbyUsers = _nearbyUsers.map((u) {
+        if (u.id != userId) return u;
+        return NearbyUser(
+          id: u.id,
+          firstName: u.firstName,
+          lastName: u.lastName,
+          email: u.email,
+          role: u.role,
+          distanceKm: u.distanceKm,
+          profilePictureUrl: u.profilePictureUrl,
+          latitude: u.latitude,
+          longitude: u.longitude,
+          connectionStatus: NearbyConnectionStatus.active,
+          connectionType: u.connectionType,
+        );
+      }).toList(growable: false);
     });
   }
 
@@ -1933,8 +2062,10 @@ class _CommunityScreenState extends State<CommunityScreen>
             status: status,
             isSendingRequest: _pendingConnectUserIds.contains(user.id),
             isCancellingRequest: _cancellingUserIds.contains(user.id),
+            isDisconnecting: _disconnectingUserIds.contains(user.id),
             onConnect: () => _sendFriendRequest(user),
             onCancel: () => _cancelConnectionRequest(user),
+            onDisconnect: () => _confirmDisconnect(user.id, user.displayName),
           );
         },
       ),
@@ -2062,6 +2193,7 @@ class _CommunityScreenState extends State<CommunityScreen>
           return _ConnectionChatTile(
             connection: conn,
             onTap: () => _openChat(conn),
+            onLongPress: () => _confirmDisconnect(conn.userId, conn.displayName),
           );
         },
       ),
@@ -2129,10 +2261,12 @@ class _CommunityTabSelector extends StatelessWidget {
 class _ConnectionChatTile extends StatelessWidget {
   final ActiveConnection connection;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   const _ConnectionChatTile({
     required this.connection,
     required this.onTap,
+    this.onLongPress,
   });
 
   @override
@@ -2141,6 +2275,7 @@ class _ConnectionChatTile extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Padding(
         padding: const EdgeInsets.symmetric(
           vertical: AppSpacing.sm,

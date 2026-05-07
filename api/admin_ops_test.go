@@ -72,6 +72,7 @@ type mockAdminStore struct {
 	getConnectionFn                  func(ctx context.Context, arg db.GetConnectionParams) (db.UserConnection, error)
 	createConnectionRequestFn        func(ctx context.Context, arg db.CreateConnectionRequestParams) (db.UserConnection, error)
 	deletePendingConnectionRequestFn func(ctx context.Context, arg db.DeletePendingConnectionRequestParams) (db.UserConnection, error)
+	deleteActiveConnectionFn         func(ctx context.Context, arg db.DeleteActiveConnectionParams) (db.UserConnection, error)
 	updateConnectionStatusFn         func(ctx context.Context, arg db.UpdateConnectionStatusParams) (db.UserConnection, error)
 	listExercisesFn                  func(ctx context.Context, arg db.ListExercisesParams) ([]db.ListExercisesRow, error)
 	getExerciseInfoFn                func(ctx context.Context, id string) (db.GetExerciseInfoRow, error)
@@ -620,6 +621,12 @@ func (m *mockAdminStore) CreateConnectionRequest(ctx context.Context, arg db.Cre
 func (m *mockAdminStore) DeletePendingConnectionRequest(ctx context.Context, arg db.DeletePendingConnectionRequestParams) (db.UserConnection, error) {
 	if m.deletePendingConnectionRequestFn != nil {
 		return m.deletePendingConnectionRequestFn(ctx, arg)
+	}
+	return db.UserConnection{}, nil
+}
+func (m *mockAdminStore) DeleteActiveConnection(ctx context.Context, arg db.DeleteActiveConnectionParams) (db.UserConnection, error) {
+	if m.deleteActiveConnectionFn != nil {
+		return m.deleteActiveConnectionFn(ctx, arg)
 	}
 	return db.UserConnection{}, nil
 }

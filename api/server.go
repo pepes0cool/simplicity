@@ -230,6 +230,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.POST("/api/connections/request", server.InitiateConnection)
 	authGroup.PUT("/api/connections/:user_id/accept", server.AcceptConnection)
 	authGroup.PUT("/api/connections/:user_id/reject", server.RejectConnection)
+	authGroup.DELETE("/api/connections/:user_id", server.DisconnectConnection)
 	authGroup.DELETE("/api/connections/:user_id/request", server.CancelConnectionRequest)
 	authGroup.GET("/api/chat/conversations", server.ListDirectConversations)
 	authGroup.GET("/api/chat/conversations/:id/messages", server.GetDirectConversationMessages)

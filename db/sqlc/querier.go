@@ -79,6 +79,7 @@ type Querier interface {
 	DeactivateCurrentAIPlans(ctx context.Context, userID int32) error
 	DeactivateDevicePushToken(ctx context.Context, arg DeactivateDevicePushTokenParams) (int64, error)
 	DecreaseStoreItemStock(ctx context.Context, id int32) (int32, error)
+	DeleteActiveConnection(ctx context.Context, arg DeleteActiveConnectionParams) (UserConnection, error)
 	DeleteBoss(ctx context.Context, id int32) error
 	DeleteChallengeBoss(ctx context.Context, arg DeleteChallengeBossParams) error
 	DeleteChallengeSoundtrack(ctx context.Context, arg DeleteChallengeSoundtrackParams) error

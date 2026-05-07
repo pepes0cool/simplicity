@@ -11,8 +11,10 @@ class NearbyUserTile extends StatelessWidget {
   final NearbyConnectionStatus status;
   final bool isSendingRequest;
   final bool isCancellingRequest;
+  final bool isDisconnecting;
   final VoidCallback onConnect;
   final VoidCallback? onCancel;
+  final VoidCallback? onDisconnect;
 
   const NearbyUserTile({
     super.key,
@@ -21,18 +23,40 @@ class NearbyUserTile extends StatelessWidget {
     required this.isSendingRequest,
     required this.onConnect,
     this.isCancellingRequest = false,
+    this.isDisconnecting = false,
     this.onCancel,
+    this.onDisconnect,
   });
 
   @override
   Widget build(BuildContext context) {
     final isOutgoing = status == NearbyConnectionStatus.pendingOutgoing;
-    final isBusy = isSendingRequest || isCancellingRequest;
+    final isActive = status == NearbyConnectionStatus.active;
+    final isBusy = isSendingRequest || isCancellingRequest || isDisconnecting;
 
     final canConnect = status == NearbyConnectionStatus.none && !isBusy;
     final canCancel = isOutgoing && !isBusy && onCancel != null;
+    final canDisconnect = isActive && !isBusy && onDisconnect != null;
 
-    final label = _actionLabel(status, isSendingRequest, isCancellingRequest);
+    final label = _actionLabel(
+      status,
+      isSendingRequest,
+      isCancellingRequest,
+      isDisconnecting,
+    );
+
+    Color buttonColor() {
+      if (isActive) return AppColors.success;
+      if (isOutgoing) return const Color(0xFFFFB347);
+      return AppColors.primary;
+    }
+
+    Color borderColor() {
+      if (canConnect) return AppColors.primary;
+      if (isOutgoing) return const Color(0xFFFFB347).withValues(alpha: 0.75);
+      if (isActive) return AppColors.success.withValues(alpha: 0.75);
+      return AppColors.borderStrong.withValues(alpha: 0.55);
+    }
 
     return Container(
       decoration: BoxDecoration(
@@ -92,18 +116,12 @@ class NearbyUserTile extends StatelessWidget {
                 ? onConnect
                 : canCancel
                     ? onCancel
-                    : null,
+                    : canDisconnect
+                        ? onDisconnect
+                        : null,
             style: OutlinedButton.styleFrom(
-              foregroundColor: isOutgoing
-                  ? const Color(0xFFFFB347)
-                  : AppColors.primary,
-              side: BorderSide(
-                color: canConnect
-                    ? AppColors.primary
-                    : isOutgoing
-                        ? const Color(0xFFFFB347).withValues(alpha: 0.75)
-                        : AppColors.borderStrong.withValues(alpha: 0.55),
-              ),
+              foregroundColor: buttonColor(),
+              side: BorderSide(color: borderColor()),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppRadii.pill),
               ),
@@ -119,9 +137,11 @@ class NearbyUserTile extends StatelessWidget {
                     height: 16,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: isCancellingRequest
-                          ? const Color(0xFFFFB347)
-                          : AppColors.primary,
+                      color: isDisconnecting
+                          ? AppColors.success
+                          : isCancellingRequest
+                              ? const Color(0xFFFFB347)
+                              : AppColors.primary,
                     ),
                   )
                 : Text(
@@ -129,11 +149,7 @@ class NearbyUserTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.caption.copyWith(
-                      color: canConnect
-                          ? AppColors.primary
-                          : isOutgoing
-                              ? const Color(0xFFFFB347)
-                              : AppColors.textHint,
+                      color: buttonColor(),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -157,10 +173,11 @@ String _actionLabel(
   NearbyConnectionStatus status,
   bool isSendingRequest,
   bool isCancellingRequest,
+  bool isDisconnecting,
 ) {
-  if (isSendingRequest || isCancellingRequest) {
-    return isCancellingRequest ? 'Cancel' : 'Connect';
-  }
+  if (isDisconnecting) return 'Connected';
+  if (isSendingRequest) return 'Connect';
+  if (isCancellingRequest) return 'Cancel';
   switch (status) {
     case NearbyConnectionStatus.pendingOutgoing:
       return 'Cancel';
