@@ -59,11 +59,6 @@ def seed_exercises():
         print(f"Scanning directory: '{EXERCISES_BASE_DIR}'...")
         all_json_files = []
         all_image_dirs = {}
-        cur.execute("SELECT COUNT(*) FROM exercises;")
-        count = cur.fetchone()[0]
-        if count > 0:
-            print(f"✅ Database already contains {count} exercises. Skipping seeding.")
-            return
 
         if not os.path.exists(EXERCISES_BASE_DIR):
             print(f" ERROR: Base directory not found at '{EXERCISES_BASE_DIR}'. Exiting.", file=sys.stderr)
@@ -82,6 +77,13 @@ def seed_exercises():
         conn = psycopg2.connect(**PG_CONFIG)
         cur = conn.cursor()
         print("Connection successful.")
+
+        # Check if already seeded
+        cur.execute("SELECT COUNT(*) FROM exercises;")
+        count = cur.fetchone()[0]
+        if count > 0:
+            print(f"✅ Database already contains {count} exercises. Skipping seeding.")
+            return
 
         for json_path in all_json_files:
             base_name = os.path.splitext(os.path.basename(json_path))[0]
