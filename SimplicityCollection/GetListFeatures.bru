@@ -1,0 +1,15 @@
+meta {
+  name: GetListFeatures
+  type: http
+  seq: 99
+}
+
+get {
+  url: http://localhost:8080/api/admin/features
+  body: none
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

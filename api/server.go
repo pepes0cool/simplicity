@@ -171,6 +171,15 @@ func (server *Server) SetUpRouter() {
 	adminGroup.DELETE("/api/admin/food/:id", server.AdminDeleteFood)
 	adminGroup.POST("/api/admin/exercises", server.AdminCreateExercise)
 	adminGroup.DELETE("/api/admin/exercises/:id", server.AdminDeleteExercise)
+
+	// Subscription Plans
+	adminGroup.POST("/api/admin/features", server.createFeature)
+	adminGroup.GET("/api/admin/features", server.listFeatures)
+	adminGroup.DELETE("/api/admin/features/:machine_name", server.DeleteFeature)
+	adminGroup.POST("/api/admin/plans", server.createPlan)
+	authGroup.GET("/api/admin/plans", server.listPlans)
+	adminGroup.POST("/api/admin/plans/:id", server.updatePlan)
+	adminGroup.DELETE("/api/admin/plans/:id", server.deletePlan)
 	adminGroup.GET("/api/admin/report/pdf", server.AdminExportReportPDF)
 	adminGroup.GET("/api/admin/statistics", server.AdminGetStatistics)
 	adminGroup.POST("/api/admin/bosses/setup", server.AdminInitBossUpload)

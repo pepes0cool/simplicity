@@ -1,0 +1,26 @@
+meta {
+  name: CreateSubcriptionPlan
+  type: http
+  seq: 101
+}
+
+post {
+  url: http://localhost:8080/api/admin/plans
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "name": "Pro",
+    "price": 10.00,
+    "billing_cycle": "LIFETIME",
+    "features": [
+      "generate_meal_plan"
+    ]
+  }
+}

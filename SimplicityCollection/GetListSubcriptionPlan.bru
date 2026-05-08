@@ -1,0 +1,20 @@
+meta {
+  name: GetListSubcriptionPlan
+  type: http
+  seq: 102
+}
+
+get {
+  url: http://localhost:8080/api/admin/plans?page_id=1&page_size=20
+  body: none
+  auth: inherit
+}
+
+params:query {
+  page_id: 1
+  page_size: 20
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

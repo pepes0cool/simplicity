@@ -1,0 +1,23 @@
+meta {
+  name: CreateSubcriptionFeature
+  type: http
+  seq: 98
+}
+
+post {
+  url: http://localhost:8080/api/admin/features
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "machine_name":"generate_meal_plan",
+    "display_name":"Generate Meal Plan",
+    "description":"Allow user to generate meal plan"
+  }
+}
