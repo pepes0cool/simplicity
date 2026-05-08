@@ -1,0 +1,15 @@
+meta {
+  name: DeleteSubcriptionsFeature
+  type: http
+  seq: 100
+}
+
+delete {
+  url: http://localhost:8080/api/admin/features/generate_meal_plan
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
