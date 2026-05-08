@@ -97,7 +97,12 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 func (server *Server) SetUpRouter() {
 	router := gin.Default()
 	// In Docker, we trust all proxies to allow Nginx to pass the real client IP
-	err := router.SetTrustedProxies(nil)
+	err := router.SetTrustedProxies([]string{
+		"127.0.0.1",
+		"10.0.0.0/8",
+		"172.16.0.0/12",
+		"192.168.0.0/16",
+	})
 	if err != nil {
 		log.Printf("Failed to set trusted proxies: %v", err)
 	}
@@ -116,10 +121,10 @@ func (server *Server) SetUpRouter() {
 		}
 		ctx.Next()
 	})
-	authLimiter := RateLimitMiddleware(server, "auth", 20, time.Minute)
+	authLimiter := RateLimitMiddleware(server, "auth", 100, time.Minute)
 	authGroup := router.Group("/", AuthMiddleware(server), authLimiter)
 	adminGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleADMIN))
-	publicLimiter := RateLimitMiddleware(server, "public", 5, time.Minute*5)
+	publicLimiter := RateLimitMiddleware(server, "public", 30, time.Minute)
 	//trainerGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleTRAINER))
 	validate, ok := binding.Validator.Engine().(*validator.Validate)
 	if ok {
