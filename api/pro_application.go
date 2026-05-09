@@ -243,7 +243,7 @@ func (server *Server) ReviewProfessionalApplication(ctx *gin.Context) {
 	server.notifyProApplicationReviewed(
 		ctx,
 		reviewedApplication.UserID,
-		payload.User,
+		payload.User.ToDBUser(),
 		reviewedApplication.RequestedRole,
 		req.Status,
 		req.StaffNote,
