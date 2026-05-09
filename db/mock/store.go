@@ -1504,6 +1504,21 @@ func (mr *MockStoreMockRecorder) DeleteWorkoutExercise(ctx, arg any) *gomock.Cal
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteWorkoutExercise", reflect.TypeOf((*MockStore)(nil).DeleteWorkoutExercise), ctx, arg)
 }
 
+// DeleteWorkout mocks base method.
+func (m *MockStore) DeleteWorkout(ctx context.Context, arg db.DeleteWorkoutParams) (db.DeleteWorkoutRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteWorkout", ctx, arg)
+	ret0, _ := ret[0].(db.DeleteWorkoutRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeleteWorkout indicates an expected call of DeleteWorkout.
+func (mr *MockStoreMockRecorder) DeleteWorkout(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteWorkout", reflect.TypeOf((*MockStore)(nil).DeleteWorkout), ctx, arg)
+}
+
 // ExecTx mocks base method.
 func (m *MockStore) ExecTx(ctx context.Context, fn func(db.Querier) error) error {
 	m.ctrl.T.Helper()
