@@ -1348,6 +1348,21 @@ func (mr *MockStoreMockRecorder) DeletePendingConnectionRequest(ctx, arg any) *g
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeletePendingConnectionRequest", reflect.TypeOf((*MockStore)(nil).DeletePendingConnectionRequest), ctx, arg)
 }
 
+// DeleteMealPlan mocks base method.
+func (m *MockStore) DeleteMealPlan(ctx context.Context, arg db.DeleteMealPlanParams) (db.DeleteMealPlanRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteMealPlan", ctx, arg)
+	ret0, _ := ret[0].(db.DeleteMealPlanRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeleteMealPlan indicates an expected call of DeleteMealPlan.
+func (mr *MockStoreMockRecorder) DeleteMealPlan(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteMealPlan", reflect.TypeOf((*MockStore)(nil).DeleteMealPlan), ctx, arg)
+}
+
 // DeletePendingHeroes mocks base method.
 func (m *MockStore) DeletePendingHeroes(ctx context.Context) error {
 	m.ctrl.T.Helper()
