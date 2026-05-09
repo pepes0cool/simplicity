@@ -20,11 +20,11 @@ func TestNewServer(t *testing.T) {
 
 	// We use a nil store for NewServer as it's just assigned
 	server, err := NewServer(config, nil)
-	
-	// NewServer might fail if it can't create R2 store or other components 
-	// that depend on valid config. Since we didn't provide R2 config, 
+
+	// NewServer might fail if it can't create R2 store or other components
+	// that depend on valid config. Since we didn't provide R2 config,
 	// NewR2Store will likely fail.
-	
+
 	// Let's check why it might fail.
 	if err != nil {
 		require.Error(t, err)
@@ -95,7 +95,7 @@ func (m *serverMockMailer) SendEmail(subject string, content string, to []string
 func TestServer_EmailWorker(t *testing.T) {
 	mailChan := make(chan util.EmailPayload, 1)
 	sent := make(chan bool, 1)
-	
+
 	mMailer := &serverMockMailer{
 		sendEmailFn: func(subject string, content string, to []string, cc []string, bcc []string, attachFiles []string) error {
 			require.Equal(t, "Test Subject", subject)
@@ -131,12 +131,4 @@ func TestServer_EmailWorker(t *testing.T) {
 
 	// Close channel to stop worker
 	close(mailChan)
-}
-
-func TestServer_Start(t *testing.T) {
-	// Start is hard to test as it blocks. 
-	// We can try to start it on a random port and then close it, 
-	// but gin.Run doesn't provide an easy way to close without context.
-	
-	// Usually we skip TestServer_Start or use a custom server setup.
 }

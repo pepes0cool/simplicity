@@ -9,7 +9,7 @@ import (
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 )
 
-type createFeatureRequest struct {
+type CreateFeatureRequest struct {
 	MachineName string `json:"machine_name" binding:"required"`
 	DisplayName string `json:"display_name" binding:"required"`
 	Description string `json:"description" binding:"required"`
@@ -28,7 +28,7 @@ type createFeatureRequest struct {
 // @Failure 500 {object} errorResponse
 // @Router /admin/features [post]
 func (server *Server) createFeature(ctx *gin.Context) {
-	var req createFeatureRequest
+	var req CreateFeatureRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
@@ -92,7 +92,7 @@ func (server *Server) DeleteFeature(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"message": "Feature deleted successfully"})
 }
 
-type createPlanRequest struct {
+type CreatePlanRequest struct {
 	Name         string   `json:"name" binding:"required"`
 	Price        *float64 `json:"price" binding:"required,gte=0"`
 	BillingCycle string   `json:"billing_cycle" binding:"required,oneof=MONTHLY YEARLY LIFETIME ONE_TIME"`
@@ -112,7 +112,7 @@ type createPlanRequest struct {
 // @Failure 500 {object} errorResponse
 // @Router /admin/plans [post]
 func (server *Server) createPlan(ctx *gin.Context) {
-	var req createPlanRequest
+	var req CreatePlanRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
@@ -189,7 +189,7 @@ type updatePlanRequestURI struct {
 	ID int32 `uri:"id" binding:"required,min=1"`
 }
 
-type updatePlanRequestBody struct {
+type UpdatePlanRequestBody struct {
 	Name         *string  `json:"name"`
 	Price        *float64 `json:"price"`
 	BillingCycle *string  `json:"billing_cycle"`
@@ -217,7 +217,7 @@ func (server *Server) updatePlan(ctx *gin.Context) {
 		return
 	}
 
-	var reqBody updatePlanRequestBody
+	var reqBody UpdatePlanRequestBody
 	if err := ctx.ShouldBindJSON(&reqBody); err != nil {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
