@@ -1304,6 +1304,21 @@ func (mr *MockStoreMockRecorder) DeleteHeroSkill(ctx, id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteHeroSkill", reflect.TypeOf((*MockStore)(nil).DeleteHeroSkill), ctx, id)
 }
 
+// DeleteMealPlan mocks base method.
+func (m *MockStore) DeleteMealPlan(ctx context.Context, arg db.DeleteMealPlanParams) (db.DeleteMealPlanRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteMealPlan", ctx, arg)
+	ret0, _ := ret[0].(db.DeleteMealPlanRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeleteMealPlan indicates an expected call of DeleteMealPlan.
+func (mr *MockStoreMockRecorder) DeleteMealPlan(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteMealPlan", reflect.TypeOf((*MockStore)(nil).DeleteMealPlan), ctx, arg)
+}
+
 // DeletePendingBosses mocks base method.
 func (m *MockStore) DeletePendingBosses(ctx context.Context) error {
 	m.ctrl.T.Helper()
@@ -1346,21 +1361,6 @@ func (m *MockStore) DeletePendingConnectionRequest(ctx context.Context, arg db.D
 func (mr *MockStoreMockRecorder) DeletePendingConnectionRequest(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeletePendingConnectionRequest", reflect.TypeOf((*MockStore)(nil).DeletePendingConnectionRequest), ctx, arg)
-}
-
-// DeleteMealPlan mocks base method.
-func (m *MockStore) DeleteMealPlan(ctx context.Context, arg db.DeleteMealPlanParams) (db.DeleteMealPlanRow, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteMealPlan", ctx, arg)
-	ret0, _ := ret[0].(db.DeleteMealPlanRow)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// DeleteMealPlan indicates an expected call of DeleteMealPlan.
-func (mr *MockStoreMockRecorder) DeleteMealPlan(ctx, arg any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteMealPlan", reflect.TypeOf((*MockStore)(nil).DeleteMealPlan), ctx, arg)
 }
 
 // DeletePendingHeroes mocks base method.
@@ -1489,21 +1489,6 @@ func (mr *MockStoreMockRecorder) DeleteUser(ctx, id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteUser", reflect.TypeOf((*MockStore)(nil).DeleteUser), ctx, id)
 }
 
-// DeleteWorkoutExercise mocks base method.
-func (m *MockStore) DeleteWorkoutExercise(ctx context.Context, arg db.DeleteWorkoutExerciseParams) (db.DeleteWorkoutExerciseRow, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteWorkoutExercise", ctx, arg)
-	ret0, _ := ret[0].(db.DeleteWorkoutExerciseRow)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// DeleteWorkoutExercise indicates an expected call of DeleteWorkoutExercise.
-func (mr *MockStoreMockRecorder) DeleteWorkoutExercise(ctx, arg any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteWorkoutExercise", reflect.TypeOf((*MockStore)(nil).DeleteWorkoutExercise), ctx, arg)
-}
-
 // DeleteWorkout mocks base method.
 func (m *MockStore) DeleteWorkout(ctx context.Context, arg db.DeleteWorkoutParams) (db.DeleteWorkoutRow, error) {
 	m.ctrl.T.Helper()
@@ -1517,6 +1502,21 @@ func (m *MockStore) DeleteWorkout(ctx context.Context, arg db.DeleteWorkoutParam
 func (mr *MockStoreMockRecorder) DeleteWorkout(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteWorkout", reflect.TypeOf((*MockStore)(nil).DeleteWorkout), ctx, arg)
+}
+
+// DeleteWorkoutExercise mocks base method.
+func (m *MockStore) DeleteWorkoutExercise(ctx context.Context, arg db.DeleteWorkoutExerciseParams) (db.DeleteWorkoutExerciseRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteWorkoutExercise", ctx, arg)
+	ret0, _ := ret[0].(db.DeleteWorkoutExerciseRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeleteWorkoutExercise indicates an expected call of DeleteWorkoutExercise.
+func (mr *MockStoreMockRecorder) DeleteWorkoutExercise(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteWorkoutExercise", reflect.TypeOf((*MockStore)(nil).DeleteWorkoutExercise), ctx, arg)
 }
 
 // ExecTx mocks base method.
@@ -2688,51 +2688,6 @@ func (mr *MockStoreMockRecorder) ListAIPlanDaysForPlan(ctx, planID any) *gomock.
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListAIPlanDaysForPlan", reflect.TypeOf((*MockStore)(nil).ListAIPlanDaysForPlan), ctx, planID)
 }
 
-// ListChallengesEndingBetween mocks base method.
-func (m *MockStore) ListChallengesEndingBetween(ctx context.Context, start time.Time, end time.Time) ([]db.Challenge, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ListChallengesEndingBetween", ctx, start, end)
-	ret0, _ := ret[0].([]db.Challenge)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// ListChallengesEndingBetween indicates an expected call of ListChallengesEndingBetween.
-func (mr *MockStoreMockRecorder) ListChallengesEndingBetween(ctx, start, end any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListChallengesEndingBetween", reflect.TypeOf((*MockStore)(nil).ListChallengesEndingBetween), ctx, start, end)
-}
-
-// ListChallengesEndedBetween mocks base method.
-func (m *MockStore) ListChallengesEndedBetween(ctx context.Context, start time.Time, end time.Time) ([]db.Challenge, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ListChallengesEndedBetween", ctx, start, end)
-	ret0, _ := ret[0].([]db.Challenge)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// ListChallengesEndedBetween indicates an expected call of ListChallengesEndedBetween.
-func (mr *MockStoreMockRecorder) ListChallengesEndedBetween(ctx, start, end any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListChallengesEndedBetween", reflect.TypeOf((*MockStore)(nil).ListChallengesEndedBetween), ctx, start, end)
-}
-
-// ListJoinedParticipantUserIDsByChallenge mocks base method.
-func (m *MockStore) ListJoinedParticipantUserIDsByChallenge(ctx context.Context, challengeID int32) ([]int32, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ListJoinedParticipantUserIDsByChallenge", ctx, challengeID)
-	ret0, _ := ret[0].([]int32)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// ListJoinedParticipantUserIDsByChallenge indicates an expected call of ListJoinedParticipantUserIDsByChallenge.
-func (mr *MockStoreMockRecorder) ListJoinedParticipantUserIDsByChallenge(ctx, challengeID any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListJoinedParticipantUserIDsByChallenge", reflect.TypeOf((*MockStore)(nil).ListJoinedParticipantUserIDsByChallenge), ctx, challengeID)
-}
-
 // ListActiveChallenges mocks base method.
 func (m *MockStore) ListActiveChallenges(ctx context.Context, arg db.ListActiveChallengesParams) ([]db.Challenge, error) {
 	m.ctrl.T.Helper()
@@ -2821,6 +2776,36 @@ func (m *MockStore) ListChallengeSoundtracks(ctx context.Context, challengeID in
 func (mr *MockStoreMockRecorder) ListChallengeSoundtracks(ctx, challengeID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListChallengeSoundtracks", reflect.TypeOf((*MockStore)(nil).ListChallengeSoundtracks), ctx, challengeID)
+}
+
+// ListChallengesEndedBetween mocks base method.
+func (m *MockStore) ListChallengesEndedBetween(ctx context.Context, start, end time.Time) ([]db.Challenge, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListChallengesEndedBetween", ctx, start, end)
+	ret0, _ := ret[0].([]db.Challenge)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListChallengesEndedBetween indicates an expected call of ListChallengesEndedBetween.
+func (mr *MockStoreMockRecorder) ListChallengesEndedBetween(ctx, start, end any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListChallengesEndedBetween", reflect.TypeOf((*MockStore)(nil).ListChallengesEndedBetween), ctx, start, end)
+}
+
+// ListChallengesEndingBetween mocks base method.
+func (m *MockStore) ListChallengesEndingBetween(ctx context.Context, start, end time.Time) ([]db.Challenge, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListChallengesEndingBetween", ctx, start, end)
+	ret0, _ := ret[0].([]db.Challenge)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListChallengesEndingBetween indicates an expected call of ListChallengesEndingBetween.
+func (mr *MockStoreMockRecorder) ListChallengesEndingBetween(ctx, start, end any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListChallengesEndingBetween", reflect.TypeOf((*MockStore)(nil).ListChallengesEndingBetween), ctx, start, end)
 }
 
 // ListCommentByPost mocks base method.
@@ -2941,6 +2926,21 @@ func (m *MockStore) ListImagesByTarget(ctx context.Context, arg db.ListImagesByT
 func (mr *MockStoreMockRecorder) ListImagesByTarget(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListImagesByTarget", reflect.TypeOf((*MockStore)(nil).ListImagesByTarget), ctx, arg)
+}
+
+// ListJoinedParticipantUserIDsByChallenge mocks base method.
+func (m *MockStore) ListJoinedParticipantUserIDsByChallenge(ctx context.Context, challengeID int32) ([]int32, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListJoinedParticipantUserIDsByChallenge", ctx, challengeID)
+	ret0, _ := ret[0].([]int32)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListJoinedParticipantUserIDsByChallenge indicates an expected call of ListJoinedParticipantUserIDsByChallenge.
+func (mr *MockStoreMockRecorder) ListJoinedParticipantUserIDsByChallenge(ctx, challengeID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListJoinedParticipantUserIDsByChallenge", reflect.TypeOf((*MockStore)(nil).ListJoinedParticipantUserIDsByChallenge), ctx, challengeID)
 }
 
 // ListMealPlanItemsWithFood mocks base method.
