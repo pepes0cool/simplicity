@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
+	"github.com/sqlc-dev/pqtype"
 	"net/http"
 	"time"
 )
@@ -520,6 +521,11 @@ func interfaceRawJSON(value interface{}) json.RawMessage {
 		return json.RawMessage(v)
 	case string:
 		return json.RawMessage(v)
+	case pqtype.NullRawMessage:
+		if v.Valid {
+			return v.RawMessage
+		}
+		return nil
 	default:
 		return nil
 	}

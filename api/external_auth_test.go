@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -306,24 +307,72 @@ func TestServer_GoogleCallback(t *testing.T) {
 	config := util.Config{
 		ClientURL: "https://app.com",
 	}
-	server := &Server{
-		util: &Util{
-			config: config,
+
+	tests := []struct {
+		name          string
+		queryState    string
+		cookieState   string
+		clientURL     string
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name:        "Invalid State",
+			queryState:  "wrong",
+			cookieState: "state123",
+			clientURL:   "https://app.com",
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusTemporaryRedirect, recorder.Code)
+				location := recorder.Header().Get("Location")
+				require.Contains(t, location, "error=invalid_oauth_state")
+			},
+		},
+		{
+			name:        "Missing State Cookie",
+			queryState:  "state123",
+			cookieState: "",
+			clientURL:   "https://app.com",
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusTemporaryRedirect, recorder.Code)
+				location := recorder.Header().Get("Location")
+				require.Contains(t, location, "error=invalid_oauth_state")
+			},
+		},
+		{
+			name:        "Valid State But Missing Client URL Cookie Fallback",
+			queryState:  "state123",
+			cookieState: "state123",
+			clientURL:   "",
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				// It will proceed to Exchange which will fail in this mock environment
+				require.Equal(t, http.StatusTemporaryRedirect, recorder.Code)
+				location := recorder.Header().Get("Location")
+				require.Contains(t, location, "error=google_exchange_failed")
+				require.Contains(t, location, "https://app.com") // Fallback to config.ClientURL
+			},
 		},
 	}
 
-	t.Run("Invalid State", func(t *testing.T) {
-		recorder := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(recorder)
-		c.Request = httptest.NewRequest(http.MethodGet, "/auth/google/callback?state=wrong&code=123", nil)
-		// No cookie set, so cookieState will be empty
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := &Server{
+				util: &Util{config: config},
+			}
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
 
-		server.GoogleCallback(c)
+			url := fmt.Sprintf("/auth/google/callback?state=%s&code=123", tt.queryState)
+			c.Request = httptest.NewRequest(http.MethodGet, url, nil)
+			if tt.cookieState != "" {
+				c.Request.AddCookie(&http.Cookie{Name: "google_oauth_state", Value: tt.cookieState})
+			}
+			if tt.clientURL != "" {
+				c.Request.AddCookie(&http.Cookie{Name: "google_oauth_client_url", Value: tt.clientURL})
+			}
 
-		require.Equal(t, http.StatusTemporaryRedirect, recorder.Code)
-		location := recorder.Header().Get("Location")
-		require.Contains(t, location, "error=invalid_oauth_state")
-	})
+			server.GoogleCallback(c)
+			tt.checkResponse(t, recorder)
+		})
+	}
 }
 
 func TestServer_CreateUserGoogle(t *testing.T) {

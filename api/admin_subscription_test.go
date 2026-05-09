@@ -74,9 +74,10 @@ func newAdminSubscriptionTestServer(t *testing.T, store db.Store) *Server {
 	adminGroup := authGroup.Group("/", RoleMiddleware(db.UserRoleADMIN))
 	adminGroup.POST("/api/admin/features", server.createFeature)
 	adminGroup.GET("/api/admin/features", server.listFeatures)
+	adminGroup.DELETE("/api/admin/features/:machine_name", server.DeleteFeature)
 	adminGroup.POST("/api/admin/plans", server.createPlan)
 	adminGroup.GET("/api/admin/plans", server.listPlans)
-	adminGroup.PUT("/api/admin/plans/:id", server.updatePlan)
+	adminGroup.POST("/api/admin/plans/:id", server.updatePlan)
 	adminGroup.DELETE("/api/admin/plans/:id", server.deletePlan)
 
 	server.router = router
@@ -384,6 +385,323 @@ func TestListFeaturesAPI(t *testing.T) {
 
 			url := "/api/admin/features"
 			request, err := http.NewRequest(http.MethodGet, url, nil)
+			require.NoError(t, err)
+
+			tc.setupAuth(t, request, server.TokenMaker())
+			server.Router().ServeHTTP(recorder, request)
+			tc.checkResponse(recorder)
+		})
+	}
+}
+func TestUpdatePlanAPI(t *testing.T) {
+	plan := randomPlan()
+	user, _ := randomUser(t)
+	user.Role = db.UserRoleADMIN
+
+	newName := util.RandomString(10)
+	newPrice := 19.99
+	newCycle := "YEARLY"
+	newFeatures := []string{"feature1", "feature3"}
+
+	testCases := []struct {
+		name          string
+		planID        int32
+		body          gin.H
+		setupAuth     func(t *testing.T, request *http.Request, tokenMaker token.Maker)
+		buildStubs    func(store *mockdb.MockStore)
+		checkResponse func(recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name:   "OK",
+			planID: plan.ID,
+			body: gin.H{
+				"name":          newName,
+				"price":         newPrice,
+				"billing_cycle": newCycle,
+				"features":      newFeatures,
+			},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationTypeBearer, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().
+					CheckSubscriptionFeaturesExist(gomock.Any(), gomock.Eq(newFeatures)).
+					Times(1).
+					Return(true, nil)
+
+				arg := db.UpdatePlanParams{
+					ID:           plan.ID,
+					Name:         sql.NullString{String: newName, Valid: true},
+					Price:        sql.NullFloat64{Float64: newPrice, Valid: true},
+					BillingCycle: sql.NullString{String: newCycle, Valid: true},
+					Features:     newFeatures,
+				}
+				store.EXPECT().
+					UpdatePlan(gomock.Any(), gomock.Eq(arg)).
+					Times(1).
+					Return(db.Plan{
+						ID:           plan.ID,
+						Name:         newName,
+						Price:        newPrice,
+						BillingCycle: newCycle,
+						Features:     newFeatures,
+					}, nil)
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name:   "NotFound",
+			planID: plan.ID,
+			body:   gin.H{"name": newName},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationTypeBearer, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().
+					UpdatePlan(gomock.Any(), gomock.Any()).
+					Times(1).
+					Return(db.Plan{}, sql.ErrNoRows)
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusNotFound, recorder.Code)
+			},
+		},
+		{
+			name:   "InvalidFeatures",
+			planID: plan.ID,
+			body:   gin.H{"features": []string{"invalid"}},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationTypeBearer, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().
+					CheckSubscriptionFeaturesExist(gomock.Any(), gomock.Any()).
+					Times(1).
+					Return(false, nil)
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name:   "InternalError",
+			planID: plan.ID,
+			body:   gin.H{"name": newName},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationTypeBearer, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().
+					UpdatePlan(gomock.Any(), gomock.Any()).
+					Times(1).
+					Return(db.Plan{}, sql.ErrConnDone)
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+	}
+
+	for i := range testCases {
+		tc := testCases[i]
+
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			store := mockdb.NewMockStore(ctrl)
+			tc.buildStubs(store)
+
+			server := newAdminSubscriptionTestServer(t, store)
+			recorder := httptest.NewRecorder()
+
+			data, err := json.Marshal(tc.body)
+			require.NoError(t, err)
+
+			url := fmt.Sprintf("/api/admin/plans/%d", tc.planID)
+			request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(data))
+			require.NoError(t, err)
+
+			tc.setupAuth(t, request, server.TokenMaker())
+			server.Router().ServeHTTP(recorder, request)
+			tc.checkResponse(recorder)
+		})
+	}
+}
+
+func TestDeletePlanAPI(t *testing.T) {
+	plan := randomPlan()
+	user, _ := randomUser(t)
+	user.Role = db.UserRoleADMIN
+
+	testCases := []struct {
+		name          string
+		planID        int32
+		setupAuth     func(t *testing.T, request *http.Request, tokenMaker token.Maker)
+		buildStubs    func(store *mockdb.MockStore)
+		checkResponse func(recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name:   "OK",
+			planID: plan.ID,
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationTypeBearer, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().
+					DeletePlan(gomock.Any(), gomock.Eq(plan.ID)).
+					Times(1).
+					Return(nil)
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name:   "InternalError",
+			planID: plan.ID,
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationTypeBearer, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().
+					DeletePlan(gomock.Any(), gomock.Any()).
+					Times(1).
+					Return(sql.ErrConnDone)
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+	}
+
+	for i := range testCases {
+		tc := testCases[i]
+
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			store := mockdb.NewMockStore(ctrl)
+			tc.buildStubs(store)
+
+			server := newAdminSubscriptionTestServer(t, store)
+			recorder := httptest.NewRecorder()
+
+			url := fmt.Sprintf("/api/admin/plans/%d", tc.planID)
+			request, err := http.NewRequest(http.MethodDelete, url, nil)
+			require.NoError(t, err)
+
+			tc.setupAuth(t, request, server.TokenMaker())
+			server.Router().ServeHTTP(recorder, request)
+			tc.checkResponse(recorder)
+		})
+	}
+}
+
+func TestDeleteFeatureAPI(t *testing.T) {
+	feature := randomFeature()
+	user, _ := randomUser(t)
+	user.Role = db.UserRoleADMIN
+
+	testCases := []struct {
+		name          string
+		machineName   string
+		setupAuth     func(t *testing.T, request *http.Request, tokenMaker token.Maker)
+		buildStubs    func(store *mockdb.MockStore)
+		checkResponse func(recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name:        "OK",
+			machineName: feature.MachineName,
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationTypeBearer, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().
+					GetSubscriptionFeature(gomock.Any(), gomock.Eq(feature.MachineName)).
+					Times(1).
+					Return(feature, nil)
+				store.EXPECT().
+					DeleteSubscriptionFeature(gomock.Any(), gomock.Eq(feature.MachineName)).
+					Times(1).
+					Return(nil)
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name:        "NotFound",
+			machineName: feature.MachineName,
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationTypeBearer, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().
+					GetSubscriptionFeature(gomock.Any(), gomock.Any()).
+					Times(1).
+					Return(db.SubscriptionFeature{}, sql.ErrNoRows)
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusNotFound, recorder.Code)
+			},
+		},
+		{
+			name:        "InternalErrorOnGet",
+			machineName: feature.MachineName,
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationTypeBearer, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().
+					GetSubscriptionFeature(gomock.Any(), gomock.Any()).
+					Times(1).
+					Return(db.SubscriptionFeature{}, sql.ErrConnDone)
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name:        "InternalErrorOnDelete",
+			machineName: feature.MachineName,
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationTypeBearer, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().
+					GetSubscriptionFeature(gomock.Any(), gomock.Eq(feature.MachineName)).
+					Times(1).
+					Return(feature, nil)
+				store.EXPECT().
+					DeleteSubscriptionFeature(gomock.Any(), gomock.Any()).
+					Times(1).
+					Return(sql.ErrConnDone)
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+	}
+
+	for i := range testCases {
+		tc := testCases[i]
+
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			store := mockdb.NewMockStore(ctrl)
+			tc.buildStubs(store)
+
+			server := newAdminSubscriptionTestServer(t, store)
+			recorder := httptest.NewRecorder()
+
+			url := fmt.Sprintf("/api/admin/features/%s", tc.machineName)
+			request, err := http.NewRequest(http.MethodDelete, url, nil)
 			require.NoError(t, err)
 
 			tc.setupAuth(t, request, server.TokenMaker())

@@ -1338,11 +1338,13 @@ func TestServer_AdminListActiveUsers(t *testing.T) {
 func TestServer_AdminCreateUser(t *testing.T) {
 	type args struct {
 		ctx *gin.Context
+		w   *httptest.ResponseRecorder
 	}
 	tests := []struct {
-		name   string
-		server *Server
-		args   args
+		name     string
+		server   *Server
+		args     args
+		wantCode int
 	}{
 		{
 			name: "Success",
@@ -1353,34 +1355,154 @@ func TestServer_AdminCreateUser(t *testing.T) {
 					},
 				},
 			},
-			args: args{
-				ctx: func() *gin.Context {
-					w := httptest.NewRecorder()
-					ctx, _ := gin.CreateTestContext(w)
-					body := map[string]interface{}{
-						"first_name":    "John",
-						"last_name":     "Doe",
-						"email":         "new@test.com",
-						"password":      "password123",
-						"gender":        "male",
-						"date_of_birth": "1995-10-15",
-						"height_cm":     180.5,
-						"weight_kg":     70.0,
-						"role":          "USER",
-						"goals":         []string{"WEIGHT_LOSS"},
-						"active_type":   "VERY_ACTIVE",
-					}
-					b, _ := json.Marshal(body)
-					ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/users", bytes.NewBuffer(b))
-					ctx.Request.Header.Set("Content-Type", "application/json")
-					return ctx
-				}(),
+			args: func() args {
+				w := httptest.NewRecorder()
+				ctx, _ := gin.CreateTestContext(w)
+				body := map[string]interface{}{
+					"first_name":    "John",
+					"last_name":     "Doe",
+					"email":         "new@test.com",
+					"password":      "password123",
+					"gender":        "male",
+					"date_of_birth": "1995-10-15T00:00:00Z",
+					"height_cm":     180.5,
+					"weight_kg":     70.0,
+					"role":          "USER",
+					"goals":         []string{"WEIGHT_LOSS"},
+					"active_type":   "VERY_ACTIVE",
+				}
+				b, _ := json.Marshal(body)
+				ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/users", bytes.NewBuffer(b))
+				ctx.Request.Header.Set("Content-Type", "application/json")
+				return args{ctx: ctx, w: w}
+			}(),
+			wantCode: http.StatusCreated,
+		},
+		{
+			name: "EmailAlreadyRegistered",
+			server: &Server{
+				store: &mockAdminStore{
+					getUserByMailFn: func(ctx context.Context, email string) (db.User, error) {
+						return db.User{ID: 1, Email: email}, nil
+					},
+				},
 			},
+			args: func() args {
+				w := httptest.NewRecorder()
+				ctx, _ := gin.CreateTestContext(w)
+				body := map[string]interface{}{
+					"first_name":    "John",
+					"last_name":     "Doe",
+					"email":         "existing@test.com",
+					"password":      "password123",
+					"gender":        "male",
+					"date_of_birth": "1995-10-15T00:00:00Z",
+					"height_cm":     180.5,
+					"weight_kg":     70.0,
+					"role":          "USER",
+					"goals":         []string{"WEIGHT_LOSS"},
+					"active_type":   "VERY_ACTIVE",
+				}
+				b, _ := json.Marshal(body)
+				ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/users", bytes.NewBuffer(b))
+				ctx.Request.Header.Set("Content-Type", "application/json")
+				return args{ctx: ctx, w: w}
+			}(),
+			wantCode: http.StatusConflict,
+		},
+		{
+			name: "DatabaseErrorOnEmailCheck",
+			server: &Server{
+				store: &mockAdminStore{
+					getUserByMailFn: func(ctx context.Context, email string) (db.User, error) {
+						return db.User{}, sql.ErrConnDone
+					},
+				},
+			},
+			args: func() args {
+				w := httptest.NewRecorder()
+				ctx, _ := gin.CreateTestContext(w)
+				body := map[string]interface{}{
+					"first_name":    "John",
+					"last_name":     "Doe",
+					"email":         "error@test.com",
+					"password":      "password123",
+					"gender":        "male",
+					"date_of_birth": "1995-10-15T00:00:00Z",
+					"height_cm":     180.5,
+					"weight_kg":     70.0,
+					"role":          "USER",
+					"goals":         []string{"WEIGHT_LOSS"},
+					"active_type":   "VERY_ACTIVE",
+				}
+				b, _ := json.Marshal(body)
+				ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/users", bytes.NewBuffer(b))
+				ctx.Request.Header.Set("Content-Type", "application/json")
+				return args{ctx: ctx, w: w}
+			}(),
+			wantCode: http.StatusInternalServerError,
+		},
+		{
+			name: "InvalidActiveType",
+			server: &Server{
+				store: &mockAdminStore{},
+			},
+			args: func() args {
+				w := httptest.NewRecorder()
+				ctx, _ := gin.CreateTestContext(w)
+				body := map[string]interface{}{
+					"first_name":    "John",
+					"last_name":     "Doe",
+					"email":         "invalid@test.com",
+					"password":      "password123",
+					"gender":        "male",
+					"date_of_birth": "1995-10-15T00:00:00Z",
+					"height_cm":     180.5,
+					"weight_kg":     70.0,
+					"role":          "USER",
+					"goals":         []string{"WEIGHT_LOSS"},
+					"active_type":   "INVALID_TYPE",
+				}
+				b, _ := json.Marshal(body)
+				ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/users", bytes.NewBuffer(b))
+				ctx.Request.Header.Set("Content-Type", "application/json")
+				return args{ctx: ctx, w: w}
+			}(),
+			wantCode: http.StatusBadRequest,
+		},
+		{
+			name: "InvalidGoals",
+			server: &Server{
+				store: &mockAdminStore{},
+			},
+			args: func() args {
+				w := httptest.NewRecorder()
+				ctx, _ := gin.CreateTestContext(w)
+				body := map[string]interface{}{
+					"first_name":    "John",
+					"last_name":     "Doe",
+					"email":         "invalid@test.com",
+					"password":      "password123",
+					"gender":        "male",
+					"date_of_birth": "1995-10-15",
+					"height_cm":     180.5,
+					"weight_kg":     70.0,
+					"role":          "USER",
+					"goals":         []string{"INVALID_GOAL"},
+					"active_type":   "VERY_ACTIVE",
+				}
+				b, _ := json.Marshal(body)
+				ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/users", bytes.NewBuffer(b))
+				ctx.Request.Header.Set("Content-Type", "application/json")
+				return args{ctx: ctx, w: w}
+			}(),
+			wantCode: http.StatusBadRequest,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.server.AdminCreateUser(tt.args.ctx)
+			require.Equal(t, tt.wantCode, tt.args.w.Code)
 		})
 	}
 }
@@ -1426,46 +1548,119 @@ func TestServer_AdminGetStatistics(t *testing.T) {
 func TestServer_AdminCreateFood(t *testing.T) {
 	type args struct {
 		ctx *gin.Context
+		w   *httptest.ResponseRecorder
 	}
 	tests := []struct {
-		name   string
-		server *Server
-		args   args
+		name     string
+		server   *Server
+		args     args
+		wantCode int
 	}{
 		{
 			name: "Success",
 			server: &Server{
+				tokenMaker: func() token.Maker {
+					maker, _ := token.NewPasetoMaker("12345678901234567890123456789012")
+					return maker
+				}(),
 				store: &mockAdminStore{
 					createFoodFn: func(ctx context.Context, arg db.CreateFoodParams) (db.Food, error) {
 						return db.Food{ID: 1, Name: arg.Name}, nil
 					},
 				},
 			},
-			args: args{
-				ctx: func() *gin.Context {
-					w := httptest.NewRecorder()
-					ctx, _ := gin.CreateTestContext(w)
-					body := map[string]interface{}{
-						"name":                "Apple",
-						"category":            "PACKAGED",
-						"ingredients":         []string{"Apple"},
-						"portion_description": []string{"1 medium"},
-						"calories":            52,
-						"protein_g":           0.3,
-						"carbs_g":             14,
-						"fat_g":               0.2,
-					}
-					b, _ := json.Marshal(body)
-					ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/food", bytes.NewBuffer(b))
-					ctx.Request.Header.Set("Content-Type", "application/json")
-					return ctx
-				}(),
+			args: func() args {
+				w := httptest.NewRecorder()
+				ctx, _ := gin.CreateTestContext(w)
+				body := map[string]interface{}{
+					"name":                "Apple",
+					"category":            "PACKAGED",
+					"ingredients":         []string{"Apple"},
+					"portion_description": []string{"1 medium"},
+					"calories":            52,
+					"protein_g":           0.3,
+					"carbs_g":             14,
+					"fat_g":               0.2,
+				}
+				b, _ := json.Marshal(body)
+				ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/food", bytes.NewBuffer(b))
+				ctx.Request.Header.Set("Content-Type", "application/json")
+
+				// Setup payload for AdminCreateFood
+				_, _ = token.NewPasetoMaker("12345678901234567890123456789012")
+				user := db.User{ID: 1, Role: db.UserRoleADMIN}
+				payload := &token.Payload{
+					User: token.NewUserPayload(user),
+				}
+				ctx.Set(authorizationPayloadKey, payload)
+
+				return args{ctx: ctx, w: w}
+			}(),
+			wantCode: http.StatusCreated,
+		},
+		{
+			name: "ValidationError",
+			server: &Server{
+				store: &mockAdminStore{},
 			},
+			args: func() args {
+				w := httptest.NewRecorder()
+				ctx, _ := gin.CreateTestContext(w)
+				body := map[string]interface{}{
+					"name": "", // Name is required
+				}
+				b, _ := json.Marshal(body)
+				ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/food", bytes.NewBuffer(b))
+				ctx.Request.Header.Set("Content-Type", "application/json")
+				return args{ctx: ctx, w: w}
+			}(),
+			wantCode: http.StatusBadRequest,
+		},
+		{
+			name: "DatabaseError",
+			server: &Server{
+				tokenMaker: func() token.Maker {
+					maker, _ := token.NewPasetoMaker("12345678901234567890123456789012")
+					return maker
+				}(),
+				store: &mockAdminStore{
+					createFoodFn: func(ctx context.Context, arg db.CreateFoodParams) (db.Food, error) {
+						return db.Food{}, sql.ErrConnDone
+					},
+				},
+			},
+			args: func() args {
+				w := httptest.NewRecorder()
+				ctx, _ := gin.CreateTestContext(w)
+				body := map[string]interface{}{
+					"name":                "Apple",
+					"category":            "PACKAGED",
+					"ingredients":         []string{"Apple"},
+					"portion_description": []string{"1 medium"},
+					"calories":            52,
+					"protein_g":           0.3,
+					"carbs_g":             14,
+					"fat_g":               0.2,
+				}
+				b, _ := json.Marshal(body)
+				ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/food", bytes.NewBuffer(b))
+				ctx.Request.Header.Set("Content-Type", "application/json")
+
+				user := db.User{ID: 1, Role: db.UserRoleADMIN}
+				payload := &token.Payload{
+					User: token.NewUserPayload(user),
+				}
+				ctx.Set(authorizationPayloadKey, payload)
+
+				return args{ctx: ctx, w: w}
+			}(),
+			wantCode: http.StatusInternalServerError,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.server.AdminCreateFood(tt.args.ctx)
+			require.Equal(t, tt.wantCode, tt.args.w.Code)
 		})
 	}
 }
@@ -1508,11 +1703,13 @@ func TestServer_AdminDeleteFood(t *testing.T) {
 func TestServer_AdminCreateExercise(t *testing.T) {
 	type args struct {
 		ctx *gin.Context
+		w   *httptest.ResponseRecorder
 	}
 	tests := []struct {
-		name   string
-		server *Server
-		args   args
+		name     string
+		server   *Server
+		args     args
+		wantCode int
 	}{
 		{
 			name: "Success",
@@ -1525,26 +1722,68 @@ func TestServer_AdminCreateExercise(t *testing.T) {
 					},
 				},
 			},
-			args: args{
-				ctx: func() *gin.Context {
-					w := httptest.NewRecorder()
-					ctx, _ := gin.CreateTestContext(w)
-					body := map[string]interface{}{
-						"id":       "push-up",
-						"name":     "Push up",
-						"category": "strength",
-					}
-					b, _ := json.Marshal(body)
-					ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/exercises", bytes.NewBuffer(b))
-					ctx.Request.Header.Set("Content-Type", "application/json")
-					return ctx
-				}(),
+			args: func() args {
+				w := httptest.NewRecorder()
+				ctx, _ := gin.CreateTestContext(w)
+				body := map[string]interface{}{
+					"id":       "push-up",
+					"name":     "Push up",
+					"category": "strength",
+				}
+				b, _ := json.Marshal(body)
+				ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/exercises", bytes.NewBuffer(b))
+				ctx.Request.Header.Set("Content-Type", "application/json")
+				return args{ctx: ctx, w: w}
+			}(),
+			wantCode: http.StatusCreated,
+		},
+		{
+			name: "ValidationError",
+			server: &Server{
+				store: &mockAdminStore{},
 			},
+			args: func() args {
+				w := httptest.NewRecorder()
+				ctx, _ := gin.CreateTestContext(w)
+				body := map[string]interface{}{
+					"id": "", // ID is required
+				}
+				b, _ := json.Marshal(body)
+				ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/exercises", bytes.NewBuffer(b))
+				ctx.Request.Header.Set("Content-Type", "application/json")
+				return args{ctx: ctx, w: w}
+			}(),
+			wantCode: http.StatusBadRequest,
+		},
+		{
+			name: "DatabaseError",
+			server: &Server{
+				store: &mockAdminStore{
+					createExerciseTxFn: func(ctx context.Context, arg db.CreateExerciseTxParams) (db.CreateExerciseTxResult, error) {
+						return db.CreateExerciseTxResult{}, sql.ErrConnDone
+					},
+				},
+			},
+			args: func() args {
+				w := httptest.NewRecorder()
+				ctx, _ := gin.CreateTestContext(w)
+				body := map[string]interface{}{
+					"id":       "push-up",
+					"name":     "Push up",
+					"category": "strength",
+				}
+				b, _ := json.Marshal(body)
+				ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/exercises", bytes.NewBuffer(b))
+				ctx.Request.Header.Set("Content-Type", "application/json")
+				return args{ctx: ctx, w: w}
+			}(),
+			wantCode: http.StatusInternalServerError,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.server.AdminCreateExercise(tt.args.ctx)
+			require.Equal(t, tt.wantCode, tt.args.w.Code)
 		})
 	}
 }
@@ -1982,7 +2221,14 @@ func Test_progressBarComponent(t *testing.T) {
 		args args
 		want core.Component
 	}{
-		// TODO: Add test cases.
+		{
+			name: "Basic",
+			args: args{
+				pct:       0.75,
+				fillColor: &props.Color{Red: 0, Green: 255, Blue: 0},
+				bgColor:   &props.Color{Red: 200, Green: 200, Blue: 200},
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2006,7 +2252,17 @@ func Test_segmentChartComponent(t *testing.T) {
 		args args
 		want core.Col
 	}{
-		// TODO: Add test cases.
+		{
+			name: "Basic",
+			args: args{
+				title:      "Stats",
+				labels:     []string{"A", "B"},
+				values:     []float64{10, 20},
+				barColor:   &props.Color{Red: 0, Green: 0, Blue: 255},
+				mutedColor: &props.Color{Red: 100, Green: 100, Blue: 100},
+				darkColor:  &props.Color{Red: 0, Green: 0, Blue: 0},
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

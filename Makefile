@@ -32,9 +32,11 @@ seed:
 	python seed_data.py
 seeddev:
 	psql "postgresql://root:secret@localhost:5432/simplicity?sslmode=disable" -f db/seed/dev_seed.sql
+testhtml:
+	go test ./... -json | go-test-report -o test-report.html
 meili:
 	docker run -d --name meili-dev -p 7700:7700 -e MEILI_MASTER_KEY=masterKey -v meili_dev_data:/meili_data getmeili/meilisearch:v1.12
-.PHONY: testall migratedown migrateup createdb dropdb postgres sqlc server migratedown1 migrateup1 composeup uml seed_ex seeddev meili
+.PHONY: testall migratedown migrateup testhtml createdb dropdb postgres sqlc server migratedown1 migrateup1 composeup uml seed_ex seeddev meili
 
 -include dev.local.mk
 
