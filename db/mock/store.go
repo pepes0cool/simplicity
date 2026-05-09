@@ -3318,6 +3318,21 @@ func (mr *MockStoreMockRecorder) RegisterDevicePushToken(ctx, arg any) *gomock.C
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RegisterDevicePushToken", reflect.TypeOf((*MockStore)(nil).RegisterDevicePushToken), ctx, arg)
 }
 
+// ReopenRejectedConnectionRequest mocks base method.
+func (m *MockStore) ReopenRejectedConnectionRequest(ctx context.Context, arg db.ReopenRejectedConnectionRequestParams) (db.UserConnection, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReopenRejectedConnectionRequest", ctx, arg)
+	ret0, _ := ret[0].(db.UserConnection)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ReopenRejectedConnectionRequest indicates an expected call of ReopenRejectedConnectionRequest.
+func (mr *MockStoreMockRecorder) ReopenRejectedConnectionRequest(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReopenRejectedConnectionRequest", reflect.TypeOf((*MockStore)(nil).ReopenRejectedConnectionRequest), ctx, arg)
+}
+
 // ReviewApplication mocks base method.
 func (m *MockStore) ReviewApplication(ctx context.Context, arg db.ReviewApplicationParams) (db.ProfessionalApplication, error) {
 	m.ctrl.T.Helper()
