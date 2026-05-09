@@ -113,3 +113,10 @@ WHERE user_a_id = LEAST(sqlc.arg('user_1')::int, sqlc.arg('user_2')::int)
   AND user_b_id = GREATEST(sqlc.arg('user_1')::int, sqlc.arg('user_2')::int)
   AND status = 'ACTIVE'
 RETURNING *;
+
+-- name: DeletePendingConnection :one
+DELETE FROM user_connections
+WHERE user_a_id = LEAST(sqlc.arg('user_1')::int, sqlc.arg('user_2')::int)
+  AND user_b_id = GREATEST(sqlc.arg('user_1')::int, sqlc.arg('user_2')::int)
+  AND status = 'PENDING'
+RETURNING *;

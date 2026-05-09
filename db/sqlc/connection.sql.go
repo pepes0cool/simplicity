@@ -138,6 +138,41 @@ func (q *Queries) DeleteActiveConnection(ctx context.Context, arg DeleteActiveCo
 	return i, err
 }
 
+const deletePendingConnection = `-- name: DeletePendingConnection :one
+DELETE FROM user_connections
+WHERE user_a_id = LEAST($1::int, $2::int)
+  AND user_b_id = GREATEST($1::int, $2::int)
+  AND status = 'PENDING'
+RETURNING id, user_a_id, user_b_id, status, connection_type, initiated_by, user_a_shares_nutrition, user_b_shares_nutrition, user_a_shares_workouts, user_b_shares_workouts, user_a_notes, user_b_notes, created_at, updated_at
+`
+
+type DeletePendingConnectionParams struct {
+	User1 int32 `json:"user_1"`
+	User2 int32 `json:"user_2"`
+}
+
+func (q *Queries) DeletePendingConnection(ctx context.Context, arg DeletePendingConnectionParams) (UserConnection, error) {
+	row := q.db.QueryRowContext(ctx, deletePendingConnection, arg.User1, arg.User2)
+	var i UserConnection
+	err := row.Scan(
+		&i.ID,
+		&i.UserAID,
+		&i.UserBID,
+		&i.Status,
+		&i.ConnectionType,
+		&i.InitiatedBy,
+		&i.UserASharesNutrition,
+		&i.UserBSharesNutrition,
+		&i.UserASharesWorkouts,
+		&i.UserBSharesWorkouts,
+		&i.UserANotes,
+		&i.UserBNotes,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const deletePendingConnectionRequest = `-- name: DeletePendingConnectionRequest :one
 DELETE FROM user_connections
 WHERE user_a_id = LEAST($1::int, $2::int)

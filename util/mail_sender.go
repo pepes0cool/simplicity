@@ -92,7 +92,7 @@ func NewEmailSender(config Config) (EmailSender, error) {
 		return NewResendEmailSender(config.ResendAPIKey, config.ResendFromEmail, config.ResendName), nil
 	}
 
-	if strings.TrimSpace(config.SmtpHost) != "" ||
+	if (strings.TrimSpace(config.SmtpHost) != "" && config.SmtpHost != "mock") ||
 		config.SmtpPort != 0 ||
 		strings.TrimSpace(config.SmtpUsername) != "" ||
 		strings.TrimSpace(config.SmtpPassword) != "" ||
@@ -112,6 +112,14 @@ func NewEmailSender(config Config) (EmailSender, error) {
 			config.SmtpHost,
 			config.SmtpPort,
 		), nil
+	}
+
+	if config.SmtpHost == "mock" {
+		return &MockEmailSender{
+			SendEmailFn: func(subject string, content string, to []string, cc []string, bcc []string, attachFiles []string) error {
+				return nil
+			},
+		}, nil
 	}
 
 	return nil, errors.New("email sender is not configured")

@@ -97,6 +97,7 @@ type Querier interface {
 	DeleteHero(ctx context.Context, id int32) error
 	DeleteHeroSkill(ctx context.Context, id int32) error
 	DeletePendingBosses(ctx context.Context) error
+	DeletePendingConnection(ctx context.Context, arg DeletePendingConnectionParams) (UserConnection, error)
 	DeletePendingConnectionRequest(ctx context.Context, arg DeletePendingConnectionRequestParams) (UserConnection, error)
 	DeletePendingHeroes(ctx context.Context) error
 	DeletePendingSoundtracks(ctx context.Context) error

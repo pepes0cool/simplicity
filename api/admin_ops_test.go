@@ -73,6 +73,7 @@ type mockAdminStore struct {
 	createConnectionRequestFn        func(ctx context.Context, arg db.CreateConnectionRequestParams) (db.UserConnection, error)
 	deletePendingConnectionRequestFn func(ctx context.Context, arg db.DeletePendingConnectionRequestParams) (db.UserConnection, error)
 	deleteActiveConnectionFn         func(ctx context.Context, arg db.DeleteActiveConnectionParams) (db.UserConnection, error)
+	deletePendingConnectionFn        func(ctx context.Context, arg db.DeletePendingConnectionParams) (db.UserConnection, error)
 	updateConnectionStatusFn         func(ctx context.Context, arg db.UpdateConnectionStatusParams) (db.UserConnection, error)
 	listExercisesFn                  func(ctx context.Context, arg db.ListExercisesParams) ([]db.ListExercisesRow, error)
 	getExerciseInfoFn                func(ctx context.Context, id string) (db.GetExerciseInfoRow, error)
@@ -996,6 +997,12 @@ func (m *mockAdminStore) ListPostInForum(ctx context.Context, arg db.ListPostInF
 		return m.listPostInForumFn(ctx, arg)
 	}
 	return nil, nil
+}
+func (m *mockAdminStore) DeletePendingConnection(ctx context.Context, arg db.DeletePendingConnectionParams) (db.UserConnection, error) {
+	if m.deletePendingConnectionFn != nil {
+		return m.deletePendingConnectionFn(ctx, arg)
+	}
+	return db.UserConnection{}, nil
 }
 func (m *mockAdminStore) ListPublicMealPlans(ctx context.Context, arg db.ListPublicMealPlansParams) ([]db.ListPublicMealPlansRow, error) {
 	return nil, nil
