@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../models/ai_backend_plan.dart';
 import '../models/ai_plan.dart';
 import '../models/nutrition.dart';
 import '../models/signup_data.dart';
@@ -18,9 +19,8 @@ class AiPersonalizationService {
       weightKg: signup.weightKg!,
       goal: signup.goals.isNotEmpty ? signup.goals.first : 'General fitness',
       activityLevel: signup.activeType ?? 'Moderately active',
-      trainingLocation: signup.location?.isNotEmpty == true
-          ? signup.location!
-          : 'Gym',
+      // Keep training preferences separate from device/GPS location used by Nearby.
+      trainingLocation: 'Gym',
       experience: 'Beginner',
       sessionsPerWeek: 4,
     );
@@ -76,6 +76,23 @@ class AiPersonalizationService {
 
   static Future<AiPlan> regeneratePlan() {
     return generatePlan(delay: const Duration(seconds: 2));
+  }
+
+  static Future<AiBackendPlan?> ensureBackendPlan() async {
+    try {
+      final existing = await ApiService.getCurrentAiPlan(forceRefresh: true);
+      if (existing != null) {
+        return existing;
+      }
+    } catch (_) {
+      // Fall through and try generating a fresh plan.
+    }
+
+    try {
+      return await ApiService.generateAiPlan();
+    } catch (_) {
+      return null;
+    }
   }
 
   static void cacheMealPlan(NutritionMealPlan plan) {

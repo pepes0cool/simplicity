@@ -507,3 +507,122 @@ func TestNearbyLocationRequiredPathAndConnectionStatusMapping(t *testing.T) {
 		t.Fatalf("expected ACTIVE, got %q", got)
 	}
 }
+
+func TestRejectedConnectionReopenAndNearbyResendEligibility(t *testing.T) {
+	q, dbConn := requireIntegrationDB(t)
+	ctx := context.Background()
+
+	requester := createHardeningUser(t, q, "rejected_reopen_requester")
+	target := createHardeningUser(t, q, "rejected_reopen_target")
+
+	setUserLocation(t, dbConn, requester.ID, 106.6297, 10.8231)
+	setUserLocation(t, dbConn, target.ID, 106.6300, 10.8232)
+
+	conn, err := q.CreateConnectionRequest(ctx, CreateConnectionRequestParams{
+		RequesterID:    requester.ID,
+		TargetID:       target.ID,
+		ConnectionType: ConnectionTypeFRIEND,
+		Notes:          sql.NullString{String: "first try", Valid: true},
+	})
+	if err != nil {
+		t.Fatalf("create connection request failed: %v", err)
+	}
+
+	_, err = q.UpdateConnectionStatus(ctx, UpdateConnectionStatusParams{
+		Status: ConnectionStatusREJECTED,
+		User1:  requester.ID,
+		User2:  target.ID,
+	})
+	if err != nil {
+		t.Fatalf("reject connection failed: %v", err)
+	}
+
+	rejectedAt := time.Now().Add(-1 * time.Hour)
+	if _, err := dbConn.ExecContext(ctx, `
+		UPDATE user_connections
+		SET updated_at = $1
+		WHERE id = $2
+	`, rejectedAt, conn.ID); err != nil {
+		t.Fatalf("update rejected timestamp failed: %v", err)
+	}
+
+	rows, err := q.FindNearbyUsers(ctx, FindNearbyUsersParams{
+		Longitude:                     106.6297,
+		Latitude:                      10.8231,
+		ExcludeUserID:                 requester.ID,
+		RadiusMeters:                  5000,
+		Role:                          NullUserRole{},
+		RejectedResendCooldownSeconds: int32((24 * time.Hour) / time.Second),
+		OffsetCount:                   0,
+		LimitCount:                    20,
+	})
+	if err != nil {
+		t.Fatalf("find nearby users during cooldown failed: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("expected 1 nearby row during cooldown, got %d", len(rows))
+	}
+	if rows[0].ConnectionStatus != "NONE" {
+		t.Fatalf("expected rejected connection to surface as NONE, got %q", rows[0].ConnectionStatus)
+	}
+	if rows[0].CanSendConnectionRequest {
+		t.Fatalf("expected resend to be blocked during cooldown")
+	}
+	if !rows[0].LastRejectedAt.Valid {
+		t.Fatalf("expected cooldown timestamp for rejected connection")
+	}
+
+	reopened, err := q.ReopenRejectedConnectionRequest(ctx, ReopenRejectedConnectionRequestParams{
+		RequesterID:    requester.ID,
+		TargetID:       target.ID,
+		ConnectionType: ConnectionTypeFRIEND,
+		Notes:          sql.NullString{String: "second try", Valid: true},
+	})
+	if err != nil {
+		t.Fatalf("reopen rejected connection failed: %v", err)
+	}
+	if reopened.Status != ConnectionStatusPENDING {
+		t.Fatalf("expected reopened status PENDING, got %s", reopened.Status)
+	}
+	if reopened.InitiatedBy != requester.ID {
+		t.Fatalf("expected reopened initiator %d, got %d", requester.ID, reopened.InitiatedBy)
+	}
+
+	_, err = q.UpdateConnectionStatus(ctx, UpdateConnectionStatusParams{
+		Status: ConnectionStatusREJECTED,
+		User1:  requester.ID,
+		User2:  target.ID,
+	})
+	if err != nil {
+		t.Fatalf("reject reopened connection failed: %v", err)
+	}
+
+	expiredRejectedAt := time.Now().Add(-25 * time.Hour)
+	if _, err := dbConn.ExecContext(ctx, `
+		UPDATE user_connections
+		SET updated_at = $1
+		WHERE id = $2
+	`, expiredRejectedAt, conn.ID); err != nil {
+		t.Fatalf("update expired rejected timestamp failed: %v", err)
+	}
+
+	rows, err = q.FindNearbyUsers(ctx, FindNearbyUsersParams{
+		Longitude:                     106.6297,
+		Latitude:                      10.8231,
+		ExcludeUserID:                 requester.ID,
+		RadiusMeters:                  5000,
+		Role:                          NullUserRole{},
+		RejectedResendCooldownSeconds: int32((24 * time.Hour) / time.Second),
+		OffsetCount:                   0,
+		LimitCount:                    20,
+	})
+	if err != nil {
+		t.Fatalf("find nearby users after cooldown failed: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("expected 1 nearby row after cooldown, got %d", len(rows))
+	}
+	if !rows[0].CanSendConnectionRequest {
+		t.Fatalf("expected resend to be allowed after cooldown")
+	}
+}

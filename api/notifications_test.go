@@ -5,17 +5,30 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"github.com/pepes0cool/simplicity/token"
 	"github.com/stretchr/testify/require"
 )
+
+type stubPushSender struct {
+	sendFn func(ctx context.Context, req pushDispatchRequest) error
+}
+
+func (s stubPushSender) Send(ctx context.Context, req pushDispatchRequest) error {
+	if s.sendFn != nil {
+		return s.sendFn(ctx, req)
+	}
+	return nil
+}
 
 func TestServer_CreateNotification(t *testing.T) {
 	tests := []struct {
@@ -54,6 +67,83 @@ func TestServer_CreateNotification(t *testing.T) {
 			tt.checkResponse(t, got, err)
 		})
 	}
+}
+
+func TestServer_CreateNotificationDispatchesPushBestEffort(t *testing.T) {
+	store := &mockAdminStore{
+		createNotificationFn: func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
+			return db.Notification{
+				ID:        77,
+				UserID:    arg.UserID,
+				Type:      arg.Type,
+				Title:     arg.Title,
+				Body:      arg.Body,
+				Priority:  arg.Priority,
+				DeepLink:  arg.DeepLink,
+				ImageUrl:  arg.ImageUrl,
+				CreatedAt: time.Date(2026, 5, 10, 9, 0, 0, 0, time.UTC),
+			}, nil
+		},
+		listActiveDevicePushTokensByUserFn: func(ctx context.Context, userID int32) ([]db.DevicePushToken, error) {
+			require.Equal(t, int32(9), userID)
+			return []db.DevicePushToken{
+				{ID: 1, UserID: userID, Platform: "ios", PushToken: "token-a"},
+			}, nil
+		},
+	}
+
+	var got pushDispatchRequest
+	server := &Server{
+		store: store,
+		pushSender: stubPushSender{
+			sendFn: func(ctx context.Context, req pushDispatchRequest) error {
+				got = req
+				return nil
+			},
+		},
+	}
+
+	created, err := server.CreateNotification(context.Background(), CreateNotificationParams{
+		UserID:   9,
+		Type:     "DIRECT_MESSAGE_RECEIVED",
+		Title:    "New message",
+		Body:     "Alex sent you a message",
+		Priority: "high",
+	})
+	require.NoError(t, err)
+	require.Equal(t, int32(77), created.ID)
+	require.Equal(t, int32(77), got.Notification.ID)
+	require.Len(t, got.Tokens, 1)
+	require.Equal(t, "token-a", got.Tokens[0].PushToken)
+}
+
+func TestServer_CreateNotificationIgnoresPushFailures(t *testing.T) {
+	store := &mockAdminStore{
+		createNotificationFn: func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
+			return db.Notification{ID: 91, UserID: arg.UserID, Type: arg.Type, Title: arg.Title, Body: arg.Body}, nil
+		},
+		listActiveDevicePushTokensByUserFn: func(ctx context.Context, userID int32) ([]db.DevicePushToken, error) {
+			return []db.DevicePushToken{{ID: 1, UserID: userID, Platform: "android", PushToken: "token-b"}}, nil
+		},
+	}
+
+	server := &Server{
+		store: store,
+		pushSender: stubPushSender{
+			sendFn: func(ctx context.Context, req pushDispatchRequest) error {
+				return errors.New("provider offline")
+			},
+		},
+	}
+
+	created, err := server.CreateNotification(context.Background(), CreateNotificationParams{
+		UserID: 1,
+		Type:   "POST_COMMENT_RECEIVED",
+		Title:  "New comment",
+		Body:   "Jamie commented on your post",
+	})
+	require.NoError(t, err)
+	require.Equal(t, int32(91), created.ID)
 }
 
 func TestServer_RegisterPushToken(t *testing.T) {

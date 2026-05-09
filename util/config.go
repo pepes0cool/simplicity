@@ -48,6 +48,10 @@ type Config struct {
 	R2PublicDomain         string        `mapstructure:"R2_PUBLIC_DOMAIN"`
 	R2API                  string        `mapstructure:"R2_API"`
 	EnableStartupSeed      bool          `mapstructure:"ENABLE_STARTUP_SEED"`
+	PushDeliveryMode       string        `mapstructure:"PUSH_DELIVERY_MODE"`
+	PushWebhookURL         string        `mapstructure:"PUSH_WEBHOOK_URL"`
+	PushWebhookAuthToken   string        `mapstructure:"PUSH_WEBHOOK_AUTH_TOKEN"`
+	PushWebhookTimeout     time.Duration `mapstructure:"PUSH_WEBHOOK_TIMEOUT"`
 }
 
 // LoadConfig reads configuration from file or environment variables.
@@ -76,6 +80,8 @@ func LoadConfig(path string) (config Config, err error) {
 		"R2_TOKEN_VALUE", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY",
 		"R2_JURISDICTION_ENDPOINT", "R2_APP_BUCKET", "R2_ACCOUNT_ID",
 		"R2_PUBLIC_DOMAIN", "R2_API", "ENABLE_STARTUP_SEED",
+		"PUSH_DELIVERY_MODE", "PUSH_WEBHOOK_URL", "PUSH_WEBHOOK_AUTH_TOKEN",
+		"PUSH_WEBHOOK_TIMEOUT",
 	}
 	for _, key := range keys {
 		_ = v.BindEnv(key)
@@ -115,6 +121,10 @@ func LoadConfig(path string) (config Config, err error) {
 		R2PublicDomain:         v.GetString("R2_PUBLIC_DOMAIN"),
 		R2API:                  v.GetString("R2_API"),
 		EnableStartupSeed:      v.GetBool("ENABLE_STARTUP_SEED"),
+		PushDeliveryMode:       v.GetString("PUSH_DELIVERY_MODE"),
+		PushWebhookURL:         v.GetString("PUSH_WEBHOOK_URL"),
+		PushWebhookAuthToken:   v.GetString("PUSH_WEBHOOK_AUTH_TOKEN"),
+		PushWebhookTimeout:     v.GetDuration("PUSH_WEBHOOK_TIMEOUT"),
 	}
 	return config, nil
 }
@@ -211,6 +221,17 @@ func (config Config) ValidateForServer() error {
 		if len(missingGoogle) > 0 {
 			return fmt.Errorf("incomplete Google OAuth config: %s", strings.Join(missingGoogle, ", "))
 		}
+	}
+
+	pushMode := strings.ToLower(strings.TrimSpace(config.PushDeliveryMode))
+	switch pushMode {
+	case "", "disabled", "log":
+	case "webhook":
+		if strings.TrimSpace(config.PushWebhookURL) == "" {
+			return fmt.Errorf("PUSH_WEBHOOK_URL is required when PUSH_DELIVERY_MODE=webhook")
+		}
+	default:
+		return fmt.Errorf("unsupported PUSH_DELIVERY_MODE: %s", config.PushDeliveryMode)
 	}
 
 	return nil

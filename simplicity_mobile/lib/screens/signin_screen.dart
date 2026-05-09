@@ -33,6 +33,7 @@ class _SigninScreenState extends State<SigninScreen> {
   final TextEditingController _passwordController = TextEditingController();
   bool _isPasswordVisible = false;
   bool _isGoogleLoading = false;
+  bool _rememberSession = true;
 
   @override
   void initState() {
@@ -59,6 +60,7 @@ class _SigninScreenState extends State<SigninScreen> {
         ApiService.setAuthSession(
           accessToken: result.token,
           refreshToken: result.refreshToken,
+          rememberSession: _rememberSession,
         );
         SignupData? profile;
         try {
@@ -247,11 +249,54 @@ class _SigninScreenState extends State<SigninScreen> {
                 );
               },
             ),
+            const SizedBox(height: AppSpacing.md),
+            _buildRememberMe(),
             const SizedBox(height: AppSpacing.xl),
             _buildPrimaryAction(innerContext),
           ],
         );
       },
+    );
+  }
+
+  Widget _buildRememberMe() {
+    return Row(
+      children: [
+        GestureDetector(
+          onTap: () {
+            setState(() => _rememberSession = !_rememberSession);
+          },
+          child: Container(
+            width: 22,
+            height: 22,
+            decoration: BoxDecoration(
+              color: _rememberSession ? AppColors.primary : Colors.transparent,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: _rememberSession
+                    ? AppColors.primary
+                    : AppColors.borderStrong,
+                width: 1.4,
+              ),
+            ),
+            child: _rememberSession
+                ? const Icon(Icons.check, size: 14, color: Colors.white)
+                : null,
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: GestureDetector(
+            onTap: () {
+              setState(() => _rememberSession = !_rememberSession);
+            },
+            child: Text(
+              'Nhớ đăng nhập',
+              style: AppTextStyles.body.copyWith(color: Colors.white),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -273,6 +318,7 @@ class _SigninScreenState extends State<SigninScreen> {
                         blocContext.read<SigninCubit>().signIn(
                           _emailController.text.trim(),
                           _passwordController.text.trim(),
+                          rememberSession: _rememberSession,
                         );
                       },
                 child: Opacity(
@@ -366,14 +412,6 @@ class _SigninScreenState extends State<SigninScreen> {
                     ? null
                     : _handleGoogleAuth,
                 isLoading: _isGoogleLoading,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: _SocialButton(
-                asset: const AssetGenImage('assets/images/apple.png'),
-                label: 'Apple',
-                onTap: isSigninLoading || _isGoogleLoading ? null : () {},
               ),
             ),
           ],

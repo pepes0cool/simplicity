@@ -579,6 +579,30 @@ func (q *Queries) GetRandomHighProteinFoods(ctx context.Context, limit int64) ([
 	return items, nil
 }
 
+const deleteMealPlan = `-- name: DeleteMealPlan :one
+DELETE FROM meal_plans
+WHERE id = $1
+  AND creator_id = $2
+RETURNING id, creator_id
+`
+
+type DeleteMealPlanParams struct {
+	ID        int32 `json:"id"`
+	CreatorID int32 `json:"creator_id"`
+}
+
+type DeleteMealPlanRow struct {
+	ID        int32 `json:"id"`
+	CreatorID int32 `json:"creator_id"`
+}
+
+func (q *Queries) DeleteMealPlan(ctx context.Context, arg DeleteMealPlanParams) (DeleteMealPlanRow, error) {
+	row := q.db.QueryRowContext(ctx, deleteMealPlan, arg.ID, arg.CreatorID)
+	var i DeleteMealPlanRow
+	err := row.Scan(&i.ID, &i.CreatorID)
+	return i, err
+}
+
 const listMealPlanItemsWithFood = `-- name: ListMealPlanItemsWithFood :many
 SELECT
     mpi.id, mpi.meal_plan_id, mpi.food_id, mpi.day_number, mpi.meal_time, mpi.quantity_multiplier, mpi.order_no,

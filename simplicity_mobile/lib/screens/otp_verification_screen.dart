@@ -197,68 +197,64 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.s10),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.s18,
-                vertical: AppSpacing.xxs,
-              ),
-              decoration: BoxDecoration(
-                color: AppColors.inputBackground,
-                borderRadius: BorderRadius.circular(AppRadii.xl),
-                border: Border.all(
-                  color: hasError
-                      ? Colors.redAccent
-                      : (_otpFocusNode.hasFocus
-                            ? AppColors.primary
-                            : AppColors.borderStrong),
-                  width: hasError || _otpFocusNode.hasFocus ? 1.6 : 1.1,
-                ),
-                boxShadow: _otpFocusNode.hasFocus
-                    ? [
-                        BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.18),
-                          blurRadius: 16,
-                          offset: const Offset(0, 8),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: isBusy ? null : _otpFocusNode.requestFocus,
+              child: SizedBox(
+                height: 58,
+                child: Stack(
+                  children: [
+                    Row(
+                      children: List.generate(6, (index) {
+                        return Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              right: index == 5 ? 0 : AppSpacing.xs,
+                            ),
+                            child: _buildOtpDigitBox(
+                              index: index,
+                              hasError: hasError,
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                    Positioned.fill(
+                      child: TextField(
+                        controller: _otpController,
+                        focusNode: _otpFocusNode,
+                        enabled: !isBusy,
+                        autofocus: true,
+                        keyboardType: TextInputType.number,
+                        textAlign: TextAlign.center,
+                        showCursor: false,
+                        enableInteractiveSelection: false,
+                        style: const TextStyle(
+                          color: Colors.transparent,
+                          fontSize: 1,
                         ),
-                      ]
-                    : const [],
-              ),
-              child: TextField(
-                controller: _otpController,
-                focusNode: _otpFocusNode,
-                enabled: !isBusy,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: 'Barlow',
-                  fontWeight: FontWeight.w800,
-                  fontSize: 28,
-                  letterSpacing: 10,
-                  color: Colors.white,
-                ),
-                cursorColor: Colors.white,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(6),
-                ],
-                onChanged: (_) {
-                  if (state.otpError != null) {
-                    context.read<SignupCubit>().clearOtpError();
-                  }
-                  setState(() {});
-                },
-                decoration: const InputDecoration(
-                  border: InputBorder.none,
-                  hintText: '000000',
-                  hintStyle: TextStyle(
-                    fontFamily: 'Barlow',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 28,
-                    letterSpacing: 10,
-                    color: Color(0xFF4B4F55),
-                  ),
+                        cursorColor: Colors.transparent,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(6),
+                        ],
+                        onChanged: (_) {
+                          if (state.otpError != null) {
+                            context.read<SignupCubit>().clearOtpError();
+                          }
+                          setState(() {});
+                        },
+                        decoration: const InputDecoration(
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          contentPadding: EdgeInsets.zero,
+                          counterText: '',
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -287,6 +283,49 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           ],
         );
       },
+    );
+  }
+
+  Widget _buildOtpDigitBox({required int index, required bool hasError}) {
+    final otp = _otpController.text;
+    final hasValue = index < otp.length;
+    final isActive =
+        _otpFocusNode.hasFocus && (index == otp.length || index == 5);
+    final borderColor = hasError
+        ? Colors.redAccent
+        : (isActive ? AppColors.primary : AppColors.borderStrong);
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppColors.inputBackground,
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(
+          color: borderColor,
+          width: isActive || hasError ? 1.6 : 1.1,
+        ),
+        boxShadow: isActive
+            ? [
+                BoxShadow(
+                  color: AppColors.primary.withValues(alpha: 0.18),
+                  blurRadius: 14,
+                  offset: const Offset(0, 7),
+                ),
+              ]
+            : const [],
+      ),
+      child: Text(
+        hasValue ? otp[index] : '0',
+        style: TextStyle(
+          fontFamily: 'Barlow',
+          fontWeight: FontWeight.w800,
+          fontSize: 24,
+          height: 1,
+          color: hasValue ? Colors.white : const Color(0xFF4B4F55),
+        ),
+      ),
     );
   }
 

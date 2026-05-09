@@ -51,7 +51,11 @@ class SigninCubit extends Cubit<SigninState> {
     emit(state.copyWith(clearPasswordError: true));
   }
 
-  Future<void> signIn(String email, String password) async {
+  Future<void> signIn(
+    String email,
+    String password, {
+    bool rememberSession = true,
+  }) async {
     if (state.status == SigninStatus.loading) return;
 
     // Basic validation
@@ -84,7 +88,11 @@ class SigninCubit extends Cubit<SigninState> {
     );
 
     try {
-      await ApiService.login(email: email, password: password);
+      await ApiService.login(
+        email: email,
+        password: password,
+        rememberSession: rememberSession,
+      );
       final profile = await ApiService.fetchUserProfile();
       if (profile != null) {
         AiPersonalizationService.hydrateFromSignup(profile);

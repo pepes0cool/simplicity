@@ -270,6 +270,30 @@ func (q *Queries) DeleteWorkoutExercise(ctx context.Context, arg DeleteWorkoutEx
 	return i, err
 }
 
+const deleteWorkout = `-- name: DeleteWorkout :one
+DELETE FROM workouts
+WHERE id = $1
+  AND created_by = $2
+RETURNING id, created_by
+`
+
+type DeleteWorkoutParams struct {
+	ID     int32 `json:"id"`
+	UserID int32 `json:"user_id"`
+}
+
+type DeleteWorkoutRow struct {
+	ID        int32 `json:"id"`
+	CreatedBy int32 `json:"created_by"`
+}
+
+func (q *Queries) DeleteWorkout(ctx context.Context, arg DeleteWorkoutParams) (DeleteWorkoutRow, error) {
+	row := q.db.QueryRowContext(ctx, deleteWorkout, arg.ID, arg.UserID)
+	var i DeleteWorkoutRow
+	err := row.Scan(&i.ID, &i.CreatedBy)
+	return i, err
+}
+
 const getActiveSession = `-- name: GetActiveSession :one
 SELECT
     id AS session_id,

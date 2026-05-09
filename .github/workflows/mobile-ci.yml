@@ -1,0 +1,57 @@
+name: Mobile CI
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "simplicity_mobile/**"
+      - ".github/workflows/mobile-ci.yml"
+      - ".github/workflows/mobile-release.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "simplicity_mobile/**"
+      - ".github/workflows/mobile-ci.yml"
+      - ".github/workflows/mobile-release.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-checks:
+    name: Analyze and Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: simplicity_mobile
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.38.1"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze Flutter app
+        run: flutter analyze
+
+      - name: Run Flutter tests
+        run: flutter test --reporter expanded

@@ -90,6 +90,7 @@ type Querier interface {
 	DeleteFuturePlannedLogs(ctx context.Context, arg DeleteFuturePlannedLogsParams) error
 	DeleteHero(ctx context.Context, id int32) error
 	DeleteHeroSkill(ctx context.Context, id int32) error
+	DeleteMealPlan(ctx context.Context, arg DeleteMealPlanParams) (DeleteMealPlanRow, error)
 	DeletePendingBosses(ctx context.Context) error
 	DeletePendingConnectionRequest(ctx context.Context, arg DeletePendingConnectionRequestParams) (UserConnection, error)
 	DeletePendingHeroes(ctx context.Context) error
@@ -99,6 +100,7 @@ type Querier interface {
 	DeleteSoundtrack(ctx context.Context, id int32) error
 	DeleteStoreItem(ctx context.Context, argUuid uuid.UUID) error
 	DeleteUser(ctx context.Context, id int32) error
+	DeleteWorkout(ctx context.Context, arg DeleteWorkoutParams) (DeleteWorkoutRow, error)
 	DeleteWorkoutExercise(ctx context.Context, arg DeleteWorkoutExerciseParams) (DeleteWorkoutExerciseRow, error)
 	FinalizeBoss(ctx context.Context, arg FinalizeBossParams) (Boss, error)
 	FinalizeHero(ctx context.Context, arg FinalizeHeroParams) (Hero, error)
@@ -211,6 +213,7 @@ type Querier interface {
 	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (Notification, error)
 	MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) (int64, error)
 	RegisterDevicePushToken(ctx context.Context, arg RegisterDevicePushTokenParams) (DevicePushToken, error)
+	ReopenRejectedConnectionRequest(ctx context.Context, arg ReopenRejectedConnectionRequestParams) (UserConnection, error)
 	ReviewApplication(ctx context.Context, arg ReviewApplicationParams) (ProfessionalApplication, error)
 	SubtractUserChallengePoints(ctx context.Context, arg SubtractUserChallengePointsParams) (int32, error)
 	SubtractUserCoins(ctx context.Context, arg SubtractUserCoinsParams) (int32, error)

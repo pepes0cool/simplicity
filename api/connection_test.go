@@ -383,6 +383,185 @@ func TestServer_InitiateConnection(t *testing.T) {
 	require.Equal(t, http.StatusCreated, w.Code)
 }
 
+func TestServer_InitiateConnection_RejectedConnectionCooldownActive(t *testing.T) {
+	user := db.User{ID: 1, Role: db.UserRoleUSER}
+	targetUser := db.User{ID: 2, Role: db.UserRoleUSER}
+	rejectedAt := time.Now().Add(-2 * time.Hour)
+
+	store := &mockAdminStore{
+		getUserByIdFn: func(ctx context.Context, id int32) (db.User, error) {
+			require.Equal(t, targetUser.ID, id)
+			return targetUser, nil
+		},
+		getConnectionFn: func(ctx context.Context, arg db.GetConnectionParams) (db.UserConnection, error) {
+			return db.UserConnection{
+				ID:             99,
+				Status:         db.ConnectionStatusREJECTED,
+				ConnectionType: db.ConnectionTypeFRIEND,
+				InitiatedBy:    user.ID,
+				UpdatedAt:      sql.NullTime{Time: rejectedAt, Valid: true},
+			}, nil
+		},
+		reopenRejectedConnectionRequestFn: func(ctx context.Context, arg db.ReopenRejectedConnectionRequestParams) (db.UserConnection, error) {
+			t.Fatal("reopen should not be called while cooldown is active")
+			return db.UserConnection{}, nil
+		},
+	}
+
+	router, token, _ := newConnectionTestRouter(t, store, &user)
+	body, _ := json.Marshal(initiateConnectionReq{
+		TargetID:       targetUser.ID,
+		ConnectionType: "FRIEND",
+		Notes:          "try again",
+	})
+
+	req, _ := http.NewRequest(http.MethodPost, "/api/connections/request", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusTooManyRequests, w.Code)
+
+	var resp map[string]interface{}
+	err := json.Unmarshal(w.Body.Bytes(), &resp)
+	require.NoError(t, err)
+	require.Equal(t, "CONNECTION_REQUEST_REJECTED_COOLDOWN", resp["error_code"])
+	require.Equal(t, "connection request was recently rejected", resp["error"])
+	require.NotEmpty(t, resp["retry_after_at"])
+	require.Greater(t, int64(resp["retry_after_seconds"].(float64)), int64(0))
+}
+
+func TestServer_InitiateConnection_RejectedConnectionCanBeReopenedAfterCooldown(t *testing.T) {
+	user := db.User{ID: 1, Role: db.UserRoleUSER}
+	targetUser := db.User{ID: 2, Role: db.UserRoleUSER}
+	rejectedAt := time.Now().Add(-25 * time.Hour)
+	reopenCalled := false
+
+	store := &mockAdminStore{
+		getUserByIdFn: func(ctx context.Context, id int32) (db.User, error) {
+			require.Equal(t, targetUser.ID, id)
+			return targetUser, nil
+		},
+		getConnectionFn: func(ctx context.Context, arg db.GetConnectionParams) (db.UserConnection, error) {
+			return db.UserConnection{
+				ID:             88,
+				Status:         db.ConnectionStatusREJECTED,
+				ConnectionType: db.ConnectionTypeFRIEND,
+				InitiatedBy:    user.ID,
+				UpdatedAt:      sql.NullTime{Time: rejectedAt, Valid: true},
+			}, nil
+		},
+		reopenRejectedConnectionRequestFn: func(ctx context.Context, arg db.ReopenRejectedConnectionRequestParams) (db.UserConnection, error) {
+			reopenCalled = true
+			require.Equal(t, user.ID, arg.RequesterID)
+			require.Equal(t, targetUser.ID, arg.TargetID)
+			require.Equal(t, db.ConnectionTypeFRIEND, arg.ConnectionType)
+			require.Equal(t, "try again", arg.Notes.String)
+			return db.UserConnection{
+				ID:             88,
+				Status:         db.ConnectionStatusPENDING,
+				ConnectionType: db.ConnectionTypeFRIEND,
+				InitiatedBy:    user.ID,
+				UpdatedAt:      sql.NullTime{Time: time.Now(), Valid: true},
+			}, nil
+		},
+		createConnectionRequestFn: func(ctx context.Context, arg db.CreateConnectionRequestParams) (db.UserConnection, error) {
+			t.Fatal("create should not be called when reopening a rejected request")
+			return db.UserConnection{}, nil
+		},
+	}
+
+	router, token, _ := newConnectionTestRouter(t, store, &user)
+	body, _ := json.Marshal(initiateConnectionReq{
+		TargetID:       targetUser.ID,
+		ConnectionType: "FRIEND",
+		Notes:          "try again",
+	})
+
+	req, _ := http.NewRequest(http.MethodPost, "/api/connections/request", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusCreated, w.Code)
+	require.True(t, reopenCalled)
+
+	var resp ResponseAPI
+	err := json.Unmarshal(w.Body.Bytes(), &resp)
+	require.NoError(t, err)
+	require.True(t, resp.Success)
+}
+
+func TestServer_InitiateConnection_PendingRequestCannotBeDuplicated(t *testing.T) {
+	user := db.User{ID: 1, Role: db.UserRoleUSER}
+	targetUser := db.User{ID: 2, Role: db.UserRoleUSER}
+
+	store := &mockAdminStore{
+		getUserByIdFn: func(ctx context.Context, id int32) (db.User, error) {
+			return targetUser, nil
+		},
+		getConnectionFn: func(ctx context.Context, arg db.GetConnectionParams) (db.UserConnection, error) {
+			return db.UserConnection{
+				Status:      db.ConnectionStatusPENDING,
+				InitiatedBy: user.ID,
+			}, nil
+		},
+		createConnectionRequestFn: func(ctx context.Context, arg db.CreateConnectionRequestParams) (db.UserConnection, error) {
+			t.Fatal("create should not be called for duplicate pending requests")
+			return db.UserConnection{}, nil
+		},
+	}
+
+	router, token, _ := newConnectionTestRouter(t, store, &user)
+	body, _ := json.Marshal(initiateConnectionReq{
+		TargetID:       targetUser.ID,
+		ConnectionType: "FRIEND",
+	})
+
+	req, _ := http.NewRequest(http.MethodPost, "/api/connections/request", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Contains(t, w.Body.String(), "connection request is pending")
+}
+
+func TestServer_InitiateConnection_ActiveConnectionCannotRequestAgain(t *testing.T) {
+	user := db.User{ID: 1, Role: db.UserRoleUSER}
+	targetUser := db.User{ID: 2, Role: db.UserRoleUSER}
+
+	store := &mockAdminStore{
+		getUserByIdFn: func(ctx context.Context, id int32) (db.User, error) {
+			return targetUser, nil
+		},
+		getConnectionFn: func(ctx context.Context, arg db.GetConnectionParams) (db.UserConnection, error) {
+			return db.UserConnection{
+				Status:      db.ConnectionStatusACTIVE,
+				InitiatedBy: user.ID,
+			}, nil
+		},
+		createConnectionRequestFn: func(ctx context.Context, arg db.CreateConnectionRequestParams) (db.UserConnection, error) {
+			t.Fatal("create should not be called for active connections")
+			return db.UserConnection{}, nil
+		},
+	}
+
+	router, token, _ := newConnectionTestRouter(t, store, &user)
+	body, _ := json.Marshal(initiateConnectionReq{
+		TargetID:       targetUser.ID,
+		ConnectionType: "FRIEND",
+	})
+
+	req, _ := http.NewRequest(http.MethodPost, "/api/connections/request", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Contains(t, w.Body.String(), "already connected")
+}
+
 func TestServer_AcceptConnection(t *testing.T) {
 	user := db.User{ID: 1}
 	targetID := int32(2)

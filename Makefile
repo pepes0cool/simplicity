@@ -72,4 +72,9 @@ runsim:
 runphone:
 	$(call RUN_MOBILE,$(DEVICE_API_HOST))
 
-.PHONY: runbe runinf healthinf runsim runphone
+.PHONY: runbe runinf healthinf runsim runphone build-apk
+
+build-apk:
+	cd $(MOBILE_DIR) && flutter clean && flutter build apk --release \
+		--dart-define=API_HOST=https://api.simplicityfitness.site \
+		--dart-define=GOOGLE_AUTH_CLIENT_URL=simplicitymobile://callback

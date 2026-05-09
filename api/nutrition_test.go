@@ -25,6 +25,7 @@ type mockNutritionStore struct {
 	listPublicMealPlansFn       func(ctx context.Context, arg db.ListPublicMealPlansParams) ([]db.ListPublicMealPlansRow, error)
 	listMyMealPlansFn           func(ctx context.Context, arg db.ListMyMealPlansParams) ([]db.ListMyMealPlansRow, error)
 	getMealPlanFn               func(ctx context.Context, id int32) (db.MealPlan, error)
+	deleteMealPlanFn            func(ctx context.Context, arg db.DeleteMealPlanParams) (db.DeleteMealPlanRow, error)
 	listMealPlanItemsWithFoodFn func(ctx context.Context, mealPlanID int32) ([]db.ListMealPlanItemsWithFoodRow, error)
 	checkActiveConnectionFn     func(ctx context.Context, arg db.CheckActiveConnectionParams) (bool, error)
 	applyMealPlanTxFn           func(ctx context.Context, arg db.ApplyMealPlanTxParams) error
@@ -44,6 +45,9 @@ func (m *mockNutritionStore) ListMyMealPlans(ctx context.Context, arg db.ListMyM
 }
 func (m *mockNutritionStore) GetMealPlan(ctx context.Context, id int32) (db.MealPlan, error) {
 	return m.getMealPlanFn(ctx, id)
+}
+func (m *mockNutritionStore) DeleteMealPlan(ctx context.Context, arg db.DeleteMealPlanParams) (db.DeleteMealPlanRow, error) {
+	return m.deleteMealPlanFn(ctx, arg)
 }
 func (m *mockNutritionStore) ListMealPlanItemsWithFood(ctx context.Context, mealPlanID int32) ([]db.ListMealPlanItemsWithFoodRow, error) {
 	return m.listMealPlanItemsWithFoodFn(ctx, mealPlanID)
@@ -88,6 +92,7 @@ func newNutritionTestRouter(t *testing.T, store db.Store, role db.UserRole) (*gi
 	authGroup.POST("/api/nutrition/meal_plan", server.CreateMealPlan)
 	authGroup.GET("/api/nutrition/meal_plan", server.ListMealPlans)
 	authGroup.GET("/api/nutrition/meal_plan/:id", server.GetMealPlanDetail)
+	authGroup.DELETE("/api/nutrition/meal_plan/:id", server.DeleteMealPlan)
 	authGroup.PUT("/api/nutrition/meal_plan/:id/apply", server.ApplyMealPlan)
 	authGroup.GET("/api/nutrition/diary", server.GetDailyDiary)
 	authGroup.PUT("/api/nutrition/consume/:id", server.ConsumePlannedLog)
@@ -1056,6 +1061,5 @@ func TestServer_handleAnalyzePhotoInferenceError(t *testing.T) {
 		})
 	}
 }
-
 
 

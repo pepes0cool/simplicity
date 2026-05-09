@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -40,4 +41,29 @@ func TestLoadConfigFromEnvironmentWithoutFile(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "postgres", config.DBDriver)
 	require.Equal(t, "127.0.0.1:8080", config.ServerAddress)
+}
+
+func TestValidateForServer_AllowsPushWebhookWhenConfigured(t *testing.T) {
+	config := Config{
+		DBDriver:             "postgres",
+		DBSource:             "postgresql://root:secret@localhost:5432/simplicity?sslmode=disable",
+		ServerAddress:        "0.0.0.0:8080",
+		RedisUrl:             "redis://localhost:6379/0",
+		TokenSymmetricKey:    "12345678901234567890123456789012",
+		AccessTokenDuration:  time.Minute,
+		RefreshTokenDuration: time.Hour,
+		R2AccessKeyID:        "access",
+		R2SecretAccessKey:    "secret",
+		R2AppBucket:          "bucket",
+		R2PublicDomain:       "cdn.example.com",
+		R2API:                "https://r2.example.com",
+		ResendAPIKey:         "resend-key",
+		ResendFromEmail:      "noreply@example.com",
+		ResendName:           "Simplicity",
+		PushDeliveryMode:     "webhook",
+		PushWebhookURL:       "https://push.example.com/deliver",
+	}
+
+	err := config.ValidateForServer()
+	require.NoError(t, err)
 }

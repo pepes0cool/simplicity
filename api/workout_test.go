@@ -30,6 +30,7 @@ type mockWorkoutStore struct {
 	getNextSessionStepFn       func(ctx context.Context, sessionID int32) (db.GetNextSessionStepRow, error)
 	logWorkoutSetFn            func(ctx context.Context, arg db.LogWorkoutSetParams) (db.WorkoutExerciseSessionSet, error)
 	completeWorkoutSessionFn   func(ctx context.Context, arg db.CompleteWorkoutSessionParams) (db.WorkoutSession, error)
+	deleteWorkoutFn            func(ctx context.Context, arg db.DeleteWorkoutParams) (db.DeleteWorkoutRow, error)
 	countWorkoutExercisesFn    func(ctx context.Context, workoutID int32) (int32, error)
 	deleteWorkoutExerciseFn    func(ctx context.Context, arg db.DeleteWorkoutExerciseParams) (db.DeleteWorkoutExerciseRow, error)
 	updateWorkoutImageFn       func(ctx context.Context, arg db.UpdateWorkoutImageParams) (db.UpdateWorkoutImageRow, error)
@@ -67,6 +68,9 @@ func (m *mockWorkoutStore) LogWorkoutSet(ctx context.Context, arg db.LogWorkoutS
 }
 func (m *mockWorkoutStore) CompleteWorkoutSession(ctx context.Context, arg db.CompleteWorkoutSessionParams) (db.WorkoutSession, error) {
 	return m.completeWorkoutSessionFn(ctx, arg)
+}
+func (m *mockWorkoutStore) DeleteWorkout(ctx context.Context, arg db.DeleteWorkoutParams) (db.DeleteWorkoutRow, error) {
+	return m.deleteWorkoutFn(ctx, arg)
 }
 func (m *mockWorkoutStore) CountWorkoutExercises(ctx context.Context, workoutID int32) (int32, error) {
 	return m.countWorkoutExercisesFn(ctx, workoutID)
@@ -118,6 +122,7 @@ func newWorkoutTestRouter(t *testing.T, store db.Store) (*gin.Engine, string, db
 	authGroup.POST("/api/workout/create", server.createWorkout)
 	authGroup.GET("/api/workout", server.listWorkouts)
 	authGroup.GET("/api/workout/:id", server.getWorkoutDetail)
+	authGroup.DELETE("/api/workout/:id", server.DeleteWorkout)
 	authGroup.POST("/api/workout/:id/image", server.UpdateWorkoutImage)
 	authGroup.DELETE("/api/workout/:id/exercises/:exercise_id", server.DeleteWorkoutExercise)
 	authGroup.POST("/api/session/start", server.StartWorkoutSession)
