@@ -282,6 +282,242 @@ func TestServer_MarkNotificationRead(t *testing.T) {
 	}
 }
 
+func TestServer_DeletePushToken(t *testing.T) {
+	tests := []struct {
+		name          string
+		body          gin.H
+		buildStubs    func(store *mockAdminStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name: "OK",
+			body: gin.H{
+				"push_token": "token123",
+			},
+			buildStubs: func(store *mockAdminStore) {
+				store.deactivateDevicePushTokenFn = func(ctx context.Context, arg db.DeactivateDevicePushTokenParams) (int64, error) {
+					return 1, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name: "InvalidToken",
+			body: gin.H{
+				"push_token": " ",
+			},
+			buildStubs: func(store *mockAdminStore) {},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "InternalError",
+			body: gin.H{
+				"push_token": "token123",
+			},
+			buildStubs: func(store *mockAdminStore) {
+				store.deactivateDevicePushTokenFn = func(ctx context.Context, arg db.DeactivateDevicePushTokenParams) (int64, error) {
+					return 0, sql.ErrConnDone
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tt.buildStubs(store)
+			server := &Server{store: store}
+
+			recorder := httptest.NewRecorder()
+			data, _ := json.Marshal(tt.body)
+			request, _ := http.NewRequest(http.MethodDelete, "/api/notifications/devices", bytes.NewReader(data))
+
+			ctx, _ := gin.CreateTestContext(recorder)
+			ctx.Request = request
+			ctx.Set("authorization_payload", &token.Payload{User: token.NewUserPayload(db.User{ID: 1})})
+
+			server.DeletePushToken(ctx)
+			tt.checkResponse(t, recorder)
+		})
+	}
+}
+
+func TestServer_GetUnreadNotificationCount(t *testing.T) {
+	tests := []struct {
+		name          string
+		buildStubs    func(store *mockAdminStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name: "OK",
+			buildStubs: func(store *mockAdminStore) {
+				store.countUnreadNotificationsFn = func(ctx context.Context, userID int32) (int64, error) {
+					return 5, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+				var resp ResponseAPI
+				err := json.Unmarshal(recorder.Body.Bytes(), &resp)
+				require.NoError(t, err)
+				require.Equal(t, float64(5), resp.Data["unread_count"])
+			},
+		},
+		{
+			name: "InternalError",
+			buildStubs: func(store *mockAdminStore) {
+				store.countUnreadNotificationsFn = func(ctx context.Context, userID int32) (int64, error) {
+					return 0, sql.ErrConnDone
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tt.buildStubs(store)
+			server := &Server{store: store}
+
+			recorder := httptest.NewRecorder()
+			request, _ := http.NewRequest(http.MethodGet, "/api/notifications/unread_count", nil)
+
+			ctx, _ := gin.CreateTestContext(recorder)
+			ctx.Request = request
+			ctx.Set("authorization_payload", &token.Payload{User: token.NewUserPayload(db.User{ID: 1})})
+
+			server.GetUnreadNotificationCount(ctx)
+			tt.checkResponse(t, recorder)
+		})
+	}
+}
+
+func TestServer_MarkNotificationsRead(t *testing.T) {
+	tests := []struct {
+		name          string
+		body          gin.H
+		buildStubs    func(store *mockAdminStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name: "OK",
+			body: gin.H{
+				"notification_ids": []int32{1, 2, 3},
+			},
+			buildStubs: func(store *mockAdminStore) {
+				store.markNotificationsReadFn = func(ctx context.Context, arg db.MarkNotificationsReadParams) (int64, error) {
+					return 3, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name: "EmptyIDs",
+			body: gin.H{
+				"notification_ids": []int32{},
+			},
+			buildStubs: func(store *mockAdminStore) {},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "InternalError",
+			body: gin.H{
+				"notification_ids": []int32{1},
+			},
+			buildStubs: func(store *mockAdminStore) {
+				store.markNotificationsReadFn = func(ctx context.Context, arg db.MarkNotificationsReadParams) (int64, error) {
+					return 0, sql.ErrConnDone
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tt.buildStubs(store)
+			server := &Server{store: store}
+
+			recorder := httptest.NewRecorder()
+			data, _ := json.Marshal(tt.body)
+			request, _ := http.NewRequest(http.MethodPost, "/api/notifications/read", bytes.NewReader(data))
+
+			ctx, _ := gin.CreateTestContext(recorder)
+			ctx.Request = request
+			ctx.Set("authorization_payload", &token.Payload{User: token.NewUserPayload(db.User{ID: 1})})
+
+			server.MarkNotificationsRead(ctx)
+			tt.checkResponse(t, recorder)
+		})
+	}
+}
+
+func TestServer_MarkAllNotificationsRead(t *testing.T) {
+	tests := []struct {
+		name          string
+		buildStubs    func(store *mockAdminStore)
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name: "OK",
+			buildStubs: func(store *mockAdminStore) {
+				store.markAllNotificationsReadFn = func(ctx context.Context, userID int32) (int64, error) {
+					return 10, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name: "InternalError",
+			buildStubs: func(store *mockAdminStore) {
+				store.markAllNotificationsReadFn = func(ctx context.Context, userID int32) (int64, error) {
+					return 0, sql.ErrConnDone
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tt.buildStubs(store)
+			server := &Server{store: store}
+
+			recorder := httptest.NewRecorder()
+			request, _ := http.NewRequest(http.MethodPost, "/api/notifications/read_all", nil)
+
+			ctx, _ := gin.CreateTestContext(recorder)
+			ctx.Request = request
+			ctx.Set("authorization_payload", &token.Payload{User: token.NewUserPayload(db.User{ID: 1})})
+
+			server.MarkAllNotificationsRead(ctx)
+			tt.checkResponse(t, recorder)
+		})
+	}
+}
+
 func Test_nullableString(t *testing.T) {
 	tests := []struct {
 		name  string

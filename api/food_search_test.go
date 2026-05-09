@@ -14,18 +14,71 @@ import (
 )
 
 func TestServer_SearchFoods(t *testing.T) {
-	server := &Server{}
-	
-	t.Run("Empty query", func(t *testing.T) {
-		recorder := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(recorder)
-		c.Request = httptest.NewRequest(http.MethodGet, "/search?q=", nil)
-		
-		server.SearchFoods(c)
-		
-		require.Equal(t, http.StatusOK, recorder.Code)
-		// Verification of response structure...
-	})
+	tests := []struct {
+		name          string
+		query         string
+		buildStubs    func(store *mockAdminStore)
+		meili         *MeiliClient
+		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
+	}{
+		{
+			name:  "Empty query",
+			query: "q=",
+			buildStubs: func(store *mockAdminStore) {
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name:  "DB Fallback Success",
+			query: "q=apple",
+			buildStubs: func(store *mockAdminStore) {
+				store.searchFoodsByNormalizedNameFn = func(ctx context.Context, query string, limit int32) ([]db.Food, error) {
+					return []db.Food{{ID: 1, Name: "Apple"}}, nil
+				}
+			},
+			meili: nil, // Triggers fallback
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+				require.Contains(t, recorder.Body.String(), "Apple")
+			},
+		},
+		{
+			name:  "DB Fallback Failure",
+			query: "q=apple",
+			buildStubs: func(store *mockAdminStore) {
+				store.searchFoodsByNormalizedNameFn = func(ctx context.Context, query string, limit int32) ([]db.Food, error) {
+					return nil, sql.ErrConnDone
+				}
+			},
+			meili: nil,
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &mockAdminStore{}
+			tt.buildStubs(store)
+
+			server := &Server{
+				store: store,
+				meili: tt.meili,
+				util:  &Util{config: util.Config{}},
+			}
+			recorder := httptest.NewRecorder()
+
+			url := "/api/foods/search?" + tt.query
+			ctx, _ := gin.CreateTestContext(recorder)
+			ctx.Request = httptest.NewRequest(http.MethodGet, url, nil)
+
+			server.SearchFoods(ctx)
+			tt.checkResponse(t, recorder)
+		})
+	}
 }
 
 func TestServer_searchFoodsWithMeili(t *testing.T) {

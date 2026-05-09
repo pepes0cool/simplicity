@@ -101,7 +101,12 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 func (server *Server) SetUpRouter() {
 	router := gin.Default()
 	// In Docker, we trust all proxies to allow Nginx to pass the real client IP
-	err := router.SetTrustedProxies(nil)
+	err := router.SetTrustedProxies([]string{
+		"127.0.0.1",
+		"10.0.0.0/8",
+		"172.16.0.0/12",
+		"192.168.0.0/16",
+	})
 	if err != nil {
 		log.Printf("Failed to set trusted proxies: %v", err)
 	}
@@ -120,10 +125,10 @@ func (server *Server) SetUpRouter() {
 		}
 		ctx.Next()
 	})
-	authLimiter := RateLimitMiddleware(server, "auth", 20, time.Minute)
+	authLimiter := RateLimitMiddleware(server, "auth", 100, time.Minute)
 	authGroup := router.Group("/", AuthMiddleware(server), authLimiter)
 	adminGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleADMIN))
-	publicLimiter := RateLimitMiddleware(server, "public", 5, time.Minute*5)
+	publicLimiter := RateLimitMiddleware(server, "public", 30, time.Minute)
 	//trainerGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleTRAINER))
 	validate, ok := binding.Validator.Engine().(*validator.Validate)
 	if ok {
@@ -170,6 +175,15 @@ func (server *Server) SetUpRouter() {
 	adminGroup.DELETE("/api/admin/food/:id", server.AdminDeleteFood)
 	adminGroup.POST("/api/admin/exercises", server.AdminCreateExercise)
 	adminGroup.DELETE("/api/admin/exercises/:id", server.AdminDeleteExercise)
+
+	// Subscription Plans
+	adminGroup.POST("/api/admin/features", server.createFeature)
+	adminGroup.GET("/api/admin/features", server.listFeatures)
+	adminGroup.DELETE("/api/admin/features/:machine_name", server.DeleteFeature)
+	adminGroup.POST("/api/admin/plans", server.createPlan)
+	authGroup.GET("/api/admin/plans", server.listPlans)
+	adminGroup.POST("/api/admin/plans/:id", server.updatePlan)
+	adminGroup.DELETE("/api/admin/plans/:id", server.deletePlan)
 	adminGroup.GET("/api/admin/report/pdf", server.AdminExportReportPDF)
 	adminGroup.GET("/api/admin/statistics", server.AdminGetStatistics)
 	adminGroup.POST("/api/admin/bosses/setup", server.AdminInitBossUpload)

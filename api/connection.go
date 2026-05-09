@@ -401,7 +401,59 @@ func (server *Server) AcceptConnection(ctx *gin.Context) {
 // @Failure 500 {object} map[string]string
 // @Router /api/connections/{user_id}/reject [put]
 func (server *Server) RejectConnection(ctx *gin.Context) {
-	server.updateConnectionStatus(ctx, db.ConnectionStatusREJECTED)
+	var req updateConnectionURI
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	authPayload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	// 1. Get connection to verify it exists and check initiator
+	conn, err := server.store.GetConnection(ctx, db.GetConnectionParams{
+		User1: authPayload.User.ID,
+		User2: req.UserID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "connection request not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	if conn.Status != db.ConnectionStatusPENDING {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "connection is not pending"})
+		return
+	}
+
+	if conn.InitiatedBy == authPayload.User.ID {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": "you cannot reject your own connection request"})
+		return
+	}
+
+	// 2. Delete the pending connection
+	deleted, err := server.store.DeletePendingConnection(ctx, db.DeletePendingConnectionParams{
+		User1: authPayload.User.ID,
+		User2: req.UserID,
+	})
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Connection request rejected",
+		Data: map[string]interface{}{
+			"connection": mapConnectionResponse(deleted),
+		},
+	})
 }
 
 // DisconnectConnection godoc

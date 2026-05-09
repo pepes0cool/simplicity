@@ -169,7 +169,7 @@ func (config Config) ValidateForServer() error {
 		strings.TrimSpace(config.SmtpUsername) != "" ||
 		strings.TrimSpace(config.SmtpPassword) != "" ||
 		strings.TrimSpace(config.SmtpSenderName) != ""
-	if !hasResend && !hasSMTP {
+	if !hasResend && !hasSMTP && config.SmtpHost != "mock" {
 		return fmt.Errorf("email sender is not configured; set RESEND_* or SMTP_* variables")
 	}
 	if hasResend {
@@ -186,7 +186,7 @@ func (config Config) ValidateForServer() error {
 			return fmt.Errorf("incomplete Resend config: %s", strings.Join(missingResend, ", "))
 		}
 	}
-	if hasSMTP {
+	if hasSMTP && config.SmtpHost != "mock" {
 		missingSMTP := make([]string, 0)
 		requireSMTP := func(ok bool, key string) {
 			if !ok {
