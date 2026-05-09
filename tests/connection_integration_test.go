@@ -134,3 +134,54 @@ func TestConnectionRejection(t *testing.T) {
 	})
 	require.Error(t, err)
 }
+
+func TestCancelConnectionRequest(t *testing.T) {
+	// 1. Create two users
+	user1Token, user1 := createTestUser(t, "user_cancel1@example.com", db.UserRoleUSER)
+	user2Token, user2 := createTestUser(t, "user_cancel2@example.com", db.UserRoleUSER)
+
+	// 2. User 1 initiates connection request
+	initReq := struct {
+		TargetID       int32  `json:"target_id"`
+		ConnectionType string `json:"connection_type"`
+	}{
+		TargetID:       user2.ID,
+		ConnectionType: "FRIEND",
+	}
+
+	body, _ := json.Marshal(initReq)
+	req, _ := http.NewRequest(http.MethodPost, "/api/connections/request", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+user1Token)
+	recorder := httptest.NewRecorder()
+	testServer.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusCreated, recorder.Code)
+
+	// 3. User 1 cancels the request
+	req, _ = http.NewRequest(http.MethodDelete, fmt.Sprintf("/api/connections/%d/request", user2.ID), nil)
+	req.Header.Set("Authorization", "Bearer "+user1Token)
+	recorder = httptest.NewRecorder()
+	testServer.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusOK, recorder.Code)
+
+	// 4. Verify in DB - it should be deleted
+	_, err := testStore.GetConnection(context.Background(), db.GetConnectionParams{
+		User1: user1.ID,
+		User2: user2.ID,
+	})
+	require.Error(t, err)
+
+	// 5. User 2 tries to cancel User 1's request (should fail)
+	// First, recreate the request
+	body, _ = json.Marshal(initReq)
+	req, _ = http.NewRequest(http.MethodPost, "/api/connections/request", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+user1Token)
+	recorder = httptest.NewRecorder()
+	testServer.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusCreated, recorder.Code)
+
+	req, _ = http.NewRequest(http.MethodDelete, fmt.Sprintf("/api/connections/%d/request", user1.ID), nil)
+	req.Header.Set("Authorization", "Bearer "+user2Token)
+	recorder = httptest.NewRecorder()
+	testServer.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusForbidden, recorder.Code)
+}

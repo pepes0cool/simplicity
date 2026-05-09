@@ -110,6 +110,69 @@ func TestNutritionLifecycle(t *testing.T) {
 	require.True(t, found, "Planned item not found in diary")
 }
 
+func TestNutritionSearchAndLookup(t *testing.T) {
+	userToken, _ := createTestUser(t, "user_search@example.com", db.UserRoleUSER)
+
+	// 1. Seed some food
+	_, err := testDB.Exec(`INSERT INTO foods (name, calories, protein_g, carbs_g, fat_g, category) 
+		VALUES ($1, $2, $3, $4, $5, $6)`,
+		"Greek Yogurt", 100, 10, 4, 3, "HOMEMADE")
+	require.NoError(t, err)
+
+	// 2. Search for food
+	recorder := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodGet, "/api/foods/search?q=Greek", nil)
+	req.Header.Set("Authorization", "Bearer "+userToken)
+	testServer.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusOK, recorder.Code)
+
+	var searchRes struct {
+		Data struct {
+			Foods []api.FoodSearchItemResponse `json:"foods"`
+		} `json:"data"`
+	}
+	err = json.Unmarshal(recorder.Body.Bytes(), &searchRes)
+	require.NoError(t, err)
+	require.NotEmpty(t, searchRes.Data.Foods)
+	require.Equal(t, "Greek Yogurt", searchRes.Data.Foods[0].Name)
+}
+
+func TestNutritionistMealPlanManagement(t *testing.T) {
+	nutriToken, _ := createTestUser(t, "nutri_mgr@example.com", db.UserRoleNUTRITIONIST)
+	_, _ = createTestUser(t, "nutri_other@example.com", db.UserRoleNUTRITIONIST)
+
+	// 1. Seed food
+	var foodID int32
+	err := testDB.QueryRow(`INSERT INTO foods (name, calories, protein_g, carbs_g, fat_g, category) 
+		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		"Quinoa", 120, 4, 21, 2, "HOMEMADE").Scan(&foodID)
+	require.NoError(t, err)
+
+	// 2. Nutri creates a plan
+	createReq := api.CreateMealPlanRequest{
+		Title:    "Quinoa Plan",
+		DietTags: []db.DietType{db.DietTypeNONE},
+		Items: []api.CreateMealPlanItemRequest{
+			{FoodID: foodID, DayNumber: 1, MealTime: db.MealTimeBREAKFAST, QuantityMultiplier: 1, OrderNo: 1},
+		},
+	}
+	recorder := httptest.NewRecorder()
+	body, _ := json.Marshal(createReq)
+	req, _ := http.NewRequest(http.MethodPost, "/api/nutrition/meal_plan", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+nutriToken)
+	testServer.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusOK, recorder.Code)
+
+	var planRes api.MealPlanResponse
+	err = json.Unmarshal(recorder.Body.Bytes(), &planRes)
+	require.NoError(t, err)
+	planID := planRes.ID
+
+	// 3. Verify plan existence in DB
+	_, err = testStore.GetMealPlan(context.Background(), planID)
+	require.NoError(t, err)
+}
+
 func ptr[T any](v T) *T {
 	return &v
 }

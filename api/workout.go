@@ -5,14 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"time"
+
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"github.com/sqlc-dev/pqtype"
-	"net/http"
-	"time"
 )
 
-type exerciseInput struct {
+type ExerciseInput struct {
 	ExerciseID  string `json:"exercise_id" binding:"required"`
 	OrderNo     int32  `json:"order_no" binding:"required,min=1"`
 	Sets        int32  `json:"sets" binding:"required,min=1"`
@@ -24,7 +25,7 @@ type exerciseInput struct {
 	Unilateral  bool   `json:"unilateral"`
 }
 
-type createWorkoutRequest struct {
+type CreateWorkoutRequest struct {
 	Title          string          `json:"title" binding:"required"`
 	Description    string          `json:"description" binding:"required"`
 	Difficulty     string          `json:"difficulty" binding:"required,oneof=BEGINNER INTERMEDIATE ADVANCED"`
@@ -33,10 +34,10 @@ type createWorkoutRequest struct {
 	CreatedFor     *int32          `json:"created_for,omitempty"`
 	CaloriesBurned int32           `json:"calories_burned" binding:"required,min=0"`
 	Published      bool            `json:"published"`
-	Exercises      []exerciseInput `json:"exercises" binding:"required,min=1,dive"`
+	Exercises      []ExerciseInput `json:"exercises" binding:"required,min=1,dive"`
 	ImageUrl       string          `json:"image_url"`
 }
-type workoutResponse struct {
+type WorkoutResponse struct {
 	ID             int32                    `json:"id"`
 	Title          string                   `json:"title"`
 	Description    string                   `json:"description"`
@@ -65,12 +66,12 @@ type workoutExerciseDetails struct {
 	Unilateral  bool   `json:"unilateral"`
 }
 
-type updateWorkoutImageRequest struct {
+type UpdateWorkoutImageRequest struct {
 	ImageURL string `json:"image_url" binding:"required,url,max=2048,min=10"`
 }
 
 func (server *Server) createWorkout(ctx *gin.Context) {
-	var req createWorkoutRequest
+	var req CreateWorkoutRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
@@ -156,7 +157,7 @@ func (server *Server) createWorkout(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
-	rsp := workoutResponse{
+	rsp := WorkoutResponse{
 		ID:             workout.ID,
 		Title:          workout.Title,
 		Description:    workout.Description,
@@ -183,7 +184,7 @@ func (server *Server) UpdateWorkoutImage(ctx *gin.Context) {
 		return
 	}
 
-	var req updateWorkoutImageRequest
+	var req UpdateWorkoutImageRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
@@ -367,20 +368,20 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 		// Attempt Redis Cache Hit
 		cachedData, err := server.Cloud.redis.Get(ctx, cacheKey).Result()
 		if err == nil {
-			var cachedWorkouts []workoutResponse
+			var cachedWorkouts []WorkoutResponse
 			if json.Unmarshal([]byte(cachedData), &cachedWorkouts) == nil {
 				ctx.JSON(http.StatusOK, cachedWorkouts)
 				return
 			}
 		}
 
-			arg := db.ListPublicWorkoutsParams{
-				SortBy:      sortBy,
-				Limit:       req.PageSize,
-				Offset:      (req.PageNumber - 1) * req.PageSize,
-				Difficulty:  diffDB,
-				Category:    catDB,
-				MinCalories: minCDB,
+		arg := db.ListPublicWorkoutsParams{
+			SortBy:      sortBy,
+			Limit:       req.PageSize,
+			Offset:      (req.PageNumber - 1) * req.PageSize,
+			Difficulty:  diffDB,
+			Category:    catDB,
+			MinCalories: minCDB,
 			MaxCalories: maxCDB,
 		}
 
@@ -420,13 +421,13 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 			targetUserDB = sql.NullInt32{Int32: *req.TargetUser, Valid: true}
 		}
 
-			arg := db.ListMyWorkoutsParams{
-				UserID:      sql.NullInt32{Int32: payload.User.ID, Valid: true},
-				SortBy:      sortBy,
-				Limit:       req.PageSize,
-				Offset:      (req.PageNumber - 1) * req.PageSize,
-				Difficulty:  diffDB,
-				Category:    catDB,
+		arg := db.ListMyWorkoutsParams{
+			UserID:      sql.NullInt32{Int32: payload.User.ID, Valid: true},
+			SortBy:      sortBy,
+			Limit:       req.PageSize,
+			Offset:      (req.PageNumber - 1) * req.PageSize,
+			Difficulty:  diffDB,
+			Category:    catDB,
 			MinCalories: minCDB,
 			MaxCalories: maxCDB,
 			TargetUser:  targetUserDB,
@@ -459,9 +460,9 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 	}
 
 	// MAP TO JSON RESPONSE & SAVE TO CACHE
-	var resp []workoutResponse
+	var resp []WorkoutResponse
 	for _, w := range workoutsDB {
-		resp = append(resp, workoutResponse{
+		resp = append(resp, WorkoutResponse{
 			ID:             w.ID,
 			Title:          w.Title,
 			Description:    w.Description,
@@ -480,7 +481,7 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 	}
 
 	if resp == nil {
-		resp = []workoutResponse{}
+		resp = []WorkoutResponse{}
 	}
 
 	// Save to Redis ONLY if it was a public query
