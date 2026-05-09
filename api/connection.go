@@ -328,7 +328,7 @@ func (server *Server) InitiateConnection(ctx *gin.Context) {
 			}
 
 			mapped := mapConnectionResponse(reopened)
-			server.notifyConnectionRequestReceived(ctx, payload.User, req.TargetID, connType)
+			server.notifyConnectionRequestReceived(ctx, payload.User.ToDBUser(), req.TargetID, connType)
 			ctx.JSON(http.StatusCreated, ResponseAPI{
 				Success: true,
 				Message: "Connection request sent successfully",
@@ -362,7 +362,7 @@ func (server *Server) InitiateConnection(ctx *gin.Context) {
 	}
 
 	mapped := mapConnectionResponse(connection)
-	server.notifyConnectionRequestReceived(ctx, payload.User, req.TargetID, connType)
+	server.notifyConnectionRequestReceived(ctx, payload.User.ToDBUser(), req.TargetID, connType)
 	ctx.JSON(http.StatusCreated, ResponseAPI{
 		Success: true,
 		Message: "Connection request sent successfully",
@@ -645,9 +645,9 @@ func (server *Server) updateConnectionStatus(ctx *gin.Context, status db.Connect
 
 	switch status {
 	case db.ConnectionStatusACTIVE:
-		server.notifyConnectionRequestAccepted(ctx, authPayload.User, conn.InitiatedBy, conn.ConnectionType)
+		server.notifyConnectionRequestAccepted(ctx, authPayload.User.ToDBUser(), conn.InitiatedBy, conn.ConnectionType)
 	case db.ConnectionStatusREJECTED:
-		server.notifyConnectionRequestRejected(ctx, authPayload.User, conn.InitiatedBy, conn.ConnectionType)
+		server.notifyConnectionRequestRejected(ctx, authPayload.User.ToDBUser(), conn.InitiatedBy, conn.ConnectionType)
 	}
 
 	ctx.JSON(http.StatusOK, ResponseAPI{

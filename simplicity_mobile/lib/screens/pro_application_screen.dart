@@ -5,7 +5,6 @@ import 'package:simplicity_mobile/models/pro_application.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
-import 'package:simplicity_mobile/theme/app_spacing.dart';
 
 class ProApplicationScreen extends StatefulWidget {
   const ProApplicationScreen({super.key});
@@ -388,7 +387,7 @@ class _ProApplicationScreenState extends State<ProApplicationScreen> {
 
   Widget _buildDropdown() {
     return DropdownButtonFormField<String>(
-      value: _selectedRole,
+      initialValue: _selectedRole,
       dropdownColor: AppColors.surface,
       style: const TextStyle(
         fontFamily: _fontFamily,

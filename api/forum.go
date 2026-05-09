@@ -418,7 +418,7 @@ func (server *Server) CreateComment(ctx *gin.Context) {
 		return
 	}
 
-	server.notifyPostCommentReceived(ctx, payload.User, post, result.Comment)
+	server.notifyPostCommentReceived(ctx, payload.User.ToDBUser(), post, result.Comment)
 
 	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "comment created successfully", Data: map[string]interface{}{"comment": result.Comment, "images": result.Images}})
 }
@@ -658,7 +658,7 @@ func (server *Server) ReactPost(ctx *gin.Context) {
 		return
 	}
 
-	server.notifyPostReactionReceived(ctx, payload.User, post, db.ReactionType(req.Reaction))
+	server.notifyPostReactionReceived(ctx, payload.User.ToDBUser(), post, db.ReactionType(req.Reaction))
 
 	summary, err := server.store.GetPostReactionSummary(ctx, db.GetPostReactionSummaryParams{
 		ID:     int32(postID),
@@ -808,7 +808,7 @@ func (server *Server) ReactComment(ctx *gin.Context) {
 		return
 	}
 
-	server.notifyCommentReactionReceived(ctx, payload.User, comment, db.ReactionType(req.Reaction))
+	server.notifyCommentReactionReceived(ctx, payload.User.ToDBUser(), comment, db.ReactionType(req.Reaction))
 
 	summary, err := server.store.GetCommentReactionSummary(ctx, db.GetCommentReactionSummaryParams{
 		ID:     int32(commentID),

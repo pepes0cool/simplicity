@@ -442,7 +442,7 @@ func (server *Server) CreateDirectMessage(ctx *gin.Context) {
 	if detailErr == nil {
 		server.notifyDirectMessageReceived(
 			ctx,
-			payload.User,
+			payload.User.ToDBUser(),
 			conversation.ConnectedUserID,
 			conversation.ConversationID,
 			message.Content,

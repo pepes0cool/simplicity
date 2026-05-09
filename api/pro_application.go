@@ -113,7 +113,7 @@ func (server *Server) ApplyForProfessionalRole(ctx *gin.Context) {
 		return
 	}
 
-	server.notifyProApplicationSubmitted(ctx, payload.User, app.RequestedRole, app.ID)
+	server.notifyProApplicationSubmitted(ctx, payload.User.ToDBUser(), app.RequestedRole, app.ID)
 
 	ctx.JSON(http.StatusCreated, ResponseAPI{
 		Success: true,

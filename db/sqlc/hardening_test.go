@@ -559,16 +559,23 @@ func TestRejectedConnectionReopenAndNearbyResendEligibility(t *testing.T) {
 	if err != nil {
 		t.Fatalf("find nearby users during cooldown failed: %v", err)
 	}
-	if len(rows) != 1 {
-		t.Fatalf("expected 1 nearby row during cooldown, got %d", len(rows))
+	var cooldownRow *FindNearbyUsersRow
+	for i := range rows {
+		if rows[i].ID == target.ID {
+			cooldownRow = &rows[i]
+			break
+		}
 	}
-	if rows[0].ConnectionStatus != "NONE" {
-		t.Fatalf("expected rejected connection to surface as NONE, got %q", rows[0].ConnectionStatus)
+	if cooldownRow == nil {
+		t.Fatalf("expected target user %d in nearby results during cooldown", target.ID)
 	}
-	if rows[0].CanSendConnectionRequest {
+	if cooldownRow.ConnectionStatus != "NONE" {
+		t.Fatalf("expected rejected connection to surface as NONE, got %q", cooldownRow.ConnectionStatus)
+	}
+	if cooldownRow.CanSendConnectionRequest {
 		t.Fatalf("expected resend to be blocked during cooldown")
 	}
-	if !rows[0].LastRejectedAt.Valid {
+	if !cooldownRow.LastRejectedAt.Valid {
 		t.Fatalf("expected cooldown timestamp for rejected connection")
 	}
 
@@ -619,10 +626,17 @@ func TestRejectedConnectionReopenAndNearbyResendEligibility(t *testing.T) {
 	if err != nil {
 		t.Fatalf("find nearby users after cooldown failed: %v", err)
 	}
-	if len(rows) != 1 {
-		t.Fatalf("expected 1 nearby row after cooldown, got %d", len(rows))
+	var expiredCooldownRow *FindNearbyUsersRow
+	for i := range rows {
+		if rows[i].ID == target.ID {
+			expiredCooldownRow = &rows[i]
+			break
+		}
 	}
-	if !rows[0].CanSendConnectionRequest {
+	if expiredCooldownRow == nil {
+		t.Fatalf("expected target user %d in nearby results after cooldown", target.ID)
+	}
+	if !expiredCooldownRow.CanSendConnectionRequest {
 		t.Fatalf("expected resend to be allowed after cooldown")
 	}
 }

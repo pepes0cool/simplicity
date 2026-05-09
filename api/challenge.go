@@ -223,7 +223,7 @@ func (server *Server) JoinChallenge(ctx *gin.Context) {
 		return
 	}
 
-	server.notifyChallengeJoinConfirmed(ctx, payload.User, challengeID, challenge.Title)
+	server.notifyChallengeJoinConfirmed(ctx, payload.User.ToDBUser(), challengeID, challenge.Title)
 
 	ctx.JSON(http.StatusOK, ResponseAPI{
 		Success: true,
