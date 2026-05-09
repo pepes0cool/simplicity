@@ -423,9 +423,11 @@ func TestServer_RejectConnection(t *testing.T) {
 				InitiatedBy: targetID,
 			}, nil
 		},
-		updateConnectionStatusFn: func(ctx context.Context, arg db.UpdateConnectionStatusParams) (db.UserConnection, error) {
-			require.Equal(t, db.ConnectionStatusREJECTED, arg.Status)
-			return db.UserConnection{ID: 10, Status: db.ConnectionStatusREJECTED}, nil
+		deletePendingConnectionFn: func(ctx context.Context, arg db.DeletePendingConnectionParams) (db.UserConnection, error) {
+			// LEAST(1, 2) = 1, GREATEST(1, 2) = 2
+			require.Equal(t, int32(1), arg.User1)
+			require.Equal(t, int32(2), arg.User2)
+			return db.UserConnection{ID: 10, Status: db.ConnectionStatusPENDING}, nil
 		},
 	}
 
@@ -437,6 +439,12 @@ func TestServer_RejectConnection(t *testing.T) {
 	router.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusOK, w.Code)
+
+	var resp ResponseAPI
+	err := json.Unmarshal(w.Body.Bytes(), &resp)
+	require.NoError(t, err)
+	require.True(t, resp.Success)
+	require.Equal(t, "Connection request rejected", resp.Message)
 }
 
 func TestServer_DisconnectConnection_ActiveConnection(t *testing.T) {
