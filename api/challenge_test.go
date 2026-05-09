@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,26 +14,27 @@ import (
 
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
+	"github.com/lib/pq"
 	"github.com/pepes0cool/simplicity/token"
 	"github.com/stretchr/testify/require"
 )
 
 type mockChallengeStore struct {
 	db.Store
-	listActiveChallengesFn    func(ctx context.Context, arg db.ListActiveChallengesParams) ([]db.Challenge, error)
-	countActiveChallengesFn   func(ctx context.Context, nowTs time.Time) (int64, error)
-	countParticipantsFn       func(ctx context.Context, challengeID int32) (int64, error)
-	getParticipantFn          func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error)
-	getChallengeByIDFn        func(ctx context.Context, id int32) (db.Challenge, error)
-	createParticipantFn       func(ctx context.Context, arg db.CreateParticipantParams) (db.ChallengeParticipant, error)
-	upsertDailyCheckinFn      func(ctx context.Context, arg db.UpsertDailyCheckinParams) (db.ChallengeCheckin, error)
-	countUserCheckinsFn       func(ctx context.Context, arg db.CountUserCheckinsParams) (int64, error)
-	sumUserCheckinValueFn     func(ctx context.Context, arg db.SumUserCheckinValueParams) (int64, error)
-	listUserCheckinsFn        func(ctx context.Context, arg db.ListUserCheckinsParams) ([]db.ChallengeCheckin, error)
-	countLeaderboardEntriesFn func(ctx context.Context, challengeID int32) (int64, error)
-	leaderboardByCheckinsFn   func(ctx context.Context, arg db.LeaderboardByCheckinsParams) ([]db.LeaderboardByCheckinsRow, error)
-	createChallengeFn         func(ctx context.Context, arg db.CreateChallengeParams) (db.Challenge, error)
-	createChallengeBossFn     func(ctx context.Context, arg db.CreateChallengeBossParams) error
+	listActiveChallengesFn      func(ctx context.Context, arg db.ListActiveChallengesParams) ([]db.Challenge, error)
+	countActiveChallengesFn     func(ctx context.Context, nowTs time.Time) (int64, error)
+	countParticipantsFn         func(ctx context.Context, challengeID int32) (int64, error)
+	getParticipantFn            func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error)
+	getChallengeByIDFn          func(ctx context.Context, id int32) (db.Challenge, error)
+	createParticipantFn         func(ctx context.Context, arg db.CreateParticipantParams) (db.ChallengeParticipant, error)
+	upsertDailyCheckinFn        func(ctx context.Context, arg db.UpsertDailyCheckinParams) (db.ChallengeCheckin, error)
+	countUserCheckinsFn         func(ctx context.Context, arg db.CountUserCheckinsParams) (int64, error)
+	sumUserCheckinValueFn       func(ctx context.Context, arg db.SumUserCheckinValueParams) (int64, error)
+	listUserCheckinsFn          func(ctx context.Context, arg db.ListUserCheckinsParams) ([]db.ChallengeCheckin, error)
+	countLeaderboardEntriesFn   func(ctx context.Context, challengeID int32) (int64, error)
+	leaderboardByCheckinsFn     func(ctx context.Context, arg db.LeaderboardByCheckinsParams) ([]db.LeaderboardByCheckinsRow, error)
+	createChallengeFn           func(ctx context.Context, arg db.CreateChallengeParams) (db.Challenge, error)
+	createChallengeBossFn       func(ctx context.Context, arg db.CreateChallengeBossParams) error
 	createChallengeSoundtrackFn func(ctx context.Context, arg db.CreateChallengeSoundtrackParams) error
 }
 
@@ -99,7 +101,7 @@ func newChallengeTestRouter(t *testing.T, store db.Store, user *db.User) (*gin.E
 	}
 
 	router := gin.Default()
-	
+
 	authMiddleware := func(c *gin.Context) {
 		if user != nil {
 			userPayload := token.NewUserPayload(*user)
@@ -131,14 +133,14 @@ func newChallengeTestRouter(t *testing.T, store db.Store, user *db.User) (*gin.E
 func TestServer_ListChallenges(t *testing.T) {
 	user := db.User{ID: 1, Role: db.UserRoleUSER}
 	challenge := db.Challenge{
-		ID:          1,
-		Title:       "Test Challenge",
-		Slug:        "test-challenge",
-		StartsAt:    time.Now().UTC().Add(-time.Hour),
-		EndsAt:      time.Now().UTC().Add(time.Hour),
-		IsActive:    true,
-		Visibility:  "PUBLIC",
-		Kind:        "DAILY",
+		ID:         1,
+		Title:      "Test Challenge",
+		Slug:       "test-challenge",
+		StartsAt:   time.Now().UTC().Add(-time.Hour),
+		EndsAt:     time.Now().UTC().Add(time.Hour),
+		IsActive:   true,
+		Visibility: "PUBLIC",
+		Kind:       "DAILY",
 	}
 
 	tests := []struct {
@@ -168,6 +170,68 @@ func TestServer_ListChallenges(t *testing.T) {
 				err := json.Unmarshal(recorder.Body.Bytes(), &resp)
 				require.NoError(t, err)
 				require.True(t, resp.Success)
+			},
+		},
+		{
+			name: "ListActiveChallengesError",
+			setupMock: func(m *mockChallengeStore) {
+				m.listActiveChallengesFn = func(ctx context.Context, arg db.ListActiveChallengesParams) ([]db.Challenge, error) {
+					return nil, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "CountActiveChallengesError",
+			setupMock: func(m *mockChallengeStore) {
+				m.listActiveChallengesFn = func(ctx context.Context, arg db.ListActiveChallengesParams) ([]db.Challenge, error) {
+					return []db.Challenge{challenge}, nil
+				}
+				m.countActiveChallengesFn = func(ctx context.Context, nowTs time.Time) (int64, error) {
+					return 0, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "CountParticipantsError",
+			setupMock: func(m *mockChallengeStore) {
+				m.listActiveChallengesFn = func(ctx context.Context, arg db.ListActiveChallengesParams) ([]db.Challenge, error) {
+					return []db.Challenge{challenge}, nil
+				}
+				m.countActiveChallengesFn = func(ctx context.Context, nowTs time.Time) (int64, error) {
+					return 1, nil
+				}
+				m.countParticipantsFn = func(ctx context.Context, challengeID int32) (int64, error) {
+					return 0, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "GetParticipantError",
+			setupMock: func(m *mockChallengeStore) {
+				m.listActiveChallengesFn = func(ctx context.Context, arg db.ListActiveChallengesParams) ([]db.Challenge, error) {
+					return []db.Challenge{challenge}, nil
+				}
+				m.countActiveChallengesFn = func(ctx context.Context, nowTs time.Time) (int64, error) {
+					return 1, nil
+				}
+				m.countParticipantsFn = func(ctx context.Context, challengeID int32) (int64, error) {
+					return 10, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{}, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
 			},
 		},
 	}
@@ -217,6 +281,134 @@ func TestServer_JoinChallenge(t *testing.T) {
 				require.Equal(t, http.StatusOK, recorder.Code)
 			},
 		},
+		{
+			name: "ChallengeNotFound",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{}, sql.ErrNoRows
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusNotFound, recorder.Code)
+			},
+		},
+		{
+			name: "ChallengeInactive",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID, IsActive: false}, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "ChallengeNotStarted",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID, IsActive: true, StartsAt: time.Now().UTC().Add(time.Hour), EndsAt: time.Now().UTC().Add(2 * time.Hour)}, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "ChallengeEnded",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID, IsActive: true, StartsAt: time.Now().UTC().Add(-2 * time.Hour), EndsAt: time.Now().UTC().Add(-time.Hour)}, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "GetParticipantError",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID, IsActive: true, StartsAt: time.Now().UTC().Add(-time.Hour), EndsAt: time.Now().UTC().Add(time.Hour)}, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{}, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "CreateParticipantError",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID, IsActive: true, StartsAt: time.Now().UTC().Add(-time.Hour), EndsAt: time.Now().UTC().Add(time.Hour)}, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{}, sql.ErrNoRows
+				}
+				m.createParticipantFn = func(ctx context.Context, arg db.CreateParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{}, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "AlreadyJoined_GetParticipant",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID, IsActive: true, StartsAt: time.Now().UTC().Add(-time.Hour), EndsAt: time.Now().UTC().Add(time.Hour)}, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{Status: "JOINED"}, nil
+				}
+				m.countParticipantsFn = func(ctx context.Context, id int32) (int64, error) {
+					return 10, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+				var resp ResponseAPI
+				err := json.Unmarshal(recorder.Body.Bytes(), &resp)
+				require.NoError(t, err)
+				require.True(t, resp.Success)
+				require.Equal(t, "Already joined.", resp.Message)
+				data := resp.Data
+				require.Equal(t, float64(10), data["participant_count"])
+				require.Equal(t, true, data["joined"])
+			},
+		},
+		{
+			name: "AlreadyJoined_UniqueViolation",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID, IsActive: true, StartsAt: time.Now().UTC().Add(-time.Hour), EndsAt: time.Now().UTC().Add(time.Hour)}, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{}, sql.ErrNoRows
+				}
+				m.createParticipantFn = func(ctx context.Context, arg db.CreateParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{}, &pq.Error{Code: "23505"}
+				}
+				m.countParticipantsFn = func(ctx context.Context, id int32) (int64, error) {
+					return 10, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+				var resp ResponseAPI
+				err := json.Unmarshal(recorder.Body.Bytes(), &resp)
+				require.NoError(t, err)
+				require.True(t, resp.Success)
+				require.Equal(t, "Already joined.", resp.Message)
+				data := resp.Data
+				require.Equal(t, float64(10), data["participant_count"])
+				require.Equal(t, true, data["joined"])
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -230,9 +422,7 @@ func TestServer_JoinChallenge(t *testing.T) {
 			req.Header.Set("Authorization", "Bearer "+token)
 			router.ServeHTTP(recorder, req)
 
-			if recorder.Code != http.StatusOK {
-				t.Errorf("expected 200, got %d. Body: %s", recorder.Code, recorder.Body.String())
-			}
+
 			tt.checkResponse(t, recorder)
 		})
 	}
@@ -272,6 +462,139 @@ func TestServer_CheckinChallenge(t *testing.T) {
 				require.Equal(t, http.StatusOK, recorder.Code)
 			},
 		},
+		{
+			name: "InvalidJSON",
+			body: "invalid-json",
+			setupMock: func(m *mockChallengeStore) {},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "NegativeValue",
+			body: challengeCheckinRequest{Value: int32Ptr(-1)},
+			setupMock: func(m *mockChallengeStore) {},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "ChallengeNotFound",
+			body: challengeCheckinRequest{Value: int32Ptr(10)},
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{}, sql.ErrNoRows
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusNotFound, recorder.Code)
+			},
+		},
+		{
+			name: "ChallengeInactive",
+			body: challengeCheckinRequest{Value: int32Ptr(10)},
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID, IsActive: false}, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "JoinRequired",
+			body: challengeCheckinRequest{Value: int32Ptr(10)},
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID, IsActive: true, StartsAt: time.Now().UTC().Add(-time.Hour), EndsAt: time.Now().UTC().Add(time.Hour)}, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{}, sql.ErrNoRows
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusForbidden, recorder.Code)
+			},
+		},
+		{
+			name: "GetParticipantError",
+			body: challengeCheckinRequest{Value: int32Ptr(10)},
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID, IsActive: true, StartsAt: time.Now().UTC().Add(-time.Hour), EndsAt: time.Now().UTC().Add(time.Hour)}, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{}, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "UpsertError",
+			body: challengeCheckinRequest{Value: int32Ptr(10)},
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID, IsActive: true, StartsAt: time.Now().UTC().Add(-time.Hour), EndsAt: time.Now().UTC().Add(time.Hour)}, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{Status: "JOINED"}, nil
+				}
+				m.upsertDailyCheckinFn = func(ctx context.Context, arg db.UpsertDailyCheckinParams) (db.ChallengeCheckin, error) {
+					return db.ChallengeCheckin{}, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "StreakCountError",
+			body: challengeCheckinRequest{Value: int32Ptr(10)},
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID, IsActive: true, StartsAt: time.Now().UTC().Add(-time.Hour), EndsAt: time.Now().UTC().Add(time.Hour)}, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{Status: "JOINED"}, nil
+				}
+				m.upsertDailyCheckinFn = func(ctx context.Context, arg db.UpsertDailyCheckinParams) (db.ChallengeCheckin, error) {
+					return db.ChallengeCheckin{}, nil
+				}
+				m.countUserCheckinsFn = func(ctx context.Context, arg db.CountUserCheckinsParams) (int64, error) {
+					return 0, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "TotalValueSumError",
+			body: challengeCheckinRequest{Value: int32Ptr(10)},
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID, IsActive: true, StartsAt: time.Now().UTC().Add(-time.Hour), EndsAt: time.Now().UTC().Add(time.Hour)}, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{Status: "JOINED"}, nil
+				}
+				m.upsertDailyCheckinFn = func(ctx context.Context, arg db.UpsertDailyCheckinParams) (db.ChallengeCheckin, error) {
+					return db.ChallengeCheckin{}, nil
+				}
+				m.countUserCheckinsFn = func(ctx context.Context, arg db.CountUserCheckinsParams) (int64, error) {
+					return 5, nil
+				}
+				m.sumUserCheckinValueFn = func(ctx context.Context, arg db.SumUserCheckinValueParams) (int64, error) {
+					return 0, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -287,9 +610,7 @@ func TestServer_CheckinChallenge(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 			router.ServeHTTP(recorder, req)
 
-			if recorder.Code != http.StatusOK {
-				t.Errorf("expected 200, got %d. Body: %s", recorder.Code, recorder.Body.String())
-			}
+
 			tt.checkResponse(t, recorder)
 		})
 	}
@@ -328,6 +649,165 @@ func TestServer_GetChallengeProgress(t *testing.T) {
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name: "ChallengeNotFound",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{}, sql.ErrNoRows
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusNotFound, recorder.Code)
+			},
+		},
+		{
+			name: "CountParticipantsError",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID}, nil
+				}
+				m.countParticipantsFn = func(ctx context.Context, id int32) (int64, error) {
+					return 0, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "GetParticipantError",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID}, nil
+				}
+				m.countParticipantsFn = func(ctx context.Context, id int32) (int64, error) {
+					return 10, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{}, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "CountUserCheckinsError",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID}, nil
+				}
+				m.countParticipantsFn = func(ctx context.Context, id int32) (int64, error) {
+					return 10, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{Status: "JOINED"}, nil
+				}
+				m.countUserCheckinsFn = func(ctx context.Context, arg db.CountUserCheckinsParams) (int64, error) {
+					return 0, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "SumUserCheckinValueError",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID}, nil
+				}
+				m.countParticipantsFn = func(ctx context.Context, id int32) (int64, error) {
+					return 10, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{Status: "JOINED"}, nil
+				}
+				m.countUserCheckinsFn = func(ctx context.Context, arg db.CountUserCheckinsParams) (int64, error) {
+					return 5, nil
+				}
+				m.sumUserCheckinValueFn = func(ctx context.Context, arg db.SumUserCheckinValueParams) (int64, error) {
+					return 0, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "ListUserCheckinsError",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID}, nil
+				}
+				m.countParticipantsFn = func(ctx context.Context, id int32) (int64, error) {
+					return 10, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{Status: "JOINED"}, nil
+				}
+				m.countUserCheckinsFn = func(ctx context.Context, arg db.CountUserCheckinsParams) (int64, error) {
+					return 5, nil
+				}
+				m.sumUserCheckinValueFn = func(ctx context.Context, arg db.SumUserCheckinValueParams) (int64, error) {
+					return 100, nil
+				}
+				m.listUserCheckinsFn = func(ctx context.Context, arg db.ListUserCheckinsParams) ([]db.ChallengeCheckin, error) {
+					return nil, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "NotJoined_ErrNoRows",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID}, nil
+				}
+				m.countParticipantsFn = func(ctx context.Context, id int32) (int64, error) {
+					return 10, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{}, sql.ErrNoRows
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+				var resp ResponseAPI
+				err := json.Unmarshal(recorder.Body.Bytes(), &resp)
+				require.NoError(t, err)
+				require.True(t, resp.Success)
+				data := resp.Data
+				require.Equal(t, false, data["joined"])
+				require.Equal(t, float64(10), data["participant_count"])
+			},
+		},
+		{
+			name: "NotJoined_OtherStatus",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID}, nil
+				}
+				m.countParticipantsFn = func(ctx context.Context, id int32) (int64, error) {
+					return 10, nil
+				}
+				m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+					return db.ChallengeParticipant{Status: "LEFT"}, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+				var resp ResponseAPI
+				err := json.Unmarshal(recorder.Body.Bytes(), &resp)
+				require.NoError(t, err)
+				require.True(t, resp.Success)
+				data := resp.Data
+				require.Equal(t, false, data["joined"])
+				require.Equal(t, float64(10), data["participant_count"])
 			},
 		},
 	}
@@ -373,6 +853,48 @@ func TestServer_GetChallengeLeaderboard(t *testing.T) {
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name: "ChallengeNotFound",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{}, sql.ErrNoRows
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusNotFound, recorder.Code)
+			},
+		},
+		{
+			name: "CountLeaderboardEntriesError",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID}, nil
+				}
+				m.countLeaderboardEntriesFn = func(ctx context.Context, id int32) (int64, error) {
+					return 0, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+			},
+		},
+		{
+			name: "LeaderboardByCheckinsError",
+			setupMock: func(m *mockChallengeStore) {
+				m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+					return db.Challenge{ID: challengeID}, nil
+				}
+				m.countLeaderboardEntriesFn = func(ctx context.Context, id int32) (int64, error) {
+					return 10, nil
+				}
+				m.leaderboardByCheckinsFn = func(ctx context.Context, arg db.LeaderboardByCheckinsParams) ([]db.LeaderboardByCheckinsRow, error) {
+					return nil, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
 			},
 		},
 	}
@@ -486,6 +1008,33 @@ func TestServer_AdminCreateChallenge(t *testing.T) {
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusCreated, recorder.Code)
+			},
+		},
+		{
+			name: "InvalidJSON",
+			body: AdminCreateChallengeRequest{}, // Missing required fields
+			setupMock: func(m *mockChallengeStore) {},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "CreateChallengeError",
+			body: AdminCreateChallengeRequest{
+				Slug:       "new-challenge",
+				Title:      "New Challenge",
+				Kind:       "DAILY",
+				Visibility: "PUBLIC",
+				StartsAt:   time.Now(),
+				EndsAt:     time.Now().Add(24 * time.Hour),
+			},
+			setupMock: func(m *mockChallengeStore) {
+				m.createChallengeFn = func(ctx context.Context, arg db.CreateChallengeParams) (db.Challenge, error) {
+					return db.Challenge{}, errors.New("db error")
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
 			},
 		},
 	}
