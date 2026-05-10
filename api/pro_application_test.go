@@ -20,7 +20,7 @@ import (
 )
 
 type mockProStore struct {
-	db.Querier
+	db.Store
 	lastApp           db.ProfessionalApplication
 	lastAppErr        error
 	createApp         db.ProfessionalApplication
@@ -761,6 +761,5 @@ func TestServer_GetMyApplicationStatus(t *testing.T) {
 		})
 	}
 }
-
 
 
