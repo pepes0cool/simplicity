@@ -20,7 +20,7 @@ import (
 )
 
 type mockProStore struct {
-	db.Store
+	db.Querier
 	lastApp           db.ProfessionalApplication
 	lastAppErr        error
 	createApp         db.ProfessionalApplication
@@ -68,6 +68,15 @@ func (m *mockProStore) StartWorkoutSessionTx(ctx context.Context, arg db.StartSe
 }
 func (m *mockProStore) CreateExerciseTx(ctx context.Context, arg db.CreateExerciseTxParams) (db.CreateExerciseTxResult, error) {
 	return db.CreateExerciseTxResult{}, nil
+}
+func (m *mockProStore) ListChallengesEndingBetween(ctx context.Context, start time.Time, end time.Time) ([]db.Challenge, error) {
+	return nil, nil
+}
+func (m *mockProStore) ListChallengesEndedBetween(ctx context.Context, start time.Time, end time.Time) ([]db.Challenge, error) {
+	return nil, nil
+}
+func (m *mockProStore) ListJoinedParticipantUserIDsByChallenge(ctx context.Context, challengeID int32) ([]int32, error) {
+	return nil, nil
 }
 func (m *mockProStore) FindFoodsByExactNames(ctx context.Context, names []string) ([]db.Food, error) {
 	return nil, nil
@@ -761,5 +770,4 @@ func TestServer_GetMyApplicationStatus(t *testing.T) {
 		})
 	}
 }
-
 
