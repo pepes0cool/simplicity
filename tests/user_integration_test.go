@@ -156,3 +156,66 @@ func TestUserLifecycle(t *testing.T) {
 	require.Error(t, err)
 	require.Equal(t, sql.ErrNoRows, err)
 }
+
+func TestUserLocationAndNearby(t *testing.T) {
+	// 1. Create two users
+	user1Token, user1 := createTestUser(t, "nearby1@example.com", db.UserRoleUSER)
+	user2Token, user2 := createTestUser(t, "nearby2@example.com", db.UserRoleUSER)
+
+	// 2. Update User 1 location (NYC)
+	lat1, lon1 := 40.7128, -74.0060
+	updateReq1 := api.UpdateUserRequest{
+		FirstName: "User1",
+		LastName:  "Nearby",
+		Latitude:  &lat1,
+		Longitude: &lon1,
+		Goals:     []db.UserGoal{db.UserGoalGENERALFITNESS},
+	}
+	recorder := httptest.NewRecorder()
+	body, _ := json.Marshal(updateReq1)
+	req, _ := http.NewRequest(http.MethodPost, fmt.Sprintf("/api/user/update/%d", user1.ID), bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+user1Token)
+	testServer.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusOK, recorder.Code)
+
+	// 3. Update User 2 location (Close to NYC - Jersey City)
+	lat2, lon2 := 40.7178, -74.0431
+	updateReq2 := api.UpdateUserRequest{
+		FirstName: "User2",
+		LastName:  "Nearby",
+		Latitude:  &lat2,
+		Longitude: &lon2,
+		Goals:     []db.UserGoal{db.UserGoalGENERALFITNESS},
+	}
+	recorder = httptest.NewRecorder()
+	body, _ = json.Marshal(updateReq2)
+	req, _ = http.NewRequest(http.MethodPost, fmt.Sprintf("/api/user/update/%d", user2.ID), bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+user2Token)
+	testServer.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusOK, recorder.Code)
+
+	// 4. User 1 searches for nearby users within 10km
+	recorder = httptest.NewRecorder()
+	req, _ = http.NewRequest(http.MethodGet, "/api/nearby?radius_meters=10000", nil)
+	req.Header.Set("Authorization", "Bearer "+user1Token)
+	testServer.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusOK, recorder.Code)
+
+	var nearbyRes struct {
+		Data struct {
+			Users []api.NearbyUserResponse `json:"users"`
+		} `json:"data"`
+	}
+	err := json.Unmarshal(recorder.Body.Bytes(), &nearbyRes)
+	require.NoError(t, err)
+	require.NotEmpty(t, nearbyRes.Data.Users)
+	
+	found := false
+	for _, u := range nearbyRes.Data.Users {
+		if u.ID == user2.ID {
+			found = true
+			break
+		}
+	}
+	require.True(t, found, "User 2 not found in nearby users of User 1")
+}

@@ -5,10 +5,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/pepes0cool/simplicity/api"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"github.com/stretchr/testify/require"
 )
@@ -145,4 +147,102 @@ func TestWorkoutLifecycle(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+userToken)
 	testServer.Router().ServeHTTP(recorder, req)
 	require.Equal(t, http.StatusOK, recorder.Code)
+}
+
+func TestTrainerClientWorkoutLifecycle(t *testing.T) {
+	// 1. Create Trainer and Client
+	trainerToken, trainer := createTestUser(t, "trainer_client@example.com", db.UserRoleTRAINER)
+	clientToken, client := createTestUser(t, "client_trainer@example.com", db.UserRoleUSER)
+
+	// 2. Establish connection
+	_, err := testStore.CreateConnectionRequest(context.Background(), db.CreateConnectionRequestParams{
+		RequesterID:    trainer.ID,
+		TargetID:       client.ID,
+		ConnectionType: db.ConnectionTypeTRAINERCLIENT,
+	})
+	require.NoError(t, err)
+
+	_, err = testStore.UpdateConnectionStatus(context.Background(), db.UpdateConnectionStatusParams{
+		User1:  trainer.ID,
+		User2:  client.ID,
+		Status: db.ConnectionStatusACTIVE,
+	})
+	require.NoError(t, err)
+
+	// 3. Trainer creates workout for client
+	exerciseID := "squat"
+	_, err = testDB.Exec(`INSERT INTO exercises (id, name, force, level, mechanic, equipment, category) 
+		VALUES ($1, $2, 'push', 'BEGINNER', 'compound', 'barbell', 'strength')`,
+		exerciseID, "Squat")
+	require.NoError(t, err)
+
+	createWorkoutReq := api.CreateWorkoutRequest{
+		Title:          "Leg Day for Client",
+		Description:    "Focus on quads",
+		Difficulty:     "BEGINNER",
+		Category:       "STRENGTH",
+		DurationMin:    60,
+		CaloriesBurned: 400,
+		CreatedFor:     &client.ID,
+		Exercises: []api.ExerciseInput{
+			{
+				ExerciseID:  exerciseID,
+				OrderNo:     1,
+				Sets:        3,
+				Reps:        12,
+				MinReps:     10,
+				MaxReps:     15,
+				RestSeconds: 90,
+			},
+		},
+	}
+	recorder := httptest.NewRecorder()
+	body, _ := json.Marshal(createWorkoutReq)
+	req, _ := http.NewRequest(http.MethodPost, "/api/workout/create", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+trainerToken)
+	testServer.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusCreated, recorder.Code)
+
+	var workoutRes api.WorkoutResponse
+	err = json.Unmarshal(recorder.Body.Bytes(), &workoutRes)
+	require.NoError(t, err)
+	workoutID := workoutRes.ID
+
+	// 4. Client lists their workouts (should see the one created for them)
+	recorder = httptest.NewRecorder()
+	req, _ = http.NewRequest(http.MethodGet, "/api/workout?page_id=1&page_size=10&is_published=false", nil)
+	req.Header.Set("Authorization", "Bearer "+clientToken)
+	testServer.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusOK, recorder.Code)
+
+	var listRes []api.WorkoutResponse
+	err = json.Unmarshal(recorder.Body.Bytes(), &listRes)
+	require.NoError(t, err)
+	found := false
+	for _, w := range listRes {
+		if w.ID == workoutID {
+			found = true
+			break
+		}
+	}
+	require.True(t, found, "Workout created for client not found in their feed")
+
+	// 5. Trainer updates workout image
+	updateImageReq := api.UpdateWorkoutImageRequest{
+		ImageURL: "https://example.com/new_image.png",
+	}
+	recorder = httptest.NewRecorder()
+	body, _ = json.Marshal(updateImageReq)
+	req, _ = http.NewRequest(http.MethodPut, fmt.Sprintf("/api/workout/%d/image", workoutID), bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+trainerToken)
+	testServer.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusOK, recorder.Code)
+
+	// 6. Client tries to update workout image (should fail)
+	recorder = httptest.NewRecorder()
+	body, _ = json.Marshal(updateImageReq)
+	req, _ = http.NewRequest(http.MethodPut, fmt.Sprintf("/api/workout/%d/image", workoutID), bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+clientToken)
+	testServer.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusForbidden, recorder.Code)
 }

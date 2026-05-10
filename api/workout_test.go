@@ -265,7 +265,7 @@ func TestListWorkouts(t *testing.T) {
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusOK, recorder.Code)
-				var resp []workoutResponse
+				var resp []WorkoutResponse
 				require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
 				require.Len(t, resp, 1)
 				require.Equal(t, "Public Workout", resp[0].Title)
@@ -283,7 +283,7 @@ func TestListWorkouts(t *testing.T) {
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusOK, recorder.Code)
-				var resp []workoutResponse
+				var resp []WorkoutResponse
 				require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
 				require.Len(t, resp, 1)
 				require.Equal(t, "My Workout", resp[0].Title)
