@@ -11,7 +11,24 @@ import '../services/api_service.dart';
 import '../widgets/app_network_image.dart';
 
 class MealPlanBuilderScreen extends StatefulWidget {
-  const MealPlanBuilderScreen({super.key});
+  final FoodSearchItem? initialFood;
+  final double initialQuantityMultiplier;
+  final String initialMealTime;
+  final int initialDayNumber;
+  final String? initialTitle;
+  final String? initialDescription;
+  final List<MealPlanBuilderInitialItem> initialItems;
+
+  const MealPlanBuilderScreen({
+    super.key,
+    this.initialFood,
+    this.initialQuantityMultiplier = 1.0,
+    this.initialMealTime = 'BREAKFAST',
+    this.initialDayNumber = 1,
+    this.initialTitle,
+    this.initialDescription,
+    this.initialItems = const [],
+  });
 
   @override
   State<MealPlanBuilderScreen> createState() => _MealPlanBuilderScreenState();
@@ -36,6 +53,44 @@ class _MealPlanBuilderScreenState extends State<MealPlanBuilderScreen> {
   bool _submitting = false;
   String? _errorMessage;
 
+  double get _totalCalories => _items.fold<double>(
+    0,
+    (sum, item) => sum + ((item.food.calories ?? 0) * item.quantityMultiplier),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController.text = widget.initialTitle ?? '';
+    _descriptionController.text = widget.initialDescription ?? '';
+    final initialFood = widget.initialFood;
+    if (widget.initialItems.isNotEmpty) {
+      _items.addAll(
+        widget.initialItems.map(
+          (item) => _MealPlanDraftItem(
+            food: item.food,
+            dayNumber: item.dayNumber,
+            mealTime: item.mealTime,
+            quantityMultiplier: item.quantityMultiplier
+                .clamp(0.25, 99.0)
+                .toDouble(),
+          ),
+        ),
+      );
+    } else if (initialFood != null) {
+      _items.add(
+        _MealPlanDraftItem(
+          food: initialFood,
+          dayNumber: widget.initialDayNumber,
+          mealTime: widget.initialMealTime,
+          quantityMultiplier: widget.initialQuantityMultiplier
+              .clamp(0.25, 99.0)
+              .toDouble(),
+        ),
+      );
+    }
+  }
+
   @override
   void dispose() {
     _titleController.dispose();
@@ -58,6 +113,26 @@ class _MealPlanBuilderScreenState extends State<MealPlanBuilderScreen> {
 
     setState(() {
       _items.add(draft);
+      _errorMessage = null;
+    });
+  }
+
+  Future<void> _editItem(int index) async {
+    final draft = await showModalBottomSheet<_MealPlanDraftItem>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return _MealPlanItemSheet(
+          initialDayNumber: _items[index].dayNumber,
+          initialDraftItem: _items[index],
+        );
+      },
+    );
+    if (!mounted || draft == null) return;
+
+    setState(() {
+      _items[index] = draft;
       _errorMessage = null;
     });
   }
@@ -193,15 +268,29 @@ class _MealPlanBuilderScreenState extends State<MealPlanBuilderScreen> {
                     const SizedBox(height: AppSpacing.xl),
                     Row(
                       children: [
-                        const Expanded(
-                          child: Text(
-                            'Plan items',
-                            style: TextStyle(
-                              fontFamily: 'Barlow',
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Plan items',
+                                style: TextStyle(
+                                  fontFamily: 'Barlow',
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.xxs),
+                              Text(
+                                '${_totalCalories.round()} kcal total',
+                                style: const TextStyle(
+                                  fontFamily: 'Barlow',
+                                  fontSize: 12,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         TextButton.icon(
@@ -234,6 +323,9 @@ class _MealPlanBuilderScreenState extends State<MealPlanBuilderScreen> {
                             child: _MealPlanDraftItemCard(
                               item: item,
                               orderNo: _orderNoForIndex(index),
+                              onEdit: _submitting
+                                  ? null
+                                  : () => _editItem(index),
                               onRemove: _submitting
                                   ? null
                                   : () =>
@@ -397,6 +489,20 @@ class _MealPlanBuilderScreenState extends State<MealPlanBuilderScreen> {
   }
 }
 
+class MealPlanBuilderInitialItem {
+  final FoodSearchItem food;
+  final int dayNumber;
+  final String mealTime;
+  final double quantityMultiplier;
+
+  const MealPlanBuilderInitialItem({
+    required this.food,
+    required this.dayNumber,
+    required this.mealTime,
+    required this.quantityMultiplier,
+  });
+}
+
 class _MealPlanDraftItem {
   final FoodSearchItem food;
   final int dayNumber;
@@ -409,69 +515,99 @@ class _MealPlanDraftItem {
     required this.mealTime,
     required this.quantityMultiplier,
   });
+
+  _MealPlanDraftItem copyWith({
+    FoodSearchItem? food,
+    int? dayNumber,
+    String? mealTime,
+    double? quantityMultiplier,
+  }) {
+    return _MealPlanDraftItem(
+      food: food ?? this.food,
+      dayNumber: dayNumber ?? this.dayNumber,
+      mealTime: mealTime ?? this.mealTime,
+      quantityMultiplier: quantityMultiplier ?? this.quantityMultiplier,
+    );
+  }
 }
 
 class _MealPlanDraftItemCard extends StatelessWidget {
   final _MealPlanDraftItem item;
   final int orderNo;
+  final VoidCallback? onEdit;
   final VoidCallback? onRemove;
 
   const _MealPlanDraftItemCard({
     required this.item,
     required this.orderNo,
+    required this.onEdit,
     required this.onRemove,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.s14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AppNetworkImage(
-            imageUrl: ApiService.resolveFoodImageUrl(item.food.imageUrl),
-            width: 66,
-            height: 66,
-            borderRadius: BorderRadius.circular(AppRadii.lg),
-            fallback: const _FoodImageFallback(),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return InkWell(
+      onTap: onEdit,
+      borderRadius: BorderRadius.circular(AppRadii.xl),
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.s14),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppRadii.xl),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppNetworkImage(
+              imageUrl: ApiService.resolveFoodImageUrl(item.food.imageUrl),
+              width: 66,
+              height: 66,
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+              fallback: const _FoodImageFallback(),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(item.food.name, style: AppTextStyles.buttonLabel),
+                  const SizedBox(height: AppSpacing.s6),
+                  Text(
+                    'Day ${item.dayNumber} • ${_mealTimeLabel(item.mealTime)} • #$orderNo',
+                    style: const TextStyle(
+                      fontFamily: 'Barlow',
+                      fontSize: 12,
+                      color: Colors.white70,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.s6),
+                  Text(
+                    '${_formatMacro((item.food.calories ?? 0) * item.quantityMultiplier)} kcal • ${_formatQuantity(item.quantityMultiplier)}x portion',
+                    style: const TextStyle(
+                      fontFamily: 'Barlow',
+                      fontSize: 12,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Column(
               children: [
-                Text(item.food.name, style: AppTextStyles.buttonLabel),
-                const SizedBox(height: AppSpacing.s6),
-                Text(
-                  'Day ${item.dayNumber} • ${_mealTimeLabel(item.mealTime)} • #$orderNo',
-                  style: const TextStyle(
-                    fontFamily: 'Barlow',
-                    fontSize: 12,
-                    color: Colors.white70,
-                  ),
+                IconButton(
+                  onPressed: onEdit,
+                  icon: const Icon(Icons.edit_outlined, color: Colors.white54),
+                  tooltip: 'Edit item',
                 ),
-                const SizedBox(height: AppSpacing.s6),
-                Text(
-                  '${_formatMacro(item.food.calories)} kcal • ${_formatQuantity(item.quantityMultiplier)}x portion',
-                  style: const TextStyle(
-                    fontFamily: 'Barlow',
-                    fontSize: 12,
-                    color: Colors.white70,
-                  ),
+                IconButton(
+                  onPressed: onRemove,
+                  icon: const Icon(Icons.close, color: Colors.white54),
+                  tooltip: 'Remove item',
                 ),
               ],
             ),
-          ),
-          IconButton(
-            onPressed: onRemove,
-            icon: const Icon(Icons.close, color: Colors.white54),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -517,8 +653,12 @@ class _DietTagChip extends StatelessWidget {
 
 class _MealPlanItemSheet extends StatefulWidget {
   final int initialDayNumber;
+  final _MealPlanDraftItem? initialDraftItem;
 
-  const _MealPlanItemSheet({required this.initialDayNumber});
+  const _MealPlanItemSheet({
+    required this.initialDayNumber,
+    this.initialDraftItem,
+  });
 
   @override
   State<_MealPlanItemSheet> createState() => _MealPlanItemSheetState();
@@ -540,6 +680,14 @@ class _MealPlanItemSheetState extends State<_MealPlanItemSheet> {
   void initState() {
     super.initState();
     _dayNumber = widget.initialDayNumber;
+    final initialDraftItem = widget.initialDraftItem;
+    if (initialDraftItem != null) {
+      _selectedFood = initialDraftItem.food;
+      _dayNumber = initialDraftItem.dayNumber;
+      _mealTime = initialDraftItem.mealTime;
+      _quantityMultiplier = initialDraftItem.quantityMultiplier;
+      _searchController.text = initialDraftItem.food.name;
+    }
   }
 
   @override
@@ -883,7 +1031,8 @@ class _MealPlanItemSheetState extends State<_MealPlanItemSheet> {
                 onTap: _quantityMultiplier > 0.25
                     ? () => setState(() {
                         _quantityMultiplier = (_quantityMultiplier - 0.25)
-                            .clamp(0.25, 99.0);
+                            .clamp(0.25, 99.0)
+                            .toDouble();
                       })
                     : null,
               ),
@@ -897,10 +1046,9 @@ class _MealPlanItemSheetState extends State<_MealPlanItemSheet> {
               _StepperButton(
                 icon: Icons.add,
                 onTap: () => setState(() {
-                  _quantityMultiplier = (_quantityMultiplier + 0.25).clamp(
-                    0.25,
-                    99.0,
-                  );
+                  _quantityMultiplier = (_quantityMultiplier + 0.25)
+                      .clamp(0.25, 99.0)
+                      .toDouble();
                 }),
               ),
             ],

@@ -45,16 +45,32 @@ SELECT
         WHEN conn.status = 'PENDING' THEN 'PENDING_INCOMING'
         ELSE 'NONE'
     END AS connection_status,
-    COALESCE(conn.connection_type::text, '') AS connection_type
+    COALESCE(conn.connection_type::text, '') AS connection_type,
+    CASE
+        WHEN conn.id IS NULL THEN true
+        WHEN conn.status = 'REJECTED'
+            THEN COALESCE(conn.updated_at, conn.created_at) + make_interval(secs => sqlc.arg(rejected_resend_cooldown_seconds)::int) <= NOW()
+        ELSE false
+    END AS can_send_connection_request,
+    CASE
+        WHEN conn.status = 'REJECTED'
+            THEN COALESCE(conn.updated_at, conn.created_at)
+        ELSE NULL
+    END AS last_rejected_at
 FROM nearby
 LEFT JOIN LATERAL (
     SELECT c.id, c.status, c.initiated_by, c.connection_type, c.updated_at, c.created_at
     FROM user_connections c
     WHERE c.user_a_id = LEAST(nearby.id, sqlc.arg(exclude_user_id)::int)
       AND c.user_b_id = GREATEST(nearby.id, sqlc.arg(exclude_user_id)::int)
-      AND c.status IN ('ACTIVE', 'PENDING')
     ORDER BY
-      CASE WHEN c.status = 'ACTIVE' THEN 0 ELSE 1 END,
+      CASE
+          WHEN c.status = 'ACTIVE' THEN 0
+          WHEN c.status = 'PENDING' THEN 1
+          WHEN c.status = 'BLOCKED' THEN 2
+          WHEN c.status = 'REJECTED' THEN 3
+          ELSE 4
+      END,
       c.updated_at DESC NULLS LAST,
       c.created_at DESC NULLS LAST
     LIMIT 1

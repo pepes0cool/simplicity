@@ -6,8 +6,10 @@ import 'package:simplicity_mobile/screens/community_screen.dart';
 import 'package:simplicity_mobile/screens/notifications/notifications_inbox_screen.dart';
 import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/location_permission_service.dart';
 import 'package:simplicity_mobile/services/notification_center_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/screens/workout_screen.dart';
 import 'package:simplicity_mobile/screens/meal_screen.dart';
@@ -53,6 +55,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   Timer? _notificationPollingTimer;
   bool _isForeground = true;
   bool _isPollingNotifications = false;
+  bool _locationPromptHandled = false;
 
   int _currentIndex = 0;
 
@@ -104,6 +107,9 @@ class _DashboardScreenState extends State<DashboardScreen>
     _pages[_currentIndex] = _buildPage(_currentIndex);
     DashboardScreen._requestedTabIndex.addListener(_handleRequestedTabChange);
     unawaited(_bootstrapNotifications());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_maybePromptForLocation());
+    });
   }
 
   @override
@@ -164,6 +170,230 @@ class _DashboardScreenState extends State<DashboardScreen>
       (_) => _pollForegroundNotificationPopup(),
     );
     await _pollForegroundNotificationPopup();
+  }
+
+  Future<void> _maybePromptForLocation() async {
+    if (!mounted || _locationPromptHandled) return;
+
+    final profile = await ApiService.fetchUserProfile(forceRefresh: true);
+    if (!mounted || profile == null) return;
+    if (profile.latitude != null && profile.longitude != null) {
+      _locationPromptHandled = true;
+      return;
+    }
+
+    _locationPromptHandled = true;
+    final shouldEnable = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xxl)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.xl,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Enable Nearby Location',
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                const Text(
+                  'Allow location access so Simplicity can save your coordinates and show nearby users in the community tab.',
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 14,
+                    height: 1.5,
+                    color: Colors.white70,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xl),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                      ),
+                    ),
+                    onPressed: () => Navigator.of(context).pop(true),
+                    child: const Text(
+                      'Allow location',
+                      style: TextStyle(
+                        fontFamily: 'Barlow',
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: AppColors.borderStrong),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                      ),
+                    ),
+                    onPressed: () => Navigator.of(context).pop(false),
+                    child: const Text(
+                      'Not now',
+                      style: TextStyle(
+                        fontFamily: 'Barlow',
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (shouldEnable != true || !mounted) return;
+    await _syncUserLocation();
+  }
+
+  Future<void> _syncUserLocation() async {
+    final messenger = ScaffoldMessenger.of(context);
+
+    try {
+      final status = await LocationPermissionService.ensureUserLocationSaved();
+      if (!mounted) return;
+
+      switch (status) {
+        case LocationSyncStatus.updated:
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Location saved. Nearby users are now available.'),
+            ),
+          );
+          break;
+        case LocationSyncStatus.alreadyAvailable:
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Your location is already up to date.'),
+            ),
+          );
+          break;
+        case LocationSyncStatus.denied:
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Location permission was denied. You can enable it later from settings.',
+              ),
+            ),
+          );
+          break;
+        case LocationSyncStatus.deniedForever:
+          await _showLocationSettingsDialog(
+            title: 'Location Permission Blocked',
+            message:
+                'Location permission is permanently denied. Open app settings to enable it for Nearby.',
+            openSettings: LocationPermissionService.openAppSettings,
+          );
+          break;
+        case LocationSyncStatus.serviceDisabled:
+          await _showLocationSettingsDialog(
+            title: 'Turn On Location Services',
+            message:
+                'Location services are turned off. Enable them to save your coordinates for Nearby.',
+            openSettings: LocationPermissionService.openLocationSettings,
+          );
+          break;
+        case LocationSyncStatus.unavailable:
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Could not access your profile to save location right now.',
+              ),
+            ),
+          );
+          break;
+      }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Unable to save your location right now.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _showLocationSettingsDialog({
+    required String title,
+    required String message,
+    required Future<void> Function() openSettings,
+  }) async {
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: Text(
+            title,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          content: Text(
+            message,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              color: Colors.white70,
+              height: 1.5,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text(
+                'Later',
+                style: TextStyle(color: Colors.white70),
+              ),
+            ),
+            TextButton(
+              onPressed: () async {
+                Navigator.of(context).pop();
+                await openSettings();
+              },
+              child: const Text(
+                'Open settings',
+                style: TextStyle(color: AppColors.primary),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _pollForegroundNotificationPopup() async {
@@ -232,13 +462,30 @@ class _DashboardScreenState extends State<DashboardScreen>
 
         if (root == 'connections' ||
             root == 'community' ||
+            root == 'chat' ||
+            root == 'chats' ||
+            root == 'request' ||
+            root == 'requests' ||
+            root == 'challenge' ||
+            root == 'challenges' ||
             root == 'forums' ||
             root == 'posts') {
+          if ((root == 'challenge' || root == 'challenges') &&
+              segments.length > 1) {
+            final challengeId = int.tryParse(segments[1]);
+            if (challengeId != null) {
+              final action = segments.length > 2 ? segments[2] : 'progress';
+              CommunityScreen.requestChallengeFromNotification(
+                challengeId: challengeId,
+                action: action,
+              );
+            }
+          }
           _switchToTab(_communityTabIndex);
           return;
         }
 
-        if (root == 'profile' || root == 'account') {
+        if (root == 'profile' || root == 'account' || root == 'pro') {
           _switchToTab(_profileTabIndex);
           return;
         }

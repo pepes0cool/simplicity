@@ -350,7 +350,7 @@ func (server *Server) CreateComment(ctx *gin.Context) {
 		writeResolvedError(ctx, http.StatusUnauthorized, err)
 		return
 	}
-	_, err = server.store.GetPostById(ctx, int32(postID))
+	post, err := server.store.GetPostById(ctx, int32(postID))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeCatalogError(ctx, http.StatusNotFound, "POST_NOT_FOUND", "Post was not found.")
@@ -417,6 +417,8 @@ func (server *Server) CreateComment(ctx *gin.Context) {
 		writeCatalogError(ctx, http.StatusInternalServerError, "COMMENT_CREATE_FAILED", "Unable to create the comment right now.", withRetryable(true))
 		return
 	}
+
+	server.notifyPostCommentReceived(ctx, payload.User.ToDBUser(), post, result.Comment)
 
 	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "comment created successfully", Data: map[string]interface{}{"comment": result.Comment, "images": result.Images}})
 }
@@ -636,7 +638,7 @@ func (server *Server) ReactPost(ctx *gin.Context) {
 		return
 	}
 
-	_, err = server.store.GetPostById(ctx, int32(postID))
+	post, err := server.store.GetPostById(ctx, int32(postID))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeCatalogError(ctx, http.StatusNotFound, "POST_NOT_FOUND", "Post was not found.")
@@ -655,6 +657,8 @@ func (server *Server) ReactPost(ctx *gin.Context) {
 		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 		return
 	}
+
+	server.notifyPostReactionReceived(ctx, payload.User.ToDBUser(), post, db.ReactionType(req.Reaction))
 
 	summary, err := server.store.GetPostReactionSummary(ctx, db.GetPostReactionSummaryParams{
 		ID:     int32(postID),
@@ -784,7 +788,7 @@ func (server *Server) ReactComment(ctx *gin.Context) {
 		return
 	}
 
-	_, err = server.store.GetCommentById(ctx, int32(commentID))
+	comment, err := server.store.GetCommentById(ctx, int32(commentID))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeCatalogError(ctx, http.StatusNotFound, "COMMENT_NOT_FOUND", "Comment was not found.")
@@ -803,6 +807,8 @@ func (server *Server) ReactComment(ctx *gin.Context) {
 		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 		return
 	}
+
+	server.notifyCommentReactionReceived(ctx, payload.User.ToDBUser(), comment, db.ReactionType(req.Reaction))
 
 	summary, err := server.store.GetCommentReactionSummary(ctx, db.GetCommentReactionSummaryParams{
 		ID:     int32(commentID),

@@ -67,6 +67,12 @@ ORDER BY created_at DESC
 SELECT * FROM meal_plans
 WHERE id = $1 LIMIT 1;
 
+-- name: DeleteMealPlan :one
+DELETE FROM meal_plans
+WHERE id = sqlc.arg('id')
+  AND creator_id = sqlc.arg('creator_id')
+RETURNING id, creator_id;
+
 -- name: ListMealPlanItemsWithFood :many
 SELECT
     mpi.id, mpi.meal_plan_id, mpi.food_id, mpi.day_number, mpi.meal_time, mpi.quantity_multiplier, mpi.order_no,

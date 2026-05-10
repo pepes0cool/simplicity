@@ -40,6 +40,8 @@ type Server struct {
 	planner       AIPlanner
 	workoutClient *WorkoutTrackingClient
 	foodLookup    *FoodLookupService
+	pushSender    pushSender
+	pushTimeout   time.Duration
 	Cloud         *CloudOps
 	util          *Util
 }
@@ -75,6 +77,8 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 		inference:     inference,
 		workoutClient: workoutClient,
 		foodLookup:    foodLookup,
+		pushSender:    newPushSender(config),
+		pushTimeout:   config.PushWebhookTimeout,
 		Cloud: &CloudOps{
 			redis:     redisClient,
 			limiter:   limiter,
@@ -208,6 +212,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/workout", server.listWorkouts)
 	authGroup.GET("/api/workout/:id", server.getWorkoutDetail)
 	authGroup.PUT("/api/workout/:id/image", server.UpdateWorkoutImage)
+	authGroup.DELETE("/api/workout/:id", server.DeleteWorkout)
 	authGroup.DELETE("/api/workout/:id/exercises/:exercise_id", server.DeleteWorkoutExercise)
 	authGroup.GET("/api/nearby", server.FindNearbyUsers)
 	authGroup.POST("/api/notifications/devices", server.RegisterPushToken)
@@ -230,6 +235,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.POST("/api/meal_plans/generate", server.GenerateMealPlan)
 	authGroup.GET("/api/nutrition/meal_plan", server.ListMealPlans)
 	authGroup.GET("/api/nutrition/meal_plan/:id", server.GetMealPlanDetail)
+	authGroup.DELETE("/api/nutrition/meal_plan/:id", server.DeleteMealPlan)
 	authGroup.PUT("/api/nutrition/meal_plan/:id/apply", server.ApplyMealPlan)
 	authGroup.POST("/api/ai/plans/generate", server.GenerateAIPlan)
 	authGroup.GET("/api/ai/plans/current", server.GetCurrentAIPlan)

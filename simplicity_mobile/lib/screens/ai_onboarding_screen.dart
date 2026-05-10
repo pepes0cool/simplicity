@@ -16,6 +16,7 @@ class AiOnboardingScreen extends StatefulWidget {
 }
 
 class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
+  static const List<int> _sessionOptions = [3, 4, 5, 6];
   final _formKey = GlobalKey<FormState>();
   final _heightController = TextEditingController();
   final _weightController = TextEditingController();
@@ -25,6 +26,21 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
   String _location = 'Gym';
   String _experience = 'Beginner';
   bool _submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final cachedProfile = AiPersonalizationService.cachedProfile;
+    if (cachedProfile == null) return;
+
+    _heightController.text = _formatMetric(cachedProfile.heightCm);
+    _weightController.text = _formatMetric(cachedProfile.weightKg);
+    _goal = _normalizeGoal(cachedProfile.goal);
+    _activity = _normalizeActivity(cachedProfile.activityLevel);
+    _location = _normalizeLocation(cachedProfile.trainingLocation);
+    _experience = _normalizeExperience(cachedProfile.experience);
+    _sessionsPerWeek.value = cachedProfile.sessionsPerWeek.clamp(3, 6);
+  }
 
   @override
   void dispose() {
@@ -101,15 +117,7 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
                   onChanged: (v) => setState(() => _goal = v ?? _goal),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                _buildDropdown(
-                  label: 'Activity frequency (sessions/week)',
-                  value: _sessionsPerWeek.value.toString(),
-                  items: const ['3', '4', '5', '6'],
-                  onChanged: (v) {
-                    final parsed = int.tryParse(v ?? '');
-                    if (parsed != null) _sessionsPerWeek.value = parsed;
-                  },
-                ),
+                _buildFrequencySelector(),
                 const SizedBox(height: AppSpacing.sm),
                 _buildDropdown(
                   label: 'Training location',
@@ -137,35 +145,6 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
                   onChanged: (v) => setState(() => _activity = v ?? _activity),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                ValueListenableBuilder<int>(
-                  valueListenable: _sessionsPerWeek,
-                  builder: (context, value, _) {
-                    return Row(
-                      children: [
-                        Text(
-                          'Sessions per week: $value',
-                          style: const TextStyle(
-                            fontFamily: 'Barlow',
-                            color: Colors.white70,
-                          ),
-                        ),
-                        const Spacer(),
-                        IconButton(
-                          onPressed: value > 3
-                              ? () => _sessionsPerWeek.value = value - 1
-                              : null,
-                          icon: const Icon(Icons.remove, color: Colors.white70),
-                        ),
-                        IconButton(
-                          onPressed: value < 6
-                              ? () => _sessionsPerWeek.value = value + 1
-                              : null,
-                          icon: const Icon(Icons.add, color: Colors.white70),
-                        ),
-                      ],
-                    );
-                  },
-                ),
                 const SizedBox(height: AppSpacing.xl),
                 SizedBox(
                   width: double.infinity,
@@ -314,6 +293,64 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
     );
   }
 
+  Widget _buildFrequencySelector() {
+    return ValueListenableBuilder<int>(
+      valueListenable: _sessionsPerWeek,
+      builder: (context, value, _) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Activity frequency (sessions/week)',
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 14,
+                color: Colors.white70,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s6),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: _sessionOptions.map((option) {
+                final selected = option == value;
+                return InkWell(
+                  onTap: () => _sessionsPerWeek.value = option,
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                  child: Ink(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.s14,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? AppColors.primary.withValues(alpha: 0.18)
+                          : const Color(0xFF1F2124),
+                      borderRadius: BorderRadius.circular(AppRadii.md),
+                      border: Border.all(
+                        color: selected
+                            ? AppColors.primary
+                            : Colors.white.withValues(alpha: 0.06),
+                      ),
+                    ),
+                    child: Text(
+                      '$option sessions',
+                      style: TextStyle(
+                        fontFamily: 'Barlow',
+                        fontWeight: FontWeight.w700,
+                        color: selected ? Colors.white : Colors.white70,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final height = double.tryParse(_heightController.text) ?? 0;
@@ -334,5 +371,55 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
     Navigator.of(
       context,
     ).pushReplacement(softFadeSlideRoute(AiAnalysisScreen(profile: profile)));
+  }
+
+  String _formatMetric(double value) {
+    return value % 1 == 0 ? value.toInt().toString() : value.toString();
+  }
+
+  String _normalizeGoal(String value) {
+    final normalized = value.trim().toLowerCase();
+    switch (normalized) {
+      case 'weight_loss':
+      case 'weight loss':
+        return 'Weight loss';
+      case 'muscle_gain':
+      case 'muscle gain':
+        return 'Muscle gain';
+      case 'improve_endurance':
+      case 'improve endurance':
+        return 'Improve endurance';
+      default:
+        return 'General fitness';
+    }
+  }
+
+  String _normalizeActivity(String value) {
+    final normalized = value.trim().toLowerCase().replaceAll('_', ' ');
+    if (normalized.contains('light')) return 'Lightly active';
+    if (normalized.contains('very')) return 'Very active';
+    return 'Moderately active';
+  }
+
+  String _normalizeLocation(String value) {
+    switch (value.trim().toLowerCase()) {
+      case 'home':
+        return 'Home';
+      case 'outdoor':
+        return 'Outdoor';
+      default:
+        return 'Gym';
+    }
+  }
+
+  String _normalizeExperience(String value) {
+    switch (value.trim().toLowerCase()) {
+      case 'advanced':
+        return 'Advanced';
+      case 'intermediate':
+        return 'Intermediate';
+      default:
+        return 'Beginner';
+    }
   }
 }

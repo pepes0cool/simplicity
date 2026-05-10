@@ -158,6 +158,12 @@ renumbered AS (
 SELECT id, workout_id
 FROM deleted;
 
+-- name: DeleteWorkout :one
+DELETE FROM workouts
+WHERE id = sqlc.arg('id')
+  AND created_by = sqlc.arg('user_id')
+RETURNING id, created_by;
+
 -- name: LogWorkoutSet :one
 INSERT INTO workout_exercise_session_sets (
     blueprint_id,

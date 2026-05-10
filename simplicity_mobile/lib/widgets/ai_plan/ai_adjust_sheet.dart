@@ -161,54 +161,60 @@ class _ActionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Opacity(
       opacity: (disabled && !loading) ? 0.4 : 1.0,
-      child: GestureDetector(
-        onTap: disabled ? null : onTap,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.06),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: disabled ? null : onTap,
             borderRadius: BorderRadius.circular(AppRadii.lg),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(AppRadii.md),
-                ),
-                child: loading
-                    ? const Padding(
-                        padding: EdgeInsets.all(9),
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.primary,
-                        ),
-                      )
-                    : Icon(action.icon, color: AppColors.primary, size: 18),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  action.label,
-                  style: const TextStyle(
-                    fontFamily: 'Barlow',
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              child: Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(AppRadii.md),
+                    ),
+                    child: loading
+                        ? const Padding(
+                            padding: EdgeInsets.all(9),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.primary,
+                            ),
+                          )
+                        : Icon(action.icon, color: AppColors.primary, size: 18),
                   ),
-                ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      action.label,
+                      style: const TextStyle(
+                        fontFamily: 'Barlow',
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                  if (!loading)
+                    const Icon(
+                      Icons.chevron_right,
+                      color: Colors.white38,
+                      size: 18,
+                    ),
+                ],
               ),
-              if (!loading)
-                const Icon(
-                  Icons.chevron_right,
-                  color: Colors.white38,
-                  size: 18,
-                ),
-            ],
+            ),
           ),
         ),
       ),

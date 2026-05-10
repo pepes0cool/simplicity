@@ -302,6 +302,43 @@ func (server *Server) InitiateConnection(ctx *gin.Context) {
 			ctx.JSON(http.StatusForbidden, gin.H{"error": "this user has blocked you or you have blocked this user"})
 			return
 		}
+		if conn.Status == db.ConnectionStatusREJECTED {
+			retryAt, retryAfterSeconds, blocked := rejectedConnectionCooldownRemaining(conn, time.Now())
+			if blocked {
+				payload := buildCatalogErrorPayload(catalogErrorSpec{
+					Code:    "CONNECTION_REQUEST_REJECTED_COOLDOWN",
+					Message: "This connection request was recently declined. Try again after the cooldown period.",
+				}, requestIDFromContext(ctx))
+				payload["error"] = "connection request was recently rejected"
+				payload["retry_after_seconds"] = retryAfterSeconds
+				payload["retry_after_at"] = retryAt.Format(time.RFC3339)
+				ctx.JSON(http.StatusTooManyRequests, payload)
+				return
+			}
+
+			reopened, reopenErr := server.store.ReopenRejectedConnectionRequest(ctx, db.ReopenRejectedConnectionRequestParams{
+				RequesterID:    payload.User.ID,
+				TargetID:       req.TargetID,
+				ConnectionType: connType,
+				Notes:          sql.NullString{String: req.Notes, Valid: req.Notes != ""},
+			})
+			if reopenErr != nil {
+				ctx.JSON(http.StatusInternalServerError, errorResponse(reopenErr))
+				return
+			}
+
+			mapped := mapConnectionResponse(reopened)
+			server.notifyConnectionRequestReceived(ctx, payload.User.ToDBUser(), req.TargetID, connType)
+			ctx.JSON(http.StatusCreated, ResponseAPI{
+				Success: true,
+				Message: "Connection request sent successfully",
+				Data: map[string]interface{}{
+					"connection": mapped,
+				},
+			})
+			return
+		}
+
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "connection already exists with status: " + string(conn.Status)})
 		return
 	}
@@ -325,6 +362,7 @@ func (server *Server) InitiateConnection(ctx *gin.Context) {
 	}
 
 	mapped := mapConnectionResponse(connection)
+	server.notifyConnectionRequestReceived(ctx, payload.User.ToDBUser(), req.TargetID, connType)
 	ctx.JSON(http.StatusCreated, ResponseAPI{
 		Success: true,
 		Message: "Connection request sent successfully",
@@ -603,6 +641,13 @@ func (server *Server) updateConnectionStatus(ctx *gin.Context, status db.Connect
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
+	}
+
+	switch status {
+	case db.ConnectionStatusACTIVE:
+		server.notifyConnectionRequestAccepted(ctx, authPayload.User.ToDBUser(), conn.InitiatedBy, conn.ConnectionType)
+	case db.ConnectionStatusREJECTED:
+		server.notifyConnectionRequestRejected(ctx, authPayload.User.ToDBUser(), conn.InitiatedBy, conn.ConnectionType)
 	}
 
 	ctx.JSON(http.StatusOK, ResponseAPI{

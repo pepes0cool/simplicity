@@ -17,10 +17,34 @@ import 'package:simplicity_mobile/widgets/community/nearby_user_tile.dart';
 import 'package:simplicity_mobile/widgets/community/pending_request_tile.dart';
 
 class CommunityScreen extends StatefulWidget {
+  static final ValueNotifier<_ChallengeNotificationRequest?>
+  _challengeNotificationRequest =
+      ValueNotifier<_ChallengeNotificationRequest?>(null);
+
   const CommunityScreen({super.key});
+
+  static void requestChallengeFromNotification({
+    required int challengeId,
+    String action = 'progress',
+  }) {
+    _challengeNotificationRequest.value = _ChallengeNotificationRequest(
+      challengeId: challengeId,
+      action: action,
+    );
+  }
 
   @override
   State<CommunityScreen> createState() => _CommunityScreenState();
+}
+
+class _ChallengeNotificationRequest {
+  final int challengeId;
+  final String action;
+
+  const _ChallengeNotificationRequest({
+    required this.challengeId,
+    required this.action,
+  });
 }
 
 enum _CommunityTab { forum, nearby, requests, chats }
@@ -69,6 +93,7 @@ class _CommunityScreenState extends State<CommunityScreen>
   final Set<int> _pendingConnectUserIds = <int>{};
   final Set<int> _cancellingUserIds = <int>{};
   final Set<int> _requestedUserIds = <int>{};
+  Timer? _nearbyCooldownTimer;
   bool _nearbyHasMore = true;
   int _nearbyPage = 1;
 
@@ -90,13 +115,23 @@ class _CommunityScreenState extends State<CommunityScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    CommunityScreen._challengeNotificationRequest.addListener(
+      _handleChallengeNotificationRequest,
+    );
     _loadForums();
     _loadChallenges();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_consumeChallengeNotificationRequest());
+    });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    CommunityScreen._challengeNotificationRequest.removeListener(
+      _handleChallengeNotificationRequest,
+    );
+    _nearbyCooldownTimer?.cancel();
     _requestsPollingTimer?.cancel();
     _chatsPollingTimer?.cancel();
     super.dispose();
@@ -236,6 +271,7 @@ class _CommunityScreenState extends State<CommunityScreen>
         _challengeLoading = false;
         _challengeError = null;
       });
+      unawaited(_consumeChallengeNotificationRequest());
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -249,6 +285,51 @@ class _CommunityScreenState extends State<CommunityScreen>
         _challengeError = 'Unable to load challenges right now.';
       });
     }
+  }
+
+  void _handleChallengeNotificationRequest() {
+    unawaited(_consumeChallengeNotificationRequest());
+  }
+
+  Future<void> _consumeChallengeNotificationRequest() async {
+    final request = CommunityScreen._challengeNotificationRequest.value;
+    if (request == null || !mounted) return;
+
+    if (_activeTab != _CommunityTab.forum) {
+      setState(() => _activeTab = _CommunityTab.forum);
+    }
+    if (!_showChallenges) {
+      setState(() => _showChallenges = true);
+    }
+
+    if (_challengeLoading) {
+      return;
+    }
+    if (_challenges.isEmpty) {
+      await _loadChallenges(showLoading: false);
+      if (!mounted) return;
+    }
+
+    CommunityScreen._challengeNotificationRequest.value = null;
+
+    final challenge = _challenges.cast<ChallengeSummary?>().firstWhere(
+      (item) => item?.id == request.challengeId,
+      orElse: () => null,
+    );
+    if (challenge == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Challenge is not available right now.')),
+      );
+      return;
+    }
+
+    final action = request.action.trim().toLowerCase();
+    if (action == 'leaderboard') {
+      await _showChallengeLeaderboard(challenge);
+      return;
+    }
+    await _showChallengeProgress(challenge);
   }
 
   void _replaceChallengeItem(ChallengeSummary next) {
@@ -629,14 +710,11 @@ class _CommunityScreenState extends State<CommunityScreen>
 
   void _startRequestsPolling() {
     _requestsPollingTimer?.cancel();
-    _requestsPollingTimer = Timer.periodic(
-      const Duration(seconds: 5),
-      (_) {
-        if (!mounted || _activeTab != _CommunityTab.requests) return;
-        if (_requestsLoading) return;
-        _loadPendingRequests(showLoading: false);
-      },
-    );
+    _requestsPollingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted || _activeTab != _CommunityTab.requests) return;
+      if (_requestsLoading) return;
+      _loadPendingRequests(showLoading: false);
+    });
   }
 
   void _stopRequestsPolling() {
@@ -646,14 +724,11 @@ class _CommunityScreenState extends State<CommunityScreen>
 
   void _startChatsPolling() {
     _chatsPollingTimer?.cancel();
-    _chatsPollingTimer = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) {
-        if (!mounted || _activeTab != _CommunityTab.chats) return;
-        if (_chatsLoading) return;
-        _loadConnections(showLoading: false);
-      },
-    );
+    _chatsPollingTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!mounted || _activeTab != _CommunityTab.chats) return;
+      if (_chatsLoading) return;
+      _loadConnections(showLoading: false);
+    });
   }
 
   void _stopChatsPolling() {
@@ -683,9 +758,7 @@ class _CommunityScreenState extends State<CommunityScreen>
       List<ActiveConnection> enriched;
       try {
         final conversations = await conversationsFuture;
-        final byUserId = {
-          for (final c in conversations) c.otherUserId: c,
-        };
+        final byUserId = {for (final c in conversations) c.otherUserId: c};
         enriched = connections
             .map((c) {
               final conv = byUserId[c.userId];
@@ -728,22 +801,24 @@ class _CommunityScreenState extends State<CommunityScreen>
   }
 
   void _openChat(ActiveConnection connection) {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => ChatScreen(
-          otherUserId: connection.userId,
-          otherUserName: connection.displayName,
-          otherUserProfilePicture: connection.profilePictureUrl,
-          otherUserRole: connection.role,
-          conversationId: connection.conversationId,
-        ),
-      ),
-    ).then((_) {
-      // Refresh connection list after returning from chat.
-      if (mounted && _chatsInitialized) {
-        _loadConnections(showLoading: false);
-      }
-    });
+    Navigator.of(context)
+        .push<void>(
+          MaterialPageRoute(
+            builder: (_) => ChatScreen(
+              otherUserId: connection.userId,
+              otherUserName: connection.displayName,
+              otherUserProfilePicture: connection.profilePictureUrl,
+              otherUserRole: connection.role,
+              conversationId: connection.conversationId,
+            ),
+          ),
+        )
+        .then((_) {
+          // Refresh connection list after returning from chat.
+          if (mounted && _chatsInitialized) {
+            _loadConnections(showLoading: false);
+          }
+        });
   }
 
   Future<void> _confirmDisconnect(int userId, String displayName) async {
@@ -761,10 +836,7 @@ class _CommunityScreenState extends State<CommunityScreen>
         ),
         content: Text(
           'Are you sure you want to disconnect from $displayName?',
-          style: const TextStyle(
-            fontFamily: 'Barlow',
-            color: Colors.white70,
-          ),
+          style: const TextStyle(fontFamily: 'Barlow', color: Colors.white70),
         ),
         actions: [
           TextButton(
@@ -803,22 +875,17 @@ class _CommunityScreenState extends State<CommunityScreen>
             .toList(growable: false);
       }
       // Optimistic nearby update: immediately flip status to none.
-      _nearbyUsers = _nearbyUsers.map((u) {
-        if (u.id != userId) return u;
-        return NearbyUser(
-          id: u.id,
-          firstName: u.firstName,
-          lastName: u.lastName,
-          email: u.email,
-          role: u.role,
-          distanceKm: u.distanceKm,
-          profilePictureUrl: u.profilePictureUrl,
-          latitude: u.latitude,
-          longitude: u.longitude,
-          connectionStatus: NearbyConnectionStatus.none,
-          connectionType: u.connectionType,
-        );
-      }).toList(growable: false);
+      _nearbyUsers = _nearbyUsers
+          .map(
+            (u) => u.id == userId
+                ? u.copyWith(
+                    connectionStatus: NearbyConnectionStatus.none,
+                    canSendConnectionRequestRaw: true,
+                    clearConnectionRequestRetryAfterAt: true,
+                  )
+                : u,
+          )
+          .toList(growable: false);
     });
 
     try {
@@ -830,8 +897,9 @@ class _CommunityScreenState extends State<CommunityScreen>
     } on ApiException catch (error) {
       if (!mounted) return;
       _revertDisconnect(userId, removedAt, removedConn);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
     } catch (_) {
       if (!mounted) return;
       _revertDisconnect(userId, removedAt, removedConn);
@@ -855,22 +923,51 @@ class _CommunityScreenState extends State<CommunityScreen>
         _connections = List.unmodifiable(restored);
       }
       // Revert nearby status back to active.
-      _nearbyUsers = _nearbyUsers.map((u) {
-        if (u.id != userId) return u;
-        return NearbyUser(
-          id: u.id,
-          firstName: u.firstName,
-          lastName: u.lastName,
-          email: u.email,
-          role: u.role,
-          distanceKm: u.distanceKm,
-          profilePictureUrl: u.profilePictureUrl,
-          latitude: u.latitude,
-          longitude: u.longitude,
-          connectionStatus: NearbyConnectionStatus.active,
-          connectionType: u.connectionType,
-        );
-      }).toList(growable: false);
+      _nearbyUsers = _nearbyUsers
+          .map(
+            (u) => u.id == userId
+                ? u.copyWith(
+                    connectionStatus: NearbyConnectionStatus.active,
+                    canSendConnectionRequestRaw: false,
+                    clearConnectionRequestRetryAfterAt: true,
+                  )
+                : u,
+          )
+          .toList(growable: false);
+    });
+  }
+
+  void _scheduleNearbyCooldownRefresh() {
+    _nearbyCooldownTimer?.cancel();
+
+    DateTime? earliestRetryAt;
+    for (final user in _nearbyUsers) {
+      final retryAt = user.connectionRequestRetryAfterAt;
+      if (retryAt == null || !retryAt.isAfter(DateTime.now())) continue;
+      if (earliestRetryAt == null || retryAt.isBefore(earliestRetryAt)) {
+        earliestRetryAt = retryAt;
+      }
+    }
+
+    if (earliestRetryAt == null) return;
+
+    final delay = earliestRetryAt.difference(DateTime.now());
+    if (delay <= Duration.zero) {
+      if (_nearbyInitialized) {
+        unawaited(_loadNearby(reset: true, showLoading: false));
+      } else if (mounted) {
+        setState(() {});
+      }
+      return;
+    }
+
+    _nearbyCooldownTimer = Timer(delay, () {
+      if (!mounted) return;
+      if (_nearbyInitialized) {
+        unawaited(_loadNearby(reset: true, showLoading: false));
+      } else {
+        setState(() {});
+      }
     });
   }
 
@@ -894,6 +991,7 @@ class _CommunityScreenState extends State<CommunityScreen>
             _nearbyLoading = false;
             _nearbyError = null;
           });
+          _scheduleNearbyCooldownRefresh();
           showLoading = false;
         }
       }
@@ -942,6 +1040,7 @@ class _CommunityScreenState extends State<CommunityScreen>
         _nearbyLoadingMore = false;
         _nearbyError = null;
       });
+      _scheduleNearbyCooldownRefresh();
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -966,9 +1065,118 @@ class _CommunityScreenState extends State<CommunityScreen>
     return error.message;
   }
 
+  bool _canInitiateConnectionRequest(
+    NearbyUser user, {
+    NearbyConnectionStatus? status,
+  }) {
+    final resolvedStatus = status ?? _effectiveNearbyStatus(user);
+    if (resolvedStatus == NearbyConnectionStatus.pendingOutgoing ||
+        resolvedStatus == NearbyConnectionStatus.pendingIncoming ||
+        resolvedStatus == NearbyConnectionStatus.active) {
+      return false;
+    }
+    return user.canSendConnectionRequest;
+  }
+
+  bool _shouldExplainConnectionCooldown(
+    NearbyUser user, {
+    NearbyConnectionStatus? status,
+  }) {
+    final resolvedStatus = status ?? _effectiveNearbyStatus(user);
+    if (resolvedStatus == NearbyConnectionStatus.pendingOutgoing ||
+        resolvedStatus == NearbyConnectionStatus.pendingIncoming ||
+        resolvedStatus == NearbyConnectionStatus.active) {
+      return false;
+    }
+    return !user.canSendConnectionRequest;
+  }
+
+  String _retryDelayText({DateTime? retryAt, int? retryAfterSeconds}) {
+    var remaining = retryAt?.difference(DateTime.now());
+    if ((remaining == null || remaining <= Duration.zero) &&
+        retryAfterSeconds != null &&
+        retryAfterSeconds > 0) {
+      remaining = Duration(seconds: retryAfterSeconds);
+    }
+
+    if (remaining == null || remaining <= Duration.zero) {
+      return 'later';
+    }
+    if (remaining.inMinutes < 1) {
+      return 'in less than a minute';
+    }
+    if (remaining.inHours < 1) {
+      final minutes = remaining.inMinutes;
+      return 'in $minutes minute${minutes == 1 ? '' : 's'}';
+    }
+    if (remaining.inDays < 1) {
+      final hours = remaining.inHours;
+      return 'in $hours hour${hours == 1 ? '' : 's'}';
+    }
+    final days = remaining.inDays;
+    return 'in $days day${days == 1 ? '' : 's'}';
+  }
+
+  String _connectionRetryMessageForUser(NearbyUser user) {
+    final when = _retryDelayText(retryAt: user.connectionRequestRetryAfterAt);
+    if (when == 'later') {
+      return 'You can send another request later.';
+    }
+    return 'You can send another request $when.';
+  }
+
+  String _connectionRetryMessageForError(ApiException error) {
+    final when = _retryDelayText(
+      retryAt: error.retryAfterAt,
+      retryAfterSeconds: error.retryAfterSeconds,
+    );
+    if (when == 'later') {
+      return error.message.isNotEmpty
+          ? error.message
+          : 'You can send another request later.';
+    }
+    return 'You can send another request $when.';
+  }
+
+  void _showConnectionCooldownMessageForUser(NearbyUser user) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(_connectionRetryMessageForUser(user))),
+    );
+  }
+
+  Future<void> _handleNearbyConnectTap(NearbyUser user) async {
+    final status = _effectiveNearbyStatus(user);
+    if (_canInitiateConnectionRequest(user, status: status)) {
+      await _sendFriendRequest(user);
+      return;
+    }
+    if (_shouldExplainConnectionCooldown(user, status: status)) {
+      _showConnectionCooldownMessageForUser(user);
+    }
+  }
+
+  String _nearbyConnectLabel(
+    NearbyUser user, {
+    NearbyConnectionStatus? status,
+  }) {
+    final resolvedStatus = status ?? _effectiveNearbyStatus(user);
+    if (resolvedStatus == NearbyConnectionStatus.rejected &&
+        user.canSendConnectionRequest) {
+      return 'Connect again';
+    }
+    if (_shouldExplainConnectionCooldown(user, status: resolvedStatus)) {
+      return 'Try later';
+    }
+    return 'Connect';
+  }
+
   Future<void> _sendFriendRequest(NearbyUser user) async {
+    final status = _effectiveNearbyStatus(user);
     if (_pendingConnectUserIds.contains(user.id) ||
-        _effectiveNearbyStatus(user) != NearbyConnectionStatus.none) {
+        !_canInitiateConnectionRequest(user, status: status)) {
+      if (_shouldExplainConnectionCooldown(user, status: status)) {
+        _showConnectionCooldownMessageForUser(user);
+      }
       return;
     }
 
@@ -993,9 +1201,16 @@ class _CommunityScreenState extends State<CommunityScreen>
       if (!mounted) return;
       // Revert optimistic update on failure.
       setState(() => _requestedUserIds.remove(user.id));
+      final message = error.errorCode == 'CONNECTION_REQUEST_REJECTED_COOLDOWN'
+          ? _connectionRetryMessageForError(error)
+          : error.message;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      ).showSnackBar(SnackBar(content: Text(message)));
+      if (error.errorCode == 'CONNECTION_REQUEST_REJECTED_COOLDOWN' &&
+          _nearbyInitialized) {
+        unawaited(_loadNearby(reset: true, showLoading: false));
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() => _requestedUserIds.remove(user.id));
@@ -1013,7 +1228,8 @@ class _CommunityScreenState extends State<CommunityScreen>
 
   Future<void> _cancelConnectionRequest(NearbyUser user) async {
     if (_cancellingUserIds.contains(user.id)) return;
-    if (_effectiveNearbyStatus(user) != NearbyConnectionStatus.pendingOutgoing) {
+    if (_effectiveNearbyStatus(user) !=
+        NearbyConnectionStatus.pendingOutgoing) {
       return;
     }
 
@@ -1026,22 +1242,17 @@ class _CommunityScreenState extends State<CommunityScreen>
         _requestedUserIds.remove(user.id);
         // Revert the server-side status in the list so the tile immediately
         // shows "Connect" without waiting for a full reload.
-        _nearbyUsers = _nearbyUsers.map((u) {
-          if (u.id != user.id) return u;
-          return NearbyUser(
-            id: u.id,
-            firstName: u.firstName,
-            lastName: u.lastName,
-            email: u.email,
-            role: u.role,
-            distanceKm: u.distanceKm,
-            profilePictureUrl: u.profilePictureUrl,
-            latitude: u.latitude,
-            longitude: u.longitude,
-            connectionStatus: NearbyConnectionStatus.none,
-            connectionType: u.connectionType,
-          );
-        }).toList(growable: false);
+        _nearbyUsers = _nearbyUsers
+            .map(
+              (u) => u.id == user.id
+                  ? u.copyWith(
+                      connectionStatus: NearbyConnectionStatus.none,
+                      canSendConnectionRequestRaw: true,
+                      clearConnectionRequestRetryAfterAt: true,
+                    )
+                  : u,
+            )
+            .toList(growable: false);
       });
     } on ApiException catch (error) {
       if (!mounted) return;
@@ -1136,15 +1347,15 @@ class _CommunityScreenState extends State<CommunityScreen>
       if (_isStaleRequestError(error)) {
         // Sender cancelled before we could respond — keep removed, reload.
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('This request is no longer available.'),
-          ),
+          const SnackBar(content: Text('This request is no longer available.')),
         );
         await _loadPendingRequests(showLoading: false);
       } else {
         // Restore on real error so the user can retry.
         setState(() {
-          final restored = List<PendingConnectionRequest>.from(_pendingRequests);
+          final restored = List<PendingConnectionRequest>.from(
+            _pendingRequests,
+          );
           final insertIdx = removedAt.clamp(0, restored.length);
           restored.insert(insertIdx, request);
           _pendingRequests = restored;
@@ -2089,7 +2300,12 @@ class _CommunityScreenState extends State<CommunityScreen>
             isSendingRequest: _pendingConnectUserIds.contains(user.id),
             isCancellingRequest: _cancellingUserIds.contains(user.id),
             isDisconnecting: _disconnectingUserIds.contains(user.id),
-            onConnect: () => _sendFriendRequest(user),
+            connectLabel: _nearbyConnectLabel(user, status: status),
+            onConnect: () => _handleNearbyConnectTap(user),
+            onCooldownInfoTap:
+                _shouldExplainConnectionCooldown(user, status: status)
+                ? () => _showConnectionCooldownMessageForUser(user)
+                : null,
             onCancel: () => _cancelConnectionRequest(user),
             onDisconnect: () => _confirmDisconnect(user.id, user.displayName),
           );
@@ -2219,7 +2435,8 @@ class _CommunityScreenState extends State<CommunityScreen>
           return _ConnectionChatTile(
             connection: conn,
             onTap: () => _openChat(conn),
-            onLongPress: () => _confirmDisconnect(conn.userId, conn.displayName),
+            onLongPress: () =>
+                _confirmDisconnect(conn.userId, conn.displayName),
           );
         },
       ),
@@ -2468,8 +2685,18 @@ class _ConnectionChatTile extends StatelessWidget {
       return days[dt.weekday - 1];
     }
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     return '${months[dt.month - 1]} ${dt.day}';
   }

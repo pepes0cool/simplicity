@@ -435,6 +435,20 @@ func (server *Server) CreateDirectMessage(ctx *gin.Context) {
 		return
 	}
 
+	conversation, detailErr := server.store.GetDirectConversationByIDForUser(ctx, db.GetDirectConversationByIDForUserParams{
+		ConversationID: uri.ID,
+		UserID:         payload.User.ID,
+	})
+	if detailErr == nil {
+		server.notifyDirectMessageReceived(
+			ctx,
+			payload.User.ToDBUser(),
+			conversation.ConnectedUserID,
+			conversation.ConversationID,
+			message.Content,
+		)
+	}
+
 	ctx.JSON(http.StatusCreated, ResponseAPI{
 		Success: true,
 		Data: map[string]interface{}{

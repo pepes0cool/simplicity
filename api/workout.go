@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lib/pq"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"github.com/sqlc-dev/pqtype"
 )
@@ -242,6 +243,50 @@ func (server *Server) UpdateWorkoutImage(ctx *gin.Context) {
 type deleteWorkoutExerciseRequest struct {
 	WorkoutID         int32 `uri:"id" binding:"required,min=1"`
 	WorkoutExerciseID int32 `uri:"exercise_id" binding:"required,min=1"`
+}
+
+type deleteWorkoutRequest struct {
+	ID int32 `uri:"id" binding:"required,min=1"`
+}
+
+func (server *Server) DeleteWorkout(ctx *gin.Context) {
+	var req deleteWorkoutRequest
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	deleted, err := server.store.DeleteWorkout(ctx, db.DeleteWorkoutParams{
+		ID:     req.ID,
+		UserID: payload.User.ID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "workout not found or you do not have permission to delete it"})
+			return
+		}
+		var pgErr *pq.Error
+		if errors.As(err, &pgErr) && string(pgErr.Code) == "23503" {
+			ctx.JSON(http.StatusConflict, gin.H{
+				"error": "This workout is still referenced by another plan or record and cannot be deleted.",
+			})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"success":    true,
+		"message":    "Workout deleted successfully.",
+		"workout_id": deleted.ID,
+	})
 }
 
 func (server *Server) DeleteWorkoutExercise(ctx *gin.Context) {

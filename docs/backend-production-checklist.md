@@ -38,6 +38,13 @@ This backend no longer requires a committed `app.env` file in the image or repos
 - `WORKOUT_PUBLIC_URL`
 - `ENABLE_STARTUP_SEED` (should stay `false` in production)
 - `RUN_DB_MIGRATIONS` (defaults to `true`; only disable if migrations are run externally)
+- `PUSH_DELIVERY_MODE`:
+  - `disabled` or empty: inbox only
+  - `log`: logs push fan-out attempts without calling a provider
+  - `webhook`: POSTs notification payloads to your configured push bridge
+- `PUSH_WEBHOOK_URL` when `PUSH_DELIVERY_MODE=webhook`
+- `PUSH_WEBHOOK_AUTH_TOKEN` optional bearer token for the webhook
+- `PUSH_WEBHOOK_TIMEOUT` optional duration such as `5s`
 
 ## Google OAuth assumptions
 
@@ -55,9 +62,10 @@ This backend no longer requires a committed `app.env` file in the image or repos
 
 ## Notifications status
 
-- Current backend support is inbox storage plus device token registration/deactivation.
-- There is no push delivery provider integration in this repo yet.
-- As deployed today, notifications are inbox-ready, not true end-to-end push-ready.
+- Current backend support includes inbox storage, device token registration/deactivation, and best-effort push fan-out.
+- This repo still does not contain a built-in APNs/FCM provider client.
+- For real push delivery, configure a bridge service behind `PUSH_WEBHOOK_URL` that accepts the webhook payload and forwards it to your provider.
+- If no push delivery mode is configured, notifications remain inbox-only.
 
 ## Startup behavior
 

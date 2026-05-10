@@ -4,12 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 )
 
 // Store defines all functions to execute db queries and transactions
 type Store interface {
 	Querier
 	ExecTx(ctx context.Context, fn func(q Querier) error) error
+	ListChallengesEndingBetween(ctx context.Context, start time.Time, end time.Time) ([]Challenge, error)
+	ListChallengesEndedBetween(ctx context.Context, start time.Time, end time.Time) ([]Challenge, error)
+	ListJoinedParticipantUserIDsByChallenge(ctx context.Context, challengeID int32) ([]int32, error)
 
 	// Forum Tx
 	CreatePostTx(ctx context.Context, arg CreatePostTxParams) (CreatePostTxResult, error)

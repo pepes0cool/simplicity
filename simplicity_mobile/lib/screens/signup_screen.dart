@@ -240,15 +240,6 @@ class _SignupScreenState extends State<SignupScreen> {
                 isLoading: _isGoogleLoading,
               ),
             ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: _SocialButton(
-                asset: AssetGenImage('assets/images/apple.png'),
-                iconWidth: 17,
-                iconHeight: 20,
-                label: 'Apple',
-              ),
-            ),
           ],
         ),
         const SizedBox(height: AppSpacing.xl),

@@ -6,6 +6,7 @@ import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/location_permission_service.dart';
 import 'package:simplicity_mobile/services/notification_center_service.dart';
 import 'package:simplicity_mobile/screens/signin_screen.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
@@ -13,6 +14,7 @@ import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
+import 'package:simplicity_mobile/screens/pro_application_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -29,6 +31,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isLoggingOut = false;
   bool _isUploadingAvatar = false;
   bool _isDeletingAccount = false;
+  bool _isUpdatingLocation = false;
   SignupData? _profile;
   String? _error;
 
@@ -104,6 +107,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       icon: Icons.person_outline,
                       label: 'My profile',
                       onTap: _openMyProfile,
+                    ),
+                    _ProfileItemData(
+                      icon: Icons.verified_user_outlined,
+                      label:
+                          _profile?.role == 'TRAINER' ||
+                              _profile?.role == 'NUTRITIONIST'
+                          ? 'My Professional Profile'
+                          : 'Become a Professional',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          softFadeSlideRoute(const ProApplicationScreen()),
+                        );
+                      },
                     ),
                     const _ProfileItemData(
                       icon: Icons.favorite_border,
@@ -353,6 +370,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.s6),
+                  _buildLocationActionCard(),
+                  const SizedBox(height: AppSpacing.sm),
                   _buildProfileInfoCard(),
                   const SizedBox(height: AppSpacing.sm),
                   SizedBox(
@@ -595,6 +614,145 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return 'Unable to update avatar right now.';
   }
 
+  Future<void> _updateNearbyLocation() async {
+    if (_isUpdatingLocation) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _isUpdatingLocation = true);
+
+    try {
+      final status = await LocationPermissionService.ensureUserLocationSaved();
+      if (!mounted) return;
+
+      switch (status) {
+        case LocationSyncStatus.updated:
+          await _reloadProfile();
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Nearby location updated successfully.'),
+            ),
+          );
+          break;
+        case LocationSyncStatus.alreadyAvailable:
+          await _reloadProfile();
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Nearby location is already available.'),
+            ),
+          );
+          break;
+        case LocationSyncStatus.denied:
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Location permission was denied. You can try again anytime.',
+              ),
+            ),
+          );
+          break;
+        case LocationSyncStatus.deniedForever:
+          await _showLocationSettingsDialog(
+            title: 'Location Permission Blocked',
+            message:
+                'Location permission is permanently denied. Open app settings to enable it for Nearby.',
+            openSettings: LocationPermissionService.openAppSettings,
+          );
+          break;
+        case LocationSyncStatus.serviceDisabled:
+          await _showLocationSettingsDialog(
+            title: 'Turn On Location Services',
+            message:
+                'Location services are turned off. Enable them to update your coordinates for Nearby.',
+            openSettings: LocationPermissionService.openLocationSettings,
+          );
+          break;
+        case LocationSyncStatus.unavailable:
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Could not access your profile right now.'),
+            ),
+          );
+          break;
+      }
+    } catch (error) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text(_friendlyErrorMessage(error))),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isUpdatingLocation = false);
+      }
+    }
+  }
+
+  Future<void> _reloadProfile() async {
+    final refreshed = await ApiService.fetchUserProfile(forceRefresh: true);
+    if (!mounted) return;
+    setState(() {
+      _profile = refreshed;
+    });
+  }
+
+  Future<void> _showLocationSettingsDialog({
+    required String title,
+    required String message,
+    required Future<void> Function() openSettings,
+  }) async {
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: Text(
+            title,
+            style: const TextStyle(
+              fontFamily: ProfileScreen._fontFamily,
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          content: Text(
+            message,
+            style: const TextStyle(
+              fontFamily: ProfileScreen._fontFamily,
+              color: Colors.white70,
+              height: 1.5,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text(
+                'Later',
+                style: TextStyle(
+                  fontFamily: ProfileScreen._fontFamily,
+                  color: Colors.white70,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () async {
+                Navigator.of(dialogContext).pop();
+                await openSettings();
+              },
+              child: const Text(
+                'Open settings',
+                style: TextStyle(
+                  fontFamily: ProfileScreen._fontFamily,
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Future<void> _showDeleteAccountDialog() async {
     final profile = _profile;
     if (profile == null) return;
@@ -769,6 +927,109 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     return _ProfileInfoCard(items: items);
+  }
+
+  Widget _buildLocationActionCard() {
+    final profile = _profile;
+    final hasCoordinates =
+        profile?.latitude != null && profile?.longitude != null;
+    final statusText = hasCoordinates
+        ? 'Nearby location saved'
+        : 'Nearby location not set';
+    final helperText = hasCoordinates
+        ? 'Your coordinates are stored and used to calculate nearby user distance.'
+        : 'Enable location so the Nearby tab can calculate distance from your current position.';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: const Color(0xFF161718),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                hasCoordinates
+                    ? Icons.my_location
+                    : Icons.location_off_outlined,
+                color: hasCoordinates ? AppColors.primary : Colors.white54,
+                size: 18,
+              ),
+              const SizedBox(width: AppSpacing.s10),
+              Expanded(
+                child: Text(
+                  statusText,
+                  style: const TextStyle(
+                    fontFamily: ProfileScreen._fontFamily,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            helperText,
+            style: const TextStyle(
+              fontFamily: ProfileScreen._fontFamily,
+              fontSize: 13,
+              height: 1.45,
+              color: Colors.white70,
+            ),
+          ),
+          if (hasCoordinates) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Lat ${profile!.latitude!.toStringAsFixed(5)}, Lng ${profile.longitude!.toStringAsFixed(5)}',
+              style: const TextStyle(
+                fontFamily: ProfileScreen._fontFamily,
+                fontSize: 12,
+                color: Colors.white54,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _isUpdatingLocation ? null : _updateNearbyLocation,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.lg),
+                ),
+              ),
+              child: _isUpdatingLocation
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(
+                      hasCoordinates
+                          ? 'Refresh nearby location'
+                          : 'Enable nearby location',
+                      style: const TextStyle(
+                        fontFamily: ProfileScreen._fontFamily,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   List<_ProfileInfoItem> _profileInfoItems(SignupData profile) {
