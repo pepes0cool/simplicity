@@ -291,7 +291,7 @@ class _SigninScreenState extends State<SigninScreen> {
               setState(() => _rememberSession = !_rememberSession);
             },
             child: Text(
-              'Nhớ đăng nhập',
+              'Remember me',
               style: AppTextStyles.body.copyWith(color: Colors.white),
             ),
           ),

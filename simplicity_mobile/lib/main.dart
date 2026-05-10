@@ -19,7 +19,16 @@ void main() {
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final Future<bool> Function()? initializeSession;
+  final WidgetBuilder? authenticatedHomeBuilder;
+  final WidgetBuilder? unauthenticatedHomeBuilder;
+
+  const MyApp({
+    super.key,
+    this.initializeSession,
+    this.authenticatedHomeBuilder,
+    this.unauthenticatedHomeBuilder,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -31,16 +40,34 @@ class MyApp extends StatelessWidget {
           title: 'Simplicity',
           theme: AppTheme.build(),
           debugShowCheckedModeBanner: false,
-          home: child ?? const _AppBootstrapScreen(),
+          home:
+              child ??
+              _AppBootstrapScreen(
+                initializeSession: initializeSession,
+                authenticatedHomeBuilder: authenticatedHomeBuilder,
+                unauthenticatedHomeBuilder: unauthenticatedHomeBuilder,
+              ),
         );
       },
-      child: const _AppBootstrapScreen(),
+      child: _AppBootstrapScreen(
+        initializeSession: initializeSession,
+        authenticatedHomeBuilder: authenticatedHomeBuilder,
+        unauthenticatedHomeBuilder: unauthenticatedHomeBuilder,
+      ),
     );
   }
 }
 
 class _AppBootstrapScreen extends StatefulWidget {
-  const _AppBootstrapScreen();
+  final Future<bool> Function()? initializeSession;
+  final WidgetBuilder? authenticatedHomeBuilder;
+  final WidgetBuilder? unauthenticatedHomeBuilder;
+
+  const _AppBootstrapScreen({
+    this.initializeSession,
+    this.authenticatedHomeBuilder,
+    this.unauthenticatedHomeBuilder,
+  });
 
   @override
   State<_AppBootstrapScreen> createState() => _AppBootstrapScreenState();
@@ -52,7 +79,8 @@ class _AppBootstrapScreenState extends State<_AppBootstrapScreen> {
   @override
   void initState() {
     super.initState();
-    _sessionFuture = ApiService.initializeAuthSession();
+    _sessionFuture =
+        (widget.initializeSession ?? ApiService.initializeAuthSession)();
   }
 
   @override
@@ -65,10 +93,12 @@ class _AppBootstrapScreenState extends State<_AppBootstrapScreen> {
         }
 
         if (snapshot.data == true) {
-          return const DashboardScreen(initialIndex: 0);
+          return widget.authenticatedHomeBuilder?.call(context) ??
+              const DashboardScreen(initialIndex: 0);
         }
 
-        return const OnboardingScreen();
+        return widget.unauthenticatedHomeBuilder?.call(context) ??
+            const OnboardingScreen();
       },
     );
   }

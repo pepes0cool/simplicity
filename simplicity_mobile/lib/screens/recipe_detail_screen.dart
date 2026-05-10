@@ -1,19 +1,28 @@
 import 'package:flutter/material.dart';
-import 'package:simplicity_mobile/theme/app_colors.dart';
-import 'package:simplicity_mobile/theme/app_spacing.dart';
-import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
-import 'package:simplicity_mobile/models/recipe_item.dart';
+import 'package:simplicity_mobile/models/nutrition.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
+import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
 class RecipeDetailScreen extends StatelessWidget {
-  final RecipeItem recipe;
+  final FoodSearchItem food;
 
-  const RecipeDetailScreen({super.key, required this.recipe});
+  const RecipeDetailScreen({super.key, required this.food});
 
   @override
   Widget build(BuildContext context) {
+    final portionNotes = food.portionDescription
+        .where((item) => item.trim().isNotEmpty)
+        .toList();
+    final ingredients = food.ingredients
+        .where((item) => item.trim().isNotEmpty)
+        .toList();
+
     return Scaffold(
       backgroundColor: AppColors.screenBackground,
       body: SafeArea(
@@ -31,10 +40,10 @@ class RecipeDetailScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     _buildMacroRow(),
-                    const SizedBox(height: AppSpacing.xl),
-                    _buildAddToDayButton(),
+                    const SizedBox(height: AppSpacing.lg),
+                    _buildMetaCard(portionNotes),
                     const SizedBox(height: AppSpacing.md),
-                    _buildIngredientList(),
+                    _buildIngredientList(ingredients),
                   ],
                 ),
               ),
@@ -76,13 +85,17 @@ class RecipeDetailScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(
-                recipe.name.toUpperCase(),
-                style: const TextStyle(
-                  fontFamily: 'Barlow',
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 36),
+                child: Text(
+                  food.name.toUpperCase(),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ],
@@ -97,7 +110,13 @@ class RecipeDetailScreen extends StatelessWidget {
                 shape: BoxShape.circle,
                 border: Border.all(color: Colors.white12, width: 2),
               ),
-              child: ClipOval(child: recipe.image.image(fit: BoxFit.cover)),
+              child: ClipOval(
+                child: AppNetworkImage(
+                  imageUrl: ApiService.resolveFoodImageUrl(food.imageUrl),
+                  fit: BoxFit.cover,
+                  fallback: const _FoodHeroFallback(),
+                ),
+              ),
             ),
           ),
         ],
@@ -110,25 +129,25 @@ class RecipeDetailScreen extends StatelessWidget {
       _MacroTile(
         icon: Assets.images.meal.caloriesRed,
         label: 'Calories',
-        value: recipe.calories,
+        value: '${_formatMacro(food.calories)} kcal',
         color: AppColors.primary,
       ),
       _MacroTile(
         icon: Assets.images.meal.caloriesGreen,
         label: 'Carbs',
-        value: recipe.carbs,
+        value: '${_formatMacro(food.carbsG)} g',
         color: AppColors.success,
       ),
       _MacroTile(
         icon: Assets.images.meal.protein,
         label: 'Protein',
-        value: recipe.protein,
+        value: '${_formatMacro(food.proteinG)} g',
         color: const Color(0xFFF9C74F),
       ),
       _MacroTile(
         icon: Assets.images.meal.fat,
         label: 'Fat',
-        value: recipe.fat,
+        value: '${_formatMacro(food.fatG)} g',
         color: const Color(0xFF4DA1FF),
       ),
     ];
@@ -147,39 +166,54 @@ class RecipeDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildAddToDayButton() {
-    return GestureDetector(
-      onTap: () {},
-      child: Container(
-        width: double.infinity,
-        height: 50,
-        decoration: BoxDecoration(
-          color: AppColors.primary,
-          borderRadius: BorderRadius.circular(AppRadii.lg),
-        ),
-        child: const Center(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.add, color: Colors.white),
-              SizedBox(width: AppSpacing.xs),
-              Text(
-                'Add to my day',
-                style: TextStyle(
-                  fontFamily: 'Barlow',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
-              ),
-            ],
+  Widget _buildMetaCard(List<String> portionNotes) {
+    final category = food.category?.trim();
+    final cookingMethod = food.cookingMethod?.trim();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E2023),
+        borderRadius: BorderRadius.circular(AppRadii.r16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Details',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
           ),
-        ),
+          const SizedBox(height: AppSpacing.sm),
+          if (category != null && category.isNotEmpty)
+            _MetaLine(label: 'Category', value: _prettyTag(category)),
+          if (cookingMethod != null && cookingMethod.isNotEmpty)
+            _MetaLine(label: 'Cooking', value: cookingMethod),
+          if (portionNotes.isNotEmpty)
+            _MetaLine(label: 'Portions', value: portionNotes.join(', ')),
+          if ((category == null || category.isEmpty) &&
+              (cookingMethod == null || cookingMethod.isEmpty) &&
+              portionNotes.isEmpty)
+            const Text(
+              'No additional metadata available for this food item yet.',
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 13,
+                height: 1.5,
+                color: Colors.white70,
+              ),
+            ),
+        ],
       ),
     );
   }
 
-  Widget _buildIngredientList() {
+  Widget _buildIngredientList(List<String> ingredients) {
     return Align(
       alignment: Alignment.centerLeft,
       child: Column(
@@ -195,20 +229,31 @@ class RecipeDetailScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          ...recipe.ingredients.map(
-            (item) => Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text(
-                '• $item',
-                style: const TextStyle(
-                  fontFamily: 'Barlow',
-                  fontSize: 14,
-                  color: Colors.white70,
-                  height: 1.4,
+          if (ingredients.isEmpty)
+            const Text(
+              'No ingredient list was provided for this food entry.',
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 14,
+                color: Colors.white70,
+                height: 1.4,
+              ),
+            )
+          else
+            ...ingredients.map(
+              (item) => Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  '• $item',
+                  style: const TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 14,
+                    color: Colors.white70,
+                    height: 1.4,
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -271,4 +316,75 @@ class _MacroTile extends StatelessWidget {
       ),
     );
   }
+}
+
+class _MetaLine extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _MetaLine({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+      child: RichText(
+        text: TextSpan(
+          children: [
+            TextSpan(
+              text: '$label: ',
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+            TextSpan(
+              text: value,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 13,
+                height: 1.5,
+                color: Colors.white70,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FoodHeroFallback extends StatelessWidget {
+  const _FoodHeroFallback();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: const Color(0xFF24272B),
+      child: const Center(
+        child: Icon(Icons.restaurant_menu, color: Colors.white70, size: 54),
+      ),
+    );
+  }
+}
+
+String _prettyTag(String raw) {
+  return raw
+      .split('_')
+      .map((part) {
+        if (part.isEmpty) return '';
+        final lower = part.toLowerCase();
+        return lower[0].toUpperCase() + lower.substring(1);
+      })
+      .join(' ');
+}
+
+String _formatMacro(double? value) {
+  if (value == null) return '0';
+  if (value == value.truncateToDouble()) {
+    return value.toStringAsFixed(0);
+  }
+  return value.toStringAsFixed(1);
 }
