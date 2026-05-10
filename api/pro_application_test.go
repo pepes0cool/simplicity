@@ -21,21 +21,25 @@ import (
 
 type mockProStore struct {
 	db.Querier
-	lastApp           db.ProfessionalApplication
-	lastAppErr        error
-	createApp         db.ProfessionalApplication
-	createAppErr      error
-	listApps          []db.ProfessionalApplication
-	listAppsErr       error
-	getAppByID        db.ProfessionalApplication
-	getAppByIDErr     error
-	reviewApp         db.ProfessionalApplication
-	reviewAppErr      error
-	updateUserRole    db.User
-	updateUserRoleErr error
-	createProfile     db.ProfessionalProfile
-	createProfileErr  error
-	txErr             error
+	lastApp               db.ProfessionalApplication
+	lastAppErr            error
+	createApp             db.ProfessionalApplication
+	createAppErr          error
+	listApps              []db.ProfessionalApplication
+	listAppsErr           error
+	getAppByID            db.ProfessionalApplication
+	getAppByIDErr         error
+	reviewApp             db.ProfessionalApplication
+	reviewAppErr          error
+	updateUserRole        db.User
+	updateUserRoleErr     error
+	createProfile         db.ProfessionalProfile
+	createProfileErr      error
+	listUsers             []db.User
+	listUsersErr          error
+	createNotification    db.Notification
+	createNotificationErr error
+	txErr                 error
 }
 
 func (m *mockProStore) ExecTx(ctx context.Context, fn func(q db.Querier) error) error {
@@ -83,6 +87,12 @@ func (m *mockProStore) FindFoodsByExactNames(ctx context.Context, names []string
 }
 func (m *mockProStore) SearchFoodsByNormalizedName(ctx context.Context, query string, limit int32) ([]db.Food, error) {
 	return nil, nil
+}
+func (m *mockProStore) ListUsers(ctx context.Context, arg db.ListUsersParams) ([]db.User, error) {
+	return m.listUsers, m.listUsersErr
+}
+func (m *mockProStore) CreateNotification(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
+	return m.createNotification, m.createNotificationErr
 }
 
 func (m *mockProStore) GetProApplicationByUserID(ctx context.Context, userID int32) (db.ProfessionalApplication, error) {
@@ -543,8 +553,8 @@ func TestServer_ApplyForProfessionalRole(t *testing.T) {
 		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
 		{
-			name: "BadRequest_MissingBody",
-			body: gin.H{},
+			name:      "BadRequest_MissingBody",
+			body:      gin.H{},
 			setupMock: func(m *mockProStore) {},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusBadRequest, recorder.Code)
@@ -770,4 +780,3 @@ func TestServer_GetMyApplicationStatus(t *testing.T) {
 		})
 	}
 }
-

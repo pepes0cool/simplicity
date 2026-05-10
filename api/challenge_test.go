@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"github.com/lib/pq"
+	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"github.com/pepes0cool/simplicity/token"
 	"github.com/stretchr/testify/require"
 )
@@ -34,6 +34,7 @@ type mockChallengeStore struct {
 	countLeaderboardEntriesFn   func(ctx context.Context, challengeID int32) (int64, error)
 	leaderboardByCheckinsFn     func(ctx context.Context, arg db.LeaderboardByCheckinsParams) ([]db.LeaderboardByCheckinsRow, error)
 	createChallengeFn           func(ctx context.Context, arg db.CreateChallengeParams) (db.Challenge, error)
+	createNotificationFn        func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error)
 	createChallengeBossFn       func(ctx context.Context, arg db.CreateChallengeBossParams) error
 	createChallengeSoundtrackFn func(ctx context.Context, arg db.CreateChallengeSoundtrackParams) error
 }
@@ -76,6 +77,12 @@ func (m *mockChallengeStore) LeaderboardByCheckins(ctx context.Context, arg db.L
 }
 func (m *mockChallengeStore) CreateChallenge(ctx context.Context, arg db.CreateChallengeParams) (db.Challenge, error) {
 	return m.createChallengeFn(ctx, arg)
+}
+func (m *mockChallengeStore) CreateNotification(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
+	if m.createNotificationFn != nil {
+		return m.createNotificationFn(ctx, arg)
+	}
+	return db.Notification{}, nil
 }
 func (m *mockChallengeStore) CreateChallengeBoss(ctx context.Context, arg db.CreateChallengeBossParams) error {
 	if m.createChallengeBossFn != nil {
@@ -422,7 +429,6 @@ func TestServer_JoinChallenge(t *testing.T) {
 			req.Header.Set("Authorization", "Bearer "+token)
 			router.ServeHTTP(recorder, req)
 
-
 			tt.checkResponse(t, recorder)
 		})
 	}
@@ -463,16 +469,16 @@ func TestServer_CheckinChallenge(t *testing.T) {
 			},
 		},
 		{
-			name: "InvalidJSON",
-			body: "invalid-json",
+			name:      "InvalidJSON",
+			body:      "invalid-json",
 			setupMock: func(m *mockChallengeStore) {},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusBadRequest, recorder.Code)
 			},
 		},
 		{
-			name: "NegativeValue",
-			body: challengeCheckinRequest{Value: int32Ptr(-1)},
+			name:      "NegativeValue",
+			body:      challengeCheckinRequest{Value: int32Ptr(-1)},
 			setupMock: func(m *mockChallengeStore) {},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusBadRequest, recorder.Code)
@@ -609,7 +615,6 @@ func TestServer_CheckinChallenge(t *testing.T) {
 			req.Header.Set("Authorization", "Bearer "+token)
 			req.Header.Set("Content-Type", "application/json")
 			router.ServeHTTP(recorder, req)
-
 
 			tt.checkResponse(t, recorder)
 		})
@@ -1011,8 +1016,8 @@ func TestServer_AdminCreateChallenge(t *testing.T) {
 			},
 		},
 		{
-			name: "InvalidJSON",
-			body: AdminCreateChallengeRequest{}, // Missing required fields
+			name:      "InvalidJSON",
+			body:      AdminCreateChallengeRequest{}, // Missing required fields
 			setupMock: func(m *mockChallengeStore) {},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusBadRequest, recorder.Code)

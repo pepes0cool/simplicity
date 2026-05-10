@@ -11,6 +11,10 @@ import (
 )
 
 func (server *Server) startCronJobs() {
+	if server == nil || server.store == nil {
+		return
+	}
+
 	go func() {
 		server.cleanPendingUploads()
 		server.runChallengeNotificationJobs()
@@ -27,6 +31,10 @@ func (server *Server) startCronJobs() {
 }
 
 func (server *Server) cleanPendingUploads() {
+	if server == nil || server.store == nil {
+		return
+	}
+
 	ctx := context.Background()
 
 	// 1. Clean Bosses
@@ -35,7 +43,9 @@ func (server *Server) cleanPendingUploads() {
 		for _, u := range bossUuids {
 			// Delete all files with this boss UUID prefix
 			prefix := fmt.Sprintf("static/bosses/%s/", u.String())
-			_ = server.Cloud.S3Storage.DeleteByPrefix(ctx, prefix)
+			if server.Cloud != nil && server.Cloud.S3Storage != nil {
+				_ = server.Cloud.S3Storage.DeleteByPrefix(ctx, prefix)
+			}
 		}
 		err = server.store.DeletePendingBosses(ctx)
 		if err != nil {
@@ -51,7 +61,9 @@ func (server *Server) cleanPendingUploads() {
 		for _, u := range soundtrackUuids {
 			// Delete all files with this soundtrack UUID prefix
 			prefix := fmt.Sprintf("static/soundtracks/%s/", u.String())
-			_ = server.Cloud.S3Storage.DeleteByPrefix(ctx, prefix)
+			if server.Cloud != nil && server.Cloud.S3Storage != nil {
+				_ = server.Cloud.S3Storage.DeleteByPrefix(ctx, prefix)
+			}
 		}
 		err = server.store.DeletePendingSoundtracks(ctx)
 		if err != nil {
@@ -66,7 +78,9 @@ func (server *Server) cleanPendingUploads() {
 		for _, u := range heroUuids {
 			// Delete all files with this hero UUID prefix
 			prefix := fmt.Sprintf("static/heroes/%s/", u.String())
-			_ = server.Cloud.S3Storage.DeleteByPrefix(ctx, prefix)
+			if server.Cloud != nil && server.Cloud.S3Storage != nil {
+				_ = server.Cloud.S3Storage.DeleteByPrefix(ctx, prefix)
+			}
 		}
 		err = server.store.DeletePendingHeroes(ctx)
 		if err != nil {
@@ -78,6 +92,10 @@ func (server *Server) cleanPendingUploads() {
 }
 
 func (server *Server) runChallengeNotificationJobs() {
+	if server == nil || server.store == nil {
+		return
+	}
+
 	ctx := context.Background()
 	nowUTC := time.Now().UTC()
 
