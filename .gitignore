@@ -18,6 +18,7 @@ app.docker.env
 ARCHITECTURE.md
 dev.local.mk
 AGENTS.md
+Simplicity_baocao/
 
 # Flutter generated
 **/.flutter-plugins-dependencies
