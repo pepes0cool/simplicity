@@ -1653,6 +1653,21 @@ func (mr *MockStoreMockRecorder) GetActiveSession(ctx, userID any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetActiveSession", reflect.TypeOf((*MockStore)(nil).GetActiveSession), ctx, userID)
 }
 
+// GetActiveSubscriptionByUserAndPlan mocks base method.
+func (m *MockStore) GetActiveSubscriptionByUserAndPlan(ctx context.Context, arg db.GetActiveSubscriptionByUserAndPlanParams) (db.Subscription, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetActiveSubscriptionByUserAndPlan", ctx, arg)
+	ret0, _ := ret[0].(db.Subscription)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetActiveSubscriptionByUserAndPlan indicates an expected call of GetActiveSubscriptionByUserAndPlan.
+func (mr *MockStoreMockRecorder) GetActiveSubscriptionByUserAndPlan(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetActiveSubscriptionByUserAndPlan", reflect.TypeOf((*MockStore)(nil).GetActiveSubscriptionByUserAndPlan), ctx, arg)
+}
+
 // GetAgeSegmentation mocks base method.
 func (m *MockStore) GetAgeSegmentation(ctx context.Context) ([]db.GetAgeSegmentationRow, error) {
 	m.ctrl.T.Helper()
@@ -3123,6 +3138,21 @@ func (mr *MockStoreMockRecorder) ListUserRedemptions(ctx, arg any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUserRedemptions", reflect.TypeOf((*MockStore)(nil).ListUserRedemptions), ctx, arg)
 }
 
+// ListUserSubscriptions mocks base method.
+func (m *MockStore) ListUserSubscriptions(ctx context.Context, userID int32) ([]db.ListUserSubscriptionsRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListUserSubscriptions", ctx, userID)
+	ret0, _ := ret[0].([]db.ListUserSubscriptionsRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListUserSubscriptions indicates an expected call of ListUserSubscriptions.
+func (mr *MockStoreMockRecorder) ListUserSubscriptions(ctx, userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUserSubscriptions", reflect.TypeOf((*MockStore)(nil).ListUserSubscriptions), ctx, userID)
+}
+
 // ListUsers mocks base method.
 func (m *MockStore) ListUsers(ctx context.Context, arg db.ListUsersParams) ([]db.User, error) {
 	m.ctrl.T.Helper()
@@ -3435,6 +3465,21 @@ func (m *MockStore) UpdateMealPlanTotalCalories(ctx context.Context, dollar_1 sq
 func (mr *MockStoreMockRecorder) UpdateMealPlanTotalCalories(ctx, dollar_1 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateMealPlanTotalCalories", reflect.TypeOf((*MockStore)(nil).UpdateMealPlanTotalCalories), ctx, dollar_1)
+}
+
+// UpdatePayment mocks base method.
+func (m *MockStore) UpdatePayment(ctx context.Context, arg db.UpdatePaymentParams) (db.Payment, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdatePayment", ctx, arg)
+	ret0, _ := ret[0].(db.Payment)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UpdatePayment indicates an expected call of UpdatePayment.
+func (mr *MockStoreMockRecorder) UpdatePayment(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdatePayment", reflect.TypeOf((*MockStore)(nil).UpdatePayment), ctx, arg)
 }
 
 // UpdatePaymentStatus mocks base method.

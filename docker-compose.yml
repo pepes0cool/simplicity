@@ -39,6 +39,10 @@ x-common-env: &common-env
   R2_API:
   IMAGE_BASE_URL:
   MEILI_ENV:
+  VNPAY_TMN_CODE:
+  VNPAY_HASH_SECRET:
+  VNPAY_URL:
+  VNPAY_RETURN_URL:
 
 services:
   postgres:

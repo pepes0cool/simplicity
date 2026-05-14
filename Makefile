@@ -26,6 +26,9 @@ testall:
 testcover:
 	go test -v -coverprofile=coverage.out ./...
 	go tool cover -html=coverage.out
+
+mockstore:
+	go run go.uber.org/mock/mockgen -package mock -destination db/mock/store.go github.com/pepes0cool/simplicity/db/sqlc Store
 uml:
 	goplantuml -recursive ./. >> class_diagram.uml
 seed:

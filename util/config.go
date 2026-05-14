@@ -48,6 +48,10 @@ type Config struct {
 	R2PublicDomain         string        `mapstructure:"R2_PUBLIC_DOMAIN"`
 	R2API                  string        `mapstructure:"R2_API"`
 	EnableStartupSeed      bool          `mapstructure:"ENABLE_STARTUP_SEED"`
+	VNPayTmnCode           string        `mapstructure:"VNPAY_TMN_CODE"`
+	VNPayHashSecret        string        `mapstructure:"VNPAY_HASH_SECRET"`
+	VNPayUrl               string        `mapstructure:"VNPAY_URL"`
+	VNPayReturnUrl         string        `mapstructure:"VNPAY_RETURN_URL"`
 }
 
 // LoadConfig reads configuration from file or environment variables.
@@ -76,6 +80,7 @@ func LoadConfig(path string) (config Config, err error) {
 		"R2_TOKEN_VALUE", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY",
 		"R2_JURISDICTION_ENDPOINT", "R2_APP_BUCKET", "R2_ACCOUNT_ID",
 		"R2_PUBLIC_DOMAIN", "R2_API", "ENABLE_STARTUP_SEED",
+		"VNPAY_TMN_CODE", "VNPAY_HASH_SECRET", "VNPAY_URL", "VNPAY_RETURN_URL",
 	}
 	for _, key := range keys {
 		_ = v.BindEnv(key)
@@ -115,6 +120,10 @@ func LoadConfig(path string) (config Config, err error) {
 		R2PublicDomain:         v.GetString("R2_PUBLIC_DOMAIN"),
 		R2API:                  v.GetString("R2_API"),
 		EnableStartupSeed:      v.GetBool("ENABLE_STARTUP_SEED"),
+		VNPayTmnCode:           v.GetString("VNPAY_TMN_CODE"),
+		VNPayHashSecret:        v.GetString("VNPAY_HASH_SECRET"),
+		VNPayUrl:               v.GetString("VNPAY_URL"),
+		VNPayReturnUrl:         v.GetString("VNPAY_RETURN_URL"),
 	}
 	return config, nil
 }
