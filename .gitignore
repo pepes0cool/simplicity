@@ -1,5 +1,6 @@
 app.env
 app.docker.env
+secrets/
 .idea
 .DS_Store
 
