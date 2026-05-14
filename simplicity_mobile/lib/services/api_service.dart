@@ -1479,6 +1479,13 @@ class ApiService {
       return const [];
     }
 
+    final latitude = parseDouble('latitude');
+    final longitude = parseDouble('longitude');
+    final hasUsableCoordinates =
+        latitude != null &&
+        longitude != null &&
+        (latitude != 0 || longitude != 0);
+
     return SignupData(
       id: _tryParseInt(data['id']),
       email: data['email']?.toString() ?? '',
@@ -1497,8 +1504,8 @@ class ApiService {
       createdAt: parseDate(data['created_at']),
       updatedAt: parseDate(data['updated_at']),
       role: stringOrNull(data['role']),
-      latitude: parseDouble('latitude'),
-      longitude: parseDouble('longitude'),
+      latitude: hasUsableCoordinates ? latitude : null,
+      longitude: hasUsableCoordinates ? longitude : null,
       profilePictureUrl: stringOrNull(data['profile_picture_url']),
     );
   }

@@ -462,6 +462,8 @@ IconData _iconForType(String rawType) {
     case 'MEAL_PLAN_SHARED':
     case 'REMINDER_MEAL':
       return Icons.restaurant_menu_rounded;
+    case 'WELCOME':
+      return Icons.check_circle_outline_rounded;
     case 'POST_COMMENTED':
     case 'COMMENT_REPLIED':
       return Icons.chat_bubble_outline_rounded;

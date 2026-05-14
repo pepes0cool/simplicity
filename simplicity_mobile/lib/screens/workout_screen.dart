@@ -171,65 +171,68 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: _screenColor,
-      child: SafeArea(
-        bottom: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final horizontalPadding = width < 360 ? 14.0 : 18.0;
-            final gridSpacing = width < 360 ? 12.0 : 16.0;
-            final stackCtaButtons = width < 340;
-            final ctaHeight = stackCtaButtons
-                ? _compactCtaBarHeight
-                : _ctaBarHeight;
-            final crossAxisCount = width >= 560 ? 3 : 2;
-            final cardWidth =
-                (width -
-                    (horizontalPadding * 2) -
-                    (gridSpacing * (crossAxisCount - 1))) /
-                crossAxisCount;
-            final childAspectRatio = cardWidth / (cardWidth * 1.62);
+    return Scaffold(
+      backgroundColor: _screenColor,
+      body: ColoredBox(
+        color: _screenColor,
+        child: SafeArea(
+          bottom: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final horizontalPadding = width < 360 ? 14.0 : 18.0;
+              final gridSpacing = width < 360 ? 12.0 : 16.0;
+              final stackCtaButtons = width < 340;
+              final ctaHeight = stackCtaButtons
+                  ? _compactCtaBarHeight
+                  : _ctaBarHeight;
+              final crossAxisCount = width >= 560 ? 3 : 2;
+              final cardWidth =
+                  (width -
+                      (horizontalPadding * 2) -
+                      (gridSpacing * (crossAxisCount - 1))) /
+                  crossAxisCount;
+              final childAspectRatio = cardWidth / (cardWidth * 1.62);
 
-            return Column(
-              children: [
-                _buildHeader(horizontalPadding),
-                _buildCatalogScopeSelector(horizontalPadding),
-                SizedBox(height: width < 360 ? 12 : 16),
-                Expanded(
-                  child: Stack(
-                    children: [
-                      _buildCatalogBody(
-                        horizontalPadding: horizontalPadding,
-                        ctaHeight: ctaHeight,
-                        crossAxisCount: crossAxisCount,
-                        gridSpacing: gridSpacing,
-                        childAspectRatio: childAspectRatio,
-                      ),
-                      if (_isLoadingCatalog && _activeCatalog.isEmpty)
-                        const Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          child: LinearProgressIndicator(
-                            minHeight: 2,
-                            color: _ctaColor,
-                            backgroundColor: Colors.transparent,
-                          ),
+              return Column(
+                children: [
+                  _buildHeader(horizontalPadding),
+                  _buildCatalogScopeSelector(horizontalPadding),
+                  SizedBox(height: width < 360 ? 12 : 16),
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        _buildCatalogBody(
+                          horizontalPadding: horizontalPadding,
+                          ctaHeight: ctaHeight,
+                          crossAxisCount: crossAxisCount,
+                          gridSpacing: gridSpacing,
+                          childAspectRatio: childAspectRatio,
                         ),
-                      Positioned(
-                        left: horizontalPadding,
-                        right: horizontalPadding,
-                        bottom: 10,
-                        child: _buildCtaBar(stackButtons: stackCtaButtons),
-                      ),
-                    ],
+                        if (_isLoadingCatalog && _activeCatalog.isEmpty)
+                          const Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            child: LinearProgressIndicator(
+                              minHeight: 2,
+                              color: _ctaColor,
+                              backgroundColor: Colors.transparent,
+                            ),
+                          ),
+                        Positioned(
+                          left: horizontalPadding,
+                          right: horizontalPadding,
+                          bottom: 10,
+                          child: _buildCtaBar(stackButtons: stackCtaButtons),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
