@@ -31,6 +31,7 @@ const (
 	notificationTypeChallengeEndingSoon       = "CHALLENGE_ENDING_SOON"
 	notificationTypeChallengeMissedToday      = "CHALLENGE_MISSED_TODAY"
 	notificationTypeChallengeCompleted        = "CHALLENGE_COMPLETED"
+	notificationTypeWelcome                   = "WELCOME"
 )
 
 func notificationDisplayName(user db.User) string {
@@ -73,6 +74,26 @@ func (server *Server) createNotificationBestEffort(ctx context.Context, params C
 	if _, err := server.CreateNotification(ctx, params); err != nil {
 		log.Printf("create notification %s for user %d failed: %v", params.Type, params.UserID, err)
 	}
+}
+
+func (server *Server) notifyWelcomeUser(ctx context.Context, user db.User) {
+	firstName := strings.TrimSpace(user.FirstName)
+	body := "Congratulations on creating your Simplicity account. Your fitness and nutrition workspace is ready, with personalized tools to help you plan, track, and progress with confidence."
+	if firstName != "" {
+		body = "Congratulations, " + firstName + ". Your Simplicity account is ready, with personalized fitness and nutrition tools to help you plan, track, and progress with confidence."
+	}
+
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:     user.ID,
+		Type:       notificationTypeWelcome,
+		Title:      "Welcome to Simplicity",
+		Body:       body,
+		Priority:   notificationPriorityNormal,
+		EntityType: notificationStringPtr("user"),
+		EntityID:   notificationValidInt32Ptr(user.ID),
+		DeepLink:   notificationStringPtr("/profile"),
+		ImageURL:   notificationNullStringPtr(user.ProfilePictureUrl),
+	})
 }
 
 func (server *Server) notifyConnectionRequestReceived(ctx context.Context, requester db.User, recipientID int32, connectionType db.ConnectionType) {

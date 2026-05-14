@@ -19,8 +19,7 @@ class LocationPermissionService {
     );
     if (profile == null) return LocationSyncStatus.unavailable;
 
-    final hasCoordinates =
-        profile.latitude != null && profile.longitude != null;
+    final hasCoordinates = profile.hasUsableCoordinates;
     if (hasCoordinates) {
       return LocationSyncStatus.alreadyAvailable;
     }

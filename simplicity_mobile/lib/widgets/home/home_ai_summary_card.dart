@@ -3,6 +3,7 @@ import 'package:simplicity_mobile/models/ai_backend_plan.dart';
 import 'package:simplicity_mobile/models/nutrition.dart';
 import 'package:simplicity_mobile/screens/ai_onboarding_screen.dart';
 import 'package:simplicity_mobile/screens/ai_plan_screen.dart';
+import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
@@ -90,6 +91,16 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
     if (mounted) _loadPlan();
   }
 
+  Future<void> _openTodayWorkout() async {
+    final workouts = _todayDay?.workouts ?? const <AiPlanWorkout>[];
+    if (workouts.isEmpty || workouts.first.workoutId <= 0) return;
+    await Navigator.of(context).push(
+      softFadeSlideRoute(
+        WorkoutDetailScreen(workoutId: workouts.first.workoutId),
+      ),
+    );
+  }
+
   AiPlanDay? get _todayDay {
     final days = _plan?.days ?? [];
     if (days.isEmpty) return null;
@@ -123,6 +134,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
       cardColor: widget.cardColor,
       ratio: _ratio,
       onTap: _openPlan,
+      onWorkoutTap: _openTodayWorkout,
     );
   }
 }
@@ -235,6 +247,7 @@ class _SummaryCard extends StatelessWidget {
   final Color cardColor;
   final double Function(double, double) ratio;
   final VoidCallback onTap;
+  final VoidCallback? onWorkoutTap;
 
   const _SummaryCard({
     required this.plan,
@@ -243,6 +256,7 @@ class _SummaryCard extends StatelessWidget {
     required this.cardColor,
     required this.ratio,
     required this.onTap,
+    required this.onWorkoutTap,
   });
 
   Color _typeColor(String type) {
@@ -275,6 +289,11 @@ class _SummaryCard extends StatelessWidget {
     final proTarget = dt.proteinG;
     final consumed = diary?.caloriesConsumed ?? 0;
     final consumedPro = diary?.proteinConsumed ?? 0;
+    final activeWorkout =
+        today?.isWorkoutDay == true && today!.workouts.isNotEmpty
+        ? today.workouts.first
+        : null;
+    final canOpenWorkout = activeWorkout != null && activeWorkout.workoutId > 0;
 
     return GestureDetector(
       onTap: onTap,
@@ -344,15 +363,33 @@ class _SummaryCard extends StatelessWidget {
                   ),
                 const SizedBox(width: AppSpacing.s10),
                 Expanded(
-                  child: Text(
-                    _todaySummaryText(today),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: 'Barlow',
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: canOpenWorkout ? onWorkoutTap : null,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _todaySummaryText(today),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'Barlow',
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                        if (canOpenWorkout) ...[
+                          const SizedBox(width: AppSpacing.xxs),
+                          const Icon(
+                            Icons.open_in_new_rounded,
+                            color: Colors.white38,
+                            size: 13,
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),

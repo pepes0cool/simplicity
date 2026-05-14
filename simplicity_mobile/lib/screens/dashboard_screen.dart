@@ -6,6 +6,7 @@ import 'package:simplicity_mobile/screens/community_screen.dart';
 import 'package:simplicity_mobile/screens/notifications/notifications_inbox_screen.dart';
 import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/app_intro_service.dart';
 import 'package:simplicity_mobile/services/location_permission_service.dart';
 import 'package:simplicity_mobile/services/notification_center_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
@@ -18,6 +19,7 @@ import 'package:simplicity_mobile/screens/profile_screen.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
+import 'package:simplicity_mobile/widgets/app_intro/app_intro_sheet.dart';
 import 'package:simplicity_mobile/widgets/notifications/in_app_notification_popup_presenter.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -55,6 +57,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   Timer? _notificationPollingTimer;
   bool _isForeground = true;
   bool _isPollingNotifications = false;
+  bool _appIntroChecked = false;
   bool _locationPromptHandled = false;
 
   int _currentIndex = 0;
@@ -108,6 +111,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     DashboardScreen._requestedTabIndex.addListener(_handleRequestedTabChange);
     unawaited(_bootstrapNotifications());
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_maybeShowAppIntro());
       unawaited(_maybePromptForLocation());
     });
   }
@@ -170,6 +174,27 @@ class _DashboardScreenState extends State<DashboardScreen>
       (_) => _pollForegroundNotificationPopup(),
     );
     await _pollForegroundNotificationPopup();
+  }
+
+  Future<void> _maybeShowAppIntro() async {
+    if (_appIntroChecked || !mounted) return;
+    _appIntroChecked = true;
+    final shouldShow = await AppIntroService.shouldShowAfterSignup();
+    if (!mounted || !shouldShow) return;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isDismissible: false,
+      enableDrag: false,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.sheetBackground,
+      barrierColor: Colors.black.withValues(alpha: 0.62),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xxl)),
+      ),
+      builder: (_) => AppIntroSheet(onComplete: AppIntroService.complete),
+    );
   }
 
   Future<void> _maybePromptForLocation() async {

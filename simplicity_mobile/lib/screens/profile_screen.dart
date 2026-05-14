@@ -262,8 +262,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       await ApiService.updateUserProfile(
         profile: _profile!,
-        latitude: _profile!.latitude,
-        longitude: _profile!.longitude,
+        latitude: _profile!.hasUsableCoordinates ? _profile!.latitude : null,
+        longitude: _profile!.hasUsableCoordinates ? _profile!.longitude : null,
         profilePictureUrl: upload.publicUrl,
       );
 
@@ -359,10 +359,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: AppSpacing.s10),
                   TextButton.icon(
                     onPressed: _isUploadingAvatar ? null : _onChangeAvatar,
-                    icon: const Icon(Icons.edit, color: Colors.white, size: 18),
-                    label: const Text(
-                      'Change avatar',
-                      style: TextStyle(
+                    icon: _isUploadingAvatar
+                        ? const SizedBox(
+                            height: 16,
+                            width: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.edit, color: Colors.white, size: 18),
+                    label: Text(
+                      _isUploadingAvatar ? 'Saving avatar' : 'Change avatar',
+                      style: const TextStyle(
                         fontFamily: ProfileScreen._fontFamily,
                         color: Colors.white,
                         fontWeight: FontWeight.w600,
@@ -555,17 +564,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     const SizedBox(width: AppSpacing.s10),
                     Expanded(
-                      child: ElevatedButton(
+                      child: ElevatedButton.icon(
                         onPressed: () => Navigator.of(dialogContext).pop(true),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primaryAccent,
                           foregroundColor: Colors.white,
+                          minimumSize: const Size.fromHeight(44),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(AppRadii.lg),
                           ),
                         ),
-                        child: const Text(
-                          'Save',
+                        icon: const Icon(Icons.check_rounded, size: 18),
+                        label: const Text(
+                          'Use avatar',
                           style: TextStyle(
                             fontFamily: ProfileScreen._fontFamily,
                             fontWeight: FontWeight.w700,
@@ -607,11 +618,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  String _friendlyErrorMessage(Object error) {
+  String _friendlyErrorMessage(
+    Object error, {
+    String fallback = 'Unable to update avatar right now.',
+  }) {
     if (error is ApiException) {
       return error.message;
     }
-    return 'Unable to update avatar right now.';
+    return fallback;
   }
 
   Future<void> _updateNearbyLocation() async {
@@ -662,7 +676,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           await _showLocationSettingsDialog(
             title: 'Turn On Location Services',
             message:
-                'Location services are turned off. Enable them to update your coordinates for Nearby.',
+                'Location services are turned off. Enable them to update Nearby.',
             openSettings: LocationPermissionService.openLocationSettings,
           );
           break;
@@ -677,7 +691,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (error) {
       if (!mounted) return;
       messenger.showSnackBar(
-        SnackBar(content: Text(_friendlyErrorMessage(error))),
+        SnackBar(
+          content: Text(
+            _friendlyErrorMessage(
+              error,
+              fallback: 'Unable to update nearby location right now.',
+            ),
+          ),
+        ),
       );
     } finally {
       if (mounted) {
@@ -931,13 +952,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _buildLocationActionCard() {
     final profile = _profile;
-    final hasCoordinates =
-        profile?.latitude != null && profile?.longitude != null;
+    final hasCoordinates = profile?.hasUsableCoordinates ?? false;
     final statusText = hasCoordinates
         ? 'Nearby location saved'
         : 'Nearby location not set';
     final helperText = hasCoordinates
-        ? 'Your coordinates are stored and used to calculate nearby user distance.'
+        ? 'Nearby can now use your saved location to calculate distance.'
         : 'Enable location so the Nearby tab can calculate distance from your current position.';
 
     return Container(
@@ -984,17 +1004,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               color: Colors.white70,
             ),
           ),
-          if (hasCoordinates) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Lat ${profile!.latitude!.toStringAsFixed(5)}, Lng ${profile.longitude!.toStringAsFixed(5)}',
-              style: const TextStyle(
-                fontFamily: ProfileScreen._fontFamily,
-                fontSize: 12,
-                color: Colors.white54,
-              ),
-            ),
-          ],
           const SizedBox(height: AppSpacing.sm),
           SizedBox(
             width: double.infinity,

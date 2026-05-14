@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/app_intro_service.dart';
 import 'package:simplicity_mobile/services/google_auth_service.dart';
 import 'package:simplicity_mobile/utils/error_popup.dart';
 
@@ -674,6 +675,8 @@ class SignupCubit extends Cubit<SignupState> {
         return;
       }
 
+      await AppIntroService.markPendingAfterSignup();
+
       emit(
         state.copyWith(
           phase: SignupPhase.completed,
@@ -741,6 +744,7 @@ class SignupCubit extends Cubit<SignupState> {
           } else {
             AiPersonalizationService.hydrateFromSignup(state.data);
           }
+          await AppIntroService.markPendingAfterSignup();
           emit(
             state.copyWith(
               phase: SignupPhase.completed,

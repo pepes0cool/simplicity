@@ -7,12 +7,14 @@ import 'package:simplicity_mobile/widgets/ai_plan/ai_macro_row.dart';
 
 class AiDayDetail extends StatelessWidget {
   final AiPlanDay day;
+  final Future<void> Function(AiPlanWorkout workout)? onOpenWorkout;
   final Future<void> Function(AiPlanWorkout workout)? onReplaceWorkout;
   final Future<void> Function(AiPlanMeal meal)? onReplaceMeal;
 
   const AiDayDetail({
     super.key,
     required this.day,
+    this.onOpenWorkout,
     this.onReplaceWorkout,
     this.onReplaceMeal,
   });
@@ -105,6 +107,9 @@ class AiDayDetail extends StatelessWidget {
             (w) => _WorkoutTile(
               workout: w,
               color: _difficultyColor(w.difficulty),
+              onOpen: onOpenWorkout == null || w.workoutId <= 0
+                  ? null
+                  : () => onOpenWorkout!(w),
               onReplace: onReplaceWorkout == null
                   ? null
                   : () => onReplaceWorkout!(w),
@@ -193,17 +198,19 @@ class _SectionLabel extends StatelessWidget {
 class _WorkoutTile extends StatelessWidget {
   final AiPlanWorkout workout;
   final Color color;
+  final VoidCallback? onOpen;
   final VoidCallback? onReplace;
 
   const _WorkoutTile({
     required this.workout,
     required this.color,
+    this.onOpen,
     this.onReplace,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final tile = Container(
       margin: const EdgeInsets.fromLTRB(
         AppSpacing.md,
         0,
@@ -303,11 +310,25 @@ class _WorkoutTile extends StatelessWidget {
               if (onReplace != null) ...[
                 const SizedBox(height: AppSpacing.xxs),
                 TextButton(onPressed: onReplace, child: const Text('Replace')),
+              ] else if (onOpen != null) ...[
+                const SizedBox(height: AppSpacing.xxs),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Colors.white38,
+                  size: 18,
+                ),
               ],
             ],
           ),
         ],
       ),
+    );
+
+    if (onOpen == null) return tile;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onOpen,
+      child: tile,
     );
   }
 }

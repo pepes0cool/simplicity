@@ -3,6 +3,7 @@ import 'package:simplicity_mobile/models/ai_backend_plan.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
 import 'package:simplicity_mobile/models/nutrition.dart';
 import 'package:simplicity_mobile/screens/meal_plan_builder_screen.dart';
+import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
 import 'package:simplicity_mobile/screens/workout_screen.dart';
 import 'package:simplicity_mobile/services/ai_plan_sync_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
@@ -114,6 +115,13 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
         context,
       ).showSnackBar(SnackBar(content: Text(error.toString())));
     }
+  }
+
+  Future<void> _openWorkout(AiPlanWorkout workout) async {
+    if (workout.workoutId <= 0) return;
+    await Navigator.of(context).push(
+      softFadeSlideRoute(WorkoutDetailScreen(workoutId: workout.workoutId)),
+    );
   }
 
   Future<void> _syncMeals(AiPlanDay day) async {
@@ -358,6 +366,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
               if (selectedDay != null)
                 AiDayDetail(
                   day: selectedDay,
+                  onOpenWorkout: _openWorkout,
                   onReplaceWorkout: (workout) =>
                       _replaceWorkout(selectedDay, workout),
                   onReplaceMeal: (meal) => _replaceMeal(selectedDay, meal),
