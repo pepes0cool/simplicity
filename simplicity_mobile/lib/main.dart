@@ -1,17 +1,28 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
+import 'firebase_options.dart';
 import 'screens/onboarding_screen.dart';
 import 'services/api_service.dart';
+import 'services/push_notification_service.dart';
 import 'theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Ensure any debug baseline paints stay off to avoid yellow underlines in text.
   debugPaintBaselinesEnabled = false;
+
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  }
+  await PushNotificationService.instance.initialize();
 
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 
