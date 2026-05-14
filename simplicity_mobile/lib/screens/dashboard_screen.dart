@@ -9,6 +9,7 @@ import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/services/app_intro_service.dart';
 import 'package:simplicity_mobile/services/location_permission_service.dart';
 import 'package:simplicity_mobile/services/notification_center_service.dart';
+import 'package:simplicity_mobile/services/push_notification_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
@@ -109,6 +110,9 @@ class _DashboardScreenState extends State<DashboardScreen>
     _pages = List<Widget?>.filled(_destinations.length, null, growable: false);
     _pages[_currentIndex] = _buildPage(_currentIndex);
     DashboardScreen._requestedTabIndex.addListener(_handleRequestedTabChange);
+    PushNotificationService.instance.pendingOpenRequest.addListener(
+      _handlePendingPushOpenRequest,
+    );
     unawaited(_bootstrapNotifications());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_maybeShowAppIntro());
@@ -121,6 +125,9 @@ class _DashboardScreenState extends State<DashboardScreen>
     WidgetsBinding.instance.removeObserver(this);
     DashboardScreen._requestedTabIndex.removeListener(
       _handleRequestedTabChange,
+    );
+    PushNotificationService.instance.pendingOpenRequest.removeListener(
+      _handlePendingPushOpenRequest,
     );
     _notificationPollingTimer?.cancel();
     _popupPresenter.dispose();
@@ -165,6 +172,18 @@ class _DashboardScreenState extends State<DashboardScreen>
     }
   }
 
+  void _handlePendingPushOpenRequest() {
+    final request = PushNotificationService.instance
+        .consumePendingOpenRequest();
+    if (request == null) return;
+    unawaited(
+      _openNotificationRoute(
+        deepLink: request.deepLink,
+        entity: request.entity,
+      ),
+    );
+  }
+
   Future<void> _bootstrapNotifications() async {
     await NotificationCenterService.instance.bootstrapForAuthenticatedUser();
     if (!mounted) return;
@@ -174,6 +193,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       (_) => _pollForegroundNotificationPopup(),
     );
     await _pollForegroundNotificationPopup();
+    _handlePendingPushOpenRequest();
   }
 
   Future<void> _maybeShowAppIntro() async {
@@ -453,10 +473,20 @@ class _DashboardScreenState extends State<DashboardScreen>
       }
     }
 
-    final deepLink = notification.deepLink?.trim();
-    final path = deepLink == null || deepLink.isEmpty
+    await _openNotificationRoute(
+      deepLink: notification.deepLink,
+      entity: notification.entity,
+    );
+  }
+
+  Future<void> _openNotificationRoute({
+    String? deepLink,
+    AppNotificationEntity? entity,
+  }) async {
+    final normalizedDeepLink = deepLink?.trim();
+    final path = normalizedDeepLink == null || normalizedDeepLink.isEmpty
         ? null
-        : (Uri.tryParse(deepLink)?.path ?? deepLink);
+        : (Uri.tryParse(normalizedDeepLink)?.path ?? normalizedDeepLink);
 
     if (path != null && path.isNotEmpty) {
       final segments = path
@@ -517,7 +547,6 @@ class _DashboardScreenState extends State<DashboardScreen>
       }
     }
 
-    final entity = notification.entity;
     if (entity != null) {
       final type = entity.type.toLowerCase();
       if (type == 'workout') {
