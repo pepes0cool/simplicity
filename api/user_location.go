@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
@@ -18,18 +19,21 @@ type FindNearbyUsersRequest struct {
 }
 
 type NearbyUserResponse struct {
-	ID                int32              `json:"id"`
-	FirstName         string             `json:"first_name"`
-	LastName          string             `json:"last_name"`
-	ProfilePictureURL *string            `json:"profile_picture_url"`
-	Email             string             `json:"email"`
-	Gender            string             `json:"gender"`
-	Role              db.UserRole        `json:"role"`
-	Goals             []db.UserGoal      `json:"goals"`
-	DistanceMeters    *float64           `json:"distance_meters"`
-	DistanceKm        *float64           `json:"distance_km"`
-	ConnectionStatus  string             `json:"connection_status"`
-	ConnectionType    *db.ConnectionType `json:"connection_type,omitempty"`
+	ID                                 int32              `json:"id"`
+	FirstName                          string             `json:"first_name"`
+	LastName                           string             `json:"last_name"`
+	ProfilePictureURL                  *string            `json:"profile_picture_url"`
+	Email                              string             `json:"email"`
+	Gender                             string             `json:"gender"`
+	Role                               db.UserRole        `json:"role"`
+	Goals                              []db.UserGoal      `json:"goals"`
+	DistanceMeters                     *float64           `json:"distance_meters"`
+	DistanceKm                         *float64           `json:"distance_km"`
+	ConnectionStatus                   string             `json:"connection_status"`
+	ConnectionType                     *db.ConnectionType `json:"connection_type,omitempty"`
+	CanSendConnectionRequest           bool               `json:"can_send_connection_request"`
+	ConnectionRequestRetryAfterAt      *string            `json:"connection_request_retry_after_at,omitempty"`
+	ConnectionRequestRetryAfterSeconds *int64             `json:"connection_request_retry_after_seconds,omitempty"`
 }
 
 func (server *Server) FindNearbyUsers(ctx *gin.Context) {
@@ -88,13 +92,14 @@ func (server *Server) FindNearbyUsers(ctx *gin.Context) {
 	}
 
 	users, err := server.store.FindNearbyUsers(ctx, db.FindNearbyUsersParams{
-		Latitude:      latitude,
-		Longitude:     longitude,
-		ExcludeUserID: userID,
-		RadiusMeters:  req.RadiusMeters,
-		Role:          role,
-		LimitCount:    req.PageSize,
-		OffsetCount:   offset,
+		Latitude:                      latitude,
+		Longitude:                     longitude,
+		ExcludeUserID:                 userID,
+		RadiusMeters:                  req.RadiusMeters,
+		Role:                          role,
+		LimitCount:                    req.PageSize,
+		OffsetCount:                   offset,
+		RejectedResendCooldownSeconds: rejectedConnectionResendCooldownSeconds(),
 	})
 
 	if err != nil {
@@ -118,15 +123,16 @@ func (server *Server) FindNearbyUsers(ctx *gin.Context) {
 	nearbyUsers := make([]NearbyUserResponse, len(users))
 	for i, user := range users {
 		res := NearbyUserResponse{
-			ID:                user.ID,
-			FirstName:         user.FirstName,
-			LastName:          user.LastName,
-			ProfilePictureURL: nullStringPtr(user.ProfilePictureUrl),
-			Email:             user.Email,
-			Gender:            user.Gender,
-			Role:              user.Role,
-			Goals:             user.Goals,
-			ConnectionStatus:  user.ConnectionStatus,
+			ID:                       user.ID,
+			FirstName:                user.FirstName,
+			LastName:                 user.LastName,
+			ProfilePictureURL:        nullStringPtr(user.ProfilePictureUrl),
+			Email:                    user.Email,
+			Gender:                   user.Gender,
+			Role:                     user.Role,
+			Goals:                    user.Goals,
+			ConnectionStatus:         user.ConnectionStatus,
+			CanSendConnectionRequest: user.CanSendConnectionRequest,
 		}
 		if m, ok := nullableInterfaceFloat64(user.DistanceMeters); ok {
 			km := m / 1000
@@ -136,6 +142,14 @@ func (server *Server) FindNearbyUsers(ctx *gin.Context) {
 		if connectionTypeValue := nullStringPtr(user.ConnectionType); connectionTypeValue != nil && strings.TrimSpace(*connectionTypeValue) != "" {
 			connectionType := db.ConnectionType(*connectionTypeValue)
 			res.ConnectionType = &connectionType
+		}
+		if retryAt, ok := rejectedConnectionRetryAtFromNullTime(user.LastRejectedAt); ok {
+			if remaining := retryAt.Sub(time.Now()); remaining > 0 {
+				retryAtString := retryAt.Format(time.RFC3339)
+				retryAfterSeconds := int64((remaining + time.Second - 1) / time.Second)
+				res.ConnectionRequestRetryAfterAt = &retryAtString
+				res.ConnectionRequestRetryAfterSeconds = &retryAfterSeconds
+			}
 		}
 
 		nearbyUsers[i] = res

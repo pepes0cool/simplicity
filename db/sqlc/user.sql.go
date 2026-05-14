@@ -78,8 +78,8 @@ nearby AS (
       AND ($5::user_role IS NULL OR users.role = $5::user_role)
       AND users.id != $1::int
     ORDER BY distance_meters ASC
-        LIMIT $7::int
-    OFFSET $6::int
+        LIMIT $8::int
+    OFFSET $7::int
 )
 SELECT
     nearby.id,
@@ -98,16 +98,32 @@ SELECT
         WHEN conn.status = 'PENDING' THEN 'PENDING_INCOMING'
         ELSE 'NONE'
     END AS connection_status,
-    COALESCE(conn.connection_type::text, '') AS connection_type
+    COALESCE(conn.connection_type::text, '') AS connection_type,
+    CASE
+        WHEN conn.id IS NULL THEN true
+        WHEN conn.status = 'REJECTED'
+            THEN COALESCE(conn.updated_at, conn.created_at) + make_interval(secs => $6::int) <= NOW()
+        ELSE false
+    END AS can_send_connection_request,
+    CASE
+        WHEN conn.status = 'REJECTED'
+            THEN COALESCE(conn.updated_at, conn.created_at)
+        ELSE NULL
+    END AS last_rejected_at
 FROM nearby
 LEFT JOIN LATERAL (
     SELECT c.id, c.status, c.initiated_by, c.connection_type, c.updated_at, c.created_at
     FROM user_connections c
     WHERE c.user_a_id = LEAST(nearby.id, $1::int)
       AND c.user_b_id = GREATEST(nearby.id, $1::int)
-      AND c.status IN ('ACTIVE', 'PENDING')
     ORDER BY
-      CASE WHEN c.status = 'ACTIVE' THEN 0 ELSE 1 END,
+      CASE
+          WHEN c.status = 'ACTIVE' THEN 0
+          WHEN c.status = 'PENDING' THEN 1
+          WHEN c.status = 'BLOCKED' THEN 2
+          WHEN c.status = 'REJECTED' THEN 3
+          ELSE 4
+      END,
       c.updated_at DESC NULLS LAST,
       c.created_at DESC NULLS LAST
     LIMIT 1
@@ -116,27 +132,30 @@ ORDER BY nearby.distance_meters ASC
 `
 
 type FindNearbyUsersParams struct {
-	ExcludeUserID int32        `json:"exclude_user_id"`
-	Longitude     float64      `json:"longitude"`
-	Latitude      float64      `json:"latitude"`
-	RadiusMeters  float64      `json:"radius_meters"`
-	Role          NullUserRole `json:"role"`
-	OffsetCount   int32        `json:"offset_count"`
-	LimitCount    int32        `json:"limit_count"`
+	ExcludeUserID                 int32        `json:"exclude_user_id"`
+	Longitude                     float64      `json:"longitude"`
+	Latitude                      float64      `json:"latitude"`
+	RadiusMeters                  float64      `json:"radius_meters"`
+	Role                          NullUserRole `json:"role"`
+	RejectedResendCooldownSeconds int32        `json:"rejected_resend_cooldown_seconds"`
+	OffsetCount                   int32        `json:"offset_count"`
+	LimitCount                    int32        `json:"limit_count"`
 }
 
 type FindNearbyUsersRow struct {
-	ID                int32           `json:"id"`
-	FirstName         string          `json:"first_name"`
-	LastName          string          `json:"last_name"`
-	ProfilePictureUrl sql.NullString  `json:"profile_picture_url"`
-	Email             string          `json:"email"`
-	Gender            string          `json:"gender"`
-	Role              UserRole        `json:"role"`
-	Goals             []UserGoal      `json:"goals"`
-	DistanceMeters    sql.NullFloat64 `json:"distance_meters"`
-	ConnectionStatus  string          `json:"connection_status"`
-	ConnectionType    sql.NullString  `json:"connection_type"`
+	ID                       int32           `json:"id"`
+	FirstName                string          `json:"first_name"`
+	LastName                 string          `json:"last_name"`
+	ProfilePictureUrl        sql.NullString  `json:"profile_picture_url"`
+	Email                    string          `json:"email"`
+	Gender                   string          `json:"gender"`
+	Role                     UserRole        `json:"role"`
+	Goals                    []UserGoal      `json:"goals"`
+	DistanceMeters           sql.NullFloat64 `json:"distance_meters"`
+	ConnectionStatus         string          `json:"connection_status"`
+	ConnectionType           sql.NullString  `json:"connection_type"`
+	CanSendConnectionRequest bool            `json:"can_send_connection_request"`
+	LastRejectedAt           sql.NullTime    `json:"last_rejected_at"`
 }
 
 func (q *Queries) FindNearbyUsers(ctx context.Context, arg FindNearbyUsersParams) ([]FindNearbyUsersRow, error) {
@@ -146,6 +165,7 @@ func (q *Queries) FindNearbyUsers(ctx context.Context, arg FindNearbyUsersParams
 		arg.Latitude,
 		arg.RadiusMeters,
 		arg.Role,
+		arg.RejectedResendCooldownSeconds,
 		arg.OffsetCount,
 		arg.LimitCount,
 	)
@@ -168,6 +188,8 @@ func (q *Queries) FindNearbyUsers(ctx context.Context, arg FindNearbyUsersParams
 			&i.DistanceMeters,
 			&i.ConnectionStatus,
 			&i.ConnectionType,
+			&i.CanSendConnectionRequest,
+			&i.LastRejectedAt,
 		); err != nil {
 			return nil, err
 		}

@@ -73,6 +73,7 @@ class _WorkoutProgramDetailScreenState
   bool _isLoading = true;
   bool _isStartingSession = false;
   bool _isUpdatingImage = false;
+  bool _isDeletingWorkout = false;
   String? _errorMessage;
   WorkoutExerciseFilters _filters = const WorkoutExerciseFilters();
   final Set<int> _removingExerciseIds = <int>{};
@@ -240,49 +241,93 @@ class _WorkoutProgramDetailScreenState
                         ),
                       ),
                     ),
-                    if (_canEditWorkoutImage)
+                    if (_canManageWorkout)
                       Positioned(
                         top: 12,
                         right: 12,
-                        child: FilledButton.icon(
-                          onPressed: _isUpdatingImage
-                              ? null
-                              : _changeWorkoutImage,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xCC111315),
-                            foregroundColor: Colors.white,
-                            disabledBackgroundColor: const Color(0x99111315),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.sm,
-                              vertical: AppSpacing.s10,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                AppRadii.pill,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: _isUpdatingImage || _isDeletingWorkout
+                                  ? null
+                                  : _changeWorkoutImage,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xCC111315),
+                                foregroundColor: Colors.white,
+                                disabledBackgroundColor: const Color(
+                                  0x99111315,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                  vertical: AppSpacing.s10,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.pill,
+                                  ),
+                                ),
+                              ),
+                              icon: _isUpdatingImage
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.photo_camera_outlined,
+                                      size: 16,
+                                    ),
+                              label: Text(
+                                _isUpdatingImage
+                                    ? 'Updating...'
+                                    : 'Change image',
+                                style: const TextStyle(
+                                  fontFamily: 'Barlow',
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
-                          ),
-                          icon: _isUpdatingImage
-                              ? const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Icon(
-                                  Icons.photo_camera_outlined,
-                                  size: 16,
+                            const SizedBox(width: AppSpacing.xs),
+                            FilledButton(
+                              onPressed: _isUpdatingImage || _isDeletingWorkout
+                                  ? null
+                                  : _deleteWorkout,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xCC111315),
+                                foregroundColor: Colors.white,
+                                disabledBackgroundColor: const Color(
+                                  0x99111315,
                                 ),
-                          label: Text(
-                            _isUpdatingImage ? 'Updating...' : 'Change image',
-                            style: const TextStyle(
-                              fontFamily: 'Barlow',
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
+                                minimumSize: const Size(42, 38),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.pill,
+                                  ),
+                                ),
+                              ),
+                              child: _isDeletingWorkout
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.delete_outline_rounded,
+                                      size: 16,
+                                    ),
                             ),
-                          ),
+                          ],
                         ),
                       ),
                   ],
@@ -500,7 +545,7 @@ class _WorkoutProgramDetailScreenState
             ),
           ),
         ),
-        const SizedBox(width: AppSpacing.xxl),
+        SizedBox(width: _canManageWorkout ? 96 : AppSpacing.xxl),
       ],
     );
   }
@@ -731,7 +776,7 @@ class _WorkoutProgramDetailScreenState
           final workoutExercise = entry.workoutExercise;
           final canRemoveExercise =
               _usesBackendWorkout &&
-              _canEditWorkoutImage &&
+              _canManageWorkout &&
               workoutExercise != null &&
               (_workoutDetail?.exercises.length ?? 0) > 1;
           final isRemoving =
@@ -880,7 +925,7 @@ class _WorkoutProgramDetailScreenState
     );
   }
 
-  bool get _canEditWorkoutImage {
+  bool get _canManageWorkout {
     final workout = _workoutDetail;
     final currentUserId = _currentUserId;
     if (!_usesBackendWorkout || workout == null || currentUserId == null) {
@@ -891,7 +936,7 @@ class _WorkoutProgramDetailScreenState
 
   Future<void> _changeWorkoutImage() async {
     final workout = _workoutDetail;
-    if (workout == null || !_canEditWorkoutImage || _isUpdatingImage) return;
+    if (workout == null || !_canManageWorkout || _isUpdatingImage) return;
 
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -942,6 +987,49 @@ class _WorkoutProgramDetailScreenState
     } finally {
       if (mounted) {
         setState(() => _isUpdatingImage = false);
+      }
+    }
+  }
+
+  Future<void> _deleteWorkout() async {
+    final workout = _workoutDetail;
+    if (workout == null || !_canManageWorkout || _isDeletingWorkout) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete workout?'),
+        content: Text('Delete "${workout.title}"? This cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isDeletingWorkout = true);
+    try {
+      final message = await ApiService.deleteWorkout(workout.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message ?? '${workout.title} deleted.')),
+      );
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      if (mounted) {
+        setState(() => _isDeletingWorkout = false);
       }
     }
   }

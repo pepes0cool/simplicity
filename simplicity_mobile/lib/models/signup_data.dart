@@ -137,6 +137,13 @@ class SignupData {
       'profile_picture_url': profilePictureUrl ?? '',
     };
   }
+
+  bool get hasUsableCoordinates {
+    final latitude = this.latitude;
+    final longitude = this.longitude;
+    if (latitude == null || longitude == null) return false;
+    return latitude != 0 || longitude != 0;
+  }
 }
 
 String activeTypeFromIndex(int index) {

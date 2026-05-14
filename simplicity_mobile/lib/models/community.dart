@@ -1,4 +1,10 @@
-enum NearbyConnectionStatus { none, pendingOutgoing, pendingIncoming, active }
+enum NearbyConnectionStatus {
+  none,
+  pendingOutgoing,
+  pendingIncoming,
+  active,
+  rejected,
+}
 
 enum CommunityReaction { like, dislike }
 
@@ -316,6 +322,8 @@ class NearbyUser {
   final double? longitude;
   final NearbyConnectionStatus connectionStatus;
   final String? connectionType;
+  final bool? canSendConnectionRequestRaw;
+  final DateTime? connectionRequestRetryAfterAt;
 
   const NearbyUser({
     required this.id,
@@ -329,6 +337,8 @@ class NearbyUser {
     required this.longitude,
     required this.connectionStatus,
     required this.connectionType,
+    required this.canSendConnectionRequestRaw,
+    required this.connectionRequestRetryAfterAt,
   });
 
   String get displayName {
@@ -338,7 +348,62 @@ class NearbyUser {
     return 'User #$id';
   }
 
+  bool get hasPendingOrActiveConnection =>
+      connectionStatus == NearbyConnectionStatus.pendingOutgoing ||
+      connectionStatus == NearbyConnectionStatus.pendingIncoming ||
+      connectionStatus == NearbyConnectionStatus.active;
+
+  bool get isConnectionRequestCooldownActive {
+    final retryAt = connectionRequestRetryAfterAt;
+    if (retryAt == null) return false;
+    return retryAt.isAfter(DateTime.now());
+  }
+
+  bool get canSendConnectionRequest {
+    if (hasPendingOrActiveConnection) return false;
+    if (canSendConnectionRequestRaw != null) {
+      if (canSendConnectionRequestRaw!) return true;
+      return !isConnectionRequestCooldownActive;
+    }
+    return !isConnectionRequestCooldownActive;
+  }
+
+  NearbyUser copyWith({
+    NearbyConnectionStatus? connectionStatus,
+    String? connectionType,
+    bool? canSendConnectionRequestRaw,
+    DateTime? connectionRequestRetryAfterAt,
+    bool clearConnectionRequestRetryAfterAt = false,
+  }) {
+    return NearbyUser(
+      id: id,
+      firstName: firstName,
+      lastName: lastName,
+      email: email,
+      role: role,
+      distanceKm: distanceKm,
+      profilePictureUrl: profilePictureUrl,
+      latitude: latitude,
+      longitude: longitude,
+      connectionStatus: connectionStatus ?? this.connectionStatus,
+      connectionType: connectionType ?? this.connectionType,
+      canSendConnectionRequestRaw:
+          canSendConnectionRequestRaw ?? this.canSendConnectionRequestRaw,
+      connectionRequestRetryAfterAt: clearConnectionRequestRetryAfterAt
+          ? null
+          : (connectionRequestRetryAfterAt ??
+                this.connectionRequestRetryAfterAt),
+    );
+  }
+
   factory NearbyUser.fromMap(Map<String, dynamic> json) {
+    final retryAfterAt = _dateFromAny([
+      json['connection_request_retry_after_at'],
+    ]);
+    final retryAfterSeconds = _intOrNullFromAny([
+      json['connection_request_retry_after_seconds'],
+      json['retry_after_seconds'],
+    ]);
     return NearbyUser(
       id: _intFromAny([json['id'], json['user_id']]),
       firstName: _stringFromAny([json['first_name'], json['firstName']]),
@@ -358,9 +423,23 @@ class NearbyUser {
       latitude: _doubleOrNullFromAny([json['latitude'], json['lat']]),
       longitude: _doubleOrNullFromAny([json['longitude'], json['lng']]),
       connectionStatus: _parseNearbyConnectionStatus(
-        _stringOrNullFromAny([json['connection_status']]),
+        _stringOrNullFromAny([
+          json['connection_status'],
+          json['status'],
+          json['relationship_status'],
+        ]),
       ),
       connectionType: _stringOrNullFromAny([json['connection_type']]),
+      canSendConnectionRequestRaw: _boolOrNullFromAny([
+        json['can_send_connection_request'],
+        json['resend_allowed'],
+        json['can_connect'],
+      ]),
+      connectionRequestRetryAfterAt:
+          retryAfterAt ??
+          (retryAfterSeconds != null && retryAfterSeconds > 0
+              ? DateTime.now().add(Duration(seconds: retryAfterSeconds))
+              : null),
     );
   }
 }
@@ -512,6 +591,11 @@ List<String> _stringList(dynamic value) {
 }
 
 bool _boolFromAny(List<dynamic> values, {required bool fallback}) {
+  final parsed = _boolOrNullFromAny(values);
+  return parsed ?? fallback;
+}
+
+bool? _boolOrNullFromAny(List<dynamic> values) {
   for (final value in values) {
     if (value is bool) return value;
     if (value is num) return value != 0;
@@ -520,10 +604,14 @@ bool _boolFromAny(List<dynamic> values, {required bool fallback}) {
     if (text == 'true' || text == '1') return true;
     if (text == 'false' || text == '0') return false;
   }
-  return fallback;
+  return null;
 }
 
 int _intFromAny(List<dynamic> values) {
+  return _intOrNullFromAny(values) ?? 0;
+}
+
+int? _intOrNullFromAny(List<dynamic> values) {
   for (final value in values) {
     if (value is int) return value;
     if (value is num) return value.toInt();
@@ -531,7 +619,7 @@ int _intFromAny(List<dynamic> values) {
     final parsed = int.tryParse(value.toString());
     if (parsed != null) return parsed;
   }
-  return 0;
+  return null;
 }
 
 double? _doubleOrNullFromAny(List<dynamic> values) {
@@ -602,6 +690,8 @@ NearbyConnectionStatus _parseNearbyConnectionStatus(String? raw) {
       return NearbyConnectionStatus.pendingOutgoing;
     case 'PENDING_INCOMING':
       return NearbyConnectionStatus.pendingIncoming;
+    case 'REJECTED':
+      return NearbyConnectionStatus.rejected;
     default:
       return NearbyConnectionStatus.none;
   }

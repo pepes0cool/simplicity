@@ -439,12 +439,31 @@ IconData _iconForType(String rawType) {
     case 'CONNECTION_REQUEST_RECEIVED':
     case 'CONNECTION_REQUEST_ACCEPTED':
       return Icons.group_add_rounded;
+    case 'CONNECTION_REQUEST_REJECTED':
+      return Icons.person_off_rounded;
+    case 'DIRECT_MESSAGE_RECEIVED':
+      return Icons.chat_bubble_outline_rounded;
+    case 'PRO_APPLICATION_SUBMITTED':
+    case 'PRO_APPLICATION_APPROVED':
+    case 'PRO_APPLICATION_REJECTED':
+      return Icons.verified_user_outlined;
+    case 'POST_COMMENT_RECEIVED':
+    case 'POST_REACTION_RECEIVED':
+    case 'COMMENT_REACTION_RECEIVED':
+      return Icons.forum_outlined;
+    case 'CHALLENGE_JOIN_CONFIRMED':
+    case 'CHALLENGE_ENDING_SOON':
+    case 'CHALLENGE_MISSED_TODAY':
+    case 'CHALLENGE_COMPLETED':
+      return Icons.emoji_events_outlined;
     case 'WORKOUT_SHARED':
     case 'REMINDER_WORKOUT':
       return Icons.fitness_center_rounded;
     case 'MEAL_PLAN_SHARED':
     case 'REMINDER_MEAL':
       return Icons.restaurant_menu_rounded;
+    case 'WELCOME':
+      return Icons.check_circle_outline_rounded;
     case 'POST_COMMENTED':
     case 'COMMENT_REPLIED':
       return Icons.chat_bubble_outline_rounded;

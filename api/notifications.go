@@ -73,7 +73,7 @@ type markNotificationsReadRequest struct {
 }
 
 func (server *Server) CreateNotification(ctx context.Context, params CreateNotificationParams) (db.Notification, error) {
-	return server.store.CreateNotification(ctx, db.CreateNotificationParams{
+	notification, err := server.store.CreateNotification(ctx, db.CreateNotificationParams{
 		UserID:      params.UserID,
 		Type:        params.Type,
 		Title:       params.Title,
@@ -85,6 +85,12 @@ func (server *Server) CreateNotification(ctx context.Context, params CreateNotif
 		DeepLink:    nullableString(params.DeepLink),
 		ImageUrl:    nullableString(params.ImageURL),
 	})
+	if err != nil {
+		return db.Notification{}, err
+	}
+
+	server.dispatchPushNotificationBestEffort(notification)
+	return notification, nil
 }
 
 func (server *Server) RegisterPushToken(ctx *gin.Context) {

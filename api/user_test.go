@@ -95,7 +95,21 @@ func TestServer_VerifyOTP(t *testing.T) {
 
 	store := &mockAdminStore{
 		createUserFn: func(ctx context.Context, arg db.CreateUserParams) (db.User, error) {
-			return db.User{ID: 1, Email: email}, nil
+			return db.User{ID: 1, FirstName: "Verify", LastName: "User", Email: email}, nil
+		},
+		createNotificationFn: func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
+			require.Equal(t, int32(1), arg.UserID)
+			require.Equal(t, notificationTypeWelcome, arg.Type)
+			require.Equal(t, "Welcome to Simplicity", arg.Title)
+			require.Contains(t, arg.Body, "Congratulations, Verify.")
+			require.Equal(t, notificationPriorityNormal, arg.Priority)
+			require.True(t, arg.EntityType.Valid)
+			require.Equal(t, "user", arg.EntityType.String)
+			require.True(t, arg.EntityID.Valid)
+			require.Equal(t, int32(1), arg.EntityID.Int32)
+			require.True(t, arg.DeepLink.Valid)
+			require.Equal(t, "/profile", arg.DeepLink.String)
+			return db.Notification{ID: 10, UserID: arg.UserID, Type: arg.Type, Title: arg.Title, Body: arg.Body}, nil
 		},
 	}
 

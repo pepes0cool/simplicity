@@ -18,10 +18,12 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           password: ${{ secrets.VPS_PASSWORD }}
+          command_timeout: 30m
           script: |
             cd ~/simplicity
             git fetch origin ${{ github.ref_name }}
             git reset --hard origin/${{ github.ref_name }}
+            mkdir -p ~/simplicity/secrets
             
             # Install Phase if missing (first time only)
             if ! command -v phase &> /dev/null; then
@@ -30,10 +32,24 @@ jobs:
             
             # Log in to Phase using a Service Token (set in GitHub Secrets)
             export PHASE_SERVICE_TOKEN=${{ secrets.PHASE_SERVICE_TOKEN }}
+
+            # Optional GitHub-managed runtime values for FCM bridge.
+            if [ -n "${{ vars.PUSH_DELIVERY_MODE }}" ]; then export PUSH_DELIVERY_MODE="${{ vars.PUSH_DELIVERY_MODE }}"; fi
+            if [ -n "${{ vars.PUSH_WEBHOOK_URL }}" ]; then export PUSH_WEBHOOK_URL="${{ vars.PUSH_WEBHOOK_URL }}"; fi
+            if [ -n "${{ vars.PUSH_WEBHOOK_TIMEOUT }}" ]; then export PUSH_WEBHOOK_TIMEOUT="${{ vars.PUSH_WEBHOOK_TIMEOUT }}"; fi
+            if [ -n "${{ vars.FIREBASE_PROJECT_ID }}" ]; then export FIREBASE_PROJECT_ID="${{ vars.FIREBASE_PROJECT_ID }}"; fi
+            if [ -n "${{ vars.FCM_ANDROID_CHANNEL_ID }}" ]; then export FCM_ANDROID_CHANNEL_ID="${{ vars.FCM_ANDROID_CHANNEL_ID }}"; fi
+            if [ -n "${{ secrets.PUSH_WEBHOOK_AUTH_TOKEN }}" ]; then export PUSH_WEBHOOK_AUTH_TOKEN="${{ secrets.PUSH_WEBHOOK_AUTH_TOKEN }}"; fi
+
+            if [ -n "${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 }}" ]; then
+              echo "${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 }}" | base64 --decode > ~/simplicity/secrets/firebase-admin.json
+              chmod 600 ~/simplicity/secrets/firebase-admin.json
+              export FIREBASE_CREDENTIALS_FILE=/run/secrets/firebase-admin.json
+              export GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/firebase-admin.json
+            fi
             
             # Deploy using Phase to inject production secrets
             phase run --env Production -- docker compose up -d --build
             
             # Cleanup old images to save space
             docker image prune -f
-

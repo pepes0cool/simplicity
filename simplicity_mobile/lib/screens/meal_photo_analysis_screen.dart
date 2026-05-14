@@ -8,7 +8,9 @@ import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/nutrition.dart';
+import '../screens/meal_plan_builder_screen.dart';
 import '../services/api_service.dart';
+import '../utils/route_transitions.dart';
 import '../widgets/meal/meal_log_confirmation_sheet.dart';
 
 class MealPhotoAnalysisScreen extends StatefulWidget {
@@ -191,6 +193,33 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
         context,
       ).showSnackBar(SnackBar(content: Text('Log failed: $error')));
     }
+  }
+
+  Future<void> _openMealPlanBuilder() async {
+    final candidate = _selectedCandidate;
+    if (candidate == null) return;
+
+    await Navigator.of(context).push(
+      softFadeSlideRoute(
+        MealPlanBuilderScreen(
+          initialFood: FoodSearchItem(
+            id: candidate.foodId,
+            name: candidate.name,
+            imageUrl: candidate.imageUrl,
+            category: candidate.category,
+            ingredients: candidate.ingredients,
+            cookingMethod: candidate.cookingMethod,
+            portionDescription: candidate.portionDescription,
+            calories: candidate.calories,
+            proteinG: candidate.proteinG,
+            carbsG: candidate.carbsG,
+            fatG: candidate.fatG,
+          ),
+          initialQuantityMultiplier: candidate.suggestedPortionMultiplier,
+          initialMealTime: _suggestMealTimeForNow(),
+        ),
+      ),
+    );
   }
 
   String _suggestMealTimeForNow() {
@@ -737,36 +766,64 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.s14),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: _logging ? null : _openLogConfirmation,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: const Color(0xFF6F2A35),
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.s14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadii.xl),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _logging ? null : _openMealPlanBuilder,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Color(0xFF34393F)),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.s14,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.xl),
+                    ),
+                  ),
+                  child: const Text(
+                    'Add to meal plan',
+                    style: TextStyle(
+                      fontFamily: 'Barlow',
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ),
-              child: _logging
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Text(
-                      'Continue to confirmation',
-                      style: TextStyle(
-                        fontFamily: 'Barlow',
-                        fontWeight: FontWeight.w700,
-                      ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: _logging ? null : _openLogConfirmation,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: const Color(0xFF6F2A35),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.s14,
                     ),
-            ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.xl),
+                    ),
+                  ),
+                  child: _logging
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'Log food',
+                          style: TextStyle(
+                            fontFamily: 'Barlow',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

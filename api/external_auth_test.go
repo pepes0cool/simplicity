@@ -416,6 +416,16 @@ func TestServer_CreateUserGoogle(t *testing.T) {
 					require.Equal(t, email, arg.Email)
 					return user, nil
 				}
+				store.createNotificationFn = func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
+					require.Equal(t, user.ID, arg.UserID)
+					require.Equal(t, notificationTypeWelcome, arg.Type)
+					require.Equal(t, "Welcome to Simplicity", arg.Title)
+					require.Contains(t, arg.Body, "Congratulations, First.")
+					require.Equal(t, notificationPriorityNormal, arg.Priority)
+					require.True(t, arg.DeepLink.Valid)
+					require.Equal(t, "/profile", arg.DeepLink.String)
+					return db.Notification{ID: 11, UserID: arg.UserID, Type: arg.Type, Title: arg.Title, Body: arg.Body}, nil
+				}
 			},
 			checkResponse: func(recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusCreated, recorder.Code)

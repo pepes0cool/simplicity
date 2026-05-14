@@ -29,15 +29,29 @@ class _MealScreenState extends State<MealScreen> {
   Map<int, NutritionMealPlan> _mealPlanDetails = const {};
   final Set<int> _loadingMealPlanDetails = <int>{};
   final Set<int> _consumingLogIds = <int>{};
+  final Set<int> _deletingMealPlanIds = <int>{};
   bool _loading = false;
   bool _applyingMealPlan = false;
   String? _errorMessage;
   String? _mealPlanErrorMessage;
+  int? _currentUserId;
 
   @override
   void initState() {
     super.initState();
+    _loadViewerProfile();
     _loadMealArea();
+  }
+
+  Future<void> _loadViewerProfile() async {
+    try {
+      final profile = await ApiService.fetchUserProfile();
+      if (!mounted) return;
+      setState(() => _currentUserId = profile?.id);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _currentUserId = ApiService.cachedUserProfile?.id);
+    }
   }
 
   Future<void> _loadMealArea({bool showLoading = true}) async {
@@ -142,10 +156,18 @@ class _MealScreenState extends State<MealScreen> {
       builder: (context) {
         return _MealPlanDetailSheet(
           plan: detail,
+          canDelete: _canDeleteMealPlan(detail),
+          isDeleting: _deletingMealPlanIds.contains(detail.id),
           onApply: () {
             Navigator.of(context).pop();
             _applyMealPlan(detail);
           },
+          onDelete: _deletingMealPlanIds.contains(detail.id)
+              ? null
+              : () {
+                  Navigator.of(context).pop();
+                  _deleteMealPlan(detail);
+                },
         );
       },
     );
@@ -237,6 +259,60 @@ class _MealScreenState extends State<MealScreen> {
     } finally {
       if (mounted) {
         setState(() => _applyingMealPlan = false);
+      }
+    }
+  }
+
+  bool _canDeleteMealPlan(NutritionMealPlan plan) {
+    final currentUserId = _currentUserId;
+    return currentUserId != null && plan.creatorId == currentUserId;
+  }
+
+  Future<void> _deleteMealPlan(NutritionMealPlan plan) async {
+    if (!_canDeleteMealPlan(plan) || _deletingMealPlanIds.contains(plan.id)) {
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete meal plan?'),
+        content: Text('Delete "${plan.title}"? This cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _deletingMealPlanIds.add(plan.id));
+    try {
+      final message = await ApiService.deleteMealPlan(plan.id);
+      await _loadMealArea(showLoading: false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message ?? '${plan.title} deleted.')),
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to delete that meal plan. $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _deletingMealPlanIds.remove(plan.id));
       }
     }
   }
@@ -520,8 +596,11 @@ class _MealScreenState extends State<MealScreen> {
                   isTodayPlan: activeMealPlanIds.contains(plan.id),
                   isLoadingDetail: _loadingMealPlanDetails.contains(plan.id),
                   isApplying: _applyingMealPlan,
+                  canDelete: _canDeleteMealPlan(plan),
+                  isDeleting: _deletingMealPlanIds.contains(plan.id),
                   onView: () => _openMealPlanDetail(plan),
                   onApply: () => _applyMealPlan(plan),
+                  onDelete: () => _deleteMealPlan(plan),
                 ),
               );
             }),
@@ -968,16 +1047,22 @@ class _MealPlanCard extends StatelessWidget {
   final bool isTodayPlan;
   final bool isLoadingDetail;
   final bool isApplying;
+  final bool canDelete;
+  final bool isDeleting;
   final VoidCallback onView;
   final VoidCallback onApply;
+  final VoidCallback? onDelete;
 
   const _MealPlanCard({
     required this.plan,
     required this.isTodayPlan,
     required this.isLoadingDetail,
     required this.isApplying,
+    required this.canDelete,
+    required this.isDeleting,
     required this.onView,
     required this.onApply,
+    required this.onDelete,
   });
 
   @override
@@ -1025,6 +1110,27 @@ class _MealPlanCard extends StatelessWidget {
                     ? AppColors.primary
                     : const Color(0xFF2D3034),
               ),
+              if (canDelete) ...[
+                const SizedBox(width: AppSpacing.xs),
+                IconButton(
+                  onPressed: isDeleting ? null : onDelete,
+                  tooltip: 'Delete meal plan',
+                  icon: isDeleting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white70,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.delete_outline_rounded,
+                          color: Colors.white54,
+                          size: 20,
+                        ),
+                ),
+              ],
             ],
           ),
           if (subtitle != null && subtitle.isNotEmpty) ...[
@@ -1463,9 +1569,18 @@ class _StatusPill extends StatelessWidget {
 
 class _MealPlanDetailSheet extends StatelessWidget {
   final NutritionMealPlan plan;
+  final bool canDelete;
+  final bool isDeleting;
   final VoidCallback onApply;
+  final VoidCallback? onDelete;
 
-  const _MealPlanDetailSheet({required this.plan, required this.onApply});
+  const _MealPlanDetailSheet({
+    required this.plan,
+    required this.canDelete,
+    required this.isDeleting,
+    required this.onApply,
+    required this.onDelete,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1531,6 +1646,24 @@ class _MealPlanDetailSheet extends StatelessWidget {
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close, color: Colors.white70),
                   ),
+                  if (canDelete)
+                    IconButton(
+                      onPressed: isDeleting ? null : onDelete,
+                      tooltip: 'Delete meal plan',
+                      icon: isDeleting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white70,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.delete_outline_rounded,
+                              color: Colors.white70,
+                            ),
+                    ),
                 ],
               ),
             ),

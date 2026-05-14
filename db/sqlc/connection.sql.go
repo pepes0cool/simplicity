@@ -395,6 +395,64 @@ func (q *Queries) GetUserConnections(ctx context.Context, arg GetUserConnections
 	return items, nil
 }
 
+const reopenRejectedConnectionRequest = `-- name: ReopenRejectedConnectionRequest :one
+UPDATE user_connections
+SET status = 'PENDING',
+    initiated_by = $1::int,
+    connection_type = $3::connection_type,
+    user_a_shares_nutrition = $3::connection_type = 'NUTRITIONIST_CLIENT',
+    user_b_shares_nutrition = $3::connection_type = 'NUTRITIONIST_CLIENT',
+    user_a_shares_workouts = $3::connection_type = 'TRAINER_CLIENT',
+    user_b_shares_workouts = $3::connection_type = 'TRAINER_CLIENT',
+    user_a_notes = CASE
+        WHEN $1::int < $2::int THEN $4::text
+        ELSE user_a_notes
+    END,
+    user_b_notes = CASE
+        WHEN $1::int > $2::int THEN $4::text
+        ELSE user_b_notes
+    END,
+    updated_at = NOW()
+WHERE user_a_id = LEAST($1::int, $2::int)
+  AND user_b_id = GREATEST($1::int, $2::int)
+  AND status = 'REJECTED'
+RETURNING id, user_a_id, user_b_id, status, connection_type, initiated_by, user_a_shares_nutrition, user_b_shares_nutrition, user_a_shares_workouts, user_b_shares_workouts, user_a_notes, user_b_notes, created_at, updated_at
+`
+
+type ReopenRejectedConnectionRequestParams struct {
+	RequesterID    int32          `json:"requester_id"`
+	TargetID       int32          `json:"target_id"`
+	ConnectionType ConnectionType `json:"connection_type"`
+	Notes          sql.NullString `json:"notes"`
+}
+
+func (q *Queries) ReopenRejectedConnectionRequest(ctx context.Context, arg ReopenRejectedConnectionRequestParams) (UserConnection, error) {
+	row := q.db.QueryRowContext(ctx, reopenRejectedConnectionRequest,
+		arg.RequesterID,
+		arg.TargetID,
+		arg.ConnectionType,
+		arg.Notes,
+	)
+	var i UserConnection
+	err := row.Scan(
+		&i.ID,
+		&i.UserAID,
+		&i.UserBID,
+		&i.Status,
+		&i.ConnectionType,
+		&i.InitiatedBy,
+		&i.UserASharesNutrition,
+		&i.UserBSharesNutrition,
+		&i.UserASharesWorkouts,
+		&i.UserBSharesWorkouts,
+		&i.UserANotes,
+		&i.UserBNotes,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const updateConnectionStatus = `-- name: UpdateConnectionStatus :one
 UPDATE user_connections
 SET status = $1::connection_status,

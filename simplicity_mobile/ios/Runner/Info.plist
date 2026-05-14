@@ -45,6 +45,10 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
@@ -52,6 +56,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Simplicity uses your camera so you can analyze meal photos.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Simplicity uses your location to find nearby users in the community tab.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Simplicity uses your photo library so you can analyze saved meal photos.</string>
 	<key>CFBundleURLTypes</key>

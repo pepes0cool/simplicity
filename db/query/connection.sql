@@ -99,6 +99,29 @@ WHERE user_a_id = LEAST(sqlc.arg('user_1')::int, sqlc.arg('user_2')::int)
   AND user_b_id = GREATEST(sqlc.arg('user_1')::int, sqlc.arg('user_2')::int)
 RETURNING *;
 
+-- name: ReopenRejectedConnectionRequest :one
+UPDATE user_connections
+SET status = 'PENDING',
+    initiated_by = sqlc.arg('requester_id')::int,
+    connection_type = sqlc.arg('connection_type')::connection_type,
+    user_a_shares_nutrition = sqlc.arg('connection_type')::connection_type = 'NUTRITIONIST_CLIENT',
+    user_b_shares_nutrition = sqlc.arg('connection_type')::connection_type = 'NUTRITIONIST_CLIENT',
+    user_a_shares_workouts = sqlc.arg('connection_type')::connection_type = 'TRAINER_CLIENT',
+    user_b_shares_workouts = sqlc.arg('connection_type')::connection_type = 'TRAINER_CLIENT',
+    user_a_notes = CASE
+        WHEN sqlc.arg('requester_id')::int < sqlc.arg('target_id')::int THEN sqlc.narg('notes')::text
+        ELSE user_a_notes
+    END,
+    user_b_notes = CASE
+        WHEN sqlc.arg('requester_id')::int > sqlc.arg('target_id')::int THEN sqlc.narg('notes')::text
+        ELSE user_b_notes
+    END,
+    updated_at = NOW()
+WHERE user_a_id = LEAST(sqlc.arg('requester_id')::int, sqlc.arg('target_id')::int)
+  AND user_b_id = GREATEST(sqlc.arg('requester_id')::int, sqlc.arg('target_id')::int)
+  AND status = 'REJECTED'
+RETURNING *;
+
 -- name: DeletePendingConnectionRequest :one
 DELETE FROM user_connections
 WHERE user_a_id = LEAST(sqlc.arg('sender_id')::int, sqlc.arg('target_id')::int)

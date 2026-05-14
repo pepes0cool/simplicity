@@ -306,6 +306,7 @@ func (server *Server) CreateUserGoogle(c *gin.Context) {
 		writeCatalogError(c, http.StatusInternalServerError, "GOOGLE_SIGNUP_FAILED", "Unable to complete Google sign-up right now.", withRetryable(true))
 		return
 	}
+	server.notifyWelcomeUser(c, user)
 	c.JSON(http.StatusCreated, ResponseAPI{
 		Success: true,
 		Message: "User created with Google successfully",

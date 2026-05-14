@@ -12,6 +12,7 @@ import 'package:simplicity_mobile/screens/workout_ai_history_screen.dart';
 import 'package:simplicity_mobile/screens/workout_history_screen.dart';
 import 'package:simplicity_mobile/screens/workout_program_detail_screen.dart';
 import 'package:simplicity_mobile/screens/workout_session_detail_screen.dart';
+import 'package:simplicity_mobile/services/ai_plan_sync_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_text_styles.dart';
@@ -156,6 +157,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     _loadWorkoutCatalog();
     _loadActiveSession();
     _preloadExercises();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _consumePendingAiDraft(),
+    );
   }
 
   @override
@@ -167,65 +171,68 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: _screenColor,
-      child: SafeArea(
-        bottom: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final horizontalPadding = width < 360 ? 14.0 : 18.0;
-            final gridSpacing = width < 360 ? 12.0 : 16.0;
-            final stackCtaButtons = width < 340;
-            final ctaHeight = stackCtaButtons
-                ? _compactCtaBarHeight
-                : _ctaBarHeight;
-            final crossAxisCount = width >= 560 ? 3 : 2;
-            final cardWidth =
-                (width -
-                    (horizontalPadding * 2) -
-                    (gridSpacing * (crossAxisCount - 1))) /
-                crossAxisCount;
-            final childAspectRatio = cardWidth / (cardWidth * 1.62);
+    return Scaffold(
+      backgroundColor: _screenColor,
+      body: ColoredBox(
+        color: _screenColor,
+        child: SafeArea(
+          bottom: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final horizontalPadding = width < 360 ? 14.0 : 18.0;
+              final gridSpacing = width < 360 ? 12.0 : 16.0;
+              final stackCtaButtons = width < 340;
+              final ctaHeight = stackCtaButtons
+                  ? _compactCtaBarHeight
+                  : _ctaBarHeight;
+              final crossAxisCount = width >= 560 ? 3 : 2;
+              final cardWidth =
+                  (width -
+                      (horizontalPadding * 2) -
+                      (gridSpacing * (crossAxisCount - 1))) /
+                  crossAxisCount;
+              final childAspectRatio = cardWidth / (cardWidth * 1.62);
 
-            return Column(
-              children: [
-                _buildHeader(horizontalPadding),
-                _buildCatalogScopeSelector(horizontalPadding),
-                SizedBox(height: width < 360 ? 12 : 16),
-                Expanded(
-                  child: Stack(
-                    children: [
-                      _buildCatalogBody(
-                        horizontalPadding: horizontalPadding,
-                        ctaHeight: ctaHeight,
-                        crossAxisCount: crossAxisCount,
-                        gridSpacing: gridSpacing,
-                        childAspectRatio: childAspectRatio,
-                      ),
-                      if (_isLoadingCatalog && _activeCatalog.isEmpty)
-                        const Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          child: LinearProgressIndicator(
-                            minHeight: 2,
-                            color: _ctaColor,
-                            backgroundColor: Colors.transparent,
-                          ),
+              return Column(
+                children: [
+                  _buildHeader(horizontalPadding),
+                  _buildCatalogScopeSelector(horizontalPadding),
+                  SizedBox(height: width < 360 ? 12 : 16),
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        _buildCatalogBody(
+                          horizontalPadding: horizontalPadding,
+                          ctaHeight: ctaHeight,
+                          crossAxisCount: crossAxisCount,
+                          gridSpacing: gridSpacing,
+                          childAspectRatio: childAspectRatio,
                         ),
-                      Positioned(
-                        left: horizontalPadding,
-                        right: horizontalPadding,
-                        bottom: 10,
-                        child: _buildCtaBar(stackButtons: stackCtaButtons),
-                      ),
-                    ],
+                        if (_isLoadingCatalog && _activeCatalog.isEmpty)
+                          const Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            child: LinearProgressIndicator(
+                              minHeight: 2,
+                              color: _ctaColor,
+                              backgroundColor: Colors.transparent,
+                            ),
+                          ),
+                        Positioned(
+                          left: horizontalPadding,
+                          right: horizontalPadding,
+                          bottom: 10,
+                          child: _buildCtaBar(stackButtons: stackCtaButtons),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -861,15 +868,29 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         .join(' ');
   }
 
-  Future<WorkoutDraft?> _promptManualWorkoutDraft() async {
+  Future<WorkoutDraft?> _promptManualWorkoutDraft({
+    WorkoutDraft? initialDraft,
+  }) async {
     final titleController = _manualWorkoutTitleController;
     final searchController = _manualWorkoutSearchController;
-    titleController.text = 'Custom workout';
+    titleController.text = initialDraft?.title ?? 'Custom workout';
     searchController.clear();
-    final selected = <WorkoutExerciseInput>[];
-    List<int>? selectedImageBytes;
-    String? selectedImageFilename;
-    String? selectedImageFileType;
+    final selected = initialDraft == null
+        ? <WorkoutExerciseInput>[]
+        : initialDraft.exercises
+              .map(
+                (item) => WorkoutExerciseInput(
+                  exercise: item.exercise,
+                  sets: item.sets,
+                  reps: item.reps,
+                ),
+              )
+              .toList();
+    List<int>? selectedImageBytes = initialDraft?.imageBytes == null
+        ? null
+        : List<int>.from(initialDraft!.imageBytes!);
+    String? selectedImageFilename = initialDraft?.imageFilename;
+    String? selectedImageFileType = initialDraft?.imageFileType;
     var searchQuery = '';
     var searchResults = List<ExerciseSummary>.from(_exercisePool);
     var isSearchingExercises = false;
@@ -1599,7 +1620,22 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
     final draft = await _promptManualWorkoutDraft();
     if (!mounted || draft == null || draft.exercises.isEmpty) return;
+    await _createWorkoutFromDraft(draft);
+  }
 
+  Future<void> _consumePendingAiDraft() async {
+    final draft = AiPlanSyncService.takePendingWorkoutDraft();
+    if (draft == null || !mounted) return;
+    if (_exercisePool.isEmpty) {
+      await _preloadExercises();
+    }
+    if (!mounted) return;
+    final resolved = await _promptManualWorkoutDraft(initialDraft: draft);
+    if (!mounted || resolved == null || resolved.exercises.isEmpty) return;
+    await _createWorkoutFromDraft(resolved);
+  }
+
+  Future<void> _createWorkoutFromDraft(WorkoutDraft draft) async {
     setState(() => _creating = true);
     final exercises = draft.exercises.asMap().entries.map((entry) {
       return entry.value.toPayload(entry.key + 1);

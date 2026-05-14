@@ -388,6 +388,39 @@ type getMealPlanRequest struct {
 	ID int32 `uri:"id" binding:"required,min=1"`
 }
 
+func (server *Server) DeleteMealPlan(ctx *gin.Context) {
+	var req getMealPlanRequest
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	deleted, err := server.store.DeleteMealPlan(ctx, db.DeleteMealPlanParams{
+		ID:        req.ID,
+		CreatorID: payload.User.ID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "Meal plan not found or you do not have permission to delete it"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"success":      true,
+		"message":      "Meal plan deleted successfully.",
+		"meal_plan_id": deleted.ID,
+	})
+}
+
 func (server *Server) GetMealPlanDetail(ctx *gin.Context) {
 	var req getMealPlanRequest
 	if err := ctx.ShouldBindUri(&req); err != nil {

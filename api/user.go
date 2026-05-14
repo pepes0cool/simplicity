@@ -262,6 +262,7 @@ func (server *Server) VerifyOTP(ctx *gin.Context) {
 	}
 
 	server.Cloud.redis.Del(ctx, redisKey)
+	server.notifyWelcomeUser(ctx, user)
 
 	ctx.JSON(http.StatusCreated, ResponseAPI{
 		Success: true,
@@ -458,8 +459,8 @@ type GetUserInfoResponse struct {
 	ActiveType        db.ActiveType `json:"active_type"`
 	CreatedAt         sql.NullTime  `json:"created_at"`
 	UpdatedAt         sql.NullTime  `json:"updated_at"`
-	Latitude          float64       `json:"latitude"`
-	Longitude         float64       `json:"longitude"`
+	Latitude          *float64      `json:"latitude"`
+	Longitude         *float64      `json:"longitude"`
 	ProfilePictureURL string        `json:"profile_picture_url"`
 }
 
@@ -490,20 +491,22 @@ func (server *Server) ViewUserInformation(ctx *gin.Context) {
 		return
 	}
 	location, err := server.store.GetUserLocation(ctx, userPayload.User.ID)
-	var latitude float64
-	var longitude float64
+	var latitude *float64
+	var longitude *float64
 
 	if err != nil {
 		if err == sql.ErrNoRows {
-			latitude = 0
-			longitude = 0
+			latitude = nil
+			longitude = nil
 		} else {
 			writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 			return
 		}
 	} else {
-		latitude = interfaceFloat64(location.Latitude)
-		longitude = interfaceFloat64(location.Longitude)
+		lat := interfaceFloat64(location.Latitude)
+		lng := interfaceFloat64(location.Longitude)
+		latitude = &lat
+		longitude = &lng
 	}
 	ctx.JSON(http.StatusOK, GetUserInfoResponse{
 		ID:                user.ID,

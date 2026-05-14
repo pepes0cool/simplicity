@@ -88,6 +88,26 @@ class AiPlanWorkout {
     'duration_min': durationMin,
     'calories_burned': caloriesBurned,
   };
+
+  AiPlanWorkout copyWith({
+    int? id,
+    int? workoutId,
+    String? title,
+    String? category,
+    String? difficulty,
+    int? durationMin,
+    int? caloriesBurned,
+  }) {
+    return AiPlanWorkout(
+      id: id ?? this.id,
+      workoutId: workoutId ?? this.workoutId,
+      title: title ?? this.title,
+      category: category ?? this.category,
+      difficulty: difficulty ?? this.difficulty,
+      durationMin: durationMin ?? this.durationMin,
+      caloriesBurned: caloriesBurned ?? this.caloriesBurned,
+    );
+  }
 }
 
 /// A single meal slot within a [AiPlanDay].
@@ -146,6 +166,31 @@ class AiPlanMeal {
     if (foodId != null) 'food_id': foodId,
     if (foodName != null) 'food_name': foodName,
   };
+
+  AiPlanMeal copyWith({
+    int? id,
+    String? mealTime,
+    int? orderNo,
+    int? targetCalories,
+    double? targetProteinG,
+    double? targetCarbsG,
+    double? targetFatG,
+    int? foodId,
+    String? foodName,
+    bool clearFood = false,
+  }) {
+    return AiPlanMeal(
+      id: id ?? this.id,
+      mealTime: mealTime ?? this.mealTime,
+      orderNo: orderNo ?? this.orderNo,
+      targetCalories: targetCalories ?? this.targetCalories,
+      targetProteinG: targetProteinG ?? this.targetProteinG,
+      targetCarbsG: targetCarbsG ?? this.targetCarbsG,
+      targetFatG: targetFatG ?? this.targetFatG,
+      foodId: clearFood ? null : (foodId ?? this.foodId),
+      foodName: clearFood ? null : (foodName ?? this.foodName),
+    );
+  }
 }
 
 /// One calendar day within a [AiBackendPlan].
@@ -233,6 +278,30 @@ class AiPlanDay {
     'workouts': workouts.map((w) => w.toMap()).toList(),
     'meals': meals.map((m) => m.toMap()).toList(),
   };
+
+  AiPlanDay copyWith({
+    int? id,
+    int? dayNumber,
+    DateTime? date,
+    String? dayType,
+    String? focus,
+    String? notes,
+    AiPlanDailyTargets? targets,
+    List<AiPlanWorkout>? workouts,
+    List<AiPlanMeal>? meals,
+  }) {
+    return AiPlanDay(
+      id: id ?? this.id,
+      dayNumber: dayNumber ?? this.dayNumber,
+      date: date ?? this.date,
+      dayType: dayType ?? this.dayType,
+      focus: focus ?? this.focus,
+      notes: notes ?? this.notes,
+      targets: targets ?? this.targets,
+      workouts: workouts ?? this.workouts,
+      meals: meals ?? this.meals,
+    );
+  }
 }
 
 /// The full AI-generated plan returned by the backend.

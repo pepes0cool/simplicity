@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/challenge.dart';
 import '../models/chat.dart';
@@ -16,6 +17,7 @@ import '../models/workout.dart';
 import '../models/workout_session.dart';
 import '../models/ai_backend_plan.dart';
 import '../models/workout_tracking.dart';
+import '../models/pro_application.dart';
 import '../utils/api_config.dart';
 
 class ApiException implements Exception {
@@ -25,6 +27,8 @@ class ApiException implements Exception {
   final String? field;
   final bool? retryable;
   final String? requestId;
+  final int? retryAfterSeconds;
+  final DateTime? retryAfterAt;
 
   const ApiException(
     this.statusCode,
@@ -33,6 +37,8 @@ class ApiException implements Exception {
     this.field,
     this.retryable,
     this.requestId,
+    this.retryAfterSeconds,
+    this.retryAfterAt,
   });
 
   @override
@@ -57,6 +63,9 @@ class UploadUrlResult {
 }
 
 class ApiService {
+  static const String _authAccessTokenKey = 'auth.access_token';
+  static const String _authRefreshTokenKey = 'auth.refresh_token';
+  static const String _authRememberMeKey = 'auth.remember_me';
   static final Map<String, String> _jsonHeaders = {
     'Content-Type': 'application/json',
   };
@@ -65,6 +74,7 @@ class ApiService {
   static String? _token;
   static String? _refreshToken;
   static String? _workoutToken;
+  static bool _rememberSession = true;
   static Future<bool>? _refreshRequest;
   static SignupData? _cachedUserProfile;
   static Future<SignupData?>? _profileRequest;
@@ -96,14 +106,16 @@ class ApiService {
 
   // Community / chat stale-while-revalidate (SWR) caches.
   // These are TTL-bounded so stale connection status is never trusted long.
-  static final _SWREntry<CommunityPage<ForumItem>> _forumListSWR =
-      _SWREntry(const Duration(minutes: 5));
+  static final _SWREntry<CommunityPage<ForumItem>> _forumListSWR = _SWREntry(
+    const Duration(minutes: 5),
+  );
   static final _SWRCache<int, CommunityPage<ForumPostItem>> _forumPostsSWR =
       _SWRCache(const Duration(minutes: 2));
   static final _SWRCache<String, CommunityPage<NearbyUser>> _nearbySWR =
       _SWRCache(const Duration(seconds: 45));
-  static final _SWRCache<int, List<ChatMessage>> _chatMessagesSWR =
-      _SWRCache(const Duration(seconds: 60));
+  static final _SWRCache<int, List<ChatMessage>> _chatMessagesSWR = _SWRCache(
+    const Duration(seconds: 60),
+  );
   static const Map<String, String> _errorCodeMessageOverrides = {
     'AUTH_ACCESS_TOKEN_MISSING': 'Please sign in to continue.',
     'AUTH_ACCESS_TOKEN_INVALID':
@@ -127,21 +139,28 @@ class ApiService {
   };
 
   static void setAuthToken(String token, {String? refreshToken}) {
-    setAuthSession(accessToken: token, refreshToken: refreshToken);
+    setAuthSession(
+      accessToken: token,
+      refreshToken: refreshToken,
+      rememberSession: _rememberSession,
+    );
   }
 
   static void setAuthSession({
     required String accessToken,
     String? refreshToken,
     bool clearCaches = true,
+    bool rememberSession = true,
   }) {
     _token = accessToken;
+    _rememberSession = rememberSession;
     if (refreshToken != null) {
       _refreshToken = refreshToken;
     }
     if (clearCaches) {
       _clearDataCaches();
     }
+    unawaited(_persistAuthSession());
   }
 
   static void clearAuthSession({bool clearCaches = true}) {
@@ -149,9 +168,81 @@ class ApiService {
     _refreshToken = null;
     _workoutToken = null;
     _refreshRequest = null;
+    _rememberSession = true;
     if (clearCaches) {
       _clearDataCaches();
     }
+    unawaited(_clearPersistedAuthSession());
+  }
+
+  static Future<bool> initializeAuthSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    final rememberSession = prefs.getBool(_authRememberMeKey) ?? true;
+    final accessToken = prefs.getString(_authAccessTokenKey);
+    final refreshToken = prefs.getString(_authRefreshTokenKey);
+
+    _rememberSession = rememberSession;
+
+    if (accessToken == null || accessToken.isEmpty) {
+      if ((refreshToken == null || refreshToken.isEmpty) || !rememberSession) {
+        await _clearPersistedAuthSession();
+        return false;
+      }
+    }
+
+    if (!rememberSession) {
+      await _clearPersistedAuthSession();
+      return false;
+    }
+
+    _token = accessToken;
+    _refreshToken = refreshToken;
+
+    final canRefresh = _refreshToken != null && _refreshToken!.isNotEmpty;
+
+    if (canRefresh) {
+      try {
+        final refreshed = await _refreshAccessTokenIfPossible();
+        if (refreshed && _token != null && _token!.isNotEmpty) {
+          return true;
+        }
+      } catch (_) {
+        clearAuthSession(clearCaches: false);
+        return false;
+      }
+    }
+
+    return _token != null && _token!.isNotEmpty;
+  }
+
+  static Future<void> _persistAuthSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_authRememberMeKey, _rememberSession);
+
+    if (!_rememberSession) {
+      await prefs.remove(_authAccessTokenKey);
+      await prefs.remove(_authRefreshTokenKey);
+      return;
+    }
+
+    if (_token != null && _token!.isNotEmpty) {
+      await prefs.setString(_authAccessTokenKey, _token!);
+    } else {
+      await prefs.remove(_authAccessTokenKey);
+    }
+
+    if (_refreshToken != null && _refreshToken!.isNotEmpty) {
+      await prefs.setString(_authRefreshTokenKey, _refreshToken!);
+    } else {
+      await prefs.remove(_authRefreshTokenKey);
+    }
+  }
+
+  static Future<void> _clearPersistedAuthSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_authAccessTokenKey);
+    await prefs.remove(_authRefreshTokenKey);
+    await prefs.remove(_authRememberMeKey);
   }
 
   static void _clearDataCaches() {
@@ -293,6 +384,7 @@ class ApiService {
   static Future<String> login({
     required String email,
     required String password,
+    bool rememberSession = true,
   }) async {
     final uri = Uri.parse('$apiBaseUrl/login');
     final resp = await _post(
@@ -313,7 +405,11 @@ class ApiService {
         retryable: true,
       );
     }
-    setAuthSession(accessToken: token, refreshToken: refreshToken);
+    setAuthSession(
+      accessToken: token,
+      refreshToken: refreshToken,
+      rememberSession: rememberSession,
+    );
     return token;
   }
 
@@ -1113,6 +1209,14 @@ class ApiService {
     return _readResponseMessage(resp);
   }
 
+  static Future<String?> deleteWorkout(int workoutId) async {
+    final uri = Uri.parse('$apiBaseUrl/workout/$workoutId');
+    final resp = await _deleteAuthorized(uri);
+    _throwIfFailed(resp);
+    _invalidateWorkoutCaches(workoutId: workoutId);
+    return _readResponseMessage(resp);
+  }
+
   static const _defaultFoodImageHost = 'https://simplicityfitness.site';
   static const _defaultExerciseImageHost = 'https://simplicityfitness.site';
 
@@ -1375,6 +1479,13 @@ class ApiService {
       return const [];
     }
 
+    final latitude = parseDouble('latitude');
+    final longitude = parseDouble('longitude');
+    final hasUsableCoordinates =
+        latitude != null &&
+        longitude != null &&
+        (latitude != 0 || longitude != 0);
+
     return SignupData(
       id: _tryParseInt(data['id']),
       email: data['email']?.toString() ?? '',
@@ -1393,8 +1504,8 @@ class ApiService {
       createdAt: parseDate(data['created_at']),
       updatedAt: parseDate(data['updated_at']),
       role: stringOrNull(data['role']),
-      latitude: parseDouble('latitude'),
-      longitude: parseDouble('longitude'),
+      latitude: hasUsableCoordinates ? latitude : null,
+      longitude: hasUsableCoordinates ? longitude : null,
       profilePictureUrl: stringOrNull(data['profile_picture_url']),
     );
   }
@@ -1570,6 +1681,14 @@ class ApiService {
       uri,
       body: jsonEncode({'start_date': _formatDate(startDate)}),
     );
+    _throwIfFailed(resp);
+    _clearNutritionPlanCaches();
+    return _readResponseMessage(resp);
+  }
+
+  static Future<String?> deleteMealPlan(int mealPlanId) async {
+    final uri = Uri.parse('$apiBaseUrl/nutrition/meal_plan/$mealPlanId');
+    final resp = await _deleteAuthorized(uri);
     _throwIfFailed(resp);
     _clearNutritionPlanCaches();
     return _readResponseMessage(resp);
@@ -1905,7 +2024,10 @@ class ApiService {
     // Cache page 1 keyed by filter combo; TTL is short (45 s) so
     // connection-status changes don't linger in the preview.
     if (page == 1) {
-      _nearbySWR.set(nearbyUsersCacheKey(radiusMeters: radiusMeters, role: role), result);
+      _nearbySWR.set(
+        nearbyUsersCacheKey(radiusMeters: radiusMeters, role: role),
+        result,
+      );
     }
     return result;
   }
@@ -2002,9 +2124,7 @@ class ApiService {
     }, defaultSuccess: true);
   }
 
-  static Future<ConnectionActionResult> disconnectConnection(
-    int userId,
-  ) async {
+  static Future<ConnectionActionResult> disconnectConnection(int userId) async {
     final uri = Uri.parse('$apiBaseUrl/connections/$userId');
     final resp = await _deleteAuthorized(uri);
     _throwIfFailed(resp);
@@ -2062,9 +2182,7 @@ class ApiService {
   }) async {
     final uri = Uri.parse(
       '$apiBaseUrl/chat/conversations/$conversationId/messages',
-    ).replace(
-      queryParameters: {'page': '$page', 'page_size': '$pageSize'},
-    );
+    ).replace(queryParameters: {'page': '$page', 'page_size': '$pageSize'});
     final resp = await _getAuthorized(uri);
     _throwIfFailed(resp);
     final decoded = _tryDecodeMap(resp.body);
@@ -2088,10 +2206,7 @@ class ApiService {
     );
     final resp = await _postAuthorized(
       uri,
-      body: jsonEncode({
-        'text': text.trim(),
-        'content': text.trim(),
-      }),
+      body: jsonEncode({'text': text.trim(), 'content': text.trim()}),
     );
     _throwIfFailed(resp);
     final decoded = _tryDecodeMap(resp.body);
@@ -2265,6 +2380,7 @@ class ApiService {
       accessToken: accessToken,
       refreshToken: nextRefreshToken,
       clearCaches: false,
+      rememberSession: _rememberSession,
     );
     return true;
   }
@@ -2456,7 +2572,6 @@ class ApiService {
     }
     _workoutToken = token;
   }
-
 
   /// Returns a cached workout service token, silently logging in with the
   /// current user's email if no token has been obtained yet this session.
@@ -2706,6 +2821,58 @@ class ApiService {
     _aiPlanCalendarRequests.clear();
   }
 
+  static Future<ProfessionalApplication?> getMyApplicationStatus() async {
+    final uri = Uri.parse('$apiBaseUrl/pro/my-application');
+    try {
+      final resp = await _getAuthorized(uri);
+      _throwIfFailed(resp);
+      final json = _tryDecodeMap(resp.body);
+      final data = json?['data'];
+      if (data is! Map<String, dynamic>) return null;
+      final application = data['application'];
+      if (application == null) return null; // No application found
+      return ProfessionalApplication.fromMap(
+        application as Map<String, dynamic>,
+      );
+    } catch (e) {
+      if (e is ApiException && e.message.contains('No application found')) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  static Future<ProfessionalApplication> applyForProfessionalRole({
+    required String requestedRole,
+    required String licenseNumber,
+    required String issuingAuthority,
+    required String licenseDocumentUrl,
+    required String specialty,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/pro/apply');
+    final resp = await _postAuthorized(
+      uri,
+      body: jsonEncode({
+        'requested_role': requestedRole,
+        'license_number': licenseNumber,
+        'issuing_authority': issuingAuthority,
+        'license_document_url': licenseDocumentUrl,
+        'specialty': specialty,
+      }),
+    );
+    _throwIfFailed(resp);
+    final json = _tryDecodeMap(resp.body);
+    final data = json?['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const ApiException(500, 'Invalid response');
+    }
+    final application = data['application'];
+    if (application == null) {
+      throw const ApiException(500, 'Invalid response data');
+    }
+    return ProfessionalApplication.fromMap(application as Map<String, dynamic>);
+  }
+
   static void _throwIfFailed(http.Response resp) {
     if (resp.statusCode >= 200 && resp.statusCode < 300) return;
     throw _apiExceptionFromResponse(resp);
@@ -2732,6 +2899,12 @@ class ApiService {
     final retryable = json?['retryable'] is bool
         ? json!['retryable'] as bool
         : null;
+    final retryAfterSeconds = json?['retry_after_seconds'] is num
+        ? (json!['retry_after_seconds'] as num).toInt()
+        : int.tryParse(json?['retry_after_seconds']?.toString() ?? '');
+    final retryAfterAt = DateTime.tryParse(
+      json?['retry_after_at']?.toString() ?? '',
+    );
     return ApiException(
       resp.statusCode,
       message,
@@ -2739,6 +2912,8 @@ class ApiService {
       field: field,
       retryable: retryable,
       requestId: json?['request_id']?.toString(),
+      retryAfterSeconds: retryAfterSeconds,
+      retryAfterAt: retryAfterAt,
     );
   }
 }
@@ -2786,8 +2961,7 @@ class _SWRCache<K, V> {
     return e.$1;
   }
 
-  void set(K key, V value) =>
-      _entries[key] = (value, DateTime.now().add(ttl));
+  void set(K key, V value) => _entries[key] = (value, DateTime.now().add(ttl));
 
   void clear() => _entries.clear();
 }

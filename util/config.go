@@ -52,6 +52,13 @@ type Config struct {
 	VNPayHashSecret        string        `mapstructure:"VNPAY_HASH_SECRET"`
 	VNPayUrl               string        `mapstructure:"VNPAY_URL"`
 	VNPayReturnUrl         string        `mapstructure:"VNPAY_RETURN_URL"`
+  PushDeliveryMode        string        `mapstructure:"PUSH_DELIVERY_MODE"`
+	PushWebhookURL          string        `mapstructure:"PUSH_WEBHOOK_URL"`
+	PushWebhookAuthToken    string        `mapstructure:"PUSH_WEBHOOK_AUTH_TOKEN"`
+	PushWebhookTimeout      time.Duration `mapstructure:"PUSH_WEBHOOK_TIMEOUT"`
+	FirebaseProjectID       string        `mapstructure:"FIREBASE_PROJECT_ID"`
+	FirebaseCredentialsFile string        `mapstructure:"FIREBASE_CREDENTIALS_FILE"`
+	FCMAndroidChannelID     string        `mapstructure:"FCM_ANDROID_CHANNEL_ID"`
 }
 
 // LoadConfig reads configuration from file or environment variables.
@@ -81,6 +88,9 @@ func LoadConfig(path string) (config Config, err error) {
 		"R2_JURISDICTION_ENDPOINT", "R2_APP_BUCKET", "R2_ACCOUNT_ID",
 		"R2_PUBLIC_DOMAIN", "R2_API", "ENABLE_STARTUP_SEED",
 		"VNPAY_TMN_CODE", "VNPAY_HASH_SECRET", "VNPAY_URL", "VNPAY_RETURN_URL",
+		"PUSH_DELIVERY_MODE", "PUSH_WEBHOOK_URL", "PUSH_WEBHOOK_AUTH_TOKEN",
+		"PUSH_WEBHOOK_TIMEOUT", "FIREBASE_PROJECT_ID",
+		"FIREBASE_CREDENTIALS_FILE", "FCM_ANDROID_CHANNEL_ID",
 	}
 	for _, key := range keys {
 		_ = v.BindEnv(key)
@@ -124,6 +134,13 @@ func LoadConfig(path string) (config Config, err error) {
 		VNPayHashSecret:        v.GetString("VNPAY_HASH_SECRET"),
 		VNPayUrl:               v.GetString("VNPAY_URL"),
 		VNPayReturnUrl:         v.GetString("VNPAY_RETURN_URL"),
+    PushDeliveryMode:        v.GetString("PUSH_DELIVERY_MODE"),
+		PushWebhookURL:          v.GetString("PUSH_WEBHOOK_URL"),
+		PushWebhookAuthToken:    v.GetString("PUSH_WEBHOOK_AUTH_TOKEN"),
+		PushWebhookTimeout:      v.GetDuration("PUSH_WEBHOOK_TIMEOUT"),
+		FirebaseProjectID:       v.GetString("FIREBASE_PROJECT_ID"),
+		FirebaseCredentialsFile: v.GetString("FIREBASE_CREDENTIALS_FILE"),
+		FCMAndroidChannelID:     v.GetString("FCM_ANDROID_CHANNEL_ID"),
 	}
 	return config, nil
 }
@@ -220,6 +237,17 @@ func (config Config) ValidateForServer() error {
 		if len(missingGoogle) > 0 {
 			return fmt.Errorf("incomplete Google OAuth config: %s", strings.Join(missingGoogle, ", "))
 		}
+	}
+
+	pushMode := strings.ToLower(strings.TrimSpace(config.PushDeliveryMode))
+	switch pushMode {
+	case "", "disabled", "log":
+	case "webhook":
+		if strings.TrimSpace(config.PushWebhookURL) == "" {
+			return fmt.Errorf("PUSH_WEBHOOK_URL is required when PUSH_DELIVERY_MODE=webhook")
+		}
+	default:
+		return fmt.Errorf("unsupported PUSH_DELIVERY_MODE: %s", config.PushDeliveryMode)
 	}
 
 	return nil

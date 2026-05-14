@@ -40,6 +40,24 @@ func NewUserPayload(user db.User) UserPayload {
 	}
 }
 
+func (u UserPayload) ToDBUser() db.User {
+	return db.User{
+		ID:          u.ID,
+		FirstName:   u.FirstName,
+		LastName:    u.LastName,
+		Email:       u.Email,
+		Gender:      u.Gender,
+		DateOfBirth: u.DateOfBirth,
+		HeightCm:    u.HeightCm,
+		WeightKg:    u.WeightKg,
+		Role:        u.Role,
+		Goals:       u.Goals,
+		ActiveType:  u.ActiveType,
+		CreatedAt:   u.CreatedAt,
+		UpdatedAt:   u.UpdatedAt,
+	}
+}
+
 type Maker interface {
 	CreateToken(user UserPayload, duration time.Duration) (string, error)
 	VerifyToken(token string) (*Payload, error)

@@ -44,6 +44,9 @@ type Server struct {
 	Cloud          *CloudOps
 	util           *Util
 	PaymentGateway payment.Gateway
+	pushSender    pushSender
+	fcmBridge     *fcmBridge
+	pushTimeout   time.Duration
 }
 
 func NewServer(config util.Config, store db.Store) (*Server, error) {
@@ -77,6 +80,9 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 		inference:     inference,
 		workoutClient: workoutClient,
 		foodLookup:    foodLookup,
+		pushSender:    newPushSender(config),
+		fcmBridge:     newFCMBridge(config),
+		pushTimeout:   config.PushWebhookTimeout,
 		Cloud: &CloudOps{
 			redis:     redisClient,
 			limiter:   limiter,
@@ -150,6 +156,7 @@ func (server *Server) SetUpRouter() {
 	router.POST("/api/checkemail", authLimiter, server.CheckEmailAvailability)
 	router.POST("/api/login", publicLimiter, server.LoginUser)
 	router.POST("/api/refresh", publicLimiter, server.RefreshToken)
+	router.POST("/internal/push/fcm", server.DeliverFCMWebhook)
 	router.GET("/api/health", func(ctx *gin.Context) {
 		ctx.JSON(200, gin.H{"status": "ok"})
 	})
@@ -216,6 +223,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/workout", server.listWorkouts)
 	authGroup.GET("/api/workout/:id", server.getWorkoutDetail)
 	authGroup.PUT("/api/workout/:id/image", server.UpdateWorkoutImage)
+	authGroup.DELETE("/api/workout/:id", server.DeleteWorkout)
 	authGroup.DELETE("/api/workout/:id/exercises/:exercise_id", server.DeleteWorkoutExercise)
 	authGroup.GET("/api/nearby", server.FindNearbyUsers)
 	authGroup.POST("/api/notifications/devices", server.RegisterPushToken)
@@ -238,6 +246,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.POST("/api/meal_plans/generate", server.GenerateMealPlan)
 	authGroup.GET("/api/nutrition/meal_plan", server.ListMealPlans)
 	authGroup.GET("/api/nutrition/meal_plan/:id", server.GetMealPlanDetail)
+	authGroup.DELETE("/api/nutrition/meal_plan/:id", server.DeleteMealPlan)
 	authGroup.PUT("/api/nutrition/meal_plan/:id/apply", server.ApplyMealPlan)
 	authGroup.POST("/api/ai/plans/generate", server.GenerateAIPlan)
 	authGroup.GET("/api/ai/plans/current", server.GetCurrentAIPlan)

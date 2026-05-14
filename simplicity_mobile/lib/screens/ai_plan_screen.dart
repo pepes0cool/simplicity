@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/ai_backend_plan.dart';
+import 'package:simplicity_mobile/models/exercise.dart';
+import 'package:simplicity_mobile/models/nutrition.dart';
+import 'package:simplicity_mobile/screens/meal_plan_builder_screen.dart';
+import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
+import 'package:simplicity_mobile/screens/workout_screen.dart';
+import 'package:simplicity_mobile/services/ai_plan_sync_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/ai_plan/ai_adjust_sheet.dart';
 import 'package:simplicity_mobile/widgets/ai_plan/ai_day_detail.dart';
 import 'package:simplicity_mobile/widgets/ai_plan/ai_day_strip.dart';
@@ -23,6 +30,8 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
   bool _loadingCalendar = false;
   bool _calendarFailed = false;
   int _selectedIdx = 0;
+  final Map<int, AiPlanWorkout> _workoutOverrides = {};
+  final Map<int, AiPlanMeal> _mealOverrides = {};
 
   static const _months = [
     'Jan',
@@ -93,6 +102,145 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
     if (_plan.days.isEmpty) _loadCalendar();
   }
 
+  Future<void> _syncWorkout(AiPlanDay day) async {
+    try {
+      await AiPlanSyncService.seedWorkoutBuilder(day);
+      if (!mounted) return;
+      await Navigator.of(
+        context,
+      ).push(softFadeSlideRoute(const WorkoutScreen()));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+    }
+  }
+
+  Future<void> _openWorkout(AiPlanWorkout workout) async {
+    if (workout.workoutId <= 0) return;
+    await Navigator.of(context).push(
+      softFadeSlideRoute(WorkoutDetailScreen(workoutId: workout.workoutId)),
+    );
+  }
+
+  Future<void> _syncMeals(AiPlanDay day) async {
+    try {
+      final seed = await AiPlanSyncService.buildMealPlanSeedForDay(day);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        softFadeSlideRoute(
+          MealPlanBuilderScreen(
+            initialTitle: seed.title,
+            initialDescription: seed.description,
+            initialItems: seed.items
+                .map(
+                  (item) => MealPlanBuilderInitialItem(
+                    food: item.food,
+                    dayNumber: item.dayNumber,
+                    mealTime: item.mealTime,
+                    quantityMultiplier: item.quantityMultiplier,
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+    }
+  }
+
+  Future<void> _replaceWorkout(AiPlanDay day, AiPlanWorkout workout) async {
+    final options = await AiPlanSyncService.suggestReplacementExercises(
+      day: day,
+      currentWorkout: workout,
+    );
+    if (!mounted || options.isEmpty) return;
+    final selected = await showModalBottomSheet<ExerciseSummary>(
+      context: context,
+      backgroundColor: AppColors.sheetBackground,
+      builder: (context) => _ReplacementSheet<ExerciseSummary>(
+        title: 'Replace workout block',
+        subtitle: 'Ranked from your past replacements and day focus.',
+        items: options,
+        itemBuilder: (exercise) => ListTile(
+          title: Text(
+            exercise.name,
+            style: const TextStyle(color: Colors.white),
+          ),
+          subtitle: Text(
+            [
+              exercise.category,
+              exercise.equipment,
+            ].whereType<String>().where((e) => e.isNotEmpty).join(' • '),
+            style: const TextStyle(color: Colors.white54),
+          ),
+          trailing: const Icon(Icons.chevron_right, color: Colors.white38),
+          onTap: () => Navigator.of(context).pop(exercise),
+        ),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    await AiPlanSyncService.recordExercisePreference(selected);
+    setState(() {
+      _workoutOverrides[workout.id] = workout.copyWith(
+        workoutId: 0,
+        title: selected.name,
+        category: selected.category ?? workout.category,
+        difficulty: selected.level ?? workout.difficulty,
+      );
+    });
+  }
+
+  Future<void> _replaceMeal(AiPlanDay day, AiPlanMeal meal) async {
+    final options = await AiPlanSyncService.suggestReplacementFoods(
+      day: day,
+      currentMeal: meal,
+    );
+    if (!mounted || options.isEmpty) return;
+    final selected = await showModalBottomSheet<FoodSearchItem>(
+      context: context,
+      backgroundColor: AppColors.sheetBackground,
+      builder: (context) => _ReplacementSheet<FoodSearchItem>(
+        title: 'Replace meal',
+        subtitle: 'Ranked from your past picks and macro fit.',
+        items: options,
+        itemBuilder: (food) => ListTile(
+          title: Text(food.name, style: const TextStyle(color: Colors.white)),
+          subtitle: Text(
+            '${(food.calories ?? 0).round()} kcal • ${(food.proteinG ?? 0).round()}g protein',
+            style: const TextStyle(color: Colors.white54),
+          ),
+          trailing: const Icon(Icons.chevron_right, color: Colors.white38),
+          onTap: () => Navigator.of(context).pop(food),
+        ),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    await AiPlanSyncService.recordFoodPreference(selected);
+    setState(() {
+      _mealOverrides[meal.id] = meal.copyWith(
+        foodId: selected.id,
+        foodName: selected.name,
+      );
+    });
+  }
+
+  AiPlanDay _effectiveDay(AiPlanDay day) {
+    return day.copyWith(
+      workouts: day.workouts
+          .map((workout) => _workoutOverrides[workout.id] ?? workout)
+          .toList(growable: false),
+      meals: day.meals
+          .map((meal) => _mealOverrides[meal.id] ?? meal)
+          .toList(growable: false),
+    );
+  }
+
   String _goalLabel(String goal) {
     switch (goal) {
       case 'WEIGHT_LOSS':
@@ -118,7 +266,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
   Widget build(BuildContext context) {
     final hasDays = _plan.days.isNotEmpty;
     final selectedDay = hasDays && _selectedIdx < _plan.days.length
-        ? _plan.days[_selectedIdx]
+        ? _effectiveDay(_plan.days[_selectedIdx])
         : null;
 
     return Scaffold(
@@ -126,6 +274,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
+        toolbarHeight: 72,
         iconTheme: const IconThemeData(color: Colors.white),
         titleSpacing: 0,
         title: Column(
@@ -133,8 +282,8 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
           children: [
             Text(
               _plan.title.isNotEmpty ? _plan.title : 'AI Plan',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              maxLines: 2,
+              overflow: TextOverflow.fade,
               style: const TextStyle(
                 fontFamily: 'Barlow',
                 fontWeight: FontWeight.w800,
@@ -199,9 +348,198 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
                 onDaySelected: (i) => setState(() => _selectedIdx = i),
               ),
               const SizedBox(height: AppSpacing.md),
-              if (selectedDay != null) AiDayDetail(day: selectedDay),
+              if (selectedDay != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
+                  child: _QuickSyncBar(
+                    onSyncWorkout: selectedDay.workouts.isEmpty
+                        ? null
+                        : () => _syncWorkout(selectedDay),
+                    onSyncMeals: selectedDay.meals.isEmpty
+                        ? null
+                        : () => _syncMeals(selectedDay),
+                  ),
+                ),
+              if (selectedDay != null) const SizedBox(height: AppSpacing.md),
+              if (selectedDay != null)
+                AiDayDetail(
+                  day: selectedDay,
+                  onOpenWorkout: _openWorkout,
+                  onReplaceWorkout: (workout) =>
+                      _replaceWorkout(selectedDay, workout),
+                  onReplaceMeal: (meal) => _replaceMeal(selectedDay, meal),
+                ),
             ],
             const SizedBox(height: AppSpacing.xxl),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReplacementSheet<T> extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final List<T> items;
+  final Widget Function(T item) itemBuilder;
+
+  const _ReplacementSheet({
+    required this.title,
+    required this.subtitle,
+    required this.items,
+    required this.itemBuilder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.s14,
+          AppSpacing.md,
+          AppSpacing.md,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 18,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              subtitle,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                color: Colors.white54,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: items.length,
+                separatorBuilder: (_, _) => Divider(
+                  color: Colors.white.withValues(alpha: 0.06),
+                  height: 1,
+                ),
+                itemBuilder: (context, index) => itemBuilder(items[index]),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickSyncBar extends StatelessWidget {
+  final VoidCallback? onSyncWorkout;
+  final VoidCallback? onSyncMeals;
+
+  const _QuickSyncBar({required this.onSyncWorkout, required this.onSyncMeals});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+      ),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Push this day into editable workout and meal builders.',
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                color: Colors.white70,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          _SyncPill(
+            label: 'Workout',
+            icon: Icons.fitness_center_rounded,
+            onTap: onSyncWorkout,
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          _SyncPill(
+            label: 'Meals',
+            icon: Icons.restaurant_rounded,
+            onTap: onSyncMeals,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SyncPill extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  const _SyncPill({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadii.pill),
+      child: Ink(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s10,
+          vertical: AppSpacing.s10,
+        ),
+        decoration: BoxDecoration(
+          color: onTap == null
+              ? Colors.white.withValues(alpha: 0.05)
+              : AppColors.primary.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(AppRadii.pill),
+          border: Border.all(
+            color: onTap == null
+                ? Colors.white.withValues(alpha: 0.08)
+                : AppColors.primary.withValues(alpha: 0.24),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: onTap == null ? Colors.white38 : AppColors.primary,
+            ),
+            const SizedBox(width: AppSpacing.xxs),
+            Text(
+              label,
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: onTap == null ? Colors.white38 : Colors.white,
+              ),
+            ),
           ],
         ),
       ),
