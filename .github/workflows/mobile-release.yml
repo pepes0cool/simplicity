@@ -18,6 +18,11 @@ on:
         required: false
         default: "simplicitymobile://callback"
         type: string
+      run_ios:
+        description: "Also build the iOS release artifact"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -142,6 +147,7 @@ jobs:
 
   ios-release:
     name: iOS Release Build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_ios }}
     runs-on: macos-latest
     defaults:
       run:
