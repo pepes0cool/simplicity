@@ -1094,6 +1094,7 @@ func (ns NullReactionType) Value() (driver.Value, error) {
 type SubscriptionStatus string
 
 const (
+	SubscriptionStatusPENDING  SubscriptionStatus = "PENDING"
 	SubscriptionStatusACTIVE   SubscriptionStatus = "ACTIVE"
 	SubscriptionStatusCANCELED SubscriptionStatus = "CANCELED"
 	SubscriptionStatusEXPIRED  SubscriptionStatus = "EXPIRED"
@@ -1613,14 +1614,15 @@ type Notification struct {
 }
 
 type Payment struct {
-	ID             int32          `json:"id"`
-	SubscriptionID int32          `json:"subscription_id"`
-	Amount         float64        `json:"amount"`
-	PaymentDate    sql.NullTime   `json:"payment_date"`
-	PaymentMethod  sql.NullString `json:"payment_method"`
-	Status         PaymentStatus  `json:"status"`
-	CreatedAt      sql.NullTime   `json:"created_at"`
-	UpdatedAt      sql.NullTime   `json:"updated_at"`
+	ID                   int32          `json:"id"`
+	SubscriptionID       int32          `json:"subscription_id"`
+	Amount               float64        `json:"amount"`
+	PaymentDate          sql.NullTime   `json:"payment_date"`
+	PaymentMethod        string         `json:"payment_method"`
+	GatewayTransactionID sql.NullString `json:"gateway_transaction_id"`
+	Status               PaymentStatus  `json:"status"`
+	CreatedAt            sql.NullTime   `json:"created_at"`
+	UpdatedAt            sql.NullTime   `json:"updated_at"`
 }
 
 type Plan struct {
