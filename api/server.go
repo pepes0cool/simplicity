@@ -41,6 +41,7 @@ type Server struct {
 	workoutClient *WorkoutTrackingClient
 	foodLookup    *FoodLookupService
 	pushSender    pushSender
+	fcmBridge     *fcmBridge
 	pushTimeout   time.Duration
 	Cloud         *CloudOps
 	util          *Util
@@ -78,6 +79,7 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 		workoutClient: workoutClient,
 		foodLookup:    foodLookup,
 		pushSender:    newPushSender(config),
+		fcmBridge:     newFCMBridge(config),
 		pushTimeout:   config.PushWebhookTimeout,
 		Cloud: &CloudOps{
 			redis:     redisClient,
@@ -151,6 +153,7 @@ func (server *Server) SetUpRouter() {
 	router.POST("/api/checkemail", authLimiter, server.CheckEmailAvailability)
 	router.POST("/api/login", publicLimiter, server.LoginUser)
 	router.POST("/api/refresh", publicLimiter, server.RefreshToken)
+	router.POST("/internal/push/fcm", server.DeliverFCMWebhook)
 	router.GET("/api/health", func(ctx *gin.Context) {
 		ctx.JSON(200, gin.H{"status": "ok"})
 	})

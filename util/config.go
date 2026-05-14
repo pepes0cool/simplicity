@@ -12,46 +12,49 @@ import (
 )
 
 type Config struct {
-	DBDriver               string        `mapstructure:"DB_DRIVER"`
-	DBSource               string        `mapstructure:"DB_SOURCE"`
-	DBUser                 string        `mapstructure:"DB_USER"`
-	DBPassword             string        `mapstructure:"DB_PASSWORD"`
-	DBName                 string        `mapstructure:"DB_NAME"`
-	ServerAddress          string        `mapstructure:"SERVER_ADDRESS"`
-	TokenSymmetricKey      string        `mapstructure:"TOKEN_SYMMETRIC_KEY"`
-	AccessTokenDuration    time.Duration `mapstructure:"ACCESS_TOKEN_DURATION"`
-	MeiliHost              string        `mapstructure:"MEILI_HOST"`
-	MeiliAPIKey            string        `mapstructure:"MEILI_MASTER_KEY"`
-	InferenceServiceURL    string        `mapstructure:"INFERENCE_SERVICE_URL"`
-	WorkoutServiceURL      string        `mapstructure:"WORKOUT_SERVICE_URL"`
-	WorkoutPublicURL       string        `mapstructure:"WORKOUT_PUBLIC_URL"`
-	RefreshTokenDuration   time.Duration `mapstructure:"REFRESH_TOKEN_DURATION"`
-	RedisUrl               string        `mapstructure:"REDIS_URL"`
-	SmtpSenderName         string        `mapstructure:"EMAIL_SENDER_NAME"`
-	SmtpHost               string        `mapstructure:"SMTP_HOST"`
-	SmtpPort               int           `mapstructure:"SMTP_PORT"`
-	SmtpUsername           string        `mapstructure:"SMTP_USERNAME"`
-	SmtpPassword           string        `mapstructure:"SMTP_PASSWORD"`
-	ResendAPIKey           string        `mapstructure:"RESEND_API_KEY"`
-	ResendFromEmail        string        `mapstructure:"RESEND_FROM_EMAIL"`
-	ResendName             string        `mapstructure:"RESEND_NAME"`
-	GoogleClientID         string        `mapstructure:"GOOGLE_CLIENT_ID"`
-	GoogleClientSecret     string        `mapstructure:"GOOGLE_CLIENT_SECRET"`
-	GoogleRedirectURL      string        `mapstructure:"GOOGLE_REDIRECT_URL"`
-	ClientURL              string        `mapstructure:"CLIENT_URL"`
-	R2TokenValue           string        `mapstructure:"R2_TOKEN_VALUE"`
-	R2AccessKeyID          string        `mapstructure:"R2_ACCESS_KEY_ID"`
-	R2SecretAccessKey      string        `mapstructure:"R2_SECRET_ACCESS_KEY"`
-	R2JurisdictionEndpoint string        `mapstructure:"R2_JURISDICTION_ENDPOINT"`
-	R2AppBucket            string        `mapstructure:"R2_APP_BUCKET"`
-	R2AccountID            string        `mapstructure:"R2_ACCOUNT_ID"`
-	R2PublicDomain         string        `mapstructure:"R2_PUBLIC_DOMAIN"`
-	R2API                  string        `mapstructure:"R2_API"`
-	EnableStartupSeed      bool          `mapstructure:"ENABLE_STARTUP_SEED"`
-	PushDeliveryMode       string        `mapstructure:"PUSH_DELIVERY_MODE"`
-	PushWebhookURL         string        `mapstructure:"PUSH_WEBHOOK_URL"`
-	PushWebhookAuthToken   string        `mapstructure:"PUSH_WEBHOOK_AUTH_TOKEN"`
-	PushWebhookTimeout     time.Duration `mapstructure:"PUSH_WEBHOOK_TIMEOUT"`
+	DBDriver                string        `mapstructure:"DB_DRIVER"`
+	DBSource                string        `mapstructure:"DB_SOURCE"`
+	DBUser                  string        `mapstructure:"DB_USER"`
+	DBPassword              string        `mapstructure:"DB_PASSWORD"`
+	DBName                  string        `mapstructure:"DB_NAME"`
+	ServerAddress           string        `mapstructure:"SERVER_ADDRESS"`
+	TokenSymmetricKey       string        `mapstructure:"TOKEN_SYMMETRIC_KEY"`
+	AccessTokenDuration     time.Duration `mapstructure:"ACCESS_TOKEN_DURATION"`
+	MeiliHost               string        `mapstructure:"MEILI_HOST"`
+	MeiliAPIKey             string        `mapstructure:"MEILI_MASTER_KEY"`
+	InferenceServiceURL     string        `mapstructure:"INFERENCE_SERVICE_URL"`
+	WorkoutServiceURL       string        `mapstructure:"WORKOUT_SERVICE_URL"`
+	WorkoutPublicURL        string        `mapstructure:"WORKOUT_PUBLIC_URL"`
+	RefreshTokenDuration    time.Duration `mapstructure:"REFRESH_TOKEN_DURATION"`
+	RedisUrl                string        `mapstructure:"REDIS_URL"`
+	SmtpSenderName          string        `mapstructure:"EMAIL_SENDER_NAME"`
+	SmtpHost                string        `mapstructure:"SMTP_HOST"`
+	SmtpPort                int           `mapstructure:"SMTP_PORT"`
+	SmtpUsername            string        `mapstructure:"SMTP_USERNAME"`
+	SmtpPassword            string        `mapstructure:"SMTP_PASSWORD"`
+	ResendAPIKey            string        `mapstructure:"RESEND_API_KEY"`
+	ResendFromEmail         string        `mapstructure:"RESEND_FROM_EMAIL"`
+	ResendName              string        `mapstructure:"RESEND_NAME"`
+	GoogleClientID          string        `mapstructure:"GOOGLE_CLIENT_ID"`
+	GoogleClientSecret      string        `mapstructure:"GOOGLE_CLIENT_SECRET"`
+	GoogleRedirectURL       string        `mapstructure:"GOOGLE_REDIRECT_URL"`
+	ClientURL               string        `mapstructure:"CLIENT_URL"`
+	R2TokenValue            string        `mapstructure:"R2_TOKEN_VALUE"`
+	R2AccessKeyID           string        `mapstructure:"R2_ACCESS_KEY_ID"`
+	R2SecretAccessKey       string        `mapstructure:"R2_SECRET_ACCESS_KEY"`
+	R2JurisdictionEndpoint  string        `mapstructure:"R2_JURISDICTION_ENDPOINT"`
+	R2AppBucket             string        `mapstructure:"R2_APP_BUCKET"`
+	R2AccountID             string        `mapstructure:"R2_ACCOUNT_ID"`
+	R2PublicDomain          string        `mapstructure:"R2_PUBLIC_DOMAIN"`
+	R2API                   string        `mapstructure:"R2_API"`
+	EnableStartupSeed       bool          `mapstructure:"ENABLE_STARTUP_SEED"`
+	PushDeliveryMode        string        `mapstructure:"PUSH_DELIVERY_MODE"`
+	PushWebhookURL          string        `mapstructure:"PUSH_WEBHOOK_URL"`
+	PushWebhookAuthToken    string        `mapstructure:"PUSH_WEBHOOK_AUTH_TOKEN"`
+	PushWebhookTimeout      time.Duration `mapstructure:"PUSH_WEBHOOK_TIMEOUT"`
+	FirebaseProjectID       string        `mapstructure:"FIREBASE_PROJECT_ID"`
+	FirebaseCredentialsFile string        `mapstructure:"FIREBASE_CREDENTIALS_FILE"`
+	FCMAndroidChannelID     string        `mapstructure:"FCM_ANDROID_CHANNEL_ID"`
 }
 
 // LoadConfig reads configuration from file or environment variables.
@@ -81,50 +84,54 @@ func LoadConfig(path string) (config Config, err error) {
 		"R2_JURISDICTION_ENDPOINT", "R2_APP_BUCKET", "R2_ACCOUNT_ID",
 		"R2_PUBLIC_DOMAIN", "R2_API", "ENABLE_STARTUP_SEED",
 		"PUSH_DELIVERY_MODE", "PUSH_WEBHOOK_URL", "PUSH_WEBHOOK_AUTH_TOKEN",
-		"PUSH_WEBHOOK_TIMEOUT",
+		"PUSH_WEBHOOK_TIMEOUT", "FIREBASE_PROJECT_ID",
+		"FIREBASE_CREDENTIALS_FILE", "FCM_ANDROID_CHANNEL_ID",
 	}
 	for _, key := range keys {
 		_ = v.BindEnv(key)
 	}
 
 	config = Config{
-		DBDriver:               v.GetString("DB_DRIVER"),
-		DBSource:               v.GetString("DB_SOURCE"),
-		ServerAddress:          v.GetString("SERVER_ADDRESS"),
-		TokenSymmetricKey:      v.GetString("TOKEN_SYMMETRIC_KEY"),
-		AccessTokenDuration:    v.GetDuration("ACCESS_TOKEN_DURATION"),
-		MeiliHost:              v.GetString("MEILI_HOST"),
-		MeiliAPIKey:            v.GetString("MEILI_MASTER_KEY"),
-		InferenceServiceURL:    v.GetString("INFERENCE_SERVICE_URL"),
-		WorkoutServiceURL:      v.GetString("WORKOUT_SERVICE_URL"),
-		WorkoutPublicURL:       v.GetString("WORKOUT_PUBLIC_URL"),
-		RefreshTokenDuration:   v.GetDuration("REFRESH_TOKEN_DURATION"),
-		RedisUrl:               v.GetString("REDIS_URL"),
-		SmtpSenderName:         v.GetString("EMAIL_SENDER_NAME"),
-		SmtpHost:               v.GetString("SMTP_HOST"),
-		SmtpPort:               v.GetInt("SMTP_PORT"),
-		SmtpUsername:           v.GetString("SMTP_USERNAME"),
-		SmtpPassword:           v.GetString("SMTP_PASSWORD"),
-		ResendAPIKey:           v.GetString("RESEND_API_KEY"),
-		ResendFromEmail:        v.GetString("RESEND_FROM_EMAIL"),
-		ResendName:             v.GetString("RESEND_NAME"),
-		GoogleClientID:         v.GetString("GOOGLE_CLIENT_ID"),
-		GoogleClientSecret:     v.GetString("GOOGLE_CLIENT_SECRET"),
-		GoogleRedirectURL:      v.GetString("GOOGLE_REDIRECT_URL"),
-		ClientURL:              v.GetString("CLIENT_URL"),
-		R2TokenValue:           v.GetString("R2_TOKEN_VALUE"),
-		R2AccessKeyID:          v.GetString("R2_ACCESS_KEY_ID"),
-		R2SecretAccessKey:      v.GetString("R2_SECRET_ACCESS_KEY"),
-		R2JurisdictionEndpoint: v.GetString("R2_JURISDICTION_ENDPOINT"),
-		R2AppBucket:            v.GetString("R2_APP_BUCKET"),
-		R2AccountID:            v.GetString("R2_ACCOUNT_ID"),
-		R2PublicDomain:         v.GetString("R2_PUBLIC_DOMAIN"),
-		R2API:                  v.GetString("R2_API"),
-		EnableStartupSeed:      v.GetBool("ENABLE_STARTUP_SEED"),
-		PushDeliveryMode:       v.GetString("PUSH_DELIVERY_MODE"),
-		PushWebhookURL:         v.GetString("PUSH_WEBHOOK_URL"),
-		PushWebhookAuthToken:   v.GetString("PUSH_WEBHOOK_AUTH_TOKEN"),
-		PushWebhookTimeout:     v.GetDuration("PUSH_WEBHOOK_TIMEOUT"),
+		DBDriver:                v.GetString("DB_DRIVER"),
+		DBSource:                v.GetString("DB_SOURCE"),
+		ServerAddress:           v.GetString("SERVER_ADDRESS"),
+		TokenSymmetricKey:       v.GetString("TOKEN_SYMMETRIC_KEY"),
+		AccessTokenDuration:     v.GetDuration("ACCESS_TOKEN_DURATION"),
+		MeiliHost:               v.GetString("MEILI_HOST"),
+		MeiliAPIKey:             v.GetString("MEILI_MASTER_KEY"),
+		InferenceServiceURL:     v.GetString("INFERENCE_SERVICE_URL"),
+		WorkoutServiceURL:       v.GetString("WORKOUT_SERVICE_URL"),
+		WorkoutPublicURL:        v.GetString("WORKOUT_PUBLIC_URL"),
+		RefreshTokenDuration:    v.GetDuration("REFRESH_TOKEN_DURATION"),
+		RedisUrl:                v.GetString("REDIS_URL"),
+		SmtpSenderName:          v.GetString("EMAIL_SENDER_NAME"),
+		SmtpHost:                v.GetString("SMTP_HOST"),
+		SmtpPort:                v.GetInt("SMTP_PORT"),
+		SmtpUsername:            v.GetString("SMTP_USERNAME"),
+		SmtpPassword:            v.GetString("SMTP_PASSWORD"),
+		ResendAPIKey:            v.GetString("RESEND_API_KEY"),
+		ResendFromEmail:         v.GetString("RESEND_FROM_EMAIL"),
+		ResendName:              v.GetString("RESEND_NAME"),
+		GoogleClientID:          v.GetString("GOOGLE_CLIENT_ID"),
+		GoogleClientSecret:      v.GetString("GOOGLE_CLIENT_SECRET"),
+		GoogleRedirectURL:       v.GetString("GOOGLE_REDIRECT_URL"),
+		ClientURL:               v.GetString("CLIENT_URL"),
+		R2TokenValue:            v.GetString("R2_TOKEN_VALUE"),
+		R2AccessKeyID:           v.GetString("R2_ACCESS_KEY_ID"),
+		R2SecretAccessKey:       v.GetString("R2_SECRET_ACCESS_KEY"),
+		R2JurisdictionEndpoint:  v.GetString("R2_JURISDICTION_ENDPOINT"),
+		R2AppBucket:             v.GetString("R2_APP_BUCKET"),
+		R2AccountID:             v.GetString("R2_ACCOUNT_ID"),
+		R2PublicDomain:          v.GetString("R2_PUBLIC_DOMAIN"),
+		R2API:                   v.GetString("R2_API"),
+		EnableStartupSeed:       v.GetBool("ENABLE_STARTUP_SEED"),
+		PushDeliveryMode:        v.GetString("PUSH_DELIVERY_MODE"),
+		PushWebhookURL:          v.GetString("PUSH_WEBHOOK_URL"),
+		PushWebhookAuthToken:    v.GetString("PUSH_WEBHOOK_AUTH_TOKEN"),
+		PushWebhookTimeout:      v.GetDuration("PUSH_WEBHOOK_TIMEOUT"),
+		FirebaseProjectID:       v.GetString("FIREBASE_PROJECT_ID"),
+		FirebaseCredentialsFile: v.GetString("FIREBASE_CREDENTIALS_FILE"),
+		FCMAndroidChannelID:     v.GetString("FCM_ANDROID_CHANNEL_ID"),
 	}
 	return config, nil
 }

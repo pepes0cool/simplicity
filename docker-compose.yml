@@ -39,6 +39,14 @@ x-common-env: &common-env
   R2_API:
   IMAGE_BASE_URL:
   MEILI_ENV:
+  PUSH_DELIVERY_MODE:
+  PUSH_WEBHOOK_URL:
+  PUSH_WEBHOOK_AUTH_TOKEN:
+  PUSH_WEBHOOK_TIMEOUT:
+  FIREBASE_PROJECT_ID:
+  FIREBASE_CREDENTIALS_FILE:
+  FCM_ANDROID_CHANNEL_ID:
+  GOOGLE_APPLICATION_CREDENTIALS:
 
 services:
   postgres:
@@ -93,6 +101,8 @@ services:
       - "8080:8080"
     environment:
       <<: *common-env
+    volumes:
+      - ./secrets:/run/secrets:ro
     depends_on:
       postgres:
         condition: service_healthy

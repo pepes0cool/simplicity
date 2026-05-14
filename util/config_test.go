@@ -67,3 +67,19 @@ func TestValidateForServer_AllowsPushWebhookWhenConfigured(t *testing.T) {
 	err := config.ValidateForServer()
 	require.NoError(t, err)
 }
+
+func TestLoadConfig_ReadsFirebaseBridgeConfig(t *testing.T) {
+	t.Setenv("FIREBASE_PROJECT_ID", "simplicity-dev")
+	t.Setenv("FIREBASE_CREDENTIALS_FILE", "/secure/firebase-admin.json")
+	t.Setenv("FCM_ANDROID_CHANNEL_ID", "simplicity_notifications")
+
+	tmpDir, err := os.MkdirTemp("", "config_firebase_test")
+	require.NoError(t, err)
+	defer os.RemoveAll(tmpDir)
+
+	config, err := LoadConfig(tmpDir)
+	require.NoError(t, err)
+	require.Equal(t, "simplicity-dev", config.FirebaseProjectID)
+	require.Equal(t, "/secure/firebase-admin.json", config.FirebaseCredentialsFile)
+	require.Equal(t, "simplicity_notifications", config.FCMAndroidChannelID)
+}
