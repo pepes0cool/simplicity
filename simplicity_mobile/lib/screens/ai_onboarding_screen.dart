@@ -16,7 +16,7 @@ class AiOnboardingScreen extends StatefulWidget {
 }
 
 class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
-  static const List<int> _sessionOptions = [3, 4, 5, 6];
+  static const List<int> _sessionOptions = [3, 4, 5];
   final _formKey = GlobalKey<FormState>();
   final _heightController = TextEditingController();
   final _weightController = TextEditingController();
@@ -39,7 +39,7 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
     _activity = _normalizeActivity(cachedProfile.activityLevel);
     _location = _normalizeLocation(cachedProfile.trainingLocation);
     _experience = _normalizeExperience(cachedProfile.experience);
-    _sessionsPerWeek.value = cachedProfile.sessionsPerWeek.clamp(3, 6);
+    _sessionsPerWeek.value = cachedProfile.sessionsPerWeek.clamp(3, 5);
   }
 
   @override

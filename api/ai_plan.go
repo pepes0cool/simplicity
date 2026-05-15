@@ -92,10 +92,12 @@ type aiPlannerMeal struct {
 type aiPlannerDayWorkout struct {
 	WorkoutID      int32
 	Title          string
+	Description    string
 	Category       db.WorkoutCategory
 	Difficulty     db.DifficultyLevel
 	DurationMin    int32
 	CaloriesBurned int32
+	Exercises      []db.ExerciseInput
 }
 
 type aiPlannerDay struct {
@@ -248,7 +250,11 @@ func (p *RuleBasedAIPlanner) buildPlan(
 }
 
 type generateAIPlanRequest struct {
-	StartDate string `json:"start_date"`
+	StartDate       string `json:"start_date"`
+	Goal            string `json:"goal"`
+	SessionsPerWeek *int32 `json:"sessions_per_week" binding:"omitempty,min=2,max=6"`
+	Experience      string `json:"experience"`
+	Location        string `json:"location"`
 }
 
 type adjustAIPlanRequest struct {
@@ -342,18 +348,7 @@ func (server *Server) GenerateAIPlan(ctx *gin.Context) {
 		return
 	}
 
-	plannerCtx, err := server.loadAIPlannerContext(ctx, payload.User.ID, startDate)
-	if err != nil {
-		server.writeAIPlanError(ctx, err)
-		return
-	}
-
-	plan, err := server.aiPlanner().GeneratePlan(ctx, AIPlannerGenerateInput{
-		Profile:        plannerCtx.profile,
-		Candidates:     plannerCtx.candidates,
-		FoodCandidates: plannerCtx.foodCandidates,
-		StartDate:      plannerCtx.startDate,
-	})
+	plan, err := server.generateBootstrapAIPlan(ctx, payload.User.ID, req, startDate)
 	if err != nil {
 		server.writeAIPlanError(ctx, err)
 		return
@@ -582,12 +577,18 @@ func (server *Server) persistAndLoadAIPlan(
 	adjustedFrom sql.NullInt32,
 	adjustmentType db.NullAiPlanAdjustmentType,
 ) (aiPlanResponse, error) {
+	materializedPlan, err := server.materializeGeneratedPlanWorkouts(ctx, userID, plan)
+	if err != nil {
+		return aiPlanResponse{}, err
+	}
+	plan = materializedPlan
+
 	if err := server.validatePlanWorkoutIDs(ctx, userID, plan.Days); err != nil {
 		return aiPlanResponse{}, err
 	}
 
 	var createdPlan db.AiPlan
-	err := server.store.ExecTx(ctx, func(q db.Querier) error {
+	err = server.store.ExecTx(ctx, func(q db.Querier) error {
 		if err := q.DeactivateCurrentAIPlans(ctx, userID); err != nil {
 			return err
 		}
@@ -803,6 +804,172 @@ func (server *Server) loadAIPlanResponse(ctx context.Context, plan db.AiPlan) (a
 	}, nil
 }
 
+type bootstrapDayTemplate struct {
+	DayType db.AiPlanDayType
+	Focus   string
+	Notes   string
+}
+
+func (server *Server) generateBootstrapAIPlan(
+	ctx context.Context,
+	userID int32,
+	req generateAIPlanRequest,
+	startDate time.Time,
+) (aiPlannerPlan, error) {
+	profile, err := server.store.GetUserById(ctx, userID)
+	if err != nil {
+		return aiPlannerPlan{}, err
+	}
+
+	goal := resolveBootstrapGoal(req.Goal, profile.Goals)
+	activeType := resolveBootstrapActiveType(profile.ActiveType)
+	sessionCount := resolveBootstrapSessionCount(activeType, req.SessionsPerWeek)
+	difficulty := resolveBootstrapDifficulty(activeType, goal, req.Experience)
+	dailyTargets := calculateDailyTargets(profile, goal)
+	foodCandidates := server.loadAIPlanFoodCandidates(ctx)
+
+	workoutSeeds, err := server.buildBootstrapWorkoutSeeds(
+		ctx,
+		goal,
+		difficulty,
+		req.Location,
+		sessionCount,
+		dailyTargets,
+	)
+	if err != nil {
+		return aiPlannerPlan{}, err
+	}
+
+	usageByFoodID := make(map[int32]int)
+	templates := bootstrapWeekTemplates(goal, sessionCount)
+	days := make([]aiPlannerDay, 0, len(templates))
+	workoutIdx := 0
+
+	for dayIdx, template := range templates {
+		day := aiPlannerDay{
+			DayNumber: int32(dayIdx + 1),
+			Date:      startDate.AddDate(0, 0, dayIdx),
+			DayType:   template.DayType,
+			Focus:     template.Focus,
+			Notes:     template.Notes,
+			Targets:   dailyTargets,
+			Meals:     assignFoodsToMeals(buildMealsForTargets(dailyTargets), foodCandidates, usageByFoodID),
+			Workouts:  []aiPlannerDayWorkout{},
+		}
+
+		if template.DayType == db.AiPlanDayTypeWORKOUT && workoutIdx < len(workoutSeeds) {
+			seed := workoutSeeds[workoutIdx]
+			day.Workouts = []aiPlannerDayWorkout{seed}
+			if day.Focus == "" {
+				day.Focus = buildWorkoutFocus(seed)
+			}
+			if day.Notes == "" {
+				day.Notes = buildWorkoutNotes(goal, seed, 0)
+			}
+			workoutIdx++
+		}
+
+		days = append(days, day)
+	}
+
+	return aiPlannerPlan{
+		Title:           buildPlanTitle(goal, db.NullAiPlanAdjustmentType{}),
+		Summary:         buildBootstrapSummary(sessionCount, dailyTargets),
+		PrimaryGoal:     nullUserGoal(goal),
+		SessionsPerWeek: sessionCount,
+		DailyTargets:    dailyTargets,
+		StartDate:       startDate,
+		EndDate:         startDate.AddDate(0, 0, 6),
+		Days:            days,
+	}, nil
+}
+
+func buildBootstrapSummary(sessionCount int32, dailyTargets aiPlannerTargets) string {
+	return fmt.Sprintf(
+		"%d workout days across 7 days with %d kcal, %.0fg protein, %.0fg carbs, and %.0fg fat targets per day.",
+		sessionCount,
+		dailyTargets.Calories,
+		dailyTargets.ProteinG,
+		dailyTargets.CarbsG,
+		dailyTargets.FatG,
+	)
+}
+
+func (server *Server) buildBootstrapWorkoutSeeds(
+	ctx context.Context,
+	goal db.UserGoal,
+	difficulty db.DifficultyLevel,
+	location string,
+	sessionCount int32,
+	targets aiPlannerTargets,
+) ([]aiPlannerDayWorkout, error) {
+	categories := goalCategoryCycle(goal)
+	seeds := make([]aiPlannerDayWorkout, 0, sessionCount)
+	exerciseCursor := 0
+
+	for i := int32(0); i < sessionCount; i++ {
+		category := categories[int(i)%len(categories)]
+		exercises, err := server.searchBootstrapExercisesForCategory(ctx, category, string(difficulty), sessionCount)
+		if err != nil {
+			return nil, err
+		}
+
+		selected, nextCursor := selectBootstrapExerciseWindow(exercises, exerciseCursor, 5)
+		exerciseCursor = nextCursor
+		if len(selected) == 0 {
+			return nil, errAIPlanNoCandidateWorkouts
+		}
+
+		seeds = append(seeds, aiPlannerDayWorkout{
+			Title:          buildBootstrapWorkoutTitle(goal, category, i+1),
+			Description:    buildBootstrapWorkoutDescription(goal, category, location),
+			Category:       category,
+			Difficulty:     difficulty,
+			DurationMin:    bootstrapWorkoutDuration(category, difficulty),
+			CaloriesBurned: bootstrapWorkoutCalories(category, targets),
+			Exercises:      buildBootstrapExerciseInputs(selected, difficulty),
+		})
+	}
+
+	return seeds, nil
+}
+
+func (server *Server) materializeGeneratedPlanWorkouts(
+	ctx context.Context,
+	userID int32,
+	plan aiPlannerPlan,
+) (aiPlannerPlan, error) {
+	for dayIdx := range plan.Days {
+		for workoutIdx := range plan.Days[dayIdx].Workouts {
+			workout := &plan.Days[dayIdx].Workouts[workoutIdx]
+			if workout.WorkoutID > 0 || len(workout.Exercises) == 0 {
+				continue
+			}
+
+			created, err := server.store.CreateWorkoutTx(ctx, db.CreateWorkoutRequest{
+				Title:          workout.Title,
+				Description:    workout.Description,
+				Difficulty:     string(workout.Difficulty),
+				Category:       string(workout.Category),
+				DurationMin:    workout.DurationMin,
+				CaloriesBurned: workout.CaloriesBurned,
+				CreatedBy:      userID,
+				CreatedFor:     sql.NullInt32{Int32: userID, Valid: true},
+				Published:      false,
+				Exercises:      workout.Exercises,
+				ImageUrl:       "",
+			})
+			if err != nil {
+				return plan, err
+			}
+
+			workout.WorkoutID = created.ID
+		}
+	}
+
+	return plan, nil
+}
+
 func (server *Server) writeAIPlanError(ctx *gin.Context, err error) {
 	switch {
 	case errors.Is(err, errAIPlanNoCandidateWorkouts):
@@ -816,8 +983,17 @@ func (server *Server) writeAIPlanError(ctx *gin.Context, err error) {
 
 func calculateDailyTargets(profile db.User, goal db.UserGoal) aiPlannerTargets {
 	age := calculateAge(profile.DateOfBirth, time.Now())
+	if age <= 0 {
+		age = 28
+	}
 	height := profile.HeightCm
+	if height < 140 {
+		height = 170
+	}
 	weight := profile.WeightKg
+	if weight < 45 {
+		weight = 68
+	}
 
 	bmr := 10*weight + 6.25*height - 5*float64(age)
 	switch strings.ToLower(strings.TrimSpace(profile.Gender)) {
@@ -936,9 +1112,6 @@ var aiPlanMealLookupLabels = map[db.MealTime][]string{
 
 func (server *Server) loadAIPlanFoodCandidates(ctx context.Context) map[db.MealTime][]aiPlannerFood {
 	candidatesByMeal := make(map[db.MealTime][]aiPlannerFood, len(aiPlanMealLookupLabels))
-	if server.foodLookup == nil {
-		return candidatesByMeal
-	}
 
 	mealTimes := []db.MealTime{
 		db.MealTimeBREAKFAST,
@@ -948,15 +1121,65 @@ func (server *Server) loadAIPlanFoodCandidates(ctx context.Context) map[db.MealT
 	}
 
 	for _, mealTime := range mealTimes {
-		results, err := server.foodLookup.LookupFoods(ctx, aiPlanMealLookupLabels[mealTime], 18)
-		if err != nil {
-			log.Printf("ai plan food lookup skipped for %s: %v", mealTime, err)
-			continue
+		candidates := server.lookupAIPlanMealFoodsWithMeili(ctx, mealTime, 18)
+		if len(candidates) < 4 && server.foodLookup != nil {
+			results, err := server.foodLookup.LookupFoods(ctx, aiPlanMealLookupLabels[mealTime], 18)
+			if err != nil {
+				log.Printf("ai plan food lookup skipped for %s: %v", mealTime, err)
+			} else {
+				candidates = mergeAIPlanFoodCandidates(candidates, aiPlanFoodsFromLookup(results))
+			}
 		}
-		candidatesByMeal[mealTime] = aiPlanFoodsFromLookup(results)
+		candidatesByMeal[mealTime] = candidates
 	}
 
 	return candidatesByMeal
+}
+
+func (server *Server) lookupAIPlanMealFoodsWithMeili(
+	ctx context.Context,
+	mealTime db.MealTime,
+	limit int,
+) []aiPlannerFood {
+	if server.meili == nil || strings.TrimSpace(server.meili.apiKey) == "" {
+		return []aiPlannerFood{}
+	}
+
+	items := make([]aiPlannerFood, 0, limit)
+	seen := make(map[int32]struct{}, limit)
+	for _, label := range aiPlanMealLookupLabels[mealTime] {
+		if len(items) >= limit {
+			break
+		}
+		result, err := server.meili.SearchFoods(ctx, label, "", minInt(limit, 8), 0)
+		if err != nil {
+			continue
+		}
+		for _, hit := range result.Hits {
+			food := foodSearchItemFromMeili(hit)
+			if food.ID <= 0 || food.Calories == nil || food.ProteinG == nil || food.CarbsG == nil || food.FatG == nil {
+				continue
+			}
+			if _, exists := seen[food.ID]; exists {
+				continue
+			}
+
+			items = append(items, aiPlannerFood{
+				ID:          food.ID,
+				Name:        strings.TrimSpace(food.Name),
+				Calories:    *food.Calories,
+				ProteinG:    *food.ProteinG,
+				CarbsG:      *food.CarbsG,
+				FatG:        *food.FatG,
+				LookupScore: float64(len(items) + 1),
+			})
+			seen[food.ID] = struct{}{}
+			if len(items) >= limit {
+				break
+			}
+		}
+	}
+	return items
 }
 
 func aiPlanFoodsFromLookup(results []FoodLookupCandidate) []aiPlannerFood {
@@ -986,6 +1209,22 @@ func aiPlanFoodsFromLookup(results []FoodLookupCandidate) []aiPlannerFood {
 		return []aiPlannerFood{}
 	}
 	return items
+}
+
+func mergeAIPlanFoodCandidates(primary, fallback []aiPlannerFood) []aiPlannerFood {
+	merged := make([]aiPlannerFood, 0, len(primary)+len(fallback))
+	seen := make(map[int32]struct{}, len(primary)+len(fallback))
+	for _, item := range append(primary, fallback...) {
+		if item.ID <= 0 || item.Name == "" {
+			continue
+		}
+		if _, exists := seen[item.ID]; exists {
+			continue
+		}
+		seen[item.ID] = struct{}{}
+		merged = append(merged, item)
+	}
+	return merged
 }
 
 func foodHasUsableNutrition(food db.Food) bool {
@@ -1431,12 +1670,113 @@ func buildRecoveryNotes(goal db.UserGoal) string {
 	)
 }
 
+func buildRestNotes(goal db.UserGoal) string {
+	return fmt.Sprintf(
+		"Complete rest day to support %s. Keep stress low and focus on sleep, hydration, and gentle movement only if it feels good.",
+		strings.ToLower(goalDisplay(goal)),
+	)
+}
+
 func buildPlanTitle(goal db.UserGoal, adjustment db.NullAiPlanAdjustmentType) string {
 	title := fmt.Sprintf("7-Day %s Plan", goalDisplay(goal))
 	if adjustment.Valid {
 		return fmt.Sprintf("%s (%s)", title, titleCaseEnum(string(adjustment.AiPlanAdjustmentType)))
 	}
 	return title
+}
+
+func resolveBootstrapGoal(raw string, fallback []db.UserGoal) db.UserGoal {
+	switch strings.ToUpper(strings.TrimSpace(strings.ReplaceAll(raw, " ", "_"))) {
+	case "WEIGHT_LOSS":
+		return db.UserGoalWEIGHTLOSS
+	case "MUSCLE_GAIN":
+		return db.UserGoalMUSCLEGAIN
+	case "GENERAL_FITNESS":
+		return db.UserGoalGENERALFITNESS
+	case "IMPROVE_ENDURANCE":
+		return db.UserGoalIMPROVEENDURANCE
+	case "INCREASE_STRENGTH":
+		return db.UserGoalINCREASESTRENGTH
+	case "SPORTS_PERFORMANCE":
+		return db.UserGoalSPORTSPERFORMANCE
+	default:
+		return resolvePrimaryGoal(fallback)
+	}
+}
+
+func resolveBootstrapActiveType(activeType db.ActiveType) db.ActiveType {
+	switch activeType {
+	case db.ActiveTypeNOTVERYACTIVE, db.ActiveTypeLIGHTLYACTIVE, db.ActiveTypeMODERATELYACTIVE, db.ActiveTypeVERYACTIVE:
+		return activeType
+	default:
+		return db.ActiveTypeMODERATELYACTIVE
+	}
+}
+
+func resolveBootstrapSessionCount(activeType db.ActiveType, requested *int32) int32 {
+	if requested != nil {
+		return clampInt32(*requested, 3, 5)
+	}
+
+	switch activeType {
+	case db.ActiveTypeVERYACTIVE:
+		return 5
+	case db.ActiveTypeMODERATELYACTIVE:
+		return 4
+	default:
+		return 3
+	}
+}
+
+func resolveBootstrapDifficulty(
+	activeType db.ActiveType,
+	goal db.UserGoal,
+	experience string,
+) db.DifficultyLevel {
+	base := decideBaseDifficulty(activeType, goal)
+	switch strings.ToLower(strings.TrimSpace(experience)) {
+	case "advanced":
+		return shiftDifficulty(base, 1)
+	case "beginner":
+		return shiftDifficulty(base, -1)
+	default:
+		return base
+	}
+}
+
+func bootstrapWeekTemplates(goal db.UserGoal, sessionCount int32) []bootstrapDayTemplate {
+	switch sessionCount {
+	case 5:
+		return []bootstrapDayTemplate{
+			{DayType: db.AiPlanDayTypeWORKOUT, Focus: "Primary lift day"},
+			{DayType: db.AiPlanDayTypeWORKOUT, Focus: "Progressive volume day"},
+			{DayType: db.AiPlanDayTypeRECOVERY, Focus: "Recovery and mobility", Notes: buildRecoveryNotes(goal)},
+			{DayType: db.AiPlanDayTypeWORKOUT, Focus: "Mid-week performance day"},
+			{DayType: db.AiPlanDayTypeREST, Focus: "Full rest", Notes: buildRestNotes(goal)},
+			{DayType: db.AiPlanDayTypeWORKOUT, Focus: "Consistency day"},
+			{DayType: db.AiPlanDayTypeWORKOUT, Focus: "Weekend finish"},
+		}
+	case 4:
+		return []bootstrapDayTemplate{
+			{DayType: db.AiPlanDayTypeWORKOUT, Focus: "Primary lift day"},
+			{DayType: db.AiPlanDayTypeRECOVERY, Focus: "Recovery and mobility", Notes: buildRecoveryNotes(goal)},
+			{DayType: db.AiPlanDayTypeWORKOUT, Focus: "Mid-week session"},
+			{DayType: db.AiPlanDayTypeREST, Focus: "Full rest", Notes: buildRestNotes(goal)},
+			{DayType: db.AiPlanDayTypeWORKOUT, Focus: "Performance day"},
+			{DayType: db.AiPlanDayTypeRECOVERY, Focus: "Recovery and mobility", Notes: buildRecoveryNotes(goal)},
+			{DayType: db.AiPlanDayTypeWORKOUT, Focus: "Weekend finish"},
+		}
+	default:
+		return []bootstrapDayTemplate{
+			{DayType: db.AiPlanDayTypeWORKOUT, Focus: "Primary workout day"},
+			{DayType: db.AiPlanDayTypeRECOVERY, Focus: "Recovery and mobility", Notes: buildRecoveryNotes(goal)},
+			{DayType: db.AiPlanDayTypeWORKOUT, Focus: "Mid-week session"},
+			{DayType: db.AiPlanDayTypeREST, Focus: "Full rest", Notes: buildRestNotes(goal)},
+			{DayType: db.AiPlanDayTypeWORKOUT, Focus: "Weekend anchor"},
+			{DayType: db.AiPlanDayTypeRECOVERY, Focus: "Recovery and mobility", Notes: buildRecoveryNotes(goal)},
+			{DayType: db.AiPlanDayTypeREST, Focus: "Full rest", Notes: buildRestNotes(goal)},
+		}
+	}
 }
 
 func parseAIPlanAdjustment(raw string) db.AiPlanAdjustmentType {
@@ -1450,6 +1790,181 @@ func parseAIPlanAdjustment(raw string) db.AiPlanAdjustmentType {
 	default:
 		return db.AiPlanAdjustmentTypeMORESESSIONS
 	}
+}
+
+func (server *Server) searchBootstrapExercisesForCategory(
+	ctx context.Context,
+	category db.WorkoutCategory,
+	difficulty string,
+	sessionCount int32,
+) ([]exerciseCandidate, error) {
+	limit := 24
+	if sessionCount >= 5 {
+		limit = 36
+	}
+
+	candidates := make([]exerciseCandidate, 0, limit)
+	if server.meili != nil && strings.TrimSpace(server.meili.apiKey) != "" {
+		result, err := server.meili.SearchExercises(ctx, "", strings.ToLower(string(category)), limit, 0)
+		if err == nil {
+			hits := filterExerciseSearchHits(result.Hits, "", strings.ToUpper(strings.TrimSpace(difficulty)), "")
+			for _, hit := range hits {
+				candidate := exerciseCandidate{
+					ID:        strings.TrimSpace(meiliString(hit["id"])),
+					Name:      strings.TrimSpace(meiliString(hit["name"])),
+					Level:     strings.ToUpper(strings.TrimSpace(meiliString(hit["level"]))),
+					Category:  strings.TrimSpace(meiliString(hit["category"])),
+					Equipment: strings.TrimSpace(meiliString(hit["equipment"])),
+				}
+				if candidate.ID != "" && candidate.Name != "" {
+					candidates = append(candidates, candidate)
+				}
+			}
+		}
+	}
+
+	if len(candidates) < 5 {
+		rows, err := server.store.ListExercises(ctx, db.ListExercisesParams{
+			Query:     nullableSearchFilter(""),
+			Category:  nullableSearchFilter(strings.ToLower(string(category))),
+			Equipment: nullableSearchFilter(""),
+			Level:     nullableSearchFilter(strings.ToUpper(strings.TrimSpace(difficulty))),
+			Muscle:    nullableSearchFilter(""),
+			Limit:     int64(limit),
+			Offset:    0,
+		})
+		if err == nil {
+			for _, row := range rows {
+				candidates = append(candidates, exerciseCandidateFromDB(row))
+			}
+		}
+	}
+
+	candidates = uniqueExerciseCandidates(candidates)
+	if len(candidates) == 0 && category != db.WorkoutCategorySTRENGTH {
+		return server.searchBootstrapExercisesForCategory(ctx, db.WorkoutCategorySTRENGTH, difficulty, sessionCount)
+	}
+	if len(candidates) == 0 {
+		return nil, errAIPlanNoCandidateWorkouts
+	}
+	return candidates, nil
+}
+
+func selectBootstrapExerciseWindow(
+	exercises []exerciseCandidate,
+	cursor int,
+	count int,
+) ([]exerciseCandidate, int) {
+	if len(exercises) == 0 || count <= 0 {
+		return []exerciseCandidate{}, cursor
+	}
+
+	ordered := selectWorkoutExercises(exercises, len(exercises))
+	selected := make([]exerciseCandidate, 0, minInt(count, len(ordered)))
+	seen := make(map[string]struct{}, count)
+	for offset := 0; offset < len(ordered) && len(selected) < count; offset++ {
+		candidate := ordered[(cursor+offset)%len(ordered)]
+		if _, exists := seen[candidate.ID]; exists {
+			continue
+		}
+		seen[candidate.ID] = struct{}{}
+		selected = append(selected, candidate)
+	}
+
+	return selected, (cursor + len(selected)) % len(ordered)
+}
+
+func buildBootstrapExerciseInputs(
+	exercises []exerciseCandidate,
+	difficulty db.DifficultyLevel,
+) []db.ExerciseInput {
+	restSeconds := restSecondsForDifficulty(string(difficulty))
+	inputs := make([]db.ExerciseInput, 0, len(exercises))
+	for i, exercise := range exercises {
+		reps := int32(10)
+		minReps := int32(8)
+		maxReps := int32(12)
+		if strings.EqualFold(exercise.Category, "cardio") || strings.EqualFold(exercise.Category, "mobility") {
+			reps = 12
+			minReps = 10
+			maxReps = 15
+		}
+
+		inputs = append(inputs, db.ExerciseInput{
+			ExerciseID:  exercise.ID,
+			OrderNo:     int32(i + 1),
+			Sets:        3,
+			Reps:        reps,
+			MinReps:     minReps,
+			MaxReps:     maxReps,
+			RestSeconds: restSeconds,
+			Tempo:       "2-0-2",
+			Unilateral:  false,
+		})
+	}
+	return inputs
+}
+
+func buildBootstrapWorkoutTitle(goal db.UserGoal, category db.WorkoutCategory, ordinal int32) string {
+	switch category {
+	case db.WorkoutCategoryCARDIO:
+		return fmt.Sprintf("%s Conditioning Session %d", goalDisplay(goal), ordinal)
+	case db.WorkoutCategoryHIIT:
+		return fmt.Sprintf("%s HIIT Session %d", goalDisplay(goal), ordinal)
+	case db.WorkoutCategoryMOBILITY, db.WorkoutCategoryYOGA, db.WorkoutCategoryPILATES:
+		return fmt.Sprintf("%s Recovery Flow %d", goalDisplay(goal), ordinal)
+	default:
+		return fmt.Sprintf("%s Strength Session %d", goalDisplay(goal), ordinal)
+	}
+}
+
+func buildBootstrapWorkoutDescription(goal db.UserGoal, category db.WorkoutCategory, location string) string {
+	location = strings.TrimSpace(location)
+	if location == "" {
+		location = "your available setup"
+	} else {
+		location = strings.ToLower(location)
+	}
+
+	return fmt.Sprintf(
+		"Bootstrap %s workout built from exercise search data for %s. Use %s and keep quality high across the full session.",
+		strings.ToLower(string(category)),
+		strings.ToLower(goalDisplay(goal)),
+		location,
+	)
+}
+
+func bootstrapWorkoutDuration(category db.WorkoutCategory, difficulty db.DifficultyLevel) int32 {
+	base := int32(40)
+	switch category {
+	case db.WorkoutCategoryCARDIO, db.WorkoutCategoryHIIT:
+		base = 32
+	case db.WorkoutCategoryMOBILITY, db.WorkoutCategoryYOGA, db.WorkoutCategoryPILATES:
+		base = 28
+	}
+
+	switch difficulty {
+	case db.DifficultyLevelADVANCED:
+		base += 10
+	case db.DifficultyLevelINTERMEDIATE:
+		base += 5
+	}
+
+	return base
+}
+
+func bootstrapWorkoutCalories(category db.WorkoutCategory, targets aiPlannerTargets) int32 {
+	multiplier := 0.10
+	switch category {
+	case db.WorkoutCategoryHIIT:
+		multiplier = 0.16
+	case db.WorkoutCategoryCARDIO:
+		multiplier = 0.14
+	case db.WorkoutCategoryMOBILITY, db.WorkoutCategoryYOGA, db.WorkoutCategoryPILATES:
+		multiplier = 0.06
+	}
+
+	return int32(math.Round(math.Max(140, float64(targets.Calories)*multiplier)))
 }
 
 func uniqueWorkoutIDs(days []aiPlannerDay) []int32 {
@@ -1644,6 +2159,13 @@ func clampInt(value, minValue, maxValue int) int {
 		return maxValue
 	}
 	return value
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 func minInt32(a, b int32) int32 {

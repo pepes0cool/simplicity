@@ -298,6 +298,7 @@ GROUP BY ws.id;
 -- name: GetWorkoutHistory :many
 SELECT
     ws.id,
+    ws.workout_id,
     ws.workout_title_snapshot AS title,
     ws.workout_category_snapshot AS category,
     ws.start_time,

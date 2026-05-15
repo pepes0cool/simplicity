@@ -594,7 +594,6 @@ func TestGenerateAIPlanAPI(t *testing.T) {
 		body          string
 		setupAuth     func(c *gin.Context)
 		buildStubs    func(store *mockdb.MockStore)
-		setupPlanner  func(m *mockPlanner)
 		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
 		{
@@ -627,7 +626,7 @@ func TestGenerateAIPlanAPI(t *testing.T) {
 			},
 			buildStubs: func(store *mockdb.MockStore) {
 				store.EXPECT().GetUserById(gomock.Any(), user.ID).Return(user, nil)
-				store.EXPECT().ListAIPlanCandidateWorkouts(gomock.Any(), gomock.Any()).Return([]db.ListAIPlanCandidateWorkoutsRow{}, nil)
+				store.EXPECT().ListExercises(gomock.Any(), gomock.Any()).Return([]db.ListExercisesRow{}, nil)
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusConflict, recorder.Code)
@@ -641,35 +640,47 @@ func TestGenerateAIPlanAPI(t *testing.T) {
 			},
 			buildStubs: func(store *mockdb.MockStore) {
 				store.EXPECT().GetUserById(gomock.Any(), user.ID).Return(user, nil)
-				store.EXPECT().ListAIPlanCandidateWorkouts(gomock.Any(), gomock.Any()).Return([]db.ListAIPlanCandidateWorkoutsRow{{ID: 10}}, nil)
+				store.EXPECT().ListExercises(gomock.Any(), gomock.Any()).Times(4).Return([]db.ListExercisesRow{{
+					ID:   "ex-1",
+					Name: "Squat",
+				}}, nil)
+				nextWorkoutID := int32(10)
+				store.EXPECT().CreateWorkoutTx(gomock.Any(), gomock.Any()).Times(4).DoAndReturn(
+					func(ctx context.Context, arg db.CreateWorkoutRequest) (db.Workout, error) {
+						workoutID := nextWorkoutID
+						nextWorkoutID++
+						return db.Workout{
+							ID:             workoutID,
+							Title:          arg.Title,
+							Description:    arg.Description,
+							Difficulty:     db.DifficultyLevel(arg.Difficulty),
+							Category:       db.WorkoutCategory(arg.Category),
+							DurationMin:    arg.DurationMin,
+							CaloriesBurned: arg.CaloriesBurned,
+							CreatedBy:      user.ID,
+							CreatedFor:     sql.NullInt32{Int32: user.ID, Valid: true},
+						}, nil
+					},
+				)
 
 				// persistAndLoadAIPlan mocks
-				store.EXPECT().GetAIPlanWorkoutsByIDs(gomock.Any(), gomock.Any()).Return([]db.GetAIPlanWorkoutsByIDsRow{{ID: 10}}, nil)
+				store.EXPECT().GetAIPlanWorkoutsByIDs(gomock.Any(), gomock.Any()).Return([]db.GetAIPlanWorkoutsByIDsRow{
+					{ID: 10},
+					{ID: 11},
+					{ID: 12},
+					{ID: 13},
+				}, nil)
 				store.EXPECT().ExecTx(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, fn func(db.Querier) error) error {
 					return fn(store)
 				})
 				store.EXPECT().DeactivateCurrentAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().CreateAIPlan(gomock.Any(), gomock.Any()).Return(db.AiPlan{ID: 1, UserID: user.ID}, nil)
-				store.EXPECT().CreateAIPlanDay(gomock.Any(), gomock.Any()).Return(db.AiPlanDay{ID: 100}, nil)
-				store.EXPECT().CreateAIPlanDayWorkout(gomock.Any(), gomock.Any()).Return(db.AiPlanDayWorkout{}, nil)
-				store.EXPECT().CreateAIPlanDayMeal(gomock.Any(), gomock.Any()).Return(db.AiPlanDayMeal{}, nil)
+				store.EXPECT().CreateAIPlanDay(gomock.Any(), gomock.Any()).Times(7).Return(db.AiPlanDay{ID: 100}, nil)
+				store.EXPECT().CreateAIPlanDayWorkout(gomock.Any(), gomock.Any()).Times(4).Return(db.AiPlanDayWorkout{}, nil)
+				store.EXPECT().CreateAIPlanDayMeal(gomock.Any(), gomock.Any()).Times(28).Return(db.AiPlanDayMeal{}, nil)
 				store.EXPECT().ListAIPlanDaysForPlan(gomock.Any(), int32(1)).Return([]db.AiPlanDay{{ID: 100}}, nil)
 				store.EXPECT().ListAIPlanDayWorkoutsForPlan(gomock.Any(), int32(1)).Return([]db.ListAIPlanDayWorkoutsForPlanRow{}, nil)
 				store.EXPECT().ListAIPlanDayMealsForPlan(gomock.Any(), int32(1)).Return([]db.ListAIPlanDayMealsForPlanRow{}, nil)
-			},
-			setupPlanner: func(m *mockPlanner) {
-				m.generatePlanFn = func(ctx context.Context, input AIPlannerGenerateInput) (aiPlannerPlan, error) {
-					return aiPlannerPlan{
-						Title: "Generated Plan",
-						Days: []aiPlannerDay{
-							{
-								DayNumber: 1,
-								Workouts:  []aiPlannerDayWorkout{{WorkoutID: 10}},
-								Meals:     []aiPlannerMeal{{MealTime: db.MealTimeBREAKFAST}},
-							},
-						},
-					}, nil
-				}
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusCreated, recorder.Code)
@@ -685,11 +696,7 @@ func TestGenerateAIPlanAPI(t *testing.T) {
 			store := mockdb.NewMockStore(ctrl)
 			tc.buildStubs(store)
 
-			planner := &mockPlanner{}
-			if tc.setupPlanner != nil {
-				tc.setupPlanner(planner)
-			}
-			server := &Server{store: store, planner: planner}
+			server := &Server{store: store}
 			recorder := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(recorder)
 			tc.setupAuth(c)

@@ -321,9 +321,9 @@ func TestApplyMealPlan(t *testing.T) {
 			},
 		},
 		{
-			name: "InvalidDate",
-			id:   1,
-			body: gin.H{"start_date": "invalid-date"},
+			name:      "InvalidDate",
+			id:        1,
+			body:      gin.H{"start_date": "invalid-date"},
 			setupMock: func(m *mockNutritionStore) {},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusBadRequest, recorder.Code)
@@ -455,8 +455,6 @@ func TestCreateManualNutritionLog(t *testing.T) {
 		})
 	}
 }
-
-
 
 func Test_collectAnalyzePhotoLabels(t *testing.T) {
 	type args struct {
@@ -609,9 +607,9 @@ func TestServer_CreateMealPlan(t *testing.T) {
 		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
 		{
-			name: "BadRequest_MissingBody",
-			role: db.UserRoleUSER,
-			body: gin.H{},
+			name:      "BadRequest_MissingBody",
+			role:      db.UserRoleUSER,
+			body:      gin.H{},
 			setupMock: func(m *mockNutritionStore) {},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusBadRequest, recorder.Code)
@@ -760,9 +758,9 @@ func TestServer_ApplyMealPlan(t *testing.T) {
 		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
 		{
-			name: "BadRequest_BadDate",
-			id:   1,
-			body: gin.H{"start_date": "not-a-date"},
+			name:      "BadRequest_BadDate",
+			id:        1,
+			body:      gin.H{"start_date": "not-a-date"},
 			setupMock: func(m *mockNutritionStore) {},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusBadRequest, recorder.Code)
@@ -905,8 +903,8 @@ func TestServer_CreateManualNutritionLog(t *testing.T) {
 		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
 		{
-			name: "BadRequest_InvalidBody",
-			body: gin.H{},
+			name:      "BadRequest_InvalidBody",
+			body:      gin.H{},
 			setupMock: func(m *mockNutritionStore) {},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusBadRequest, recorder.Code)
@@ -1061,5 +1059,3 @@ func TestServer_handleAnalyzePhotoInferenceError(t *testing.T) {
 		})
 	}
 }
-
-

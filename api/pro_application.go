@@ -220,7 +220,7 @@ func (server *Server) ReviewProfessionalApplication(ctx *gin.Context) {
 			_, err = q.CreateProfessionalProfile(ctx, db.CreateProfessionalProfileParams{
 				UserID:           app.UserID,
 				Specialty:        app.Specialty,
-				LicenseNumber:   app.LicenseNumber,
+				LicenseNumber:    app.LicenseNumber,
 				IssuingAuthority: app.IssuingAuthority,
 			})
 			if err != nil {

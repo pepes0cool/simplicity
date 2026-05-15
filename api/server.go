@@ -44,9 +44,9 @@ type Server struct {
 	Cloud          *CloudOps
 	util           *Util
 	PaymentGateway payment.Gateway
-	pushSender    pushSender
-	fcmBridge     *fcmBridge
-	pushTimeout   time.Duration
+	pushSender     pushSender
+	fcmBridge      *fcmBridge
+	pushTimeout    time.Duration
 }
 
 func NewServer(config util.Config, store db.Store) (*Server, error) {

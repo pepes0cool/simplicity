@@ -420,16 +420,28 @@ class AiBackendPlan {
 
 /// Optional preferences sent to the backend when generating / adjusting a plan.
 class AiPlanPreferences {
+  final DateTime? startDate;
   final String? primaryGoal;
   final int? sessionsPerWeek;
+  final String? experience;
+  final String? location;
   final String? notes;
 
-  const AiPlanPreferences({this.primaryGoal, this.sessionsPerWeek, this.notes});
+  const AiPlanPreferences({
+    this.startDate,
+    this.primaryGoal,
+    this.sessionsPerWeek,
+    this.experience,
+    this.location,
+    this.notes,
+  });
 
   Map<String, dynamic> toMap() => {
-    if (primaryGoal != null && primaryGoal!.isNotEmpty)
-      'primary_goal': primaryGoal,
+    if (startDate != null) 'start_date': _formatDateOnly(startDate!),
+    if (primaryGoal != null && primaryGoal!.isNotEmpty) 'goal': primaryGoal,
     if (sessionsPerWeek != null) 'sessions_per_week': sessionsPerWeek,
+    if (experience != null && experience!.isNotEmpty) 'experience': experience,
+    if (location != null && location!.isNotEmpty) 'location': location,
     if (notes != null && notes!.isNotEmpty) 'notes': notes,
   };
 }
@@ -462,6 +474,15 @@ DateTime? _parseDate(dynamic value) {
   if (value == null) return null;
   final str = value.toString().trim();
   if (str.isEmpty) return null;
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(str);
+  if (match != null) {
+    final year = int.tryParse(match.group(1)!);
+    final month = int.tryParse(match.group(2)!);
+    final day = int.tryParse(match.group(3)!);
+    if (year != null && month != null && day != null) {
+      return DateTime(year, month, day);
+    }
+  }
   return DateTime.tryParse(str);
 }
 
@@ -471,4 +492,11 @@ DateTime? _parseDateTime(dynamic value) {
   final str = value.toString().trim();
   if (str.isEmpty) return null;
   return DateTime.tryParse(str);
+}
+
+String _formatDateOnly(DateTime value) {
+  final year = value.year.toString().padLeft(4, '0');
+  final month = value.month.toString().padLeft(2, '0');
+  final day = value.day.toString().padLeft(2, '0');
+  return '$year-$month-$day';
 }

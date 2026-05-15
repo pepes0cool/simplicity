@@ -74,7 +74,7 @@ func TestNormalizeLookupText(t *testing.T) {
 
 func TestNewFoodLookupService(t *testing.T) {
 	store := &fakeFoodLookupStore{}
-	
+
 	t.Run("Valid Store", func(t *testing.T) {
 		got := NewFoodLookupService(store)
 		require.NotNil(t, got)
@@ -86,7 +86,6 @@ func TestNewFoodLookupService(t *testing.T) {
 		require.Nil(t, got)
 	})
 }
-
 
 func TestFoodLookupService_LookupFoods(t *testing.T) {
 	store := &fakeFoodLookupStore{
@@ -133,17 +132,16 @@ func TestFoodLookupService_LookupFoods(t *testing.T) {
 func TestFoodLookupService_upsertCandidate(t *testing.T) {
 	s := &FoodLookupService{}
 	target := make(map[int32]FoodLookupCandidate)
-	
+
 	c1 := FoodLookupCandidate{Food: db.Food{ID: 1}, RankScore: 100}
 	c2 := FoodLookupCandidate{Food: db.Food{ID: 1}, RankScore: 200}
-	
+
 	s.upsertCandidate(target, c1)
 	require.Equal(t, 100.0, target[1].RankScore)
-	
+
 	s.upsertCandidate(target, c2)
 	require.Equal(t, 200.0, target[1].RankScore)
 }
-
 
 func Test_normalizeLookupText(t *testing.T) {
 	type args struct {
@@ -353,14 +351,13 @@ func Test_nullableScore(t *testing.T) {
 	}
 }
 
-
 func Test_rankedLookupCandidates(t *testing.T) {
 	items := map[int32]FoodLookupCandidate{
 		1: {Food: db.Food{ID: 1}, RankScore: 100},
 		2: {Food: db.Food{ID: 2}, RankScore: 300},
 		3: {Food: db.Food{ID: 3}, RankScore: 200},
 	}
-	
+
 	t.Run("Sorts by rank score", func(t *testing.T) {
 		got := rankedLookupCandidates(items, 5)
 		require.Len(t, got, 3)
@@ -376,4 +373,3 @@ func Test_rankedLookupCandidates(t *testing.T) {
 		require.Equal(t, int32(3), got[1].Food.ID)
 	})
 }
-

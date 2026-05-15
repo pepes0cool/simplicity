@@ -7,7 +7,6 @@ import 'package:simplicity_mobile/widgets/home/home_program_card.dart';
 import 'package:simplicity_mobile/widgets/home/home_summary_card.dart';
 import 'package:simplicity_mobile/widgets/home/home_ai_summary_card.dart';
 import 'package:simplicity_mobile/widgets/home/home_design.dart';
-import 'package:simplicity_mobile/widgets/home/home_starter_plan_card.dart';
 import 'package:simplicity_mobile/widgets/home/home_weekly_activity_card.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -79,10 +78,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       SizedBox(height: AppSpacing.s6),
                       const HomeGreetingCard(),
                       const SizedBox(height: AppSpacing.s14),
-                      const HomeAiSummaryCard(cardColor: _aiCardColor),
-                      const SizedBox(height: AppSpacing.s14),
-                      HomeStarterPlanCard(
-                        cardColor: homeCardColor,
+                      HomeAiSummaryCard(
+                        cardColor: _aiCardColor,
                         onOpenMeals: widget.onOpenMeals,
                       ),
                       const SizedBox(height: AppSpacing.s14),

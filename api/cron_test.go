@@ -14,12 +14,12 @@ import (
 
 type mockCronStore struct {
 	db.Store
-	pendingHeroes      []uuid.UUID
-	pendingBosses      []uuid.UUID
-	pendingSoundtracks []uuid.UUID
-	deletedHeroes      bool
-	deletedBosses      bool
-	deletedSoundtracks bool
+	pendingHeroes       []uuid.UUID
+	pendingBosses       []uuid.UUID
+	pendingSoundtracks  []uuid.UUID
+	deletedHeroes       bool
+	deletedBosses       bool
+	deletedSoundtracks  bool
 	listNotificationsFn func(ctx context.Context, arg db.ListNotificationsParams) ([]db.ListNotificationsRow, error)
 	listUserCheckinsFn  func(ctx context.Context, arg db.ListUserCheckinsParams) ([]db.ChallengeCheckin, error)
 }

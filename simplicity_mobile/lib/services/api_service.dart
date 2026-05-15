@@ -2866,7 +2866,11 @@ class ApiService {
     AiPlanPreferences? preferences,
   }) async {
     final uri = Uri.parse('$apiBaseUrl/ai/plans/generate');
-    final body = jsonEncode(preferences?.toMap() ?? const {});
+    final payload = <String, dynamic>{
+      'start_date': _formatDate(DateTime.now()),
+      ...?preferences?.toMap(),
+    };
+    final body = jsonEncode(payload);
     final resp = await _postAuthorized(uri, body: body);
     _throwIfFailed(resp);
     final decoded = _tryDecodeMap(resp.body);
