@@ -271,7 +271,7 @@ INSERT INTO ai_plan_day_workouts (
 
 type CreateAIPlanDayWorkoutParams struct {
 	DayID                   int32               `json:"day_id"`
-	WorkoutID               int32               `json:"workout_id"`
+	WorkoutID               sql.NullInt32       `json:"workout_id"`
 	OrderNo                 int32               `json:"order_no"`
 	WorkoutTitleSnapshot    string              `json:"workout_title_snapshot"`
 	WorkoutCategorySnapshot NullWorkoutCategory `json:"workout_category_snapshot"`
@@ -676,7 +676,7 @@ type ListAIPlanDayWorkoutsForPlanRow struct {
 	ID                      int32               `json:"id"`
 	DayID                   int32               `json:"day_id"`
 	PlanID                  int32               `json:"plan_id"`
-	WorkoutID               int32               `json:"workout_id"`
+	WorkoutID               sql.NullInt32       `json:"workout_id"`
 	OrderNo                 int32               `json:"order_no"`
 	WorkoutTitleSnapshot    string              `json:"workout_title_snapshot"`
 	WorkoutCategorySnapshot NullWorkoutCategory `json:"workout_category_snapshot"`

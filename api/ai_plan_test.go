@@ -892,6 +892,7 @@ func TestAdjustAIPlanAPI(t *testing.T) {
 			},
 			buildStubs: func(store *mockdb.MockStore) {
 				store.EXPECT().GetAIPlanByIDForUser(gomock.Any(), db.GetAIPlanByIDForUserParams{ID: 123, UserID: user.ID}).Return(db.AiPlan{ID: 123, SessionsPerWeek: 3}, nil)
+				store.EXPECT().ListAIPlanDayWorkoutsForPlan(gomock.Any(), int32(123)).Return([]db.ListAIPlanDayWorkoutsForPlanRow{}, nil)
 				store.EXPECT().GetUserById(gomock.Any(), user.ID).Return(user, nil)
 				store.EXPECT().ListAIPlanCandidateWorkouts(gomock.Any(), gomock.Any()).Return([]db.ListAIPlanCandidateWorkoutsRow{{ID: 10}}, nil)
 

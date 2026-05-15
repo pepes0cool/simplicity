@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/gin-gonic/gin"
+	"github.com/lib/pq"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"io"
 	"log"
@@ -408,6 +409,13 @@ func (server *Server) DeleteMealPlan(ctx *gin.Context) {
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "Meal plan not found or you do not have permission to delete it"})
+			return
+		}
+		var pgErr *pq.Error
+		if errors.As(err, &pgErr) && string(pgErr.Code) == "23503" {
+			ctx.JSON(http.StatusConflict, gin.H{
+				"error": "This meal plan is still referenced elsewhere and cannot be deleted until those links are removed.",
+			})
 			return
 		}
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
