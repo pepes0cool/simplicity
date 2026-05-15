@@ -70,18 +70,20 @@ INSERT INTO payments (
     amount,
     payment_date,
     payment_method,
-    status
+    status,
+    gateway_transaction_id
 ) VALUES (
-             $1, $2, $3, $4, $5
-         ) RETURNING id, subscription_id, amount, payment_date, payment_method, status, created_at, updated_at
+             $1, $2, $3, $4, $5, $6
+         ) RETURNING id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at
 `
 
 type CreatePaymentParams struct {
-	SubscriptionID int32          `json:"subscription_id"`
-	Amount         float64        `json:"amount"`
-	PaymentDate    sql.NullTime   `json:"payment_date"`
-	PaymentMethod  sql.NullString `json:"payment_method"`
-	Status         PaymentStatus  `json:"status"`
+	SubscriptionID       int32          `json:"subscription_id"`
+	Amount               float64        `json:"amount"`
+	PaymentDate          sql.NullTime   `json:"payment_date"`
+	PaymentMethod        string         `json:"payment_method"`
+	Status               PaymentStatus  `json:"status"`
+	GatewayTransactionID sql.NullString `json:"gateway_transaction_id"`
 }
 
 func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (Payment, error) {
@@ -91,6 +93,7 @@ func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (P
 		arg.PaymentDate,
 		arg.PaymentMethod,
 		arg.Status,
+		arg.GatewayTransactionID,
 	)
 	var i Payment
 	err := row.Scan(
@@ -99,6 +102,7 @@ func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (P
 		&i.Amount,
 		&i.PaymentDate,
 		&i.PaymentMethod,
+		&i.GatewayTransactionID,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -234,6 +238,34 @@ func (q *Queries) DeleteSubscriptionFeature(ctx context.Context, machineName str
 	return err
 }
 
+const getActiveSubscriptionByUserAndPlan = `-- name: GetActiveSubscriptionByUserAndPlan :one
+SELECT id, user_id, plan_id, start_date, end_date, status, auto_renew, created_at, updated_at FROM subscriptions
+WHERE user_id = $1 AND plan_id = $2 AND status = 'ACTIVE'
+LIMIT 1
+`
+
+type GetActiveSubscriptionByUserAndPlanParams struct {
+	UserID int32 `json:"user_id"`
+	PlanID int32 `json:"plan_id"`
+}
+
+func (q *Queries) GetActiveSubscriptionByUserAndPlan(ctx context.Context, arg GetActiveSubscriptionByUserAndPlanParams) (Subscription, error) {
+	row := q.db.QueryRowContext(ctx, getActiveSubscriptionByUserAndPlan, arg.UserID, arg.PlanID)
+	var i Subscription
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.PlanID,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.AutoRenew,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getInvoice = `-- name: GetInvoice :one
 SELECT id, payment_id, issue_date, total_amount, status, created_at, updated_at FROM invoices
 WHERE id = $1 LIMIT 1
@@ -255,7 +287,7 @@ func (q *Queries) GetInvoice(ctx context.Context, id int32) (Invoice, error) {
 }
 
 const getPayment = `-- name: GetPayment :one
-SELECT id, subscription_id, amount, payment_date, payment_method, status, created_at, updated_at FROM payments
+SELECT id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at FROM payments
 WHERE id = $1 LIMIT 1
 `
 
@@ -268,6 +300,7 @@ func (q *Queries) GetPayment(ctx context.Context, id int32) (Payment, error) {
 		&i.Amount,
 		&i.PaymentDate,
 		&i.PaymentMethod,
+		&i.GatewayTransactionID,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -428,6 +461,71 @@ func (q *Queries) ListSubscriptionFeatures(ctx context.Context) ([]SubscriptionF
 	return items, nil
 }
 
+const listUserSubscriptions = `-- name: ListUserSubscriptions :many
+SELECT 
+    s.id, 
+    s.user_id, 
+    s.plan_id, 
+    s.status, 
+    s.start_date, 
+    s.end_date, 
+    s.auto_renew, 
+    p.name as plan_name, 
+    p.price as plan_price, 
+    p.billing_cycle as plan_billing_cycle
+FROM subscriptions s
+JOIN plans p ON s.plan_id = p.id
+WHERE s.user_id = $1
+ORDER BY s.created_at DESC
+`
+
+type ListUserSubscriptionsRow struct {
+	ID               int32              `json:"id"`
+	UserID           int32              `json:"user_id"`
+	PlanID           int32              `json:"plan_id"`
+	Status           SubscriptionStatus `json:"status"`
+	StartDate        time.Time          `json:"start_date"`
+	EndDate          sql.NullTime       `json:"end_date"`
+	AutoRenew        bool               `json:"auto_renew"`
+	PlanName         string             `json:"plan_name"`
+	PlanPrice        float64            `json:"plan_price"`
+	PlanBillingCycle string             `json:"plan_billing_cycle"`
+}
+
+func (q *Queries) ListUserSubscriptions(ctx context.Context, userID int32) ([]ListUserSubscriptionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUserSubscriptions, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUserSubscriptionsRow{}
+	for rows.Next() {
+		var i ListUserSubscriptionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.PlanID,
+			&i.Status,
+			&i.StartDate,
+			&i.EndDate,
+			&i.AutoRenew,
+			&i.PlanName,
+			&i.PlanPrice,
+			&i.PlanBillingCycle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateInvoiceStatus = `-- name: UpdateInvoiceStatus :one
 UPDATE invoices
 SET
@@ -457,13 +555,46 @@ func (q *Queries) UpdateInvoiceStatus(ctx context.Context, arg UpdateInvoiceStat
 	return i, err
 }
 
+const updatePayment = `-- name: UpdatePayment :one
+UPDATE payments
+SET
+    status = COALESCE($1, status),
+    gateway_transaction_id = COALESCE($2, gateway_transaction_id),
+    updated_at = NOW()
+WHERE id = $3
+RETURNING id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at
+`
+
+type UpdatePaymentParams struct {
+	Status               NullPaymentStatus `json:"status"`
+	GatewayTransactionID sql.NullString    `json:"gateway_transaction_id"`
+	ID                   int32             `json:"id"`
+}
+
+func (q *Queries) UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (Payment, error) {
+	row := q.db.QueryRowContext(ctx, updatePayment, arg.Status, arg.GatewayTransactionID, arg.ID)
+	var i Payment
+	err := row.Scan(
+		&i.ID,
+		&i.SubscriptionID,
+		&i.Amount,
+		&i.PaymentDate,
+		&i.PaymentMethod,
+		&i.GatewayTransactionID,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const updatePaymentStatus = `-- name: UpdatePaymentStatus :one
 UPDATE payments
 SET
     status = $2,
     updated_at = NOW()
 WHERE id = $1
-RETURNING id, subscription_id, amount, payment_date, payment_method, status, created_at, updated_at
+RETURNING id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at
 `
 
 type UpdatePaymentStatusParams struct {
@@ -480,6 +611,7 @@ func (q *Queries) UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStat
 		&i.Amount,
 		&i.PaymentDate,
 		&i.PaymentMethod,
+		&i.GatewayTransactionID,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,

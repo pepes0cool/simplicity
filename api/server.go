@@ -12,7 +12,8 @@ import (
 	"github.com/go-redis/redis_rate/v10"
 	"github.com/pepes0cool/simplicity/cloud_ops"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
-	_ "github.com/pepes0cool/simplicity/docs"
+	"github.com/pepes0cool/simplicity/payment"
+	"github.com/pepes0cool/simplicity/payment/vnpay"
 	"github.com/pepes0cool/simplicity/token"
 	"github.com/pepes0cool/simplicity/util"
 	validator2 "github.com/pepes0cool/simplicity/validator"
@@ -32,19 +33,20 @@ type CloudOps struct {
 	S3Storage cloud_ops.CloudStorage
 }
 type Server struct {
-	store         db.Store
-	tokenMaker    token.Maker
-	router        *gin.Engine
-	meili         *MeiliClient
-	inference     *InferenceClient
-	planner       AIPlanner
-	workoutClient *WorkoutTrackingClient
-	foodLookup    *FoodLookupService
+	store          db.Store
+	tokenMaker     token.Maker
+	router         *gin.Engine
+	meili          *MeiliClient
+	inference      *InferenceClient
+	planner        AIPlanner
+	workoutClient  *WorkoutTrackingClient
+	foodLookup     *FoodLookupService
+	Cloud          *CloudOps
+	util           *Util
+	PaymentGateway payment.Gateway
 	pushSender    pushSender
 	fcmBridge     *fcmBridge
 	pushTimeout   time.Duration
-	Cloud         *CloudOps
-	util          *Util
 }
 
 func NewServer(config util.Config, store db.Store) (*Server, error) {
@@ -86,6 +88,7 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 			limiter:   limiter,
 			S3Storage: CloudStorage,
 		},
+		PaymentGateway: vnpay.NewVNPayGateway(config),
 		util: &Util{
 			config:   config,
 			mailer:   mailer,
@@ -184,9 +187,14 @@ func (server *Server) SetUpRouter() {
 	adminGroup.GET("/api/admin/features", server.listFeatures)
 	adminGroup.DELETE("/api/admin/features/:machine_name", server.DeleteFeature)
 	adminGroup.POST("/api/admin/plans", server.createPlan)
-	authGroup.GET("/api/admin/plans", server.listPlans)
+	adminGroup.GET("/api/admin/plans", server.listPlans)
+	authGroup.GET("/api/subscriptions/plans", server.listUserSubscriptions)
 	adminGroup.POST("/api/admin/plans/:id", server.updatePlan)
 	adminGroup.DELETE("/api/admin/plans/:id", server.deletePlan)
+
+	authGroup.POST("/api/subscriptions/checkout", server.createCheckoutSession)
+	router.GET("/api/subscriptions/vnpay/ipn", server.handleVNPayIPN)
+
 	adminGroup.GET("/api/admin/report/pdf", server.AdminExportReportPDF)
 	adminGroup.GET("/api/admin/statistics", server.AdminGetStatistics)
 	adminGroup.POST("/api/admin/bosses/setup", server.AdminInitBossUpload)
