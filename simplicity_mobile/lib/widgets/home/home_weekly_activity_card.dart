@@ -52,10 +52,15 @@ class _HomeWeeklyActivityCardState extends State<HomeWeeklyActivityCard> {
                     ),
                   ),
                   Text(
-                    data.rangeLabel,
+                    data.streakLabel,
                     style: homeTextStyle(size: 12, color: homeMutedTextColor),
                   ),
                 ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                data.rangeLabel,
+                style: homeTextStyle(size: 12, color: homeMutedTextColor),
               ),
               const SizedBox(height: AppSpacing.md),
               Row(
@@ -187,6 +192,7 @@ class _WeekSnapshot {
   final int sessions;
   final int calories;
   final int minutes;
+  final int streakDays;
   final String rangeLabel;
 
   const _WeekSnapshot({
@@ -194,6 +200,7 @@ class _WeekSnapshot {
     required this.sessions,
     required this.calories,
     required this.minutes,
+    required this.streakDays,
     required this.rangeLabel,
   });
 
@@ -205,6 +212,7 @@ class _WeekSnapshot {
       sessions: 0,
       calories: 0,
       minutes: 0,
+      streakDays: 0,
       rangeLabel: _rangeLabel(start),
     );
   }
@@ -233,8 +241,14 @@ class _WeekSnapshot {
         0,
         (sum, item) => sum + _durationMinutes(item),
       ),
+      streakDays: _streakDays(history),
       rangeLabel: _rangeLabel(start),
     );
+  }
+
+  String get streakLabel {
+    if (streakDays <= 0) return 'Start streak';
+    return '$streakDays day streak';
   }
 
   static List<_WeekDaySnapshot> _buildDays(
@@ -277,6 +291,23 @@ class _WeekSnapshot {
   static String _rangeLabel(DateTime start) {
     final end = start.add(const Duration(days: 6));
     return '${start.day}/${start.month} - ${end.day}/${end.month}';
+  }
+
+  static int _streakDays(List<WorkoutHistoryItem> history) {
+    final workoutDays = <DateTime>{};
+    for (final item in history) {
+      final started = item.startTime;
+      if (started == null) continue;
+      workoutDays.add(DateTime(started.year, started.month, started.day));
+    }
+    final today = DateTime.now();
+    var cursor = DateTime(today.year, today.month, today.day);
+    var streak = 0;
+    while (workoutDays.contains(cursor)) {
+      streak++;
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    return streak;
   }
 
   static int _durationMinutes(WorkoutHistoryItem item) {

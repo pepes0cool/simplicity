@@ -219,6 +219,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/exercises/:id", server.GetExerciseInfo)
 	authGroup.GET("/api/exercises/:id/detail", server.GetExerciseDetail)
 	authGroup.GET("/api/exercises/:id/images", server.GetExerciseGif)
+	authGroup.POST("/api/recommendations/starter-plan", server.GenerateStarterPlan)
 	authGroup.POST("/api/workout/create", server.createWorkout)
 	authGroup.GET("/api/workout", server.listWorkouts)
 	authGroup.GET("/api/workout/:id", server.getWorkoutDetail)

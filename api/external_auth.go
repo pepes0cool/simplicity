@@ -98,6 +98,24 @@ func (server *Server) clientRedirectURL(base, path string, params map[string]str
 	return u.String()
 }
 
+func (server *Server) createAndStoreAuthSession(ctx context.Context, user db.User) (string, string, error) {
+	accessToken, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.util.config.AccessTokenDuration)
+	if err != nil {
+		return "", "", err
+	}
+
+	refreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.util.config.RefreshTokenDuration, user.ID)
+	if err != nil {
+		return "", "", err
+	}
+
+	if err := server.storeCurrentRefreshToken(ctx, user.ID, refreshToken); err != nil {
+		return "", "", err
+	}
+
+	return accessToken, refreshToken, nil
+}
+
 func isSecureRequest(c *gin.Context) bool {
 	if c.Request.TLS != nil {
 		return true
@@ -225,18 +243,10 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 		return
 	}
 
-	accessToken, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.util.config.AccessTokenDuration)
+	accessToken, refreshToken, err := server.createAndStoreAuthSession(c, user)
 	if err != nil {
 		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
-			"error": "cannot_create_access_token",
-		}))
-		return
-	}
-
-	refreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.util.config.RefreshTokenDuration, user.ID)
-	if err != nil {
-		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
-			"error": "cannot_create_refresh_token",
+			"error": "cannot_create_session",
 		}))
 		return
 	}
@@ -307,11 +317,19 @@ func (server *Server) CreateUserGoogle(c *gin.Context) {
 		return
 	}
 	server.notifyWelcomeUser(c, user)
+	accessToken, refreshToken, err := server.createAndStoreAuthSession(c, user)
+	if err != nil {
+		writeCatalogError(c, http.StatusInternalServerError, "GOOGLE_SIGNUP_FAILED", "Unable to complete Google sign-up right now.", withRetryable(true))
+		return
+	}
+
 	c.JSON(http.StatusCreated, ResponseAPI{
 		Success: true,
 		Message: "User created with Google successfully",
 		Data: map[string]interface{}{
-			"user": NewUserResponse(user),
+			"user":          NewUserResponse(user),
+			"token":         accessToken,
+			"refresh_token": refreshToken,
 		},
 	})
 }

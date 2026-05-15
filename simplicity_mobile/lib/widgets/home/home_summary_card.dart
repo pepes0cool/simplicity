@@ -83,6 +83,12 @@ class _HomeSummaryCardState extends State<HomeSummaryCard> {
     final proteinPlanned = summary?.proteinPlanned ?? 0;
     final fatConsumed = summary?.fatConsumed ?? 0;
     final fatPlanned = summary?.fatPlanned ?? 0;
+    final hasNutritionData =
+        caloriesConsumed > 0 ||
+        caloriesPlanned > 0 ||
+        carbsConsumed > 0 ||
+        proteinConsumed > 0 ||
+        fatConsumed > 0;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -202,6 +208,10 @@ class _HomeSummaryCardState extends State<HomeSummaryCard> {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
+          if (!hasNutritionData) ...[
+            _NutritionEmptyState(onTap: widget.onLogFoodTap),
+            const SizedBox(height: AppSpacing.md),
+          ],
           Material(
             color: Colors.transparent,
             child: InkWell(
@@ -247,6 +257,85 @@ class _HomeSummaryCardState extends State<HomeSummaryCard> {
   double _macroPercent(double consumed, double planned) {
     final baseline = planned > 0 ? planned : math.max(consumed, 1);
     return (consumed / baseline).clamp(0.0, 1.0);
+  }
+}
+
+class _NutritionEmptyState extends StatelessWidget {
+  final VoidCallback? onTap;
+
+  const _NutritionEmptyState({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryAccent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
+                ),
+                child: const Icon(
+                  Icons.restaurant_menu_rounded,
+                  color: AppColors.primaryAccent,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: const [
+                    Text(
+                      'No nutrition data yet',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Barlow',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Log your first meal to unlock today’s targets.',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Barlow',
+                        fontSize: 12,
+                        color: homeMutedTextColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              const Icon(
+                Icons.arrow_forward_rounded,
+                color: Colors.white54,
+                size: 18,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

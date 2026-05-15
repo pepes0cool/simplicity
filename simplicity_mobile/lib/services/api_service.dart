@@ -62,6 +62,63 @@ class UploadUrlResult {
   const UploadUrlResult({required this.uploadUrl, required this.publicUrl});
 }
 
+class AuthSessionResult {
+  final String accessToken;
+  final String refreshToken;
+
+  const AuthSessionResult({
+    required this.accessToken,
+    required this.refreshToken,
+  });
+}
+
+class StarterPlanResult {
+  final int workoutId;
+  final int mealPlanId;
+  final String workoutPath;
+  final String mealPlanPath;
+  final int calories;
+  final int proteinG;
+  final int carbsG;
+  final int fatG;
+  final String rationale;
+
+  const StarterPlanResult({
+    required this.workoutId,
+    required this.mealPlanId,
+    required this.workoutPath,
+    required this.mealPlanPath,
+    required this.calories,
+    required this.proteinG,
+    required this.carbsG,
+    required this.fatG,
+    required this.rationale,
+  });
+
+  factory StarterPlanResult.fromMap(Map<String, dynamic> map) {
+    final targets = map['targets'] as Map<String, dynamic>? ?? const {};
+    return StarterPlanResult(
+      workoutId: _starterIntValue(map['workout_id']),
+      mealPlanId: _starterIntValue(map['meal_plan_id']),
+      workoutPath: _starterStringValue(map['workout_path']),
+      mealPlanPath: _starterStringValue(map['meal_plan_path']),
+      calories: _starterIntValue(targets['calories']),
+      proteinG: _starterIntValue(targets['protein_g']),
+      carbsG: _starterIntValue(targets['carbs_g']),
+      fatG: _starterIntValue(targets['fat_g']),
+      rationale: _starterStringValue(map['rationale']),
+    );
+  }
+}
+
+int _starterIntValue(dynamic value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '') ?? 0;
+}
+
+String _starterStringValue(dynamic value) => value?.toString() ?? '';
+
 class ApiService {
   static const String _authAccessTokenKey = 'auth.access_token';
   static const String _authRefreshTokenKey = 'auth.refresh_token';
@@ -83,6 +140,8 @@ class ApiService {
   static final Map<String, List<ExerciseSummary>> _exerciseSearchCache = {};
   static final Map<String, Future<List<ExerciseSummary>>>
   _exerciseSearchRequests = {};
+  static String? lastExerciseSearchSource;
+  static String? lastExerciseSearchIndexStatus;
   static final Map<String, ExerciseDetail> _exerciseDetailCache = {};
   static final Map<String, Future<ExerciseDetail>> _exerciseDetailRequests = {};
   static final Map<String, List<FoodSearchItem>> _foodSearchCache = {};
@@ -715,7 +774,9 @@ class ApiService {
     return _readResponseMessage(resp);
   }
 
-  static Future<String?> completeGoogleSignup(SignupData signup) async {
+  static Future<AuthSessionResult> completeGoogleSignup(
+    SignupData signup,
+  ) async {
     final uri = Uri.parse('$apiHost/auth/google/signup');
     final resp = await _post(
       uri,
@@ -723,20 +784,44 @@ class ApiService {
       body: jsonEncode(signup.toGoogleSignupPayload()),
     );
     _throwIfFailed(resp);
-    return _readResponseMessage(resp);
+    final json = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = json['data'] as Map<String, dynamic>?;
+    final token = data?['token'] as String?;
+    final refreshToken = data?['refresh_token'] as String?;
+    if (token == null ||
+        token.isEmpty ||
+        refreshToken == null ||
+        refreshToken.isEmpty) {
+      throw const ApiException(
+        500,
+        'Unable to sign in with Google right now. Please try again.',
+        errorCode: 'INTERNAL_SERVER_ERROR',
+        retryable: true,
+      );
+    }
+    return AuthSessionResult(accessToken: token, refreshToken: refreshToken);
   }
 
   static Future<List<ExerciseSummary>> searchExercises({
     required String category,
     String query = '',
+    String? equipment,
+    String? difficulty,
+    String? muscle,
     int page = 1,
     int limit = 20,
   }) async {
     final normalizedCategory = category.trim();
     final normalizedQuery = query.trim();
+    final normalizedEquipment = equipment?.trim() ?? '';
+    final normalizedDifficulty = difficulty?.trim() ?? '';
+    final normalizedMuscle = muscle?.trim() ?? '';
     final cacheKey = [
       normalizedCategory.toLowerCase(),
       normalizedQuery.toLowerCase(),
+      normalizedEquipment.toLowerCase(),
+      normalizedDifficulty.toLowerCase(),
+      normalizedMuscle.toLowerCase(),
       page,
       limit,
     ].join('|');
@@ -748,6 +833,9 @@ class ApiService {
     final request = _searchExercisesInternal(
       category: normalizedCategory,
       query: normalizedQuery,
+      equipment: normalizedEquipment,
+      difficulty: normalizedDifficulty,
+      muscle: normalizedMuscle,
       page: page,
       limit: limit,
     );
@@ -766,6 +854,9 @@ class ApiService {
   static Future<List<ExerciseSummary>> _searchExercisesInternal({
     required String category,
     required String query,
+    required String equipment,
+    required String difficulty,
+    required String muscle,
     required int page,
     required int limit,
   }) async {
@@ -779,6 +870,15 @@ class ApiService {
     if (category.isNotEmpty) {
       params['category'] = category;
     }
+    if (equipment.isNotEmpty) {
+      params['equipment'] = equipment;
+    }
+    if (difficulty.isNotEmpty) {
+      params['difficulty'] = difficulty;
+    }
+    if (muscle.isNotEmpty) {
+      params['muscle'] = muscle;
+    }
     final uri = Uri.parse(
       '$apiBaseUrl/exercises/search',
     ).replace(queryParameters: params);
@@ -786,6 +886,8 @@ class ApiService {
     _throwIfFailed(resp);
     final json = jsonDecode(resp.body) as Map<String, dynamic>;
     final data = json['data'] as Map<String, dynamic>?;
+    lastExerciseSearchSource = data?['source']?.toString();
+    lastExerciseSearchIndexStatus = data?['index_status']?.toString();
     final list = data?['exercises'] as List<dynamic>? ?? const [];
     return list
         .whereType<Map<String, dynamic>>()
@@ -1180,6 +1282,28 @@ class ApiService {
     final workout = WorkoutSummary.fromMap(decoded);
     _invalidateWorkoutCaches(workoutId: workout.id);
     return workout;
+  }
+
+  static Future<StarterPlanResult> generateStarterPlan({
+    int? daysPerWeek,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/recommendations/starter-plan');
+    final body = <String, dynamic>{};
+    if (daysPerWeek != null) {
+      body['days_per_week'] = daysPerWeek;
+    }
+    final resp = await _postAuthorized(uri, body: jsonEncode(body));
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = decoded?['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const ApiException(500, 'Invalid starter plan response.');
+    }
+    _workoutListCache.clear();
+    _mealPlanListCache.clear();
+    _mealPlanDetailCache.clear();
+    _notifyNutritionChanged();
+    return StarterPlanResult.fromMap(data);
   }
 
   static Future<String?> updateWorkoutImage({

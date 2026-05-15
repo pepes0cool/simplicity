@@ -29,6 +29,8 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   List<ExerciseSummary> _allExercises = const [];
   bool _isLoading = true;
   String? _errorMessage;
+  String? _indexStatus;
+  String? _searchSource;
   WorkoutExerciseFilters _filters = const WorkoutExerciseFilters();
 
   @override
@@ -44,12 +46,20 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     });
     try {
       final exercises = await ApiService.searchExercises(
-        category: widget.categoryQuery.trim(),
+        category: _filters.categories.isNotEmpty
+            ? _filters.categories.first
+            : widget.categoryQuery.trim(),
         query: widget.initialQuery.trim(),
+        equipment: _filters.equipment.isEmpty ? null : _filters.equipment.first,
+        difficulty: _filters.difficulty,
+        muscle: _filters.muscles.isEmpty ? null : _filters.muscles.first,
+        limit: 50,
       );
       if (!mounted) return;
       setState(() {
         _allExercises = exercises;
+        _indexStatus = ApiService.lastExerciseSearchIndexStatus;
+        _searchSource = ApiService.lastExerciseSearchSource;
         _isLoading = false;
       });
     } catch (error) {
@@ -164,11 +174,18 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     return ListView.separated(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-      itemCount: exercises.length,
+      itemCount: exercises.length + (_showIndexBanner ? 1 : 0),
       separatorBuilder: (context, index) =>
           const SizedBox(height: AppSpacing.s10),
       itemBuilder: (context, index) {
-        final exercise = exercises[index];
+        if (_showIndexBanner && index == 0) {
+          return _IndexStatusBanner(
+            source: _searchSource,
+            status: _indexStatus,
+          );
+        }
+        final exerciseIndex = _showIndexBanner ? index - 1 : index;
+        final exercise = exercises[exerciseIndex];
         return ExerciseListTile(
           exercise: exercise,
           subtitle: exercise.category ?? 'Core',
@@ -201,5 +218,65 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     );
     if (next == null || !mounted) return;
     setState(() => _filters = next);
+    _fetchExercises();
+  }
+
+  bool get _showIndexBanner =>
+      _indexStatus == 'fallback' || _indexStatus == 'unavailable';
+}
+
+class _IndexStatusBanner extends StatelessWidget {
+  final String? source;
+  final String? status;
+
+  const _IndexStatusBanner({required this.source, required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final isFallback = status == 'fallback';
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isFallback ? Icons.storage_rounded : Icons.error_outline_rounded,
+            color: Colors.white70,
+            size: 18,
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Text(
+              isFallback
+                  ? 'Search index is unavailable. Showing database results.'
+                  : 'Exercise search index is not ready yet.',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                color: Colors.white70,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (source != null && source!.isNotEmpty) ...[
+            const SizedBox(width: AppSpacing.xs),
+            Text(
+              source!,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                color: Colors.white38,
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }

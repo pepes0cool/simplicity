@@ -11,12 +11,16 @@ class WorkoutExerciseFilters {
   final RangeValues caloriesRange;
   final String? difficulty;
   final Set<String> categories;
+  final Set<String> equipment;
+  final Set<String> muscles;
 
   const WorkoutExerciseFilters({
     this.publication = WorkoutPublication.any,
     this.caloriesRange = const RangeValues(0, 100),
     this.difficulty,
     this.categories = const <String>{},
+    this.equipment = const <String>{},
+    this.muscles = const <String>{},
   });
 
   WorkoutExerciseFilters copyWith({
@@ -24,6 +28,8 @@ class WorkoutExerciseFilters {
     RangeValues? caloriesRange,
     String? difficulty,
     Set<String>? categories,
+    Set<String>? equipment,
+    Set<String>? muscles,
     bool clearDifficulty = false,
   }) {
     return WorkoutExerciseFilters(
@@ -31,6 +37,8 @@ class WorkoutExerciseFilters {
       caloriesRange: caloriesRange ?? this.caloriesRange,
       difficulty: clearDifficulty ? null : (difficulty ?? this.difficulty),
       categories: categories ?? this.categories,
+      equipment: equipment ?? this.equipment,
+      muscles: muscles ?? this.muscles,
     );
   }
 
@@ -46,8 +54,24 @@ class WorkoutExerciseFilters {
                 (exercise.category ?? '').toLowerCase() ==
                 category.toLowerCase(),
           );
+      final matchesEquipment =
+          equipment.isEmpty ||
+          equipment.any(
+            (item) =>
+                (exercise.equipment ?? '').toLowerCase() == item.toLowerCase(),
+          );
+      final matchesMuscle =
+          muscles.isEmpty ||
+          muscles.any((item) {
+            final normalized = item.toLowerCase();
+            return exercise.name.toLowerCase().contains(normalized) ||
+                (exercise.category ?? '').toLowerCase().contains(normalized);
+          });
 
-      return matchesDifficulty && matchesCategory;
+      return matchesDifficulty &&
+          matchesCategory &&
+          matchesEquipment &&
+          matchesMuscle;
     }).toList();
   }
 }
@@ -75,20 +99,41 @@ class _SortBySheet extends StatefulWidget {
 
 class _SortBySheetState extends State<_SortBySheet> {
   static const _categories = [
-    'Chest',
-    'Shoulder',
-    'Back',
-    'Legs',
-    'Triceps',
-    'Biceps',
     'Cardio',
-    'Forearms',
+    'Strength',
+    'Powerlifting',
+    'Bodybuilding',
+    'Stretching',
+    'Plyometrics',
   ];
 
   static const _difficulties = <(String, String)>[
     ('Beginner', 'Beginner'),
     ('Intermediate', 'Intermediate'),
-    ('Advance', 'Advanced'),
+    ('Advanced', 'Advanced'),
+  ];
+
+  static const _equipment = [
+    'Body only',
+    'Dumbbell',
+    'Barbell',
+    'Machine',
+    'Cable',
+    'Kettlebells',
+    'Bands',
+    'Exercise ball',
+  ];
+
+  static const _muscles = [
+    'Chest',
+    'Shoulders',
+    'Back',
+    'Quadriceps',
+    'Hamstrings',
+    'Glutes',
+    'Biceps',
+    'Triceps',
+    'Abdominals',
   ];
 
   late WorkoutExerciseFilters _draft;
@@ -229,6 +274,56 @@ class _SortBySheetState extends State<_SortBySheet> {
                             }
                             setState(
                               () => _draft = _draft.copyWith(categories: next),
+                            );
+                          },
+                          compact: true,
+                        ),
+                      )
+                      .toList(),
+                ),
+                const SizedBox(height: AppSpacing.s18),
+                _buildSectionTitle('Equipment'),
+                const SizedBox(height: AppSpacing.s10),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: _equipment
+                      .map(
+                        (item) => _FilterPill(
+                          label: item,
+                          selected: _draft.equipment.contains(item),
+                          onTap: () {
+                            final next = Set<String>.from(_draft.equipment);
+                            if (!next.add(item)) {
+                              next.remove(item);
+                            }
+                            setState(
+                              () => _draft = _draft.copyWith(equipment: next),
+                            );
+                          },
+                          compact: true,
+                        ),
+                      )
+                      .toList(),
+                ),
+                const SizedBox(height: AppSpacing.s18),
+                _buildSectionTitle('Muscle'),
+                const SizedBox(height: AppSpacing.s10),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: _muscles
+                      .map(
+                        (item) => _FilterPill(
+                          label: item,
+                          selected: _draft.muscles.contains(item),
+                          onTap: () {
+                            final next = Set<String>.from(_draft.muscles);
+                            if (!next.add(item)) {
+                              next.remove(item);
+                            }
+                            setState(
+                              () => _draft = _draft.copyWith(muscles: next),
                             );
                           },
                           compact: true,
