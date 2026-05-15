@@ -818,7 +818,7 @@ func TestGenerateAIPlanAPI(t *testing.T) {
 				)
 
 				// persistAndLoadAIPlan mocks
-				store.EXPECT().GetAIPlanWorkoutsByIDs(gomock.Any(), gomock.Any()).Return([]db.GetAIPlanWorkoutsByIDsRow{
+				store.EXPECT().GetAIPlanWorkoutsByIDs(gomock.Any(), gomock.Any()).Times(2).Return([]db.GetAIPlanWorkoutsByIDsRow{
 					{ID: 10},
 					{ID: 11},
 					{ID: 12},
@@ -827,7 +827,9 @@ func TestGenerateAIPlanAPI(t *testing.T) {
 				store.EXPECT().ExecTx(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, fn func(db.Querier) error) error {
 					return fn(store)
 				})
+				store.EXPECT().GetCurrentAIPlan(gomock.Any(), user.ID).Return(db.AiPlan{}, sql.ErrNoRows)
 				store.EXPECT().DeactivateCurrentAIPlans(gomock.Any(), user.ID).Return(nil)
+				store.EXPECT().ClearRecommendedAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().CreateAIPlan(gomock.Any(), gomock.Any()).Return(db.AiPlan{ID: 1, UserID: user.ID}, nil)
 				store.EXPECT().CreateAIPlanDay(gomock.Any(), gomock.Any()).Times(7).Return(db.AiPlanDay{ID: 100}, nil)
 				store.EXPECT().CreateAIPlanDayWorkout(gomock.Any(), gomock.Any()).Times(4).Return(db.AiPlanDayWorkout{}, nil)
@@ -1099,6 +1101,7 @@ func TestAdjustAIPlanAPI(t *testing.T) {
 				store.EXPECT().ExecTx(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, fn func(db.Querier) error) error {
 					return fn(store)
 				})
+				store.EXPECT().GetCurrentAIPlan(gomock.Any(), user.ID).Return(db.AiPlan{}, sql.ErrNoRows)
 				store.EXPECT().DeactivateCurrentAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().ClearRecommendedAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().CreateAIPlan(gomock.Any(), gomock.Any()).Return(db.AiPlan{ID: 124, UserID: user.ID}, nil)
@@ -1194,6 +1197,7 @@ func TestAdjustAIPlanAPI(t *testing.T) {
 				store.EXPECT().ExecTx(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, fn func(db.Querier) error) error {
 					return fn(store)
 				})
+				store.EXPECT().GetCurrentAIPlan(gomock.Any(), user.ID).Return(db.AiPlan{}, sql.ErrNoRows)
 				store.EXPECT().DeactivateCurrentAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().ClearRecommendedAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().CreateAIPlan(gomock.Any(), gomock.Any()).Return(db.AiPlan{ID: 124, UserID: user.ID}, nil)
