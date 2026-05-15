@@ -219,7 +219,7 @@ void main() {
         notes: 'Focus on cardio',
       );
       final map = prefs.toMap();
-      expect(map['primary_goal'], 'WEIGHT_LOSS');
+      expect(map['goal'], 'WEIGHT_LOSS');
       expect(map['sessions_per_week'], 4);
       expect(map['notes'], 'Focus on cardio');
     });
