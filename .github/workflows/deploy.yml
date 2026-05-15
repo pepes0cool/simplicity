@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: true
 
 jobs:
   deploy:
@@ -12,10 +17,40 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Resolve SSH target
+        id: ssh_target
+        env:
+          VPS_PORT_SECRET: ${{ secrets.VPS_PORT }}
+          VPS_PORT_VAR: ${{ vars.VPS_PORT }}
+        run: |
+          port="${VPS_PORT_VAR:-${VPS_PORT_SECRET:-22}}"
+          echo "port=$port" >> "$GITHUB_OUTPUT"
+
+      - name: Verify SSH connectivity
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ steps.ssh_target.outputs.port }}
+        run: |
+          if [ -z "$VPS_HOST" ]; then
+            echo "::error::Missing required secret VPS_HOST."
+            exit 1
+          fi
+
+          if ! [[ "$VPS_PORT" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid SSH port '$VPS_PORT'. Set vars.VPS_PORT or secrets.VPS_PORT to a numeric value."
+            exit 1
+          fi
+
+          if ! timeout 10 bash -lc "cat < /dev/null > /dev/tcp/$VPS_HOST/$VPS_PORT"; then
+            echo "::error::Cannot reach $VPS_HOST:$VPS_PORT from the GitHub runner. Check the host, SSH port, firewall, and whether the VPS allows inbound SSH from GitHub Actions."
+            exit 1
+          fi
+
       - name: Deploy to VPS via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.VPS_HOST }}
+          port: ${{ steps.ssh_target.outputs.port }}
           username: ${{ secrets.VPS_USERNAME }}
           password: ${{ secrets.VPS_PASSWORD }}
           command_timeout: 30m
