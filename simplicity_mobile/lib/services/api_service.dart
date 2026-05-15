@@ -12,6 +12,7 @@ import '../models/community.dart';
 import '../models/exercise.dart';
 import '../models/notification.dart';
 import '../models/nutrition.dart';
+import '../models/subscription.dart';
 import '../models/signup_data.dart';
 import '../models/workout.dart';
 import '../models/workout_session.dart';
@@ -164,6 +165,10 @@ class ApiService {
   static Future<List<AiPlanSummary>>? _aiPlanListRequest;
   static final Map<int, AiBackendPlan> _aiPlanCalendarCache = {};
   static final Map<int, Future<AiBackendPlan>> _aiPlanCalendarRequests = {};
+  static List<SubscriptionPlan>? _subscriptionPlansCache;
+  static Future<List<SubscriptionPlan>>? _subscriptionPlansRequest;
+  static EntitlementsSnapshot? _entitlementsCache;
+  static Future<EntitlementsSnapshot>? _entitlementsRequest;
 
   // Community / chat stale-while-revalidate (SWR) caches.
   // These are TTL-bounded so stale connection status is never trusted long.
@@ -324,6 +329,7 @@ class ApiService {
     _mealPlanDetailCache.clear();
     _mealPlanDetailRequests.clear();
     _invalidateAiPlanCaches();
+    _invalidateSubscriptionCaches();
     _forumListSWR.clear();
     _forumPostsSWR.clear();
     _nearbySWR.clear();
@@ -335,6 +341,13 @@ class ApiService {
   static ValueListenable<int> get profileChanges => _profileVersion;
   static ValueListenable<int> get nutritionChanges => _nutritionVersion;
   static SignupData? get cachedUserProfile => _cachedUserProfile;
+
+  static void _invalidateSubscriptionCaches() {
+    _subscriptionPlansCache = null;
+    _subscriptionPlansRequest = null;
+    _entitlementsCache = null;
+    _entitlementsRequest = null;
+  }
 
   // SWR cache reads — used by screens to show stale data while fetching fresh.
   static CommunityPage<ForumItem>? get cachedForumList => _forumListSWR.value;
@@ -1636,6 +1649,136 @@ class ApiService {
     );
   }
 
+  static Future<List<SubscriptionPlan>> listSubscriptionPlans({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _subscriptionPlansCache != null) {
+      return _subscriptionPlansCache!;
+    }
+    if (!forceRefresh && _subscriptionPlansRequest != null) {
+      return _subscriptionPlansRequest!;
+    }
+
+    final request = _listSubscriptionPlansInternal();
+    _subscriptionPlansRequest = request;
+    try {
+      final plans = await request;
+      _subscriptionPlansCache = plans;
+      return plans;
+    } finally {
+      if (identical(_subscriptionPlansRequest, request)) {
+        _subscriptionPlansRequest = null;
+      }
+    }
+  }
+
+  static Future<List<SubscriptionPlan>> _listSubscriptionPlansInternal() async {
+    final uri = Uri.parse('$apiBaseUrl/subscriptions/plans');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+
+    final decoded = jsonDecode(resp.body);
+    List<dynamic> rawList = const [];
+    if (decoded is List) {
+      rawList = decoded;
+    } else if (decoded is Map<String, dynamic>) {
+      final rawData = decoded['data'];
+      if (rawData is List) {
+        rawList = rawData;
+      } else if (rawData is Map<String, dynamic>) {
+        final nested =
+            rawData['plans'] ?? rawData['items'] ?? rawData['subscriptions'];
+        if (nested is List) rawList = nested;
+      } else {
+        final nested =
+            decoded['plans'] ?? decoded['items'] ?? decoded['subscriptions'];
+        if (nested is List) rawList = nested;
+      }
+    }
+
+    return rawList
+        .whereType<Map>()
+        .map(
+          (item) => SubscriptionPlan.fromMap(
+            item.map((key, value) => MapEntry(key.toString(), value)),
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  static Future<CheckoutSession> createCheckoutSession(
+    CheckoutSessionCreateRequest request,
+  ) async {
+    final uri = Uri.parse('$apiBaseUrl/subscriptions/checkout');
+    final resp = await _postAuthorized(uri, body: jsonEncode(request.toMap()));
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid checkout session response.');
+    }
+    _invalidateSubscriptionCaches();
+    return CheckoutSession.fromMap(decoded);
+  }
+
+  static Future<SubscriptionStatus> getSubscriptionStatus({
+    required int planId,
+  }) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/subscriptions/status',
+    ).replace(queryParameters: {'plan_id': '$planId'});
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid subscription status response.');
+    }
+    return SubscriptionStatus.fromMap(decoded);
+  }
+
+  static Future<EntitlementsSnapshot> getMyEntitlements({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _entitlementsCache != null) {
+      return _entitlementsCache!;
+    }
+    if (!forceRefresh && _entitlementsRequest != null) {
+      return _entitlementsRequest!;
+    }
+
+    final request = _getMyEntitlementsInternal();
+    _entitlementsRequest = request;
+    try {
+      final entitlements = await request;
+      _entitlementsCache = entitlements;
+      return entitlements;
+    } finally {
+      if (identical(_entitlementsRequest, request)) {
+        _entitlementsRequest = null;
+      }
+    }
+  }
+
+  static Future<EntitlementsSnapshot> _getMyEntitlementsInternal() async {
+    final uri = Uri.parse('$apiBaseUrl/me/entitlements');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid entitlements response.');
+    }
+    return EntitlementsSnapshot.fromMap(decoded);
+  }
+
+  static Future<MembershipOverview> getMembershipOverview({
+    bool forceRefresh = false,
+  }) async {
+    final plansFuture = listSubscriptionPlans(forceRefresh: forceRefresh);
+    final entitlementsFuture = getMyEntitlements(forceRefresh: forceRefresh);
+    final plans = await plansFuture;
+    final entitlements = await entitlementsFuture;
+    return MembershipOverview(plans: plans, entitlements: entitlements);
+  }
+
   static Future<List<ExerciseSummary>> fetchExercises({
     int page = 1,
     int limit = 10,
@@ -1893,6 +2036,15 @@ class ApiService {
     return ChallengeJoinResult.fromMap(data);
   }
 
+  static Future<ChallengeDetail> getChallengeDetail(int challengeId) async {
+    final uri = Uri.parse('$apiBaseUrl/challenges/$challengeId');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded) ?? const {};
+    return ChallengeDetail.fromMap(data);
+  }
+
   static Future<ChallengeCheckinResult> checkinChallenge({
     required int challengeId,
     int? value,
@@ -1910,6 +2062,7 @@ class ApiService {
     _throwIfFailed(resp);
     final decoded = _tryDecodeMap(resp.body);
     final data = _extractDataMap(decoded) ?? const {};
+    _invalidateSubscriptionCaches();
     return ChallengeCheckinResult.fromMap(data);
   }
 

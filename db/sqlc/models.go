@@ -272,6 +272,91 @@ func (ns NullApplicationStatus) Value() (driver.Value, error) {
 	return string(ns.ApplicationStatus), nil
 }
 
+type ChallengeRewardTriggerType string
+
+const (
+	ChallengeRewardTriggerTypeCHECKINDAYS         ChallengeRewardTriggerType = "CHECKIN_DAYS"
+	ChallengeRewardTriggerTypeTOTALVALUE          ChallengeRewardTriggerType = "TOTAL_VALUE"
+	ChallengeRewardTriggerTypeCHALLENGECOMPLETION ChallengeRewardTriggerType = "CHALLENGE_COMPLETION"
+)
+
+func (e *ChallengeRewardTriggerType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ChallengeRewardTriggerType(s)
+	case string:
+		*e = ChallengeRewardTriggerType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ChallengeRewardTriggerType: %T", src)
+	}
+	return nil
+}
+
+type NullChallengeRewardTriggerType struct {
+	ChallengeRewardTriggerType ChallengeRewardTriggerType `json:"challenge_reward_trigger_type"`
+	Valid                      bool                       `json:"valid"` // Valid is true if ChallengeRewardTriggerType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullChallengeRewardTriggerType) Scan(value interface{}) error {
+	if value == nil {
+		ns.ChallengeRewardTriggerType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ChallengeRewardTriggerType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullChallengeRewardTriggerType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ChallengeRewardTriggerType), nil
+}
+
+type ChallengeRewardType string
+
+const (
+	ChallengeRewardTypeFEATUREUNLOCK ChallengeRewardType = "FEATURE_UNLOCK"
+	ChallengeRewardTypeAICREDITS     ChallengeRewardType = "AI_CREDITS"
+)
+
+func (e *ChallengeRewardType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ChallengeRewardType(s)
+	case string:
+		*e = ChallengeRewardType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ChallengeRewardType: %T", src)
+	}
+	return nil
+}
+
+type NullChallengeRewardType struct {
+	ChallengeRewardType ChallengeRewardType `json:"challenge_reward_type"`
+	Valid               bool                `json:"valid"` // Valid is true if ChallengeRewardType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullChallengeRewardType) Scan(value interface{}) error {
+	if value == nil {
+		ns.ChallengeRewardType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ChallengeRewardType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullChallengeRewardType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ChallengeRewardType), nil
+}
+
 type ConnectionStatus string
 
 const (
@@ -447,6 +532,50 @@ func (ns NullDifficultyLevel) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.DifficultyLevel), nil
+}
+
+type EntitlementSourceType string
+
+const (
+	EntitlementSourceTypeSUBSCRIPTION EntitlementSourceType = "SUBSCRIPTION"
+	EntitlementSourceTypeVOUCHER      EntitlementSourceType = "VOUCHER"
+	EntitlementSourceTypeCHALLENGE    EntitlementSourceType = "CHALLENGE"
+	EntitlementSourceTypeADMIN        EntitlementSourceType = "ADMIN"
+)
+
+func (e *EntitlementSourceType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = EntitlementSourceType(s)
+	case string:
+		*e = EntitlementSourceType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for EntitlementSourceType: %T", src)
+	}
+	return nil
+}
+
+type NullEntitlementSourceType struct {
+	EntitlementSourceType EntitlementSourceType `json:"entitlement_source_type"`
+	Valid                 bool                  `json:"valid"` // Valid is true if EntitlementSourceType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullEntitlementSourceType) Scan(value interface{}) error {
+	if value == nil {
+		ns.EntitlementSourceType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.EntitlementSourceType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullEntitlementSourceType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.EntitlementSourceType), nil
 }
 
 type ExerciseCategoryDetail string
@@ -1273,6 +1402,49 @@ func (ns NullUserRole) Value() (driver.Value, error) {
 	return string(ns.UserRole), nil
 }
 
+type VoucherType string
+
+const (
+	VoucherTypeSUBSCRIPTIONTRIAL VoucherType = "SUBSCRIPTION_TRIAL"
+	VoucherTypeFEATUREUNLOCK     VoucherType = "FEATURE_UNLOCK"
+	VoucherTypeAICREDITS         VoucherType = "AI_CREDITS"
+)
+
+func (e *VoucherType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = VoucherType(s)
+	case string:
+		*e = VoucherType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for VoucherType: %T", src)
+	}
+	return nil
+}
+
+type NullVoucherType struct {
+	VoucherType VoucherType `json:"voucher_type"`
+	Valid       bool        `json:"valid"` // Valid is true if VoucherType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullVoucherType) Scan(value interface{}) error {
+	if value == nil {
+		ns.VoucherType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.VoucherType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullVoucherType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.VoucherType), nil
+}
+
 type WorkoutCategory string
 
 const (
@@ -1399,18 +1571,22 @@ type Boss struct {
 }
 
 type Challenge struct {
-	ID          int32          `json:"id"`
-	Slug        string         `json:"slug"`
-	Title       string         `json:"title"`
-	Description sql.NullString `json:"description"`
-	Kind        string         `json:"kind"`
-	Visibility  string         `json:"visibility"`
-	StartsAt    time.Time      `json:"starts_at"`
-	EndsAt      time.Time      `json:"ends_at"`
-	IsActive    bool           `json:"is_active"`
-	CreatedBy   sql.NullInt32  `json:"created_by"`
-	CreatedAt   time.Time      `json:"created_at"`
-	UpdatedAt   time.Time      `json:"updated_at"`
+	ID                int32          `json:"id"`
+	Slug              string         `json:"slug"`
+	Title             string         `json:"title"`
+	Description       sql.NullString `json:"description"`
+	Kind              string         `json:"kind"`
+	Visibility        string         `json:"visibility"`
+	StartsAt          time.Time      `json:"starts_at"`
+	EndsAt            time.Time      `json:"ends_at"`
+	IsActive          bool           `json:"is_active"`
+	CreatedBy         sql.NullInt32  `json:"created_by"`
+	CreatedAt         time.Time      `json:"created_at"`
+	UpdatedAt         time.Time      `json:"updated_at"`
+	Cadence           string         `json:"cadence"`
+	RewardTitle       sql.NullString `json:"reward_title"`
+	RewardDescription sql.NullString `json:"reward_description"`
+	DiscussionForumID sql.NullInt32  `json:"discussion_forum_id"`
 }
 
 type ChallengeBoss struct {
@@ -1434,6 +1610,39 @@ type ChallengeParticipant struct {
 	UserID      int32     `json:"user_id"`
 	JoinedAt    time.Time `json:"joined_at"`
 	Status      string    `json:"status"`
+}
+
+type ChallengeReward struct {
+	ID                 int64                      `json:"id"`
+	ChallengeID        int32                      `json:"challenge_id"`
+	Title              string                     `json:"title"`
+	Description        sql.NullString             `json:"description"`
+	TriggerType        ChallengeRewardTriggerType `json:"trigger_type"`
+	TriggerThreshold   sql.NullInt32              `json:"trigger_threshold"`
+	RewardType         ChallengeRewardType        `json:"reward_type"`
+	FeatureMachineName string                     `json:"feature_machine_name"`
+	DurationDays       sql.NullInt32              `json:"duration_days"`
+	DurationHours      sql.NullInt32              `json:"duration_hours"`
+	CreditAmount       sql.NullInt32              `json:"credit_amount"`
+	SortOrder          int32                      `json:"sort_order"`
+	IsActive           bool                       `json:"is_active"`
+	Metadata           json.RawMessage            `json:"metadata"`
+	CreatedAt          time.Time                  `json:"created_at"`
+	UpdatedAt          time.Time                  `json:"updated_at"`
+}
+
+type ChallengeRewardClaim struct {
+	ID                        int64           `json:"id"`
+	ChallengeRewardID         int64           `json:"challenge_reward_id"`
+	ChallengeID               int32           `json:"challenge_id"`
+	UserID                    int32           `json:"user_id"`
+	FeatureEntitlementGrantID sql.NullInt64   `json:"feature_entitlement_grant_id"`
+	FeatureCreditGrantID      sql.NullInt64   `json:"feature_credit_grant_id"`
+	SourceReference           string          `json:"source_reference"`
+	ClaimedAt                 time.Time       `json:"claimed_at"`
+	Metadata                  json.RawMessage `json:"metadata"`
+	CreatedAt                 time.Time       `json:"created_at"`
+	UpdatedAt                 time.Time       `json:"updated_at"`
 }
 
 type ChallengeSoundtrack struct {
@@ -1524,6 +1733,38 @@ type ExerciseMuscle struct {
 	ExerciseID string         `json:"exercise_id"`
 	Role       MuscleRole     `json:"role"`
 	MuscleName MuscleNameEnum `json:"muscle_name"`
+}
+
+type FeatureCreditGrant struct {
+	ID                  int64                 `json:"id"`
+	UserID              int32                 `json:"user_id"`
+	FeatureMachineName  string                `json:"feature_machine_name"`
+	SourceType          EntitlementSourceType `json:"source_type"`
+	SourceReference     string                `json:"source_reference"`
+	GrantedByUserID     sql.NullInt32         `json:"granted_by_user_id"`
+	TotalCredits        int32                 `json:"total_credits"`
+	RemainingCredits    int32                 `json:"remaining_credits"`
+	StartsAt            time.Time             `json:"starts_at"`
+	ExpiresAt           sql.NullTime          `json:"expires_at"`
+	Metadata            json.RawMessage       `json:"metadata"`
+	CreatedAt           time.Time             `json:"created_at"`
+	UpdatedAt           time.Time             `json:"updated_at"`
+	VoucherRedemptionID sql.NullInt64         `json:"voucher_redemption_id"`
+}
+
+type FeatureEntitlementGrant struct {
+	ID                  int64                 `json:"id"`
+	UserID              int32                 `json:"user_id"`
+	FeatureMachineName  string                `json:"feature_machine_name"`
+	SourceType          EntitlementSourceType `json:"source_type"`
+	SourceReference     string                `json:"source_reference"`
+	GrantedByUserID     sql.NullInt32         `json:"granted_by_user_id"`
+	StartsAt            time.Time             `json:"starts_at"`
+	ExpiresAt           sql.NullTime          `json:"expires_at"`
+	Metadata            json.RawMessage       `json:"metadata"`
+	CreatedAt           time.Time             `json:"created_at"`
+	UpdatedAt           time.Time             `json:"updated_at"`
+	VoucherRedemptionID sql.NullInt64         `json:"voucher_redemption_id"`
 }
 
 type Food struct {
@@ -1794,25 +2035,28 @@ type SubscriptionFeature struct {
 }
 
 type User struct {
-	ID                int32          `json:"id"`
-	FirstName         string         `json:"first_name"`
-	LastName          string         `json:"last_name"`
-	Email             string         `json:"email"`
-	PasswordHash      string         `json:"password_hash"`
-	Gender            string         `json:"gender"`
-	DateOfBirth       time.Time      `json:"date_of_birth"`
-	HeightCm          float64        `json:"height_cm"`
-	WeightKg          float64        `json:"weight_kg"`
-	Role              UserRole       `json:"role"`
-	EmailVerified     sql.NullBool   `json:"email_verified"`
-	Goals             []UserGoal     `json:"goals"`
-	ActiveType        ActiveType     `json:"active_type"`
-	CreatedAt         sql.NullTime   `json:"created_at"`
-	UpdatedAt         sql.NullTime   `json:"updated_at"`
-	ProfilePictureUrl sql.NullString `json:"profile_picture_url"`
-	Location          interface{}    `json:"location"`
-	Coins             int32          `json:"coins"`
-	ChallengePoints   int32          `json:"challenge_points"`
+	ID                 int32          `json:"id"`
+	FirstName          string         `json:"first_name"`
+	LastName           string         `json:"last_name"`
+	Email              string         `json:"email"`
+	PasswordHash       string         `json:"password_hash"`
+	Gender             string         `json:"gender"`
+	DateOfBirth        time.Time      `json:"date_of_birth"`
+	HeightCm           float64        `json:"height_cm"`
+	WeightKg           float64        `json:"weight_kg"`
+	Role               UserRole       `json:"role"`
+	EmailVerified      sql.NullBool   `json:"email_verified"`
+	Goals              []UserGoal     `json:"goals"`
+	ActiveType         ActiveType     `json:"active_type"`
+	CreatedAt          sql.NullTime   `json:"created_at"`
+	UpdatedAt          sql.NullTime   `json:"updated_at"`
+	ProfilePictureUrl  sql.NullString `json:"profile_picture_url"`
+	Location           interface{}    `json:"location"`
+	Coins              int32          `json:"coins"`
+	ChallengePoints    int32          `json:"challenge_points"`
+	IsOfficialAccount  bool           `json:"is_official_account"`
+	OfficialLabel      sql.NullString `json:"official_label"`
+	OfficialBadgeStyle sql.NullString `json:"official_badge_style"`
 }
 
 type UserConnection struct {
@@ -1869,6 +2113,33 @@ type UserRedemption struct {
 	ShippingAddress string    `json:"shipping_address"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+type VoucherCode struct {
+	ID              int64          `json:"id"`
+	Code            string         `json:"code"`
+	VoucherType     VoucherType    `json:"voucher_type"`
+	Active          bool           `json:"active"`
+	StartsAt        sql.NullTime   `json:"starts_at"`
+	ExpiresAt       sql.NullTime   `json:"expires_at"`
+	MaxRedemptions  sql.NullInt32  `json:"max_redemptions"`
+	PerUserLimit    int32          `json:"per_user_limit"`
+	DurationDays    sql.NullInt32  `json:"duration_days"`
+	DurationHours   sql.NullInt32  `json:"duration_hours"`
+	FeatureKey      sql.NullString `json:"feature_key"`
+	PlanID          sql.NullInt32  `json:"plan_id"`
+	CreditAmount    sql.NullInt32  `json:"credit_amount"`
+	CreatedByUserID sql.NullInt32  `json:"created_by_user_id"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
+}
+
+type VoucherRedemption struct {
+	ID         int64     `json:"id"`
+	VoucherID  int64     `json:"voucher_id"`
+	UserID     int32     `json:"user_id"`
+	RedeemedAt time.Time `json:"redeemed_at"`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 type Workout struct {

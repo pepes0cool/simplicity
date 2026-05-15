@@ -764,6 +764,10 @@ class _PostCommentsSheetState extends State<_PostCommentsSheet> {
         }
 
         final comment = _comments[index];
+        final commentAuthor = comment.authorName?.trim().isNotEmpty == true
+            ? comment.authorName!.trim()
+            : 'Community user';
+        final officialLabel = _officialAuthorLabel(comment);
         return Container(
           padding: const EdgeInsets.all(AppSpacing.sm),
           decoration: BoxDecoration(
@@ -774,14 +778,25 @@ class _PostCommentsSheetState extends State<_PostCommentsSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                comment.authorName?.trim().isNotEmpty == true
-                    ? comment.authorName!.trim()
-                    : 'Community user',
-                style: AppTextStyles.caption.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                ),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      commentAuthor,
+                      style: AppTextStyles.caption.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (officialLabel != null) ...[
+                    const SizedBox(width: AppSpacing.xxs),
+                    _OfficialAuthorBadge(
+                      label: officialLabel,
+                      badgeStyle: comment.officialBadgeStyle,
+                    ),
+                  ],
+                ],
               ),
               const SizedBox(height: AppSpacing.xxs),
               Text(
@@ -824,6 +839,67 @@ class _PostCommentsSheetState extends State<_PostCommentsSheet> {
         );
       },
     );
+  }
+}
+
+String? _officialAuthorLabel(ForumCommentItem comment) {
+  if (!comment.isOfficialAccount) return null;
+  final trimmed = comment.officialLabel?.trim();
+  if (trimmed == null || trimmed.isEmpty) return 'Official';
+  return trimmed;
+}
+
+class _OfficialAuthorBadge extends StatelessWidget {
+  final String label;
+  final String? badgeStyle;
+
+  const _OfficialAuthorBadge({required this.label, required this.badgeStyle});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _officialAuthorBadgeColors(badgeStyle);
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: 2,
+      ),
+      decoration: BoxDecoration(
+        color: colors.$1,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        border: Border.all(color: colors.$2),
+      ),
+      child: Text(
+        label,
+        style: AppTextStyles.caption.copyWith(
+          color: colors.$3,
+          fontWeight: FontWeight.w800,
+          fontSize: 10,
+        ),
+      ),
+    );
+  }
+}
+
+(Color, Color, Color) _officialAuthorBadgeColors(String? badgeStyle) {
+  switch (badgeStyle?.trim().toLowerCase()) {
+    case 'nutrition':
+      return (
+        const Color(0x2217C964),
+        const Color(0x6632D583),
+        const Color(0xFFA7F3D0),
+      );
+    case 'featured':
+      return (
+        const Color(0x22F5A524),
+        const Color(0x66F5A524),
+        const Color(0xFFF8D58B),
+      );
+    default:
+      return (
+        AppColors.primary.withValues(alpha: 0.16),
+        AppColors.primary.withValues(alpha: 0.55),
+        AppColors.primary,
+      );
   }
 }
 

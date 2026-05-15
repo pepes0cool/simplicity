@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -19,6 +20,10 @@ import (
 )
 
 const CURRENT_PAYMENT_PROVIDER = "VNPAY"
+const (
+	checkoutSessionTTL = 30 * time.Minute
+	checkoutCurrency   = "VND"
+)
 
 type exchangeRateResponse struct {
 	Rates map[string]float64 `json:"rates"`
@@ -28,8 +33,12 @@ func (server *Server) getUsdToVndRate(ctx context.Context) float64 {
 	const fallbackRate = 25400.0
 	const cacheKey = "currency:usd_to_vnd"
 
+	if server.Cloud == nil {
+		return fallbackRate
+	}
+
 	// Try to get from Redis
-	if server.Cloud != nil && server.Cloud.redis != nil {
+	if server.Cloud.redis != nil {
 		cachedRate, err := server.Cloud.redis.Get(ctx, cacheKey).Float64()
 		if err == nil && cachedRate > 0 {
 			return cachedRate
@@ -64,7 +73,7 @@ func (server *Server) getUsdToVndRate(ctx context.Context) float64 {
 	}
 
 	// Save to Redis (cache for 12 hours)
-	if server.Cloud != nil && server.Cloud.redis != nil {
+	if server.Cloud.redis != nil {
 		server.Cloud.redis.Set(ctx, cacheKey, rate, 12*time.Hour)
 	}
 
@@ -74,6 +83,45 @@ func (server *Server) getUsdToVndRate(ctx context.Context) float64 {
 type createCheckoutRequest struct {
 	PlanID          int32  `json:"plan_id" binding:"required,min=1"`
 	PaymentProvider string `json:"payment_provider" binding:"required,oneof=VNPAY PAYOS"`
+}
+
+type checkoutSessionResponse struct {
+	PaymentID       int32      `json:"payment_id"`
+	SubscriptionID  int32      `json:"subscription_id"`
+	PaymentProvider string     `json:"payment_provider"`
+	PaymentURL      string     `json:"payment_url"`
+	Amount          float64    `json:"amount"`
+	Currency        string     `json:"currency"`
+	Status          string     `json:"status"`
+	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
+	Reused          bool       `json:"reused"`
+}
+
+type planPaymentStatusResponse struct {
+	PaymentID       *int32     `json:"payment_id,omitempty"`
+	PaymentProvider *string    `json:"payment_provider,omitempty"`
+	Amount          *float64   `json:"amount,omitempty"`
+	Currency        string     `json:"currency,omitempty"`
+	Status          *string    `json:"status,omitempty"`
+	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
+}
+
+type subscriptionStatusQuery struct {
+	PlanID int32 `form:"plan_id" binding:"required,min=1"`
+}
+
+type subscriptionStatusResponse struct {
+	PlanID                int32                     `json:"plan_id"`
+	PlanName              string                    `json:"plan_name"`
+	BillingCycle          string                    `json:"billing_cycle"`
+	SubscriptionID        *int32                    `json:"subscription_id,omitempty"`
+	SubscriptionStatus    string                    `json:"subscription_status"`
+	Payment               planPaymentStatusResponse `json:"payment"`
+	EndDate               *time.Time                `json:"end_date,omitempty"`
+	AutoRenew             bool                      `json:"auto_renew"`
+	Status                string                    `json:"status"`
+	HasActiveSubscription bool                      `json:"has_active_subscription"`
+	HasPendingCheckout    bool                      `json:"has_pending_checkout"`
 }
 
 func (server *Server) createCheckoutSession(ctx *gin.Context) {
@@ -99,6 +147,7 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 		return
 	}
 
+	now := time.Now().UTC()
 	plan, err := server.store.GetPlan(ctx, req.PlanID)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -106,6 +155,40 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 			return
 		}
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	pendingCheckout, pendingErr := server.store.GetLatestPendingCheckoutByUserAndPlan(ctx, db.GetLatestPendingCheckoutByUserAndPlanParams{
+		UserID: authPayload.User.ID,
+		PlanID: req.PlanID,
+	})
+	if pendingErr == nil {
+		if isPendingCheckoutReusable(pendingCheckout, req.PaymentProvider, now) {
+			checkoutURL, err := server.buildCheckoutURL(ctx, authPayload, plan, pendingCheckout.PaymentID, pendingCheckout.Amount, pendingCheckout.PaymentMethod, ctx.ClientIP())
+			if err != nil {
+				ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+				return
+			}
+			ctx.JSON(http.StatusOK, checkoutSessionResponse{
+				PaymentID:       pendingCheckout.PaymentID,
+				SubscriptionID:  pendingCheckout.SubscriptionID,
+				PaymentProvider: pendingCheckout.PaymentMethod,
+				PaymentURL:      checkoutURL,
+				Amount:          pendingCheckout.Amount,
+				Currency:        checkoutCurrency,
+				Status:          "PENDING",
+				ExpiresAt:       checkoutExpiresAt(pendingCheckout.PaymentCreatedAt),
+				Reused:          true,
+			})
+			return
+		}
+
+		if err := server.cancelPendingCheckout(ctx, pendingCheckout); err != nil {
+			ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+			return
+		}
+	} else if !errors.Is(pendingErr, sql.ErrNoRows) {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(pendingErr))
 		return
 	}
 
@@ -141,30 +224,22 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 		return
 	}
 
-	ipAddr := ctx.ClientIP()
-	orderInfo := "Payment for Plan: " + plan.Name
-	gateway, ok := server.paymentService.Gateways[req.PaymentProvider]
-	if !ok {
-		ctx.JSON(http.StatusBadRequest, errorResponse(fmt.Errorf("unsupported payment provider: %s", req.PaymentProvider)))
-		return
-	}
-
-	checkoutReq := payment2.CheckoutRequest{
-		PaymentID:  payment.ID,
-		Amount:     vndAmount,
-		OrderInfo:  orderInfo,
-		IPAddr:     ipAddr,
-		BuyerName:  authPayload.User.FirstName + " " + authPayload.User.LastName,
-		BuyerEmail: authPayload.User.Email,
-	}
-	checkoutResult, err := gateway.CreatePaymentURL(ctx, checkoutReq)
+	checkoutURL, err := server.buildCheckoutURL(ctx, authPayload, plan, payment.ID, vndAmount, req.PaymentProvider, ctx.ClientIP())
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
 
-	ctx.JSON(http.StatusOK, gin.H{
-		"payment_url": checkoutResult.PaymentURL,
+	ctx.JSON(http.StatusOK, checkoutSessionResponse{
+		PaymentID:       payment.ID,
+		SubscriptionID:  subscription.ID,
+		PaymentProvider: req.PaymentProvider,
+		PaymentURL:      checkoutURL,
+		Amount:          vndAmount,
+		Currency:        checkoutCurrency,
+		Status:          "PENDING",
+		ExpiresAt:       checkoutExpiresAt(payment.CreatedAt),
+		Reused:          false,
 	})
 }
 
@@ -375,13 +450,17 @@ func (server *Server) handlePayOSWebhook(ctx *gin.Context) {
 }
 
 type userPlanResponse struct {
-	ID           int32      `json:"id"`
-	Name         string     `json:"name"`
-	Price        float64    `json:"price"`
-	BillingCycle string     `json:"billing_cycle"`
-	Features     []string   `json:"features"`
-	Status       string     `json:"status"` // "ACTIVE" or "INACTIVE"
-	EndDate      *time.Time `json:"end_date,omitempty"`
+	ID                       int32                      `json:"id"`
+	Name                     string                     `json:"name"`
+	Price                    float64                    `json:"price"`
+	BillingCycle             string                     `json:"billing_cycle"`
+	Features                 []string                   `json:"features"`
+	Status                   string                     `json:"status"` // "ACTIVE" or "INACTIVE"
+	EndDate                  *time.Time                 `json:"end_date,omitempty"`
+	Currency                 string                     `json:"currency,omitempty"`
+	SubscriptionID           *int32                     `json:"subscription_id,omitempty"`
+	LatestSubscriptionStatus *string                    `json:"latest_subscription_status,omitempty"`
+	Payment                  *planPaymentStatusResponse `json:"payment,omitempty"`
 }
 
 func (server *Server) listUserSubscriptions(ctx *gin.Context) {
@@ -416,23 +495,220 @@ func (server *Server) listUserSubscriptions(ctx *gin.Context) {
 	for i, plan := range plans {
 		status := "INACTIVE"
 		var endDate *time.Time
+		var subscriptionID *int32
+		var latestSubscriptionStatus *string
+		var payment *planPaymentStatusResponse
 		if sub, ok := activeSubs[plan.ID]; ok {
 			status = "ACTIVE"
+			subscriptionID = pointerToInt32(sub.ID)
 			if sub.EndDate.Valid {
 				endDate = &sub.EndDate.Time
 			}
 		}
 
+		latest, latestErr := server.store.GetLatestSubscriptionPaymentByUserAndPlan(ctx, db.GetLatestSubscriptionPaymentByUserAndPlanParams{
+			UserID: authPayload.User.ID,
+			PlanID: plan.ID,
+		})
+		if latestErr == nil {
+			subscriptionID = pointerToInt32(latest.SubscriptionID)
+			currentStatus := string(latest.SubscriptionStatus)
+			latestSubscriptionStatus = &currentStatus
+			payment = buildPaymentStatusFromLatestRow(latest)
+		} else if !errors.Is(latestErr, sql.ErrNoRows) {
+			ctx.JSON(http.StatusInternalServerError, errorResponse(latestErr))
+			return
+		}
+
 		response[i] = userPlanResponse{
-			ID:           plan.ID,
-			Name:         plan.Name,
-			Price:        plan.Price,
-			BillingCycle: plan.BillingCycle,
-			Features:     plan.Features,
-			Status:       status,
-			EndDate:      endDate,
+			ID:                       plan.ID,
+			Name:                     plan.Name,
+			Price:                    plan.Price,
+			BillingCycle:             plan.BillingCycle,
+			Features:                 plan.Features,
+			Status:                   status,
+			EndDate:                  endDate,
+			Currency:                 checkoutCurrency,
+			SubscriptionID:           subscriptionID,
+			LatestSubscriptionStatus: latestSubscriptionStatus,
+			Payment:                  payment,
 		}
 	}
 
 	ctx.JSON(http.StatusOK, response)
+}
+
+func (server *Server) getSubscriptionStatus(ctx *gin.Context) {
+	var req subscriptionStatusQuery
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	plan, err := server.store.GetPlan(ctx, req.PlanID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, errorResponse(errors.New("plan not found")))
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	latest, err := server.store.GetLatestSubscriptionPaymentByUserAndPlan(ctx, db.GetLatestSubscriptionPaymentByUserAndPlanParams{
+		UserID: payload.User.ID,
+		PlanID: req.PlanID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusOK, subscriptionStatusResponse{
+				PlanID:                plan.ID,
+				PlanName:              plan.Name,
+				BillingCycle:          plan.BillingCycle,
+				SubscriptionStatus:    "INACTIVE",
+				Payment:               planPaymentStatusResponse{Currency: checkoutCurrency},
+				Status:                "INACTIVE",
+				HasActiveSubscription: false,
+				HasPendingCheckout:    false,
+			})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, buildSubscriptionStatusResponse(plan, latest))
+}
+
+func (server *Server) buildCheckoutURL(ctx context.Context, authPayload *token.Payload, plan db.Plan, paymentID int32, amount float64, paymentProvider string, ipAddr string) (string, error) {
+	orderInfo := "Payment for Plan: " + plan.Name
+	gateway, ok := server.paymentService.Gateways[paymentProvider]
+	if !ok {
+		return "", fmt.Errorf("unsupported payment provider: %s", paymentProvider)
+	}
+
+	checkoutReq := payment2.CheckoutRequest{
+		PaymentID:  paymentID,
+		Amount:     amount,
+		OrderInfo:  orderInfo,
+		IPAddr:     ipAddr,
+		BuyerName:  authPayload.User.FirstName + " " + authPayload.User.LastName,
+		BuyerEmail: authPayload.User.Email,
+	}
+	checkoutResult, err := gateway.CreatePaymentURL(ctx, checkoutReq)
+	if err != nil {
+		return "", err
+	}
+	return checkoutResult.PaymentURL, nil
+}
+
+func (server *Server) cancelPendingCheckout(ctx context.Context, pending db.GetLatestPendingCheckoutByUserAndPlanRow) error {
+	return server.store.ExecTx(ctx, func(q db.Querier) error {
+		if _, err := q.UpdatePayment(ctx, db.UpdatePaymentParams{
+			ID: pending.PaymentID,
+			Status: db.NullPaymentStatus{
+				PaymentStatus: db.PaymentStatusFAILED,
+				Valid:         true,
+			},
+		}); err != nil {
+			return err
+		}
+
+		_, err := q.UpdateSubscription(ctx, db.UpdateSubscriptionParams{
+			ID: pending.SubscriptionID,
+			Status: db.NullSubscriptionStatus{
+				SubscriptionStatus: db.SubscriptionStatusCANCELED,
+				Valid:              true,
+			},
+		})
+		return err
+	})
+}
+
+func isPendingCheckoutReusable(pending db.GetLatestPendingCheckoutByUserAndPlanRow, requestedProvider string, now time.Time) bool {
+	if pending.PaymentMethod != requestedProvider {
+		return false
+	}
+	expiresAt := checkoutExpiresAt(pending.PaymentCreatedAt)
+	if expiresAt == nil {
+		return false
+	}
+	return now.Before(*expiresAt)
+}
+
+func checkoutExpiresAt(createdAt sql.NullTime) *time.Time {
+	if !createdAt.Valid {
+		return nil
+	}
+	expiresAt := createdAt.Time.Add(checkoutSessionTTL)
+	return &expiresAt
+}
+
+func buildPaymentStatusFromLatestRow(latest db.GetLatestSubscriptionPaymentByUserAndPlanRow) *planPaymentStatusResponse {
+	if !latest.PaymentID.Valid {
+		return nil
+	}
+
+	response := &planPaymentStatusResponse{
+		Currency:  checkoutCurrency,
+		ExpiresAt: checkoutExpiresAt(latest.PaymentCreatedAt),
+	}
+	if latest.PaymentID.Valid {
+		paymentID := latest.PaymentID.Int32
+		response.PaymentID = &paymentID
+	}
+	if latest.PaymentMethod.Valid {
+		provider := latest.PaymentMethod.String
+		response.PaymentProvider = &provider
+	}
+	if latest.Amount.Valid {
+		amount := latest.Amount.Float64
+		response.Amount = &amount
+	}
+	if latest.PaymentStatus.Valid {
+		status := string(latest.PaymentStatus.PaymentStatus)
+		response.Status = &status
+	}
+	return response
+}
+
+func buildSubscriptionStatusResponse(plan db.Plan, latest db.GetLatestSubscriptionPaymentByUserAndPlanRow) subscriptionStatusResponse {
+	response := subscriptionStatusResponse{
+		PlanID:                plan.ID,
+		PlanName:              plan.Name,
+		BillingCycle:          plan.BillingCycle,
+		SubscriptionID:        pointerToInt32(latest.SubscriptionID),
+		SubscriptionStatus:    string(latest.SubscriptionStatus),
+		Payment:               planPaymentStatusResponse{Currency: checkoutCurrency},
+		AutoRenew:             latest.AutoRenew,
+		Status:                string(latest.SubscriptionStatus),
+		HasActiveSubscription: latest.SubscriptionStatus == db.SubscriptionStatusACTIVE,
+		HasPendingCheckout:    latest.SubscriptionStatus == db.SubscriptionStatusPENDING && latest.PaymentStatus.Valid && latest.PaymentStatus.PaymentStatus == db.PaymentStatusPENDING,
+	}
+
+	if latest.EndDate.Valid {
+		response.EndDate = &latest.EndDate.Time
+	}
+	if payment := buildPaymentStatusFromLatestRow(latest); payment != nil {
+		response.Payment = *payment
+	}
+	if response.HasPendingCheckout {
+		if response.Payment.ExpiresAt != nil && time.Now().UTC().After(*response.Payment.ExpiresAt) {
+			response.HasPendingCheckout = false
+			response.Status = "EXPIRED"
+		} else {
+			response.Status = "PENDING"
+		}
+	}
+	if response.HasActiveSubscription {
+		response.Status = "ACTIVE"
+	}
+
+	return response
 }

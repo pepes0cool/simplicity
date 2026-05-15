@@ -15,6 +15,7 @@ import 'package:simplicity_mobile/screens/ai_camera_screen.dart';
 import 'package:simplicity_mobile/screens/workout_summary_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/utils/ai_exercise_mapper.dart';
+import 'package:simplicity_mobile/utils/premium_access.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
@@ -671,6 +672,13 @@ class _WorkoutSessionDetailScreenState
     final exerciseName = _currentExercise?.name ?? '';
     final aiKey = AiExerciseMapper.mapToAiKey(exerciseName);
     if (aiKey == null) return;
+
+    final hasAccess = await ensurePremiumFeatureAccess(
+      context,
+      featureKey: premiumFeatureAiFormCheck,
+      sourceLabel: 'AI form check',
+    );
+    if (!hasAccess || !mounted) return;
 
     setState(() => _isSubmitting = true);
     try {

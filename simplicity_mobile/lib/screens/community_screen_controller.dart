@@ -16,7 +16,10 @@ extension _CommunityScreenController on _CommunityScreenState {
           _forumError = null;
           _forums = cached.items;
           _selectedForum = selected;
-          _challengeForum = _findChallengeForum(cached.items);
+          _challengeForum = _findChallengeForum(
+            forums: cached.items,
+            challenges: _challenges,
+          );
         });
         // Also restore cached posts for the selected forum.
         if (selected != null && _posts.isEmpty) {
@@ -58,7 +61,10 @@ extension _CommunityScreenController on _CommunityScreenState {
         _forumError = null;
         _forums = forums;
         _selectedForum = selected;
-        _challengeForum = _findChallengeForum(forums);
+        _challengeForum = _findChallengeForum(
+          forums: forums,
+          challenges: _challenges,
+        );
       });
 
       if (selected != null) {
@@ -99,7 +105,17 @@ extension _CommunityScreenController on _CommunityScreenState {
     return forums.first;
   }
 
-  ForumItem? _findChallengeForum(List<ForumItem> forums) {
+  ForumItem? _findChallengeForum({
+    required List<ForumItem> forums,
+    required List<ChallengeSummary> challenges,
+  }) {
+    final linkedForumIds = challenges
+        .map((challenge) => challenge.discussionForumId)
+        .whereType<int>()
+        .toSet();
+    for (final forum in forums) {
+      if (linkedForumIds.contains(forum.id)) return forum;
+    }
     for (final forum in forums) {
       if (forum.isChallengeForum) return forum;
     }
@@ -125,6 +141,10 @@ extension _CommunityScreenController on _CommunityScreenState {
         _challenges = page.items;
         _challengeLoading = false;
         _challengeError = null;
+        _challengeForum = _findChallengeForum(
+          forums: _forums,
+          challenges: page.items,
+        );
       });
       unawaited(_consumeChallengeNotificationRequest());
     } on ApiException catch (error) {
@@ -184,7 +204,7 @@ extension _CommunityScreenController on _CommunityScreenState {
       await _showChallengeLeaderboard(challenge);
       return;
     }
-    await _showChallengeProgress(challenge);
+    await _openChallengeDetail(challenge);
   }
 
   void _replaceChallengeItem(ChallengeSummary next) {
@@ -237,10 +257,13 @@ extension _CommunityScreenController on _CommunityScreenState {
         challengeId: challenge.id,
       );
       if (!mounted) return;
+      final rewardSuffix = result.grantedRewards.isEmpty
+          ? ''
+          : ' Rewards: ${result.grantedRewards.map((reward) => reward.title).join(', ')}.';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Checked in. Streak days: ${result.streakDays}, Total: ${result.totalValue}.',
+            'Checked in. Streak days: ${result.streakDays}, Total: ${result.totalValue}.$rewardSuffix',
           ),
         ),
       );
@@ -262,25 +285,20 @@ extension _CommunityScreenController on _CommunityScreenState {
     }
   }
 
-  Future<void> _showChallengeProgress(ChallengeSummary challenge) async {
+  Future<void> _openChallengeDetail(ChallengeSummary challenge) async {
     if (_progressChallengeIds.contains(challenge.id)) return;
     setState(() => _progressChallengeIds.add(challenge.id));
 
     try {
-      final progress = await ApiService.getChallengeProgress(challenge.id);
-      if (!mounted) return;
-
-      await showModalBottomSheet<void>(
-        context: context,
-        backgroundColor: Colors.transparent,
-        isScrollControlled: true,
-        builder: (context) {
-          return _ChallengeProgressSheet(
-            challenge: challenge,
-            progress: progress,
+      final result = await Navigator.of(context)
+          .push<ChallengeDetailScreenResult>(
+            softFadeSlideRoute(ChallengeDetailScreen(challenge: challenge)),
           );
-        },
-      );
+      if (!mounted) return;
+      await _loadChallenges(showLoading: false);
+      if (result?.openDiscussionForumId != null) {
+        await _openChallengeDiscussionForum(result!.openDiscussionForumId!);
+      }
     } on ApiException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -296,6 +314,38 @@ extension _CommunityScreenController on _CommunityScreenState {
         setState(() => _progressChallengeIds.remove(challenge.id));
       }
     }
+  }
+
+  Future<void> _openChallengeDiscussionForum(int forumId) async {
+    ForumItem? forum;
+    for (final item in _forums) {
+      if (item.id == forumId) {
+        forum = item;
+        break;
+      }
+    }
+    if (forum == null) {
+      await _loadForums(showLoading: false);
+      if (!mounted) return;
+      for (final item in _forums) {
+        if (item.id == forumId) {
+          forum = item;
+          break;
+        }
+      }
+    }
+    if (forum == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Discussion thread is not available right now.'),
+        ),
+      );
+      return;
+    }
+    if (_activeTab != _CommunityTab.forum) {
+      setState(() => _activeTab = _CommunityTab.forum);
+    }
+    await _selectForum(forum);
   }
 
   Future<void> _showChallengeLeaderboard(ChallengeSummary challenge) async {

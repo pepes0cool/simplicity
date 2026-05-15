@@ -144,6 +144,54 @@ SELECT * FROM subscriptions
 WHERE user_id = $1 AND plan_id = $2 AND status = 'ACTIVE'
 LIMIT 1;
 
+-- name: GetLatestPendingCheckoutByUserAndPlan :one
+SELECT
+    s.id AS subscription_id,
+    s.user_id,
+    s.plan_id,
+    s.status AS subscription_status,
+    s.start_date,
+    s.end_date,
+    s.auto_renew,
+    p.id AS payment_id,
+    p.amount,
+    p.payment_method,
+    p.gateway_transaction_id,
+    p.status AS payment_status,
+    p.created_at AS payment_created_at,
+    p.updated_at AS payment_updated_at
+FROM subscriptions s
+JOIN payments p ON p.subscription_id = s.id
+WHERE s.user_id = $1
+  AND s.plan_id = $2
+  AND s.status = 'PENDING'
+  AND p.status = 'PENDING'
+ORDER BY p.created_at DESC NULLS LAST, p.id DESC
+LIMIT 1;
+
+-- name: GetLatestSubscriptionPaymentByUserAndPlan :one
+SELECT
+    s.id AS subscription_id,
+    s.user_id,
+    s.plan_id,
+    s.status AS subscription_status,
+    s.start_date,
+    s.end_date,
+    s.auto_renew,
+    p.id AS payment_id,
+    p.amount,
+    p.payment_method,
+    p.gateway_transaction_id,
+    p.status AS payment_status,
+    p.created_at AS payment_created_at,
+    p.updated_at AS payment_updated_at
+FROM subscriptions s
+LEFT JOIN payments p ON p.subscription_id = s.id
+WHERE s.user_id = $1
+  AND s.plan_id = $2
+ORDER BY s.created_at DESC NULLS LAST, p.created_at DESC NULLS LAST, p.id DESC NULLS LAST
+LIMIT 1;
+
 -- name: ListUserSubscriptions :many
 SELECT 
     s.id, 
