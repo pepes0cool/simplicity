@@ -13,6 +13,7 @@ import (
 	"github.com/pepes0cool/simplicity/cloud_ops"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"github.com/pepes0cool/simplicity/payment"
+	"github.com/pepes0cool/simplicity/payment/payos"
 	"github.com/pepes0cool/simplicity/payment/vnpay"
 	"github.com/pepes0cool/simplicity/token"
 	"github.com/pepes0cool/simplicity/util"
@@ -43,10 +44,10 @@ type Server struct {
 	foodLookup     *FoodLookupService
 	Cloud          *CloudOps
 	util           *Util
-	PaymentGateway payment.Gateway
+	paymentService *PaymentService
 	pushSender     pushSender
-	fcmBridge      *fcmBridge
-	pushTimeout    time.Duration
+	fcmBridge     *fcmBridge
+	pushTimeout   time.Duration
 }
 
 func NewServer(config util.Config, store db.Store) (*Server, error) {
@@ -88,13 +89,25 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 			limiter:   limiter,
 			S3Storage: CloudStorage,
 		},
-		PaymentGateway: vnpay.NewVNPayGateway(config),
 		util: &Util{
 			config:   config,
 			mailer:   mailer,
 			mailChan: make(chan util.EmailPayload, 100),
 		},
 	}
+	
+	vnpayGW := vnpay.NewVNPayGateway(config)
+	payosGW := payos.NewPayOSGateway(config)
+	
+	server.paymentService = &PaymentService{
+		Gateways: map[string]payment.Gateway{
+			"VNPAY": vnpayGW,
+			"PAYOS": payosGW,
+		},
+		VNPay: vnpayGW,
+		PayOS: payosGW,
+	}
+
 	for i := 0; i < 3; i++ {
 		go server.emailWorker()
 	}
@@ -194,6 +207,7 @@ func (server *Server) SetUpRouter() {
 
 	authGroup.POST("/api/subscriptions/checkout", server.createCheckoutSession)
 	router.GET("/api/subscriptions/vnpay/ipn", server.handleVNPayIPN)
+	router.POST("/api/subscriptions/payos/webhook", server.handlePayOSWebhook)
 
 	adminGroup.GET("/api/admin/report/pdf", server.AdminExportReportPDF)
 	adminGroup.GET("/api/admin/statistics", server.AdminGetStatistics)
@@ -321,6 +335,12 @@ func (server *Server) Router() *gin.Engine {
 
 func (server *Server) TokenMaker() token.Maker {
 	return server.tokenMaker
+}
+
+type PaymentService struct {
+	Gateways map[string]payment.Gateway
+	VNPay    *vnpay.Gateway
+	PayOS    *payos.Gateway
 }
 
 func (server *Server) emailWorker() {

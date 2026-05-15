@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pepes0cool/simplicity/payment"
 	"github.com/pepes0cool/simplicity/util"
 	"github.com/stretchr/testify/require"
 )
@@ -23,7 +24,14 @@ func TestCreateCheckoutURL(t *testing.T) {
 
 	gateway := NewVNPayGateway(config)
 
-	result, err := gateway.CreatePaymentURL(context.Background(), 123, 100.50, "Test order", "127.0.0.1")
+	result, err := gateway.CreatePaymentURL(context.Background(), payment.CheckoutRequest{
+		PaymentID:  123,
+		Amount:     100.50,
+		OrderInfo:  "Test order",
+		IPAddr:     "127.0.0.1",
+		BuyerName:  "Test Buyer",
+		BuyerEmail: "[EMAIL_ADDRESS]",
+	})
 	require.NoError(t, err)
 	require.NotNil(t, result)
 

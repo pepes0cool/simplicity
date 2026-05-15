@@ -26,7 +26,7 @@ func NewVNPayGateway(config util.Config) *Gateway {
 	}
 }
 
-func (g *Gateway) CreatePaymentURL(ctx context.Context, paymentID int32, amount float64, orderInfo string, ipAddr string) (*payment.CheckoutResult, error) {
+func (g *Gateway) CreatePaymentURL(ctx context.Context, req payment.CheckoutRequest) (*payment.CheckoutResult, error) {
 	if g.config.VNPayTmnCode == "" || g.config.VNPayHashSecret == "" || g.config.VNPayUrl == "" {
 		return nil, fmt.Errorf("VNPay configuration is missing")
 	}
@@ -35,13 +35,14 @@ func (g *Gateway) CreatePaymentURL(ctx context.Context, paymentID int32, amount 
 	vnpParams["vnp_Version"] = "2.1.0"
 	vnpParams["vnp_Command"] = "pay"
 	vnpParams["vnp_TmnCode"] = g.config.VNPayTmnCode
-	vnpParams["vnp_Amount"] = strconv.FormatInt(int64(amount*100), 10)
+	vnpParams["vnp_Amount"] = strconv.FormatInt(int64(req.Amount*100), 10)
 	vnpParams["vnp_CurrCode"] = "VND"
-	vnpParams["vnp_TxnRef"] = strconv.Itoa(int(paymentID))
-	vnpParams["vnp_OrderInfo"] = orderInfo
+	vnpParams["vnp_TxnRef"] = strconv.Itoa(int(req.PaymentID))
+	vnpParams["vnp_OrderInfo"] = req.OrderInfo
 	vnpParams["vnp_OrderType"] = "other"
 	vnpParams["vnp_Locale"] = "en"
 	// Sanitize IP Address (VNPAY doesn't like IPv6 loopback ::1)
+	ipAddr := req.IPAddr
 	if ipAddr == "::1" || ipAddr == "" {
 		ipAddr = "127.0.0.1"
 	}
