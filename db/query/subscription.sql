@@ -90,14 +90,24 @@ INSERT INTO payments (
     amount,
     payment_date,
     payment_method,
-    status
+    status,
+    gateway_transaction_id
 ) VALUES (
-             $1, $2, $3, $4, $5
+             $1, $2, $3, $4, $5, $6
          ) RETURNING *;
 
 -- name: GetPayment :one
 SELECT * FROM payments
 WHERE id = $1 LIMIT 1;
+
+-- name: UpdatePayment :one
+UPDATE payments
+SET
+    status = COALESCE(sqlc.narg(status), status),
+    gateway_transaction_id = COALESCE(sqlc.narg(gateway_transaction_id), gateway_transaction_id),
+    updated_at = NOW()
+WHERE id = sqlc.arg(id)
+RETURNING *;
 
 -- name: UpdatePaymentStatus :one
 UPDATE payments
@@ -128,3 +138,25 @@ SET
     updated_at = NOW()
 WHERE id = $1
 RETURNING *;
+
+-- name: GetActiveSubscriptionByUserAndPlan :one
+SELECT * FROM subscriptions
+WHERE user_id = $1 AND plan_id = $2 AND status = 'ACTIVE'
+LIMIT 1;
+
+-- name: ListUserSubscriptions :many
+SELECT 
+    s.id, 
+    s.user_id, 
+    s.plan_id, 
+    s.status, 
+    s.start_date, 
+    s.end_date, 
+    s.auto_renew, 
+    p.name as plan_name, 
+    p.price as plan_price, 
+    p.billing_cycle as plan_billing_cycle
+FROM subscriptions s
+JOIN plans p ON s.plan_id = p.id
+WHERE s.user_id = $1
+ORDER BY s.created_at DESC;
