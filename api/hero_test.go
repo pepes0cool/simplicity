@@ -326,8 +326,8 @@ func TestServer_AdminCreateHeroSkill(t *testing.T) {
 				"name":        "Skill 1",
 				"description": "Desc",
 				"skill_effect": gin.H{
-					"type": "multiplier",
-					"stat": "damage",
+					"type":  "multiplier",
+					"stat":  "damage",
 					"value": 1.5,
 				},
 				"duration":     5,

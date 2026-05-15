@@ -46,8 +46,8 @@ type Server struct {
 	util           *Util
 	paymentService *PaymentService
 	pushSender     pushSender
-	fcmBridge     *fcmBridge
-	pushTimeout   time.Duration
+	fcmBridge      *fcmBridge
+	pushTimeout    time.Duration
 }
 
 func NewServer(config util.Config, store db.Store) (*Server, error) {
@@ -95,10 +95,10 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 			mailChan: make(chan util.EmailPayload, 100),
 		},
 	}
-	
+
 	vnpayGW := vnpay.NewVNPayGateway(config)
 	payosGW := payos.NewPayOSGateway(config)
-	
+
 	server.paymentService = &PaymentService{
 		Gateways: map[string]payment.Gateway{
 			"VNPAY": vnpayGW,

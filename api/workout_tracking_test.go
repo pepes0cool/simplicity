@@ -17,13 +17,13 @@ import (
 func newWorkoutTrackingTestRouter(t *testing.T, workoutURL string) (*gin.Engine, string, *Server) {
 	gin.SetMode(gin.TestMode)
 	maker, _ := token.NewPasetoMaker("12345678901234567890123456789012")
-	
+
 	client := NewWorkoutTrackingClient(workoutURL, "")
 	server := &Server{
-		tokenMaker: maker,
+		tokenMaker:    maker,
 		workoutClient: client,
 	}
-	
+
 	router := gin.New()
 	auth := router.Group("/api", AuthMiddleware(server))
 	auth.GET("/workout-tracking/exercise-config", server.GetWorkoutExerciseConfig)
@@ -35,7 +35,7 @@ func newWorkoutTrackingTestRouter(t *testing.T, workoutURL string) (*gin.Engine,
 	user := db.User{ID: 1, Role: db.UserRoleUSER}
 	payload := token.NewUserPayload(user)
 	token, _ := maker.CreateToken(payload, time.Hour)
-	
+
 	return router, token, server
 }
 
@@ -48,11 +48,11 @@ func TestServer_GetWorkoutExerciseConfig(t *testing.T) {
 	defer ts.Close()
 
 	router, authToken, _ := newWorkoutTrackingTestRouter(t, ts.URL)
-	
+
 	req, _ := http.NewRequest(http.MethodGet, "/api/workout-tracking/exercise-config", nil)
 	req.Header.Set("Authorization", "Bearer "+authToken)
 	req.Header.Set("X-Workout-Token", "ext-token")
-	
+
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)
@@ -66,12 +66,12 @@ func TestServer_WorkoutServiceLogin(t *testing.T) {
 	defer ts.Close()
 
 	router, authToken, _ := newWorkoutTrackingTestRouter(t, ts.URL)
-	
+
 	body := gin.H{"username": "u", "password": "p"}
 	data, _ := json.Marshal(body)
 	req, _ := http.NewRequest(http.MethodPost, "/api/workout-tracking/login", bytes.NewReader(data))
 	req.Header.Set("Authorization", "Bearer "+authToken)
-	
+
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)
@@ -85,13 +85,13 @@ func TestServer_UpsertWorkoutSession(t *testing.T) {
 	defer ts.Close()
 
 	router, authToken, _ := newWorkoutTrackingTestRouter(t, ts.URL)
-	
+
 	body := WorkoutSessionPayload{ClientSessionID: "c1"}
 	data, _ := json.Marshal(body)
 	req, _ := http.NewRequest(http.MethodPost, "/api/workout-tracking/sessions", bytes.NewReader(data))
 	req.Header.Set("Authorization", "Bearer "+authToken)
 	req.Header.Set("X-Workout-Token", "ext-token")
-	
+
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)
@@ -105,11 +105,11 @@ func TestServer_SyncWorkoutSessions(t *testing.T) {
 	defer ts.Close()
 
 	router, authToken, _ := newWorkoutTrackingTestRouter(t, ts.URL)
-	
+
 	req, _ := http.NewRequest(http.MethodGet, "/api/workout-tracking/sessions/sync?since=0", nil)
 	req.Header.Set("Authorization", "Bearer "+authToken)
 	req.Header.Set("X-Workout-Token", "ext-token")
-	
+
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)
@@ -117,10 +117,10 @@ func TestServer_SyncWorkoutSessions(t *testing.T) {
 
 func TestServer_GetWorkoutLiveWSURL(t *testing.T) {
 	router, authToken, _ := newWorkoutTrackingTestRouter(t, "http://external.com")
-	
+
 	req, _ := http.NewRequest(http.MethodGet, "/api/workout-tracking/live-url?exercise=squat", nil)
 	req.Header.Set("Authorization", "Bearer "+authToken)
-	
+
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)

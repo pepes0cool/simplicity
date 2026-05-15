@@ -16,7 +16,7 @@ import (
 
 func TestServer_AdminInitializeStoreItem(t *testing.T) {
 	adminUser := db.User{ID: 1, Role: db.UserRoleADMIN}
-	
+
 	store := &mockAdminStore{
 		initializeStoreItemFn: func(ctx context.Context, argUuid uuid.UUID) (db.StoreItem, error) {
 			return db.StoreItem{Uuid: argUuid, Name: "PENDING"}, nil
@@ -127,7 +127,7 @@ func TestServer_AdminInitStoreItemUpload(t *testing.T) {
 	router.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusOK, w.Code)
-	
+
 	var resp ResponseAPI
 	err := json.Unmarshal(w.Body.Bytes(), &resp)
 	require.NoError(t, err)

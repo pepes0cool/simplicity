@@ -957,6 +957,7 @@ func (server *Server) FinishWorkoutSession(ctx *gin.Context) {
 
 type WorkoutHistoryResponse struct {
 	ID                  int32              `json:"id"`
+	WorkoutID           *int32             `json:"workout_id,omitempty"`
 	Title               string             `json:"title"`
 	Category            db.WorkoutCategory `json:"category"`
 	StartTime           time.Time          `json:"start_time"`
@@ -983,8 +984,13 @@ func (server *Server) GetWorkoutHistory(ctx *gin.Context) {
 		return
 	}
 	for _, workout := range workoutHistory {
+		var workoutID *int32
+		if workout.WorkoutID.Valid {
+			workoutID = &workout.WorkoutID.Int32
+		}
 		resp = append(resp, WorkoutHistoryResponse{
 			ID:                  workout.ID,
+			WorkoutID:           workoutID,
 			Title:               workout.Title,
 			Category:            workout.Category.WorkoutCategory,
 			StartTime:           workout.StartTime.Time,

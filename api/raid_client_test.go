@@ -61,7 +61,7 @@ func newRaidTestRouter(t *testing.T, store db.Store, user *db.User) (*gin.Engine
 
 func TestServer_ConnectToRaid(t *testing.T) {
 	user := db.User{ID: 1, FirstName: "Test", LastName: "User"}
-	
+
 	tests := []struct {
 		name          string
 		challengeID   string
@@ -171,7 +171,7 @@ func TestServer_ConnectToRaid(t *testing.T) {
 			defer server.Close()
 
 			wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + fmt.Sprintf("/api/challenges/%s/raid", tt.challengeID)
-			
+
 			header := http.Header{}
 			if tt.isAuth {
 				header.Add("Authorization", "Bearer "+token)
@@ -179,7 +179,7 @@ func TestServer_ConnectToRaid(t *testing.T) {
 
 			dialer := websocket.Dialer{}
 			conn, resp, err := dialer.Dial(wsURL, header)
-			
+
 			if tt.checkResponse != nil {
 				tt.checkResponse(t, resp)
 			}
@@ -281,7 +281,7 @@ func TestRaidClient_InvalidJSON(t *testing.T) {
 	m.listChallengeBossesFn = func(ctx context.Context, id int32) ([]db.Boss, error) {
 		return []db.Boss{{ID: 1, BaseHp: sql.NullInt32{Int32: 1000, Valid: true}}}, nil
 	}
-	
+
 	user := db.User{ID: 1}
 	router, token := newRaidTestRouter(t, m, &user)
 	server := httptest.NewServer(router)
