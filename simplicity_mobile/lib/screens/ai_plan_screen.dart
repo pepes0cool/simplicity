@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/ai_backend_plan.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
 import 'package:simplicity_mobile/models/nutrition.dart';
-import 'package:simplicity_mobile/screens/meal_plan_builder_screen.dart';
 import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
 import 'package:simplicity_mobile/screens/workout_screen.dart';
 import 'package:simplicity_mobile/services/ai_plan_sync_service.dart';
@@ -187,25 +186,22 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
 
   Future<void> _syncMeals(AiPlanDay day) async {
     try {
-      final seed = await AiPlanSyncService.buildMealPlanSeedForDay(day);
+      final createdPlan = await AiPlanSyncService.createLinkedMealPlanForDay(
+        aiPlanId: _plan.id,
+        day: day,
+        title: '${_plan.title} • Day ${day.dayNumber}',
+        description:
+            'Linked to ${_plan.title} for ${_months[day.date.month - 1]} ${day.date.day}.',
+      );
+      await ApiService.applyMealPlan(
+        mealPlanId: createdPlan.id,
+        startDate: day.date,
+      );
       if (!mounted) return;
-      await Navigator.of(context).push(
-        softFadeSlideRoute(
-          MealPlanBuilderScreen(
-            initialTitle: seed.title,
-            initialDescription: seed.description,
-            sourceAiPlanId: _plan.id,
-            sourceAiPlanDayNumber: day.dayNumber,
-            initialItems: seed.items
-                .map(
-                  (item) => MealPlanBuilderInitialItem(
-                    food: item.food,
-                    dayNumber: item.dayNumber,
-                    mealTime: item.mealTime,
-                    quantityMultiplier: item.quantityMultiplier,
-                  ),
-                )
-                .toList(),
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Meal plan created and scheduled for ${_months[day.date.month - 1]} ${day.date.day}.',
           ),
         ),
       );
@@ -335,8 +331,10 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
     return Scaffold(
       backgroundColor: AppColors.screenBackground,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
+        backgroundColor: AppColors.screenBackground,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
         toolbarHeight: 72,
         iconTheme: const IconThemeData(color: Colors.white),
         titleSpacing: 0,
@@ -345,8 +343,8 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
           children: [
             Text(
               _plan.title.isNotEmpty ? _plan.title : 'AI Plan',
-              maxLines: 2,
-              overflow: TextOverflow.fade,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontFamily: 'Barlow',
                 fontWeight: FontWeight.w800,
@@ -552,7 +550,7 @@ class _QuickSyncBar extends StatelessWidget {
         children: [
           const Expanded(
             child: Text(
-              'Push this day into editable workout and meal builders.',
+              'Push workouts to the builder and generate a linked meal plan from this day.',
               style: TextStyle(
                 fontFamily: 'Barlow',
                 color: Colors.white70,

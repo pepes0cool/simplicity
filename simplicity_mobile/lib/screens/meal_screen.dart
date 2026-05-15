@@ -7,10 +7,12 @@ import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
+import 'package:simplicity_mobile/models/ai_backend_plan.dart';
 import 'package:simplicity_mobile/models/nutrition.dart';
 import 'package:simplicity_mobile/screens/meal_photo_analysis_screen.dart';
 import 'package:simplicity_mobile/screens/meal_plan_builder_screen.dart';
 import 'package:simplicity_mobile/screens/recipe_screen.dart';
+import 'package:simplicity_mobile/services/ai_plan_sync_service.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/utils/delete_confirmation_copy.dart';
@@ -34,6 +36,7 @@ class _MealScreenState extends State<MealScreen> {
   final Set<int> _settingCurrentMealPlanIds = <int>{};
   bool _loading = false;
   bool _applyingMealPlan = false;
+  bool _attemptedAiMealPlanBootstrap = false;
   String? _errorMessage;
   String? _mealPlanErrorMessage;
   int? _currentUserId;
@@ -97,6 +100,26 @@ class _MealScreenState extends State<MealScreen> {
       mealPlanError = 'Unable to load meal plans. $error';
     }
 
+    if (nextMealPlans.isEmpty && !_attemptedAiMealPlanBootstrap) {
+      _attemptedAiMealPlanBootstrap = true;
+      try {
+        final bootstrappedPlan = await _bootstrapMealPlanFromCurrentAiPlan();
+        if (bootstrappedPlan != null) {
+          nextMealPlans = [bootstrappedPlan];
+          nextMealPlanDetails[bootstrappedPlan.id] = bootstrappedPlan;
+          nextDiary = await ApiService.getDailyNutritionDiary(
+            date: DateTime.now(),
+          );
+          diaryError = null;
+          mealPlanError = null;
+        }
+      } on ApiException catch (error) {
+        mealPlanError ??= error.message;
+      } catch (error) {
+        mealPlanError ??= 'Unable to generate your AI meal plan. $error';
+      }
+    }
+
     final activeMealPlanIds = _mealPlanIdsFromDiary(nextDiary);
     for (final mealPlanId in activeMealPlanIds) {
       final alreadyListed = nextMealPlans.any((plan) => plan.id == mealPlanId);
@@ -137,6 +160,60 @@ class _MealScreenState extends State<MealScreen> {
       _errorMessage = diaryError;
       _mealPlanErrorMessage = mealPlanError;
     });
+  }
+
+  Future<NutritionMealPlan?> _bootstrapMealPlanFromCurrentAiPlan() async {
+    final currentAiPlan = await ApiService.getCurrentAiPlan(forceRefresh: true);
+    if (currentAiPlan == null) return null;
+
+    final hydratedAiPlan = currentAiPlan.days.isEmpty
+        ? await ApiService.getAiPlanCalendar(currentAiPlan.id)
+        : currentAiPlan;
+    final seedDay = _pickAiMealSeedDay(hydratedAiPlan);
+    if (seedDay == null) return null;
+
+    final createdPlan = await AiPlanSyncService.createLinkedMealPlanForDay(
+      aiPlanId: hydratedAiPlan.id,
+      day: seedDay,
+      title: '${hydratedAiPlan.title} • Day ${seedDay.dayNumber}',
+      description:
+          'Auto-generated from your active AI plan for ${_formatDateLabel(seedDay.date)}.',
+    );
+    try {
+      await ApiService.applyMealPlan(
+        mealPlanId: createdPlan.id,
+        startDate: seedDay.date,
+      );
+    } catch (_) {
+      // Keep the created plan visible even if diary scheduling fails.
+    }
+    try {
+      return await ApiService.getMealPlanDetail(createdPlan.id);
+    } catch (_) {
+      return createdPlan;
+    }
+  }
+
+  AiPlanDay? _pickAiMealSeedDay(AiBackendPlan plan) {
+    if (plan.days.isEmpty) return null;
+
+    final now = DateTime.now();
+    for (final day in plan.days) {
+      if (day.meals.isEmpty) continue;
+      if (day.date.year == now.year &&
+          day.date.month == now.month &&
+          day.date.day == now.day) {
+        return day;
+      }
+    }
+
+    for (final day in plan.days) {
+      if (day.meals.isNotEmpty) {
+        return day;
+      }
+    }
+
+    return null;
   }
 
   Future<void> _openPhotoAnalysis() async {
@@ -1112,6 +1189,7 @@ class _MealPlanCard extends StatelessWidget {
     final subtitle = plan.description?.trim();
     final summaryParts = <String>[
       if (plan.source == 'AI_GENERATED') 'AI meal plan',
+      if (plan.sourceAiPlanId != null) 'Linked to AI plan',
       if (calories != null) '${calories.round()} kcal',
     ];
     final summaryLabel = summaryParts.isEmpty
