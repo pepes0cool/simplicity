@@ -59,6 +59,12 @@ type Config struct {
 	FirebaseProjectID       string        `mapstructure:"FIREBASE_PROJECT_ID"`
 	FirebaseCredentialsFile string        `mapstructure:"FIREBASE_CREDENTIALS_FILE"`
 	FCMAndroidChannelID     string        `mapstructure:"FCM_ANDROID_CHANNEL_ID"`
+	PayOSClientID           string        `mapstructure:"PAYOS_CLIENT_ID"`
+	PayOSAPIKey             string        `mapstructure:"PAYOS_API_KEY"`
+	PayOSChecksumKey        string        `mapstructure:"PAYOS_CHECKSUM_KEY"`
+	PayOSWebhookURL         string        `mapstructure:"PAYOS_WEBHOOK_URL"`
+	PayOSReturnURL          string        `mapstructure:"PAYOS_RETURN_URL"`
+	PayOSCancelURL          string        `mapstructure:"PAYOS_CANCEL_URL"`
 }
 
 // LoadConfig reads configuration from file or environment variables.
@@ -91,6 +97,7 @@ func LoadConfig(path string) (config Config, err error) {
 		"PUSH_DELIVERY_MODE", "PUSH_WEBHOOK_URL", "PUSH_WEBHOOK_AUTH_TOKEN",
 		"PUSH_WEBHOOK_TIMEOUT", "FIREBASE_PROJECT_ID",
 		"FIREBASE_CREDENTIALS_FILE", "FCM_ANDROID_CHANNEL_ID",
+		"PAYOS_CLIENT_ID", "PAYOS_API_KEY", "PAYOS_CHECKSUM_KEY", "PAYOS_WEBHOOK_URL", "PAYOS_RETURN_URL", "PAYOS_CANCEL_URL",
 	}
 	for _, key := range keys {
 		_ = v.BindEnv(key)
@@ -141,6 +148,12 @@ func LoadConfig(path string) (config Config, err error) {
 		FirebaseProjectID:       v.GetString("FIREBASE_PROJECT_ID"),
 		FirebaseCredentialsFile: v.GetString("FIREBASE_CREDENTIALS_FILE"),
 		FCMAndroidChannelID:     v.GetString("FCM_ANDROID_CHANNEL_ID"),
+		PayOSClientID:           v.GetString("PAYOS_CLIENT_ID"),
+		PayOSAPIKey:             v.GetString("PAYOS_API_KEY"),
+		PayOSChecksumKey:        v.GetString("PAYOS_CHECKSUM_KEY"),
+		PayOSWebhookURL:         v.GetString("PAYOS_WEBHOOK_URL"),
+		PayOSReturnURL:          v.GetString("PAYOS_RETURN_URL"),
+		PayOSCancelURL:          v.GetString("PAYOS_CANCEL_URL"),
 	}
 	return config, nil
 }

@@ -21,6 +21,7 @@ require (
 	github.com/johnfercher/maroto/v2 v2.4.0
 	github.com/lib/pq v1.10.9
 	github.com/o1egl/paseto v1.0.0
+	github.com/payOSHQ/payos-lib-golang v1.0.7
 	github.com/redis/go-redis/v9 v9.17.2
 	github.com/resend/resend-go/v2 v2.28.0
 	github.com/spf13/viper v1.21.0
