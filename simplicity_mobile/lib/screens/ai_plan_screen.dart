@@ -27,8 +27,11 @@ class AiPlanScreen extends StatefulWidget {
 
 class _AiPlanScreenState extends State<AiPlanScreen> {
   late AiBackendPlan _plan;
+  List<AiPlanSummary> _planSummaries = const [];
   bool _loadingCalendar = false;
   bool _calendarFailed = false;
+  bool _loadingPlanSummaries = false;
+  bool _switchingPlan = false;
   int _selectedIdx = 0;
   final Map<int, AiPlanWorkout> _workoutOverrides = {};
   final Map<int, AiPlanMeal> _mealOverrides = {};
@@ -53,6 +56,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
     super.initState();
     _plan = widget.plan;
     _selectedIdx = _todayIndex;
+    _loadPlanSummaries();
     if (_plan.days.isEmpty) _loadCalendar();
   }
 
@@ -92,6 +96,22 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
     }
   }
 
+  Future<void> _loadPlanSummaries({bool forceRefresh = false}) async {
+    if (_loadingPlanSummaries) return;
+    setState(() => _loadingPlanSummaries = true);
+    try {
+      final plans = await ApiService.listAiPlans(forceRefresh: forceRefresh);
+      if (!mounted) return;
+      setState(() {
+        _planSummaries = plans;
+        _loadingPlanSummaries = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingPlanSummaries = false);
+    }
+  }
+
   Future<void> _openAdjust() async {
     final updated = await showAiAdjustSheet(context, _plan);
     if (!mounted || updated == null) return;
@@ -99,7 +119,48 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
       _plan = updated;
       _selectedIdx = 0;
     });
+    await _loadPlanSummaries(forceRefresh: true);
     if (_plan.days.isEmpty) _loadCalendar();
+  }
+
+  Future<void> _openPlanPicker() async {
+    final summaries = _planSummaries;
+    if (_loadingPlanSummaries || summaries.isEmpty) {
+      await _loadPlanSummaries(forceRefresh: true);
+    }
+    if (!mounted || _planSummaries.isEmpty) return;
+
+    final selected = await showModalBottomSheet<AiPlanSummary>(
+      context: context,
+      backgroundColor: AppColors.sheetBackground,
+      builder: (context) =>
+          _PlanPickerSheet(plans: _planSummaries, currentPlanId: _plan.id),
+    );
+    if (!mounted || selected == null || selected.id == _plan.id) return;
+
+    setState(() => _switchingPlan = true);
+    try {
+      final nextPlan = await ApiService.setCurrentAiPlan(selected.id);
+      if (!mounted) return;
+      setState(() {
+        _plan = nextPlan;
+        _selectedIdx = _todayIndex;
+        _calendarFailed = false;
+        _workoutOverrides.clear();
+        _mealOverrides.clear();
+        _switchingPlan = false;
+      });
+      await _loadPlanSummaries(forceRefresh: true);
+      if (_plan.days.isEmpty) {
+        await _loadCalendar();
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _switchingPlan = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to switch AI plan. $error')),
+      );
+    }
   }
 
   Future<void> _syncWorkout(AiPlanDay day) async {
@@ -133,6 +194,8 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
           MealPlanBuilderScreen(
             initialTitle: seed.title,
             initialDescription: seed.description,
+            sourceAiPlanId: _plan.id,
+            sourceAiPlanDayNumber: day.dayNumber,
             initialItems: seed.items
                 .map(
                   (item) => MealPlanBuilderInitialItem(
@@ -303,6 +366,31 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
         ),
         actions: [
           TextButton.icon(
+            onPressed: _switchingPlan ? null : _openPlanPicker,
+            icon: _switchingPlan
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white70,
+                    ),
+                  )
+                : const Icon(
+                    Icons.layers_rounded,
+                    color: Colors.white70,
+                    size: 18,
+                  ),
+            label: const Text(
+              'Plans',
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                color: Colors.white70,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          TextButton.icon(
             onPressed: _openAdjust,
             icon: const Icon(
               Icons.tune_rounded,
@@ -327,6 +415,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
             _OverviewCard(
               plan: _plan,
               goalLabel: _goalLabel(_plan.primaryGoal),
+              onOpenPlans: _openPlanPicker,
             ),
             const SizedBox(height: AppSpacing.md),
             if (_loadingCalendar)
@@ -550,8 +639,13 @@ class _SyncPill extends StatelessWidget {
 class _OverviewCard extends StatelessWidget {
   final AiBackendPlan plan;
   final String goalLabel;
+  final VoidCallback onOpenPlans;
 
-  const _OverviewCard({required this.plan, required this.goalLabel});
+  const _OverviewCard({
+    required this.plan,
+    required this.goalLabel,
+    required this.onOpenPlans,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -572,6 +666,14 @@ class _OverviewCard extends StatelessWidget {
           Row(
             children: [
               _GoalPill(label: goalLabel),
+              if (plan.isRecommended) ...[
+                const SizedBox(width: AppSpacing.xs),
+                const _MetaPill(label: 'Recommended', color: Color(0xFF1D88FE)),
+              ],
+              if (plan.isCurrent) ...[
+                const SizedBox(width: AppSpacing.xs),
+                const _MetaPill(label: 'Current', color: AppColors.primary),
+              ],
               const Spacer(),
               if (plan.sessionsPerWeek > 0)
                 Row(
@@ -595,6 +697,25 @@ class _OverviewCard extends StatelessWidget {
                   ],
                 ),
             ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          GestureDetector(
+            onTap: onOpenPlans,
+            child: const Row(
+              children: [
+                Icon(Icons.swap_horiz_rounded, color: Colors.white54, size: 14),
+                SizedBox(width: AppSpacing.xxs),
+                Text(
+                  'Browse older AI plans and switch which one is current.',
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    color: Colors.white54,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
           if (plan.summary.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.sm),
@@ -644,6 +765,158 @@ class _GoalPill extends StatelessWidget {
           color: AppColors.primary,
           fontSize: 12,
           fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _MetaPill extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _MetaPill({required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.s3,
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontFamily: 'Barlow',
+          color: color,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _PlanPickerSheet extends StatelessWidget {
+  final List<AiPlanSummary> plans;
+  final int currentPlanId;
+
+  const _PlanPickerSheet({required this.plans, required this.currentPlanId});
+
+  String _goalLabel(String value) {
+    switch (value) {
+      case 'WEIGHT_LOSS':
+        return 'Weight Loss';
+      case 'MUSCLE_GAIN':
+        return 'Muscle Gain';
+      case 'GENERAL_FITNESS':
+        return 'General Fitness';
+      default:
+        return value.replaceAll('_', ' ');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.s14,
+          AppSpacing.md,
+          AppSpacing.md,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Your AI plans',
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 18,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            const Text(
+              'Keep old plans, compare them, and pick which one is current.',
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                color: Colors.white54,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: plans.length,
+                separatorBuilder: (_, _) => Divider(
+                  color: Colors.white.withValues(alpha: 0.06),
+                  height: 1,
+                ),
+                itemBuilder: (context, index) {
+                  final plan = plans[index];
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      plan.title,
+                      style: const TextStyle(
+                        fontFamily: 'Barlow',
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: Text(
+                      [
+                        if (plan.primaryGoal.isNotEmpty)
+                          _goalLabel(plan.primaryGoal),
+                        if (plan.sessionsPerWeek > 0)
+                          '${plan.sessionsPerWeek} sessions/wk',
+                      ].join(' • '),
+                      style: const TextStyle(
+                        fontFamily: 'Barlow',
+                        color: Colors.white54,
+                      ),
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (plan.isRecommended)
+                          const _MetaPill(
+                            label: 'Recommended',
+                            color: Color(0xFF1D88FE),
+                          ),
+                        if (plan.isCurrent) ...[
+                          const SizedBox(width: AppSpacing.xs),
+                          const _MetaPill(
+                            label: 'Current',
+                            color: AppColors.primary,
+                          ),
+                        ],
+                        if (!plan.isCurrent && plan.id != currentPlanId)
+                          const Padding(
+                            padding: EdgeInsets.only(left: AppSpacing.xs),
+                            child: Icon(
+                              Icons.chevron_right,
+                              color: Colors.white38,
+                            ),
+                          ),
+                      ],
+                    ),
+                    onTap: () => Navigator.of(context).pop(plan),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );

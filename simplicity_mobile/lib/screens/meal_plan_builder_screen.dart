@@ -17,6 +17,8 @@ class MealPlanBuilderScreen extends StatefulWidget {
   final int initialDayNumber;
   final String? initialTitle;
   final String? initialDescription;
+  final int? sourceAiPlanId;
+  final int? sourceAiPlanDayNumber;
   final List<MealPlanBuilderInitialItem> initialItems;
 
   const MealPlanBuilderScreen({
@@ -27,6 +29,8 @@ class MealPlanBuilderScreen extends StatefulWidget {
     this.initialDayNumber = 1,
     this.initialTitle,
     this.initialDescription,
+    this.sourceAiPlanId,
+    this.sourceAiPlanDayNumber,
     this.initialItems = const [],
   });
 
@@ -179,6 +183,8 @@ class _MealPlanBuilderScreenState extends State<MealPlanBuilderScreen> {
           title: title,
           description: description.isEmpty ? null : description,
           dietTags: _dietTags.toList(),
+          sourceAiPlanId: widget.sourceAiPlanId,
+          sourceAiPlanDayNumber: widget.sourceAiPlanDayNumber,
           items: _buildRequestItems(),
         ),
       );

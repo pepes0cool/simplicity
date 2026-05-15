@@ -15,6 +15,7 @@ import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/utils/delete_confirmation_copy.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
@@ -999,7 +1000,7 @@ class _WorkoutProgramDetailScreenState
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete workout?'),
-        content: Text('Delete "${workout.title}"? This cannot be undone.'),
+        content: Text(buildWorkoutDeleteConfirmationMessage(workout)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),

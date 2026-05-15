@@ -28,6 +28,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
   bool _loading = false;
   bool _creating = false;
   AiBackendPlan? _plan;
+  NutritionMealPlan? _currentAiMealPlan;
   DailyNutritionSummary? _diary;
   _WorkoutStatus _workoutStatus = _WorkoutStatus.scheduled;
 
@@ -49,6 +50,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
 
   Future<void> _refreshCard({bool forceRefresh = false}) async {
     await _loadPlan(forceRefresh: forceRefresh);
+    await _loadCurrentMealPlan(forceRefresh: forceRefresh);
     await _loadDiary();
   }
 
@@ -93,6 +95,19 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
       setState(() => _diary = diary.summary);
     } catch (_) {
       if (mounted) setState(() => _diary = null);
+    }
+  }
+
+  Future<void> _loadCurrentMealPlan({bool forceRefresh = false}) async {
+    try {
+      final plan = await ApiService.getCurrentAiMealPlan(
+        forceRefresh: forceRefresh,
+      );
+      if (!mounted) return;
+      setState(() => _currentAiMealPlan = plan);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _currentAiMealPlan = null);
     }
   }
 
@@ -242,6 +257,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
     }
     return _SummaryCard(
       plan: plan,
+      currentMealPlan: _currentAiMealPlan,
       todayDay: _todayDay,
       diary: _diary,
       workoutStatus: _workoutStatus,
@@ -374,6 +390,7 @@ class _CtaCard extends StatelessWidget {
 
 class _SummaryCard extends StatelessWidget {
   final AiBackendPlan plan;
+  final NutritionMealPlan? currentMealPlan;
   final AiPlanDay? todayDay;
   final DailyNutritionSummary? diary;
   final _WorkoutStatus workoutStatus;
@@ -385,6 +402,7 @@ class _SummaryCard extends StatelessWidget {
 
   const _SummaryCard({
     required this.plan,
+    required this.currentMealPlan,
     required this.todayDay,
     required this.diary,
     required this.workoutStatus,
@@ -518,6 +536,14 @@ class _SummaryCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (plan.isRecommended)
+                  const Padding(
+                    padding: EdgeInsets.only(right: AppSpacing.xs),
+                    child: _StatusBadge(
+                      label: 'Recommended',
+                      color: Color(0xFF1D88FE),
+                    ),
+                  ),
                 const Icon(
                   Icons.chevron_right,
                   color: Colors.white54,
@@ -579,6 +605,20 @@ class _SummaryCard extends StatelessWidget {
                   caloriesDelta: calorieDelta,
                   proteinDelta: proteinDelta,
                 ),
+                style: const TextStyle(
+                  fontFamily: 'Barlow',
+                  color: Colors.white70,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            if (currentMealPlan != null) ...[
+              const SizedBox(height: AppSpacing.s10),
+              Text(
+                _mealPlanLine(currentMealPlan!),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontFamily: 'Barlow',
                   color: Colors.white70,
@@ -667,6 +707,15 @@ class _SummaryCard extends StatelessWidget {
     }
     if (day.focus.isNotEmpty) return day.focus;
     return day.isRestDay ? 'Rest and recover' : 'Light recovery day';
+  }
+
+  String _mealPlanLine(NutritionMealPlan mealPlan) {
+    final parts = <String>[
+      'Meal plan: ${mealPlan.title}',
+      if (mealPlan.isCurrent) 'Current',
+      if (mealPlan.isRecommended) 'Recommended',
+    ];
+    return parts.join(' • ');
   }
 }
 

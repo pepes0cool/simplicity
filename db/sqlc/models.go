@@ -815,6 +815,48 @@ func (ns NullLogStatus) Value() (driver.Value, error) {
 	return string(ns.LogStatus), nil
 }
 
+type MealPlanSource string
+
+const (
+	MealPlanSourceMANUAL      MealPlanSource = "MANUAL"
+	MealPlanSourceAIGENERATED MealPlanSource = "AI_GENERATED"
+)
+
+func (e *MealPlanSource) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = MealPlanSource(s)
+	case string:
+		*e = MealPlanSource(s)
+	default:
+		return fmt.Errorf("unsupported scan type for MealPlanSource: %T", src)
+	}
+	return nil
+}
+
+type NullMealPlanSource struct {
+	MealPlanSource MealPlanSource `json:"meal_plan_source"`
+	Valid          bool           `json:"valid"` // Valid is true if MealPlanSource is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullMealPlanSource) Scan(value interface{}) error {
+	if value == nil {
+		ns.MealPlanSource, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.MealPlanSource.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullMealPlanSource) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.MealPlanSource), nil
+}
+
 type MealTime string
 
 const (
@@ -1297,6 +1339,7 @@ type AiPlan struct {
 	EndDate             time.Time                `json:"end_date"`
 	CreatedAt           time.Time                `json:"created_at"`
 	UpdatedAt           time.Time                `json:"updated_at"`
+	IsRecommended       bool                     `json:"is_recommended"`
 }
 
 type AiPlanDay struct {
@@ -1574,27 +1617,39 @@ type Invoice struct {
 }
 
 type MealPlan struct {
-	ID            int32          `json:"id"`
-	Title         string         `json:"title"`
-	Description   sql.NullString `json:"description"`
-	CreatorID     int32          `json:"creator_id"`
-	IsPublic      sql.NullBool   `json:"is_public"`
-	TotalCalories sql.NullInt32  `json:"total_calories"`
-	DietTags      []DietType     `json:"diet_tags"`
-	CreatedAt     sql.NullTime   `json:"created_at"`
-	UpdatedAt     sql.NullTime   `json:"updated_at"`
-	CreatedFor    sql.NullInt32  `json:"created_for"`
-	ImageUrl      sql.NullString `json:"image_url"`
+	ID                    int32          `json:"id"`
+	Title                 string         `json:"title"`
+	Description           sql.NullString `json:"description"`
+	CreatorID             int32          `json:"creator_id"`
+	IsPublic              sql.NullBool   `json:"is_public"`
+	TotalCalories         sql.NullInt32  `json:"total_calories"`
+	DietTags              []DietType     `json:"diet_tags"`
+	CreatedAt             sql.NullTime   `json:"created_at"`
+	UpdatedAt             sql.NullTime   `json:"updated_at"`
+	CreatedFor            sql.NullInt32  `json:"created_for"`
+	ImageUrl              sql.NullString `json:"image_url"`
+	SourceAiPlanID        sql.NullInt32  `json:"source_ai_plan_id"`
+	SourceAiPlanDayNumber sql.NullInt32  `json:"source_ai_plan_day_number"`
+	Source                MealPlanSource `json:"source"`
+	IsCurrent             bool           `json:"is_current"`
+	IsRecommended         bool           `json:"is_recommended"`
 }
 
 type MealPlanItem struct {
-	ID                 int32           `json:"id"`
-	MealPlanID         int32           `json:"meal_plan_id"`
-	FoodID             int32           `json:"food_id"`
-	DayNumber          sql.NullInt32   `json:"day_number"`
-	MealTime           MealTime        `json:"meal_time"`
-	QuantityMultiplier sql.NullFloat64 `json:"quantity_multiplier"`
-	OrderNo            int32           `json:"order_no"`
+	ID                   int32            `json:"id"`
+	MealPlanID           int32            `json:"meal_plan_id"`
+	FoodID               sql.NullInt32    `json:"food_id"`
+	DayNumber            sql.NullInt32    `json:"day_number"`
+	MealTime             MealTime         `json:"meal_time"`
+	QuantityMultiplier   sql.NullFloat64  `json:"quantity_multiplier"`
+	OrderNo              int32            `json:"order_no"`
+	FoodNameSnapshot     sql.NullString   `json:"food_name_snapshot"`
+	FoodCategorySnapshot NullFoodCategory `json:"food_category_snapshot"`
+	FoodCaloriesSnapshot float64          `json:"food_calories_snapshot"`
+	FoodProteinSnapshot  float64          `json:"food_protein_snapshot"`
+	FoodCarbsSnapshot    float64          `json:"food_carbs_snapshot"`
+	FoodFatSnapshot      float64          `json:"food_fat_snapshot"`
+	FoodImageUrlSnapshot sql.NullString   `json:"food_image_url_snapshot"`
 }
 
 type Notification struct {

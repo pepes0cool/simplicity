@@ -13,6 +13,19 @@ import (
 	"github.com/lib/pq"
 )
 
+const clearRecommendedAIPlans = `-- name: ClearRecommendedAIPlans :exec
+UPDATE ai_plans
+SET is_recommended = false,
+    updated_at = NOW()
+WHERE user_id = $1
+  AND is_recommended = true
+`
+
+func (q *Queries) ClearRecommendedAIPlans(ctx context.Context, userID int32) error {
+	_, err := q.db.ExecContext(ctx, clearRecommendedAIPlans, userID)
+	return err
+}
+
 const createAIPlan = `-- name: CreateAIPlan :one
 INSERT INTO ai_plans (
     user_id,
@@ -21,6 +34,7 @@ INSERT INTO ai_plans (
     status,
     source,
     is_current,
+    is_recommended,
     adjusted_from_plan_id,
     adjustment_type,
     primary_goal,
@@ -47,8 +61,9 @@ INSERT INTO ai_plans (
     $13,
     $14,
     $15,
-    $16
-) RETURNING id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at
+    $16,
+    $17
+) RETURNING id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended
 `
 
 type CreateAIPlanParams struct {
@@ -58,6 +73,7 @@ type CreateAIPlanParams struct {
 	Status              AiPlanStatus             `json:"status"`
 	Source              AiPlanSource             `json:"source"`
 	IsCurrent           bool                     `json:"is_current"`
+	IsRecommended       bool                     `json:"is_recommended"`
 	AdjustedFromPlanID  sql.NullInt32            `json:"adjusted_from_plan_id"`
 	AdjustmentType      NullAiPlanAdjustmentType `json:"adjustment_type"`
 	PrimaryGoal         NullUserGoal             `json:"primary_goal"`
@@ -78,6 +94,7 @@ func (q *Queries) CreateAIPlan(ctx context.Context, arg CreateAIPlanParams) (AiP
 		arg.Status,
 		arg.Source,
 		arg.IsCurrent,
+		arg.IsRecommended,
 		arg.AdjustedFromPlanID,
 		arg.AdjustmentType,
 		arg.PrimaryGoal,
@@ -110,6 +127,7 @@ func (q *Queries) CreateAIPlan(ctx context.Context, arg CreateAIPlanParams) (AiP
 		&i.EndDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsRecommended,
 	)
 	return i, err
 }
@@ -324,7 +342,7 @@ func (q *Queries) DeactivateCurrentAIPlans(ctx context.Context, userID int32) er
 }
 
 const getAIPlanByIDForUser = `-- name: GetAIPlanByIDForUser :one
-SELECT id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at
+SELECT id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended
 FROM ai_plans
 WHERE id = $1
   AND user_id = $2
@@ -359,6 +377,7 @@ func (q *Queries) GetAIPlanByIDForUser(ctx context.Context, arg GetAIPlanByIDFor
 		&i.EndDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsRecommended,
 	)
 	return i, err
 }
@@ -461,7 +480,7 @@ func (q *Queries) GetAIPlanWorkoutsByIDs(ctx context.Context, arg GetAIPlanWorko
 }
 
 const getCurrentAIPlan = `-- name: GetCurrentAIPlan :one
-SELECT id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at
+SELECT id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended
 FROM ai_plans
 WHERE user_id = $1
   AND is_current = true
@@ -492,6 +511,7 @@ func (q *Queries) GetCurrentAIPlan(ctx context.Context, userID int32) (AiPlan, e
 		&i.EndDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsRecommended,
 	)
 	return i, err
 }
@@ -759,4 +779,182 @@ func (q *Queries) ListAIPlanDaysForPlan(ctx context.Context, planID int32) ([]Ai
 		return nil, err
 	}
 	return items, nil
+}
+
+const listAIPlansForUser = `-- name: ListAIPlansForUser :many
+SELECT id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended
+FROM ai_plans
+WHERE user_id = $1
+ORDER BY is_current DESC, is_recommended DESC, created_at DESC, id DESC
+`
+
+func (q *Queries) ListAIPlansForUser(ctx context.Context, userID int32) ([]AiPlan, error) {
+	rows, err := q.db.QueryContext(ctx, listAIPlansForUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AiPlan{}
+	for rows.Next() {
+		var i AiPlan
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Title,
+			&i.Summary,
+			&i.Status,
+			&i.Source,
+			&i.IsCurrent,
+			&i.AdjustedFromPlanID,
+			&i.AdjustmentType,
+			&i.PrimaryGoal,
+			&i.SessionsPerWeek,
+			&i.DailyTargetCalories,
+			&i.DailyTargetProteinG,
+			&i.DailyTargetCarbsG,
+			&i.DailyTargetFatG,
+			&i.StartDate,
+			&i.EndDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.IsRecommended,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCurrentAIPlansReferencingWorkout = `-- name: ListCurrentAIPlansReferencingWorkout :many
+SELECT DISTINCT
+    p.id AS plan_id,
+    p.user_id,
+    p.title
+FROM ai_plan_day_workouts w
+JOIN ai_plan_days d ON d.id = w.day_id
+JOIN ai_plans p ON p.id = d.plan_id
+WHERE w.workout_id = $1
+  AND p.is_current = true
+ORDER BY p.user_id ASC, p.id ASC
+`
+
+type ListCurrentAIPlansReferencingWorkoutRow struct {
+	PlanID int32  `json:"plan_id"`
+	UserID int32  `json:"user_id"`
+	Title  string `json:"title"`
+}
+
+func (q *Queries) ListCurrentAIPlansReferencingWorkout(ctx context.Context, workoutID sql.NullInt32) ([]ListCurrentAIPlansReferencingWorkoutRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCurrentAIPlansReferencingWorkout, workoutID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCurrentAIPlansReferencingWorkoutRow{}
+	for rows.Next() {
+		var i ListCurrentAIPlansReferencingWorkoutRow
+		if err := rows.Scan(&i.PlanID, &i.UserID, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markAIPlanCurrent = `-- name: MarkAIPlanCurrent :one
+UPDATE ai_plans
+SET is_current = true,
+    status = 'ACTIVE'::ai_plan_status,
+    updated_at = NOW()
+WHERE id = $1
+  AND user_id = $2
+RETURNING id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended
+`
+
+type MarkAIPlanCurrentParams struct {
+	ID     int32 `json:"id"`
+	UserID int32 `json:"user_id"`
+}
+
+func (q *Queries) MarkAIPlanCurrent(ctx context.Context, arg MarkAIPlanCurrentParams) (AiPlan, error) {
+	row := q.db.QueryRowContext(ctx, markAIPlanCurrent, arg.ID, arg.UserID)
+	var i AiPlan
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Title,
+		&i.Summary,
+		&i.Status,
+		&i.Source,
+		&i.IsCurrent,
+		&i.AdjustedFromPlanID,
+		&i.AdjustmentType,
+		&i.PrimaryGoal,
+		&i.SessionsPerWeek,
+		&i.DailyTargetCalories,
+		&i.DailyTargetProteinG,
+		&i.DailyTargetCarbsG,
+		&i.DailyTargetFatG,
+		&i.StartDate,
+		&i.EndDate,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IsRecommended,
+	)
+	return i, err
+}
+
+const markAIPlanRecommended = `-- name: MarkAIPlanRecommended :one
+UPDATE ai_plans
+SET is_recommended = true,
+    updated_at = NOW()
+WHERE id = $1
+  AND user_id = $2
+RETURNING id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended
+`
+
+type MarkAIPlanRecommendedParams struct {
+	ID     int32 `json:"id"`
+	UserID int32 `json:"user_id"`
+}
+
+func (q *Queries) MarkAIPlanRecommended(ctx context.Context, arg MarkAIPlanRecommendedParams) (AiPlan, error) {
+	row := q.db.QueryRowContext(ctx, markAIPlanRecommended, arg.ID, arg.UserID)
+	var i AiPlan
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Title,
+		&i.Summary,
+		&i.Status,
+		&i.Source,
+		&i.IsCurrent,
+		&i.AdjustedFromPlanID,
+		&i.AdjustmentType,
+		&i.PrimaryGoal,
+		&i.SessionsPerWeek,
+		&i.DailyTargetCalories,
+		&i.DailyTargetProteinG,
+		&i.DailyTargetCarbsG,
+		&i.DailyTargetFatG,
+		&i.StartDate,
+		&i.EndDate,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IsRecommended,
+	)
+	return i, err
 }

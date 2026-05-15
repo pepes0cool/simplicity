@@ -76,6 +76,12 @@ class _AiAdjustSheetState extends State<_AiAdjustSheet> {
         action.adjustment,
       );
       if (mounted) Navigator.of(context).pop(updated);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _loadingLabel = null);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
     } catch (_) {
       if (!mounted) return;
       setState(() => _loadingLabel = null);

@@ -22,9 +22,9 @@ composeup:
 server:
 	go run main.go
 testall:
-	go test -v ./...
+	CGO_ENABLED=0 go test -v ./...
 testcover:
-	go test -v -coverprofile=coverage.out ./...
+	CGO_ENABLED=0 go test -v -coverprofile=coverage.out ./...
 	go tool cover -html=coverage.out
 
 mockstore:
@@ -36,7 +36,7 @@ seed:
 seeddev:
 	psql "postgresql://root:secret@localhost:5432/simplicity?sslmode=disable" -f db/seed/dev_seed.sql
 testhtml:
-	go test ./... -json | go-test-report -o test-report.html
+	CGO_ENABLED=0 go test ./... -json | go-test-report -o test-report.html
 meili:
 	docker run -d --name meili-dev -p 7700:7700 -e MEILI_MASTER_KEY=masterKey -v meili_dev_data:/meili_data getmeili/meilisearch:v1.12
 .PHONY: testall migratedown migrateup testhtml createdb dropdb postgres sqlc server migratedown1 migrateup1 composeup uml seed_ex seeddev meili

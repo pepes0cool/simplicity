@@ -353,6 +353,8 @@ class CreateNutritionMealPlanRequest {
   final int? createdFor;
   final List<String> dietTags;
   final String? imageUrl;
+  final int? sourceAiPlanId;
+  final int? sourceAiPlanDayNumber;
   final List<CreateNutritionMealPlanItemRequest> items;
 
   const CreateNutritionMealPlanRequest({
@@ -362,6 +364,8 @@ class CreateNutritionMealPlanRequest {
     this.createdFor,
     this.dietTags = const ['NONE'],
     this.imageUrl,
+    this.sourceAiPlanId,
+    this.sourceAiPlanDayNumber,
     required this.items,
   });
 
@@ -373,6 +377,8 @@ class CreateNutritionMealPlanRequest {
       'created_for': createdFor,
       'diet_tags': dietTags,
       'image_url': imageUrl,
+      'source_ai_plan_id': sourceAiPlanId,
+      'source_ai_plan_day_number': sourceAiPlanDayNumber,
       'items': items.map((item) => item.toMap()).toList(),
     };
   }
@@ -385,11 +391,16 @@ class NutritionMealPlan {
   final int creatorId;
   final int? createdFor;
   final bool isPublic;
+  final String source;
+  final bool isCurrent;
+  final bool isRecommended;
   final int? totalCalories;
   final List<String> dietTags;
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final String? imageUrl;
+  final int? sourceAiPlanId;
+  final int? sourceAiPlanDayNumber;
   final List<NutritionMealPlanItem> items;
 
   const NutritionMealPlan({
@@ -399,11 +410,16 @@ class NutritionMealPlan {
     required this.creatorId,
     this.createdFor,
     required this.isPublic,
+    required this.source,
+    required this.isCurrent,
+    required this.isRecommended,
     this.totalCalories,
     required this.dietTags,
     this.createdAt,
     this.updatedAt,
     this.imageUrl,
+    this.sourceAiPlanId,
+    this.sourceAiPlanDayNumber,
     required this.items,
   });
 
@@ -415,11 +431,16 @@ class NutritionMealPlan {
       creatorId: _intValue(json['creator_id']),
       createdFor: _intOrNull(json['created_for']),
       isPublic: json['is_public'] == true,
+      source: _stringValue(json['source']),
+      isCurrent: json['is_current'] == true,
+      isRecommended: json['is_recommended'] == true,
       totalCalories: _intOrNull(json['total_calories']),
       dietTags: _stringList(json['diet_tags']),
       createdAt: _dateTimeOrNull(json['created_at']),
       updatedAt: _dateTimeOrNull(json['updated_at']),
       imageUrl: _stringOrNull(json['image_url']),
+      sourceAiPlanId: _intOrNull(json['source_ai_plan_id']),
+      sourceAiPlanDayNumber: _intOrNull(json['source_ai_plan_day_number']),
       items: _mapList(
         json['items'],
       ).map(NutritionMealPlanItem.fromMap).toList(),
@@ -430,7 +451,7 @@ class NutritionMealPlan {
 class NutritionMealPlanItem {
   final int id;
   final int mealPlanId;
-  final int foodId;
+  final int? foodId;
   final int dayNumber;
   final String mealTime;
   final double quantityMultiplier;
@@ -445,6 +466,7 @@ class NutritionMealPlanItem {
   final String? cookingMethod;
   final List<String> ingredients;
   final List<String> portionDescription;
+  final bool isSourceMissing;
 
   const NutritionMealPlanItem({
     required this.id,
@@ -464,6 +486,7 @@ class NutritionMealPlanItem {
     this.cookingMethod,
     required this.ingredients,
     required this.portionDescription,
+    required this.isSourceMissing,
   });
 
   double get plannedCalories => (foodCalories ?? 0) * quantityMultiplier;
@@ -478,7 +501,7 @@ class NutritionMealPlanItem {
     return NutritionMealPlanItem(
       id: _intValue(json['id']),
       mealPlanId: _intValue(json['meal_plan_id']),
-      foodId: _intValue(json['food_id']),
+      foodId: _intOrNull(json['food_id']),
       dayNumber: _intOrNull(json['day_number']) ?? 1,
       mealTime: _stringValue(json['meal_time']),
       quantityMultiplier: _doubleOrNull(json['quantity_multiplier']) ?? 1,
@@ -495,6 +518,7 @@ class NutritionMealPlanItem {
       cookingMethod: _stringOrNull(json['cooking_method']),
       ingredients: _stringList(json['ingredients']),
       portionDescription: _stringList(json['portion_description']),
+      isSourceMissing: json['is_source_missing'] == true,
     );
   }
 }
