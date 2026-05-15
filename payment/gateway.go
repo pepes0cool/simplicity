@@ -13,7 +13,17 @@ type IPNResult struct {
 	ResponseCode         string
 }
 
+type CheckoutRequest struct {
+	PaymentID    int32
+	Amount       float64
+	OrderInfo    string
+	IPAddr       string
+	BuyerName    string
+	BuyerEmail   string
+	BuyerPhone   string
+	BuyerAddress string
+}
+
 type Gateway interface {
-	CreatePaymentURL(ctx context.Context, paymentID int32, amount float64, orderInfo string, ipAddr string) (*CheckoutResult, error)
-	ProcessIPN(queryString map[string]string) (*IPNResult, error)
+	CreatePaymentURL(ctx context.Context, req CheckoutRequest) (*CheckoutResult, error)
 }

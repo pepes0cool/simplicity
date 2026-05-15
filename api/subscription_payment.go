@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	payos "github.com/payOSHQ/payos-lib-golang"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
+	payment2 "github.com/pepes0cool/simplicity/payment"
 	"github.com/pepes0cool/simplicity/token"
 )
 
@@ -70,7 +72,8 @@ func (server *Server) getUsdToVndRate(ctx context.Context) float64 {
 }
 
 type createCheckoutRequest struct {
-	PlanID int32 `json:"plan_id" binding:"required,min=1"`
+	PlanID          int32  `json:"plan_id" binding:"required,min=1"`
+	PaymentProvider string `json:"payment_provider" binding:"required,oneof=VNPAY PAYOS"`
 }
 
 func (server *Server) createCheckoutSession(ctx *gin.Context) {
@@ -127,7 +130,7 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 		payment, txErr = q.CreatePayment(ctx, db.CreatePaymentParams{
 			SubscriptionID: subscription.ID,
 			Amount:         vndAmount,
-			PaymentMethod:  CURRENT_PAYMENT_PROVIDER,
+			PaymentMethod:  req.PaymentProvider,
 			Status:         db.PaymentStatusPENDING,
 		})
 		return txErr
@@ -140,7 +143,21 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 
 	ipAddr := ctx.ClientIP()
 	orderInfo := "Payment for Plan: " + plan.Name
-	checkoutResult, err := server.PaymentGateway.CreatePaymentURL(ctx, payment.ID, vndAmount, orderInfo, ipAddr)
+	gateway, ok := server.paymentService.Gateways[req.PaymentProvider]
+	if !ok {
+		ctx.JSON(http.StatusBadRequest, errorResponse(fmt.Errorf("unsupported payment provider: %s", req.PaymentProvider)))
+		return
+	}
+
+	checkoutReq := payment2.CheckoutRequest{
+		PaymentID:  payment.ID,
+		Amount:     vndAmount,
+		OrderInfo:  orderInfo,
+		IPAddr:     ipAddr,
+		BuyerName:  authPayload.User.FirstName + " " + authPayload.User.LastName,
+		BuyerEmail: authPayload.User.Email,
+	}
+	checkoutResult, err := gateway.CreatePaymentURL(ctx, checkoutReq)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
@@ -160,7 +177,7 @@ func (server *Server) handleVNPayIPN(ctx *gin.Context) {
 		}
 	}
 
-	ipnResult, err := server.PaymentGateway.ProcessIPN(queryParams)
+	ipnResult, err := server.paymentService.VNPay.ProcessIPN(queryParams)
 	if err != nil {
 		ctx.JSON(http.StatusOK, gin.H{
 			"RspCode": "99",
@@ -213,14 +230,31 @@ func (server *Server) handleVNPayIPN(ctx *gin.Context) {
 		return
 	}
 
+	err = server.processPaymentCompletion(ctx, payment, ipnResult.IsSuccess, ipnResult.GatewayTransactionID)
+
+	if err != nil {
+		ctx.JSON(http.StatusOK, gin.H{
+			"RspCode": "99",
+			"Message": "Unknown error",
+		})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"RspCode": "00",
+		"Message": "Confirm Success",
+	})
+}
+
+func (server *Server) processPaymentCompletion(ctx context.Context, payment db.Payment, isSuccess bool, gatewayTransactionID string) error {
 	var newPaymentStatus db.PaymentStatus
-	if ipnResult.IsSuccess {
+	if isSuccess {
 		newPaymentStatus = db.PaymentStatusCOMPLETED
 	} else {
 		newPaymentStatus = db.PaymentStatusFAILED
 	}
 
-	err = server.store.ExecTx(ctx, func(q db.Querier) error {
+	return server.store.ExecTx(ctx, func(q db.Querier) error {
 		_, txErr := q.UpdatePayment(ctx, db.UpdatePaymentParams{
 			ID: payment.ID,
 			Status: db.NullPaymentStatus{
@@ -228,7 +262,7 @@ func (server *Server) handleVNPayIPN(ctx *gin.Context) {
 				Valid:         true,
 			},
 			GatewayTransactionID: sql.NullString{
-				String: ipnResult.GatewayTransactionID,
+				String: gatewayTransactionID,
 				Valid:  true,
 			},
 		})
@@ -236,8 +270,7 @@ func (server *Server) handleVNPayIPN(ctx *gin.Context) {
 			return txErr
 		}
 
-		if ipnResult.IsSuccess {
-			// Update subscription status to ACTIVE
+		if isSuccess {
 			sub, txErr := q.GetSubscription(ctx, payment.SubscriptionID)
 			if txErr != nil {
 				return txErr
@@ -272,7 +305,6 @@ func (server *Server) handleVNPayIPN(ctx *gin.Context) {
 				return txErr
 			}
 
-			// Create invoice
 			_, txErr = q.CreateInvoice(ctx, db.CreateInvoiceParams{
 				PaymentID:   payment.ID,
 				IssueDate:   sql.NullTime{Time: time.Now(), Valid: true},
@@ -283,7 +315,6 @@ func (server *Server) handleVNPayIPN(ctx *gin.Context) {
 				return txErr
 			}
 		} else {
-			// Update subscription status to CANCELED for failed/canceled payments
 			_, txErr := q.UpdateSubscription(ctx, db.UpdateSubscriptionParams{
 				ID: payment.SubscriptionID,
 				Status: db.NullSubscriptionStatus{
@@ -295,22 +326,52 @@ func (server *Server) handleVNPayIPN(ctx *gin.Context) {
 				return txErr
 			}
 		}
-
 		return nil
 	})
+}
 
-	if err != nil {
-		ctx.JSON(http.StatusOK, gin.H{
-			"RspCode": "99",
-			"Message": "Unknown error",
-		})
+func (server *Server) handlePayOSWebhook(ctx *gin.Context) {
+	var webhookData payos.WebhookType
+	if err := ctx.ShouldBindJSON(&webhookData); err != nil {
+		ctx.JSON(http.StatusOK, gin.H{"success": false, "message": "Invalid webhook payload format"})
 		return
 	}
 
-	ctx.JSON(http.StatusOK, gin.H{
-		"RspCode": "00",
-		"Message": "Confirm Success",
-	})
+	data, err := server.paymentService.PayOS.VerifyWebhook(webhookData)
+	if err != nil {
+		ctx.JSON(http.StatusOK, gin.H{"success": false, "message": "Invalid signature"})
+		return
+	}
+
+	paymentID := int32(data.OrderCode)
+	payment, err := server.store.GetPayment(ctx, paymentID)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			ctx.JSON(http.StatusOK, gin.H{"success": false, "message": "Order not found"})
+			return
+		}
+		ctx.JSON(http.StatusOK, gin.H{"success": false, "message": "Database error"})
+		return
+	}
+
+	if payment.Status != db.PaymentStatusPENDING {
+		ctx.JSON(http.StatusOK, gin.H{"success": false, "message": "Order already confirmed"})
+		return
+	}
+
+	if float64(data.Amount) != payment.Amount {
+		ctx.JSON(http.StatusOK, gin.H{"success": false, "message": "Invalid amount"})
+		return
+	}
+
+	isSuccess := data.Code == "00"
+	err = server.processPaymentCompletion(ctx, payment, isSuccess, data.Reference)
+	if err != nil {
+		ctx.JSON(http.StatusOK, gin.H{"success": false, "message": "Unknown error"})
+		return
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{"success": true, "message": "Success"})
 }
 
 type userPlanResponse struct {
