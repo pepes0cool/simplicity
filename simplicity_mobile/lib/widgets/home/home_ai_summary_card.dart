@@ -553,6 +553,14 @@ class _NextMoveTip extends StatelessWidget {
   final AiPlanDay? day;
   const _NextMoveTip({required this.day});
 
+  String get _label {
+    final d = day;
+    if (d == null) return 'Open plan';
+    if (d.isWorkoutDay && d.workouts.isNotEmpty) return 'Start workout';
+    if (d.meals.isNotEmpty) return 'Log meal';
+    return 'Review targets';
+  }
+
   String get _tip {
     final d = day;
     if (d == null) return 'Tap to view your full plan.';
@@ -598,23 +606,48 @@ class _NextMoveTip extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.tips_and_updates_rounded,
-            color: Colors.white54,
-            size: 16,
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(AppRadii.sm),
+            ),
+            child: const Icon(
+              Icons.arrow_forward_rounded,
+              color: AppColors.primary,
+              size: 16,
+            ),
           ),
-          const SizedBox(width: AppSpacing.xs),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
-            child: Text(
-              _tip,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontFamily: 'Barlow',
-                color: Colors.white70,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Barlow',
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  _tip,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Barlow',
+                    color: Colors.white70,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

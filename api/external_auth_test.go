@@ -378,7 +378,9 @@ func TestServer_GoogleCallback(t *testing.T) {
 func TestServer_CreateUserGoogle(t *testing.T) {
 	secret := util.RandomString(32)
 	config := util.Config{
-		TokenSymmetricKey: secret,
+		TokenSymmetricKey:    secret,
+		AccessTokenDuration:  time.Minute,
+		RefreshTokenDuration: time.Hour,
 	}
 
 	email := util.RandomEmail()
@@ -386,7 +388,7 @@ func TestServer_CreateUserGoogle(t *testing.T) {
 	require.NoError(t, err)
 
 	user := db.User{
-		ID:        1,
+		ID:        42,
 		Email:     email,
 		FirstName: "First",
 		LastName:  "Last",
@@ -429,6 +431,19 @@ func TestServer_CreateUserGoogle(t *testing.T) {
 			},
 			checkResponse: func(recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusCreated, recorder.Code)
+				var body ResponseAPI
+				require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+				data := body.Data
+				accessToken, ok := data["token"].(string)
+				require.True(t, ok)
+				require.NotEmpty(t, accessToken)
+				refreshToken, ok := data["refresh_token"].(string)
+				require.True(t, ok)
+				require.NotEmpty(t, refreshToken)
+
+				storedRefreshToken, err := redisTestClient.Get(context.Background(), fmt.Sprintf("current_refresh:%d", user.ID)).Result()
+				require.NoError(t, err)
+				require.Equal(t, refreshToken, storedRefreshToken)
 			},
 		},
 		{
@@ -458,10 +473,17 @@ func TestServer_CreateUserGoogle(t *testing.T) {
 			store := &mockAdminStore{}
 			tt.buildStubs(store)
 
+			maker, err := token.NewPasetoMaker(secret)
+			require.NoError(t, err)
+
 			server := &Server{
-				store: store,
+				store:      store,
+				tokenMaker: maker,
 				util: &Util{
 					config: config,
+				},
+				Cloud: &CloudOps{
+					redis: redisTestClient,
 				},
 			}
 

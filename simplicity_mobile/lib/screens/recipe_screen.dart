@@ -36,6 +36,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
   bool _loading = true;
   bool _loadingMore = false;
   bool _hasMore = true;
+  bool _showingFallbackFoods = false;
   String _searchQuery = '';
   String? _errorMessage;
   Timer? _searchDebounce;
@@ -87,17 +88,23 @@ class _RecipeScreenState extends State<RecipeScreen> {
         page: nextPage,
         limit: _pageSize,
       );
+      final shouldLoadFallback =
+          reset && nextPage == 1 && normalizedQuery.isEmpty && foods.isEmpty;
+      final resolvedFoods = shouldLoadFallback
+          ? await _loadFallbackFoods()
+          : foods;
       if (!mounted) return;
       setState(() {
         if (reset) {
           _foods
             ..clear()
-            ..addAll(foods);
+            ..addAll(resolvedFoods);
         } else {
-          _foods.addAll(foods);
+          _foods.addAll(resolvedFoods);
         }
         _page = nextPage;
-        _hasMore = foods.length >= _pageSize;
+        _hasMore = !shouldLoadFallback && foods.length >= _pageSize;
+        _showingFallbackFoods = shouldLoadFallback && resolvedFoods.isNotEmpty;
         _loading = false;
         _loadingMore = false;
       });
@@ -105,6 +112,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
       if (!mounted) return;
       setState(() {
         _errorMessage = error.message;
+        _showingFallbackFoods = false;
         _loading = false;
         _loadingMore = false;
       });
@@ -112,10 +120,27 @@ class _RecipeScreenState extends State<RecipeScreen> {
       if (!mounted) return;
       setState(() {
         _errorMessage = 'Unable to load foods. $error';
+        _showingFallbackFoods = false;
         _loading = false;
         _loadingMore = false;
       });
     }
+  }
+
+  Future<List<FoodSearchItem>> _loadFallbackFoods() async {
+    const seedQueries = ['breakfast', 'lunch', 'dinner', 'snack'];
+    final groups = await Future.wait(
+      seedQueries.map(
+        (query) => ApiService.searchFoods(query: query, limit: 4),
+      ),
+    );
+    final deduped = <int, FoodSearchItem>{};
+    for (final foods in groups) {
+      for (final food in foods) {
+        deduped.putIfAbsent(food.id, () => food);
+      }
+    }
+    return deduped.values.take(_pageSize).toList(growable: false);
   }
 
   void _onSearchChanged(String value) {
@@ -158,7 +183,9 @@ class _RecipeScreenState extends State<RecipeScreen> {
 
   Widget _buildBody(List<FoodSearchItem> foods) {
     if (_loading && _foods.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: Colors.white));
+      return const Center(
+        child: CircularProgressIndicator(color: Colors.white),
+      );
     }
 
     if (_errorMessage != null && _foods.isEmpty) {
@@ -181,32 +208,37 @@ class _RecipeScreenState extends State<RecipeScreen> {
         children: [
           _RecipeMessageCard(
             title: 'No foods found',
-            message:
-                _searchQuery.isEmpty
-                    ? 'The food dataset is empty for this account right now.'
-                    : 'Try a broader search term or switch back to All.',
+            message: _searchQuery.isEmpty
+                ? 'The food dataset is empty for this account right now.'
+                : 'Try a broader search term or switch back to All.',
           ),
         ],
       );
     }
 
+    final hasFallbackBanner = _showingFallbackFoods;
+    final headerOffset = hasFallbackBanner ? 1 : 0;
     return ListView.separated(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       physics: const AlwaysScrollableScrollPhysics(
         parent: BouncingScrollPhysics(),
       ),
-      itemCount: foods.length + 1,
+      itemCount: foods.length + 1 + headerOffset,
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
-        if (index == foods.length) {
+        if (hasFallbackBanner && index == 0) {
+          return const _RecipeFallbackCard();
+        }
+        final foodIndex = index - headerOffset;
+        if (foodIndex == foods.length) {
           return _buildFooter();
         }
-        final food = foods[index];
+        final food = foods[foodIndex];
         return GestureDetector(
           onTap: () {
-            Navigator.of(context).push(
-              softFadeSlideRoute(RecipeDetailScreen(food: food)),
-            );
+            Navigator.of(
+              context,
+            ).push(softFadeSlideRoute(RecipeDetailScreen(food: food)));
           },
           child: _RecipeCard(food: food),
         );
@@ -372,10 +404,9 @@ class _RecipeScreenState extends State<RecipeScreen> {
               decoration: BoxDecoration(
                 color: selected ? const Color(0xFF4A4E57) : Colors.transparent,
                 border: Border.all(
-                  color:
-                      selected
-                          ? Colors.transparent
-                          : const Color(0xFF4A4E57),
+                  color: selected
+                      ? Colors.transparent
+                      : const Color(0xFF4A4E57),
                 ),
                 borderRadius: BorderRadius.circular(AppRadii.sm),
               ),
@@ -550,6 +581,46 @@ class _RecipeMessageCard extends StatelessWidget {
             style: const TextStyle(
               fontFamily: 'Barlow',
               fontSize: 13,
+              height: 1.5,
+              color: Colors.white70,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecipeFallbackCard extends StatelessWidget {
+  const _RecipeFallbackCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
+      ),
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Showing default recipe picks',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          SizedBox(height: AppSpacing.xxs),
+          Text(
+            'Your account has no browse feed right now, so this list is built from common food searches that still connect to logging.',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 12,
               height: 1.5,
               color: Colors.white70,
             ),

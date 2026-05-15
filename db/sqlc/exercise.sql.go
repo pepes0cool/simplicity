@@ -385,13 +385,42 @@ FROM exercises e
     ORDER BY position_no ASC
         LIMIT 1
 ) ei ON true
+WHERE (
+    $1::text IS NULL
+    OR e.name ILIKE '%' || $1::text || '%'
+    OR e.category::text ILIKE '%' || $1::text || '%'
+    OR e.equipment::text ILIKE '%' || $1::text || '%'
+    OR EXISTS (
+        SELECT 1
+        FROM exercise_muscles em
+        WHERE em.exercise_id = e.id
+          AND em.muscle_name::text ILIKE '%' || $1::text || '%'
+    )
+)
+  AND ($2::text IS NULL OR e.category::text = lower($2::text))
+  AND ($3::text IS NULL OR e.equipment::text = lower($3::text))
+  AND ($4::text IS NULL OR e.level::text = upper($4::text))
+  AND (
+    $5::text IS NULL
+    OR EXISTS (
+        SELECT 1
+        FROM exercise_muscles em
+        WHERE em.exercise_id = e.id
+          AND em.muscle_name::text = lower($5::text)
+    )
+)
 ORDER BY e.name
-    LIMIT $1 OFFSET $2
+    LIMIT $6 OFFSET $7
 `
 
 type ListExercisesParams struct {
-	Limit  int64 `json:"limit"`
-	Offset int64 `json:"offset"`
+	Query     sql.NullString `json:"query"`
+	Category  sql.NullString `json:"category"`
+	Equipment sql.NullString `json:"equipment"`
+	Level     sql.NullString `json:"level"`
+	Muscle    sql.NullString `json:"muscle"`
+	Limit     int64          `json:"limit"`
+	Offset    int64          `json:"offset"`
 }
 
 type ListExercisesRow struct {
@@ -408,7 +437,15 @@ type ListExercisesRow struct {
 }
 
 func (q *Queries) ListExercises(ctx context.Context, arg ListExercisesParams) ([]ListExercisesRow, error) {
-	rows, err := q.db.QueryContext(ctx, listExercises, arg.Limit, arg.Offset)
+	rows, err := q.db.QueryContext(ctx, listExercises,
+		arg.Query,
+		arg.Category,
+		arg.Equipment,
+		arg.Level,
+		arg.Muscle,
+		arg.Limit,
+		arg.Offset,
+	)
 	if err != nil {
 		return nil, err
 	}
