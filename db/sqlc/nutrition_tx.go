@@ -7,14 +7,19 @@ import (
 )
 
 type CreateMealPlanTxParams struct {
-	Title       string
-	Description sql.NullString
-	CreatorID   int32
-	CreatedFor  sql.NullInt32
-	IsPublic    sql.NullBool
-	DietTags    []DietType
-	ImageURL    sql.NullString
-	Items       []CreateMealPlanItemParams
+	Title                 string
+	Description           sql.NullString
+	CreatorID             int32
+	CreatedFor            sql.NullInt32
+	IsPublic              sql.NullBool
+	DietTags              []DietType
+	ImageURL              sql.NullString
+	SourceAiPlanID        sql.NullInt32
+	SourceAiPlanDayNumber sql.NullInt32
+	Source                MealPlanSource
+	IsCurrent             bool
+	IsRecommended         bool
+	Items                 []CreateMealPlanItemParams
 }
 
 type CreateMealPlanTxResult struct {
@@ -28,14 +33,32 @@ func (store *SQLStore) CreateMealPlanTx(ctx context.Context, arg CreateMealPlanT
 	err := store.ExecTx(ctx, func(q Querier) error {
 		var err error
 
+		if arg.Source == MealPlanSourceAIGENERATED && arg.CreatedFor.Valid {
+			if arg.IsCurrent {
+				if err := q.ClearCurrentAIMealPlans(ctx, arg.CreatedFor); err != nil {
+					return err
+				}
+			}
+			if arg.IsRecommended {
+				if err := q.ClearRecommendedAIMealPlans(ctx, arg.CreatedFor); err != nil {
+					return err
+				}
+			}
+		}
+
 		result.MealPlan, err = q.CreateMealPlan(ctx, CreateMealPlanParams{
-			Title:       arg.Title,
-			Description: arg.Description,
-			CreatorID:   arg.CreatorID,
-			CreatedFor:  arg.CreatedFor,
-			IsPublic:    arg.IsPublic,
-			DietTags:    arg.DietTags,
-			ImageUrl:    arg.ImageURL,
+			Title:                 arg.Title,
+			Description:           arg.Description,
+			CreatorID:             arg.CreatorID,
+			CreatedFor:            arg.CreatedFor,
+			IsPublic:              arg.IsPublic,
+			DietTags:              arg.DietTags,
+			ImageUrl:              arg.ImageURL,
+			SourceAiPlanID:        arg.SourceAiPlanID,
+			SourceAiPlanDayNumber: arg.SourceAiPlanDayNumber,
+			Source:                arg.Source,
+			IsCurrent:             arg.IsCurrent,
+			IsRecommended:         arg.IsRecommended,
 		})
 		if err != nil {
 			return err
@@ -43,6 +66,29 @@ func (store *SQLStore) CreateMealPlanTx(ctx context.Context, arg CreateMealPlanT
 
 		for _, itemArg := range arg.Items {
 			itemArg.MealPlanID = result.MealPlan.ID
+			if !itemArg.FoodID.Valid {
+				return sql.ErrNoRows
+			}
+
+			food, err := q.GetFood(ctx, itemArg.FoodID.Int32)
+			if err != nil {
+				return err
+			}
+			itemArg.FoodNameSnapshot = sql.NullString{String: food.Name, Valid: food.Name != ""}
+			itemArg.FoodCategorySnapshot = food.Category
+			if food.Calories.Valid {
+				itemArg.FoodCaloriesSnapshot = food.Calories.Float64
+			}
+			if food.ProteinG.Valid {
+				itemArg.FoodProteinSnapshot = food.ProteinG.Float64
+			}
+			if food.CarbsG.Valid {
+				itemArg.FoodCarbsSnapshot = food.CarbsG.Float64
+			}
+			if food.FatG.Valid {
+				itemArg.FoodFatSnapshot = food.FatG.Float64
+			}
+			itemArg.FoodImageUrlSnapshot = food.ImageUrl
 
 			createdItem, err := q.CreateMealPlanItem(ctx, itemArg)
 			if err != nil {
@@ -102,7 +148,7 @@ func (store *SQLStore) ApplyMealPlanTx(ctx context.Context, arg ApplyMealPlanTxP
 
 			logArgs := CreateNutritionLogParams{
 				UserID:          arg.UserID,
-				FoodID:          sql.NullInt32{Int32: item.FoodID, Valid: true},
+				FoodID:          item.FoodID,
 				MealPlanID:      sql.NullInt32{Int32: item.MealPlanID, Valid: true},
 				LogDate:         targetDate,
 				MealTime:        item.MealTime,
@@ -111,18 +157,10 @@ func (store *SQLStore) ApplyMealPlanTx(ctx context.Context, arg ApplyMealPlanTxP
 				Status:          LogStatusPLANNED,
 			}
 
-			if item.FoodCalories.Valid {
-				logArgs.CaloriesLogged = item.FoodCalories.Float64 * multiplier
-			}
-			if item.FoodProtein.Valid {
-				logArgs.ProteinLogged = sql.NullFloat64{Float64: item.FoodProtein.Float64 * multiplier, Valid: true}
-			}
-			if item.FoodCarbs.Valid {
-				logArgs.CarbsLogged = sql.NullFloat64{Float64: item.FoodCarbs.Float64 * multiplier, Valid: true}
-			}
-			if item.FoodFat.Valid {
-				logArgs.FatLogged = sql.NullFloat64{Float64: item.FoodFat.Float64 * multiplier, Valid: true}
-			}
+			logArgs.CaloriesLogged = item.FoodCalories * multiplier
+			logArgs.ProteinLogged = sql.NullFloat64{Float64: item.FoodProtein * multiplier, Valid: true}
+			logArgs.CarbsLogged = sql.NullFloat64{Float64: item.FoodCarbs * multiplier, Valid: true}
+			logArgs.FatLogged = sql.NullFloat64{Float64: item.FoodFat * multiplier, Valid: true}
 			if item.FoodImageUrl.Valid {
 				logArgs.ImageUrl = sql.NullString{String: item.FoodImageUrl.String, Valid: true}
 			}

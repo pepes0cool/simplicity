@@ -19,6 +19,7 @@ import (
 
 var (
 	errAIPlanNoCandidateWorkouts = errors.New("no accessible workouts available for AI planning")
+	errAIPlanNoTemplateExercises = errors.New("no exercise templates available for AI planning")
 	errAIPlanInvalidWorkoutIDs   = errors.New("planner selected invalid workout ids")
 )
 
@@ -328,6 +329,7 @@ type aiPlanResponse struct {
 	Status             string                `json:"status"`
 	Source             string                `json:"source"`
 	IsCurrent          bool                  `json:"is_current"`
+	IsRecommended      bool                  `json:"is_recommended"`
 	AdjustedFromPlanID *int32                `json:"adjusted_from_plan_id,omitempty"`
 	AdjustmentType     *string               `json:"adjustment_type,omitempty"`
 	PrimaryGoal        *string               `json:"primary_goal,omitempty"`
@@ -338,6 +340,22 @@ type aiPlanResponse struct {
 	Days               []aiPlanDayResponse   `json:"days"`
 	CreatedAt          time.Time             `json:"created_at"`
 	UpdatedAt          time.Time             `json:"updated_at"`
+}
+
+type aiPlanSummaryResponse struct {
+	ID              int32     `json:"id"`
+	Title           string    `json:"title"`
+	Summary         string    `json:"summary"`
+	Status          string    `json:"status"`
+	Source          string    `json:"source"`
+	IsCurrent       bool      `json:"is_current"`
+	IsRecommended   bool      `json:"is_recommended"`
+	PrimaryGoal     *string   `json:"primary_goal,omitempty"`
+	SessionsPerWeek int32     `json:"sessions_per_week"`
+	StartDate       string    `json:"start_date"`
+	EndDate         string    `json:"end_date"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 type aiPlanPlannerContext struct {
@@ -407,6 +425,41 @@ func (server *Server) GetCurrentAIPlan(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, resp)
 }
 
+func (server *Server) ListAIPlans(ctx *gin.Context) {
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	plans, err := server.store.ListAIPlansForUser(ctx, payload.User.ID)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	resp := make([]aiPlanSummaryResponse, 0, len(plans))
+	for _, plan := range plans {
+		resp = append(resp, aiPlanSummaryResponse{
+			ID:              plan.ID,
+			Title:           plan.Title,
+			Summary:         plan.Summary,
+			Status:          string(plan.Status),
+			Source:          string(plan.Source),
+			IsCurrent:       plan.IsCurrent,
+			IsRecommended:   plan.IsRecommended,
+			PrimaryGoal:     nullUserGoalPtr(plan.PrimaryGoal),
+			SessionsPerWeek: plan.SessionsPerWeek,
+			StartDate:       formatDate(plan.StartDate),
+			EndDate:         formatDate(plan.EndDate),
+			CreatedAt:       plan.CreatedAt,
+			UpdatedAt:       plan.UpdatedAt,
+		})
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{"plans": resp})
+}
+
 func (server *Server) GetAIPlanCalendar(ctx *gin.Context) {
 	var uri struct {
 		ID int32 `uri:"id" binding:"required,min=1"`
@@ -436,6 +489,61 @@ func (server *Server) GetAIPlanCalendar(ctx *gin.Context) {
 	}
 
 	resp, err := server.loadAIPlanResponse(ctx, plan)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, resp)
+}
+
+func (server *Server) SetCurrentAIPlan(ctx *gin.Context) {
+	var uri struct {
+		ID int32 `uri:"id" binding:"required,min=1"`
+	}
+	if err := ctx.ShouldBindUri(&uri); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	var selected db.AiPlan
+	err = server.store.ExecTx(ctx, func(q db.Querier) error {
+		if _, err := q.GetAIPlanByIDForUser(ctx, db.GetAIPlanByIDForUserParams{
+			ID:     uri.ID,
+			UserID: payload.User.ID,
+		}); err != nil {
+			return err
+		}
+
+		if err := q.DeactivateCurrentAIPlans(ctx, payload.User.ID); err != nil {
+			return err
+		}
+
+		selected, err = q.MarkAIPlanCurrent(ctx, db.MarkAIPlanCurrentParams{
+			ID:     uri.ID,
+			UserID: payload.User.ID,
+		})
+		if err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "AI plan not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	resp, err := server.loadAIPlanResponse(ctx, selected)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
@@ -479,12 +587,6 @@ func (server *Server) AdjustAIPlan(ctx *gin.Context) {
 	}
 
 	adjustment := parseAIPlanAdjustment(req.Adjustment)
-	plannerCtx, err := server.loadAIPlannerContext(ctx, payload.User.ID, dateOnly(server.aiPlannerNow()))
-	if err != nil {
-		server.writeAIPlanError(ctx, err)
-		return
-	}
-
 	currentWorkouts, err := server.store.ListAIPlanDayWorkoutsForPlan(ctx, currentPlan.ID)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
@@ -492,7 +594,7 @@ func (server *Server) AdjustAIPlan(ctx *gin.Context) {
 	}
 
 	if currentPlan.Source == db.AiPlanSourceRULEBASED {
-		plan, err := server.buildAdjustedBootstrapAIPlan(ctx, payload.User.ID, currentPlan, currentWorkouts, adjustment, plannerCtx.startDate)
+		plan, err := server.buildAdjustedBootstrapAIPlan(ctx, payload.User.ID, currentPlan, currentWorkouts, adjustment, dateOnly(server.aiPlannerNow()))
 		if err != nil {
 			server.writeAIPlanError(ctx, err)
 			return
@@ -511,6 +613,12 @@ func (server *Server) AdjustAIPlan(ctx *gin.Context) {
 		}
 
 		ctx.JSON(http.StatusCreated, resp)
+		return
+	}
+
+	plannerCtx, err := server.loadAIPlannerContext(ctx, payload.User.ID, dateOnly(server.aiPlannerNow()))
+	if err != nil {
+		server.writeAIPlanError(ctx, err)
 		return
 	}
 
@@ -631,13 +739,31 @@ func (server *Server) persistAndLoadAIPlan(
 	}
 	plan = materializedPlan
 
+	sanitizedDays, err := server.sanitizePlanWorkoutLinks(ctx, userID, plan.Days)
+	if err != nil {
+		return aiPlanResponse{}, err
+	}
+	plan.Days = sanitizedDays
+
 	if err := server.validatePlanWorkoutIDs(ctx, userID, plan.Days); err != nil {
 		return aiPlanResponse{}, err
 	}
 
 	var createdPlan db.AiPlan
+	var replacedCurrentPlan bool
 	err = server.store.ExecTx(ctx, func(q db.Querier) error {
+		if _, err := q.GetCurrentAIPlan(ctx, userID); err != nil {
+			if !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		} else {
+			replacedCurrentPlan = true
+		}
+
 		if err := q.DeactivateCurrentAIPlans(ctx, userID); err != nil {
+			return err
+		}
+		if err := q.ClearRecommendedAIPlans(ctx, userID); err != nil {
 			return err
 		}
 
@@ -648,6 +774,7 @@ func (server *Server) persistAndLoadAIPlan(
 			Status:              db.AiPlanStatusACTIVE,
 			Source:              db.AiPlanSourceRULEBASED,
 			IsCurrent:           true,
+			IsRecommended:       true,
 			AdjustedFromPlanID:  adjustedFrom,
 			AdjustmentType:      adjustmentType,
 			PrimaryGoal:         plan.PrimaryGoal,
@@ -736,7 +863,59 @@ func (server *Server) persistAndLoadAIPlan(
 		return aiPlanResponse{}, err
 	}
 
-	return server.loadAIPlanResponse(ctx, createdPlan)
+	resp, err := server.loadAIPlanResponse(ctx, createdPlan)
+	if err != nil {
+		return aiPlanResponse{}, err
+	}
+	if replacedCurrentPlan {
+		server.notifyAIPlanUpdated(ctx, userID, createdPlan)
+	}
+
+	return resp, nil
+}
+
+func (server *Server) sanitizePlanWorkoutLinks(
+	ctx context.Context,
+	userID int32,
+	days []aiPlannerDay,
+) ([]aiPlannerDay, error) {
+	workoutIDs := uniqueWorkoutIDs(days)
+	if len(workoutIDs) == 0 {
+		return days, nil
+	}
+
+	rows, err := server.store.GetAIPlanWorkoutsByIDs(ctx, db.GetAIPlanWorkoutsByIDsParams{
+		Ids:    workoutIDs,
+		UserID: sql.NullInt32{Int32: userID, Valid: true},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	valid := make(map[int32]struct{}, len(rows))
+	for _, row := range rows {
+		valid[row.ID] = struct{}{}
+	}
+
+	sanitized := make([]aiPlannerDay, len(days))
+	copy(sanitized, days)
+	for dayIdx := range sanitized {
+		workouts := make([]aiPlannerDayWorkout, len(sanitized[dayIdx].Workouts))
+		copy(workouts, sanitized[dayIdx].Workouts)
+		sanitized[dayIdx].Workouts = workouts
+		for workoutIdx := range sanitized[dayIdx].Workouts {
+			workoutID := sanitized[dayIdx].Workouts[workoutIdx].WorkoutID
+			if workoutID <= 0 {
+				continue
+			}
+			if _, ok := valid[workoutID]; ok {
+				continue
+			}
+			sanitized[dayIdx].Workouts[workoutIdx].WorkoutID = 0
+		}
+	}
+
+	return sanitized, nil
 }
 
 func (server *Server) validatePlanWorkoutIDs(ctx context.Context, userID int32, days []aiPlannerDay) error {
@@ -844,6 +1023,7 @@ func (server *Server) loadAIPlanResponse(ctx context.Context, plan db.AiPlan) (a
 		Status:             string(plan.Status),
 		Source:             string(plan.Source),
 		IsCurrent:          plan.IsCurrent,
+		IsRecommended:      plan.IsRecommended,
 		AdjustedFromPlanID: nullInt32Ptr(plan.AdjustedFromPlanID),
 		AdjustmentType:     nullAdjustmentPtr(plan.AdjustmentType),
 		PrimaryGoal:        nullUserGoalPtr(plan.PrimaryGoal),
@@ -1125,7 +1305,7 @@ func (server *Server) buildBootstrapWorkoutSeeds(
 		selected, nextCursor := selectBootstrapExerciseWindow(exercises, exerciseCursor, 5)
 		exerciseCursor = nextCursor
 		if len(selected) == 0 {
-			return nil, errAIPlanNoCandidateWorkouts
+			return nil, errAIPlanNoTemplateExercises
 		}
 
 		seeds = append(seeds, aiPlannerDayWorkout{
@@ -1181,9 +1361,11 @@ func (server *Server) materializeGeneratedPlanWorkouts(
 func (server *Server) writeAIPlanError(ctx *gin.Context, err error) {
 	switch {
 	case errors.Is(err, errAIPlanNoCandidateWorkouts):
-		ctx.JSON(http.StatusConflict, gin.H{"error": "no accessible workouts are available to generate a plan"})
+		ctx.JSON(http.StatusConflict, gin.H{"error": "Your AI plan can't be adjusted right now because no accessible workouts are available. Create or restore a workout, then try again."})
+	case errors.Is(err, errAIPlanNoTemplateExercises):
+		ctx.JSON(http.StatusConflict, gin.H{"error": "Your AI plan can't be rebuilt right now because no workout templates are available."})
 	case errors.Is(err, errAIPlanInvalidWorkoutIDs):
-		ctx.JSON(http.StatusUnprocessableEntity, gin.H{"error": "planner selected workout ids that are no longer valid"})
+		ctx.JSON(http.StatusUnprocessableEntity, gin.H{"error": "Some workouts from this plan are no longer available. Try adjusting the plan again."})
 	default:
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 	}
@@ -2189,6 +2371,9 @@ func uniqueWorkoutIDs(days []aiPlannerDay) []int32 {
 	ids := make([]int32, 0)
 	for _, day := range days {
 		for _, workout := range day.Workouts {
+			if workout.WorkoutID <= 0 {
+				continue
+			}
 			if _, ok := seen[workout.WorkoutID]; ok {
 				continue
 			}

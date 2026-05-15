@@ -32,6 +32,9 @@ const (
 	notificationTypeChallengeMissedToday      = "CHALLENGE_MISSED_TODAY"
 	notificationTypeChallengeCompleted        = "CHALLENGE_COMPLETED"
 	notificationTypeWelcome                   = "WELCOME"
+	notificationTypeAIPlanUpdated             = "AI_PLAN_UPDATED"
+	notificationTypeAIPlanWorkoutRemoved      = "AI_PLAN_WORKOUT_REMOVED"
+	notificationTypeAIPlanMealPlanRemoved     = "AI_PLAN_MEAL_PLAN_REMOVED"
 )
 
 func notificationDisplayName(user db.User) string {
@@ -347,6 +350,69 @@ func (server *Server) notifyChallengeCompleted(ctx context.Context, userID int32
 	})
 }
 
+func (server *Server) notifyAIPlanUpdated(ctx context.Context, userID int32, plan db.AiPlan) {
+	if userID == 0 || plan.ID == 0 {
+		return
+	}
+
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:     userID,
+		Type:       notificationTypeAIPlanUpdated,
+		Title:      "AI Coach plan updated",
+		Body:       "Your AI Coach plan was updated successfully. Review the latest schedule.",
+		Priority:   notificationPriorityNormal,
+		EntityType: notificationStringPtr("ai_plan"),
+		EntityID:   notificationValidInt32Ptr(plan.ID),
+		DeepLink:   notificationStringPtr("/ai-plans/" + notificationInt32ToString(plan.ID)),
+	})
+}
+
+func (server *Server) notifyAIPlanWorkoutRemoved(ctx context.Context, userID int32, planID int32, workoutTitle string, actor *db.User) {
+	if userID == 0 || planID == 0 {
+		return
+	}
+
+	body := "A linked workout was removed from your current AI Coach plan. Review the plan before your next session."
+	if title := strings.TrimSpace(notificationPreview(workoutTitle, 60)); title != "" {
+		body = title + " was removed from your current AI Coach plan. Review the plan before your next session."
+	}
+
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:      userID,
+		Type:        notificationTypeAIPlanWorkoutRemoved,
+		Title:       "Workout removed from AI Coach plan",
+		Body:        body,
+		Priority:    notificationPriorityNormal,
+		ActorUserID: notificationActorIDForRecipient(actor, userID),
+		EntityType:  notificationStringPtr("ai_plan"),
+		EntityID:    notificationValidInt32Ptr(planID),
+		DeepLink:    notificationStringPtr("/ai-plans/" + notificationInt32ToString(planID)),
+	})
+}
+
+func (server *Server) notifyAIPlanMealPlanRemoved(ctx context.Context, userID int32, planID int32, mealPlanTitle string, actor *db.User) {
+	if userID == 0 || planID == 0 {
+		return
+	}
+
+	body := "A linked meal plan was removed from your current AI Coach plan. Review the plan before logging meals."
+	if title := strings.TrimSpace(notificationPreview(mealPlanTitle, 60)); title != "" {
+		body = title + " was removed from your current AI Coach plan. Review the plan before logging meals."
+	}
+
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:      userID,
+		Type:        notificationTypeAIPlanMealPlanRemoved,
+		Title:       "Meal plan removed from AI Coach plan",
+		Body:        body,
+		Priority:    notificationPriorityNormal,
+		ActorUserID: notificationActorIDForRecipient(actor, userID),
+		EntityType:  notificationStringPtr("ai_plan"),
+		EntityID:    notificationValidInt32Ptr(planID),
+		DeepLink:    notificationStringPtr("/ai-plans/" + notificationInt32ToString(planID)),
+	})
+}
+
 func notificationStringPtr(value string) *string {
 	return &value
 }
@@ -364,6 +430,13 @@ func notificationNullStringPtr(value sql.NullString) *string {
 	}
 	s := value.String
 	return &s
+}
+
+func notificationActorIDForRecipient(actor *db.User, recipientID int32) *int32 {
+	if actor == nil || actor.ID == 0 || actor.ID == recipientID {
+		return nil
+	}
+	return &actor.ID
 }
 
 func notificationInt32ToString(value int32) string {

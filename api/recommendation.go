@@ -251,7 +251,7 @@ func buildStarterMealPlan(profile token2.UserPayload, targets starterPlanTargets
 			multiplier = math.Max(0.5, math.Min(2.5, targetCalories/food.Calories))
 		}
 		items = append(items, db.CreateMealPlanItemParams{
-			FoodID:             food.ID,
+			FoodID:             sql.NullInt32{Int32: food.ID, Valid: true},
 			DayNumber:          sql.NullInt32{Int32: 1, Valid: true},
 			MealTime:           meal.time,
 			QuantityMultiplier: sql.NullFloat64{Float64: roundTo(multiplier, 0.05), Valid: true},
@@ -266,6 +266,7 @@ func buildStarterMealPlan(profile token2.UserPayload, targets starterPlanTargets
 		IsPublic:    sql.NullBool{Bool: false, Valid: true},
 		DietTags:    []db.DietType{db.DietTypeNONE},
 		ImageURL:    sql.NullString{String: "", Valid: false},
+		Source:      db.MealPlanSourceMANUAL,
 		Items:       items,
 	}
 }

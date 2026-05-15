@@ -20,23 +20,25 @@ import (
 
 type mockWorkoutStore struct {
 	db.Store
-	createWorkoutTxFn         func(ctx context.Context, arg db.CreateWorkoutRequest) (db.Workout, error)
-	getWorkoutDetailFn        func(ctx context.Context, arg db.GetWorkoutDetailParams) (db.GetWorkoutDetailRow, error)
-	listPublicWorkoutsFn      func(ctx context.Context, arg db.ListPublicWorkoutsParams) ([]db.ListPublicWorkoutsRow, error)
-	listMyWorkoutsFn          func(ctx context.Context, arg db.ListMyWorkoutsParams) ([]db.ListMyWorkoutsRow, error)
-	checkActiveConnectionFn   func(ctx context.Context, arg db.CheckActiveConnectionParams) (bool, error)
-	startWorkoutSessionTxFn   func(ctx context.Context, arg db.StartSessionParams) (db.StartSessionResult, error)
-	getActiveSessionFn        func(ctx context.Context, userID int32) (db.GetActiveSessionRow, error)
-	getNextSessionStepFn      func(ctx context.Context, sessionID int32) (db.GetNextSessionStepRow, error)
-	logWorkoutSetFn           func(ctx context.Context, arg db.LogWorkoutSetParams) (db.WorkoutExerciseSessionSet, error)
-	completeWorkoutSessionFn  func(ctx context.Context, arg db.CompleteWorkoutSessionParams) (db.WorkoutSession, error)
-	deleteWorkoutFn           func(ctx context.Context, arg db.DeleteWorkoutParams) (db.DeleteWorkoutRow, error)
-	countWorkoutExercisesFn   func(ctx context.Context, workoutID int32) (int32, error)
-	deleteWorkoutExerciseFn   func(ctx context.Context, arg db.DeleteWorkoutExerciseParams) (db.DeleteWorkoutExerciseRow, error)
-	updateWorkoutImageFn      func(ctx context.Context, arg db.UpdateWorkoutImageParams) (db.UpdateWorkoutImageRow, error)
-	getSessionSummaryFn       func(ctx context.Context, arg db.GetSessionSummaryParams) (db.GetSessionSummaryRow, error)
-	getWorkoutHistoryFn       func(ctx context.Context, userID int32) ([]db.GetWorkoutHistoryRow, error)
-	getWorkoutHistoryDetailFn func(ctx context.Context, arg db.GetWorkoutHistoryDetailParams) (db.GetWorkoutHistoryDetailRow, error)
+	createWorkoutTxFn                      func(ctx context.Context, arg db.CreateWorkoutRequest) (db.Workout, error)
+	getWorkoutDetailFn                     func(ctx context.Context, arg db.GetWorkoutDetailParams) (db.GetWorkoutDetailRow, error)
+	listPublicWorkoutsFn                   func(ctx context.Context, arg db.ListPublicWorkoutsParams) ([]db.ListPublicWorkoutsRow, error)
+	listMyWorkoutsFn                       func(ctx context.Context, arg db.ListMyWorkoutsParams) ([]db.ListMyWorkoutsRow, error)
+	checkActiveConnectionFn                func(ctx context.Context, arg db.CheckActiveConnectionParams) (bool, error)
+	startWorkoutSessionTxFn                func(ctx context.Context, arg db.StartSessionParams) (db.StartSessionResult, error)
+	getActiveSessionFn                     func(ctx context.Context, userID int32) (db.GetActiveSessionRow, error)
+	getNextSessionStepFn                   func(ctx context.Context, sessionID int32) (db.GetNextSessionStepRow, error)
+	logWorkoutSetFn                        func(ctx context.Context, arg db.LogWorkoutSetParams) (db.WorkoutExerciseSessionSet, error)
+	completeWorkoutSessionFn               func(ctx context.Context, arg db.CompleteWorkoutSessionParams) (db.WorkoutSession, error)
+	deleteWorkoutFn                        func(ctx context.Context, arg db.DeleteWorkoutParams) (db.DeleteWorkoutRow, error)
+	listCurrentAIPlansReferencingWorkoutFn func(ctx context.Context, workoutID sql.NullInt32) ([]db.ListCurrentAIPlansReferencingWorkoutRow, error)
+	createNotificationFn                   func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error)
+	countWorkoutExercisesFn                func(ctx context.Context, workoutID int32) (int32, error)
+	deleteWorkoutExerciseFn                func(ctx context.Context, arg db.DeleteWorkoutExerciseParams) (db.DeleteWorkoutExerciseRow, error)
+	updateWorkoutImageFn                   func(ctx context.Context, arg db.UpdateWorkoutImageParams) (db.UpdateWorkoutImageRow, error)
+	getSessionSummaryFn                    func(ctx context.Context, arg db.GetSessionSummaryParams) (db.GetSessionSummaryRow, error)
+	getWorkoutHistoryFn                    func(ctx context.Context, userID int32) ([]db.GetWorkoutHistoryRow, error)
+	getWorkoutHistoryDetailFn              func(ctx context.Context, arg db.GetWorkoutHistoryDetailParams) (db.GetWorkoutHistoryDetailRow, error)
 }
 
 func (m *mockWorkoutStore) CreateWorkoutTx(ctx context.Context, arg db.CreateWorkoutRequest) (db.Workout, error) {
@@ -71,6 +73,12 @@ func (m *mockWorkoutStore) CompleteWorkoutSession(ctx context.Context, arg db.Co
 }
 func (m *mockWorkoutStore) DeleteWorkout(ctx context.Context, arg db.DeleteWorkoutParams) (db.DeleteWorkoutRow, error) {
 	return m.deleteWorkoutFn(ctx, arg)
+}
+func (m *mockWorkoutStore) ListCurrentAIPlansReferencingWorkout(ctx context.Context, workoutID sql.NullInt32) ([]db.ListCurrentAIPlansReferencingWorkoutRow, error) {
+	return m.listCurrentAIPlansReferencingWorkoutFn(ctx, workoutID)
+}
+func (m *mockWorkoutStore) CreateNotification(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
+	return m.createNotificationFn(ctx, arg)
 }
 func (m *mockWorkoutStore) CountWorkoutExercises(ctx context.Context, workoutID int32) (int32, error) {
 	return m.countWorkoutExercisesFn(ctx, workoutID)
@@ -321,10 +329,11 @@ func TestGetWorkoutDetail(t *testing.T) {
 			setupMock: func(m *mockWorkoutStore) {
 				m.getWorkoutDetailFn = func(ctx context.Context, arg db.GetWorkoutDetailParams) (db.GetWorkoutDetailRow, error) {
 					return db.GetWorkoutDetailRow{
-						ID:        1,
-						Title:     "Detail View",
-						CreatedAt: sql.NullTime{Time: time.Now(), Valid: true},
-						Exercises: pqtype.NullRawMessage{RawMessage: []byte(`[]`), Valid: true},
+						ID:              1,
+						Title:           "Detail View",
+						CreatedAt:       sql.NullTime{Time: time.Now(), Valid: true},
+						AiPlanLinkCount: 2,
+						Exercises:       pqtype.NullRawMessage{RawMessage: []byte(`[]`), Valid: true},
 					}, nil
 				}
 			},
@@ -333,6 +342,7 @@ func TestGetWorkoutDetail(t *testing.T) {
 				var resp WorkoutDetailResponse
 				require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
 				require.Equal(t, "Detail View", resp.Title)
+				require.Equal(t, int32(2), resp.AiPlanLinkCount)
 			},
 		},
 		{
@@ -502,6 +512,42 @@ func TestServer_DeleteWorkoutExercise(t *testing.T) {
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestServer_DeleteWorkoutCreatesAINotification(t *testing.T) {
+	store := &mockWorkoutStore{}
+	store.getWorkoutDetailFn = func(ctx context.Context, arg db.GetWorkoutDetailParams) (db.GetWorkoutDetailRow, error) {
+		return db.GetWorkoutDetailRow{ID: 1, Title: "Upper Strength", CreatedBy: 1}, nil
+	}
+	store.listCurrentAIPlansReferencingWorkoutFn = func(ctx context.Context, workoutID sql.NullInt32) ([]db.ListCurrentAIPlansReferencingWorkoutRow, error) {
+		require.True(t, workoutID.Valid)
+		require.Equal(t, int32(1), workoutID.Int32)
+		return []db.ListCurrentAIPlansReferencingWorkoutRow{
+			{PlanID: 42, UserID: 9, Title: "Current AI Plan"},
+		}, nil
+	}
+	store.deleteWorkoutFn = func(ctx context.Context, arg db.DeleteWorkoutParams) (db.DeleteWorkoutRow, error) {
+		return db.DeleteWorkoutRow{ID: arg.ID, CreatedBy: arg.UserID}, nil
+	}
+	store.createNotificationFn = func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
+		require.Equal(t, int32(9), arg.UserID)
+		require.Equal(t, notificationTypeAIPlanWorkoutRemoved, arg.Type)
+		require.Equal(t, "Workout removed from AI Coach plan", arg.Title)
+		require.Contains(t, arg.Body, "Upper Strength")
+		require.True(t, arg.ActorUserID.Valid)
+		require.Equal(t, int32(1), arg.ActorUserID.Int32)
+		require.True(t, arg.EntityID.Valid)
+		require.Equal(t, int32(42), arg.EntityID.Int32)
+		return db.Notification{ID: 77, UserID: arg.UserID, Type: arg.Type, Title: arg.Title, Body: arg.Body}, nil
+	}
+	router, authToken, _ := newWorkoutTestRouter(t, store)
+
+	req, _ := http.NewRequest(http.MethodDelete, "/api/workout/1", nil)
+	req.Header.Set("Authorization", "Bearer "+authToken)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"workout_id":1`)
 }
 
 func TestServer_listWorkouts(t *testing.T) {

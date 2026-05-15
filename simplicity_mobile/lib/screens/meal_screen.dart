@@ -13,6 +13,7 @@ import 'package:simplicity_mobile/screens/meal_plan_builder_screen.dart';
 import 'package:simplicity_mobile/screens/recipe_screen.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/utils/delete_confirmation_copy.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
@@ -30,6 +31,7 @@ class _MealScreenState extends State<MealScreen> {
   final Set<int> _loadingMealPlanDetails = <int>{};
   final Set<int> _consumingLogIds = <int>{};
   final Set<int> _deletingMealPlanIds = <int>{};
+  final Set<int> _settingCurrentMealPlanIds = <int>{};
   bool _loading = false;
   bool _applyingMealPlan = false;
   String? _errorMessage;
@@ -263,6 +265,35 @@ class _MealScreenState extends State<MealScreen> {
     }
   }
 
+  Future<void> _setCurrentMealPlan(NutritionMealPlan plan) async {
+    if (_settingCurrentMealPlanIds.contains(plan.id) || plan.isCurrent) return;
+    setState(() => _settingCurrentMealPlanIds.add(plan.id));
+    try {
+      final selected = await ApiService.setCurrentMealPlan(plan.id);
+      await _loadMealArea(showLoading: false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${selected.title} is now your current AI meal plan.'),
+        ),
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to switch that meal plan. $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _settingCurrentMealPlanIds.remove(plan.id));
+      }
+    }
+  }
+
   bool _canDeleteMealPlan(NutritionMealPlan plan) {
     final currentUserId = _currentUserId;
     return currentUserId != null && plan.creatorId == currentUserId;
@@ -277,7 +308,7 @@ class _MealScreenState extends State<MealScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete meal plan?'),
-        content: Text('Delete "${plan.title}"? This cannot be undone.'),
+        content: Text(buildMealPlanDeleteConfirmationMessage(plan)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -596,10 +627,16 @@ class _MealScreenState extends State<MealScreen> {
                   isTodayPlan: activeMealPlanIds.contains(plan.id),
                   isLoadingDetail: _loadingMealPlanDetails.contains(plan.id),
                   isApplying: _applyingMealPlan,
+                  isSettingCurrent: _settingCurrentMealPlanIds.contains(
+                    plan.id,
+                  ),
                   canDelete: _canDeleteMealPlan(plan),
                   isDeleting: _deletingMealPlanIds.contains(plan.id),
                   onView: () => _openMealPlanDetail(plan),
                   onApply: () => _applyMealPlan(plan),
+                  onSetCurrent: plan.source == 'AI_GENERATED'
+                      ? () => _setCurrentMealPlan(plan)
+                      : null,
                   onDelete: () => _deleteMealPlan(plan),
                 ),
               );
@@ -1047,10 +1084,12 @@ class _MealPlanCard extends StatelessWidget {
   final bool isTodayPlan;
   final bool isLoadingDetail;
   final bool isApplying;
+  final bool isSettingCurrent;
   final bool canDelete;
   final bool isDeleting;
   final VoidCallback onView;
   final VoidCallback onApply;
+  final VoidCallback? onSetCurrent;
   final VoidCallback? onDelete;
 
   const _MealPlanCard({
@@ -1058,10 +1097,12 @@ class _MealPlanCard extends StatelessWidget {
     required this.isTodayPlan,
     required this.isLoadingDetail,
     required this.isApplying,
+    required this.isSettingCurrent,
     required this.canDelete,
     required this.isDeleting,
     required this.onView,
     required this.onApply,
+    required this.onSetCurrent,
     required this.onDelete,
   });
 
@@ -1069,6 +1110,13 @@ class _MealPlanCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final calories = plan.totalCalories;
     final subtitle = plan.description?.trim();
+    final summaryParts = <String>[
+      if (plan.source == 'AI_GENERATED') 'AI meal plan',
+      if (calories != null) '${calories.round()} kcal',
+    ];
+    final summaryLabel = summaryParts.isEmpty
+        ? 'Meal plan'
+        : summaryParts.join(' • ');
 
     return Container(
       width: double.infinity,
@@ -1090,9 +1138,7 @@ class _MealPlanCard extends StatelessWidget {
                     Text(plan.title, style: AppTextStyles.buttonLabel),
                     const SizedBox(height: AppSpacing.s6),
                     Text(
-                      calories != null
-                          ? '${calories.round()} kcal plan'
-                          : 'Meal plan',
+                      summaryLabel,
                       style: const TextStyle(
                         fontFamily: 'Barlow',
                         fontSize: 12,
@@ -1102,13 +1148,31 @@ class _MealPlanCard extends StatelessWidget {
                   ],
                 ),
               ),
-              _PlanStatePill(
-                label: isTodayPlan
-                    ? 'Today'
-                    : (plan.isPublic ? 'Public' : 'Private'),
-                color: isTodayPlan
-                    ? AppColors.primary
-                    : const Color(0xFF2D3034),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (plan.isRecommended)
+                    const _PlanStatePill(
+                      label: 'Recommended',
+                      color: Color(0xFF1D88FE),
+                    ),
+                  if (plan.isCurrent)
+                    const _PlanStatePill(
+                      label: 'Current',
+                      color: AppColors.primary,
+                    )
+                  else if (isTodayPlan)
+                    const _PlanStatePill(
+                      label: 'Today',
+                      color: AppColors.primary,
+                    )
+                  else
+                    _PlanStatePill(
+                      label: plan.isPublic ? 'Public' : 'Private',
+                      color: const Color(0xFF2D3034),
+                    ),
+                ],
               ),
               if (canDelete) ...[
                 const SizedBox(width: AppSpacing.xs),
@@ -1161,6 +1225,20 @@ class _MealPlanCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.s14),
           Row(
             children: [
+              if (onSetCurrent != null) ...[
+                Expanded(
+                  child: _ActionButton(
+                    label: plan.isCurrent
+                        ? 'Current plan'
+                        : (isSettingCurrent ? 'Switching...' : 'Make current'),
+                    backgroundColor: const Color(0xFF1E2431),
+                    onTap: plan.isCurrent || isSettingCurrent
+                        ? null
+                        : onSetCurrent,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+              ],
               Expanded(
                 child: _ActionButton(
                   label: isLoadingDetail ? 'Loading...' : 'View plan',
@@ -1905,6 +1983,17 @@ class _MealPlanItemRow extends StatelessWidget {
                   color: Colors.white70,
                 ),
               ),
+              if (item.isSourceMissing) ...[
+                const SizedBox(height: AppSpacing.xxs),
+                const Text(
+                  'Original food was removed. This plan is shown from saved nutrition snapshots.',
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 11,
+                    color: Color(0xFFB1B6BC),
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.s6),
               Wrap(
                 spacing: 6,

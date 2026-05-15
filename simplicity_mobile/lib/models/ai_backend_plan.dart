@@ -43,6 +43,58 @@ class AiPlanDailyTargets {
   };
 }
 
+class AiPlanSummary {
+  final int id;
+  final String title;
+  final String summary;
+  final String status;
+  final String source;
+  final bool isCurrent;
+  final bool isRecommended;
+  final String primaryGoal;
+  final int sessionsPerWeek;
+  final DateTime startDate;
+  final DateTime endDate;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  const AiPlanSummary({
+    required this.id,
+    required this.title,
+    required this.summary,
+    required this.status,
+    required this.source,
+    required this.isCurrent,
+    required this.isRecommended,
+    required this.primaryGoal,
+    required this.sessionsPerWeek,
+    required this.startDate,
+    required this.endDate,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory AiPlanSummary.fromMap(Map<String, dynamic> map) {
+    return AiPlanSummary(
+      id: _parseInt(map['id']) ?? 0,
+      title: map['title']?.toString() ?? '',
+      summary: map['summary']?.toString() ?? '',
+      status: map['status']?.toString() ?? '',
+      source: map['source']?.toString() ?? '',
+      isCurrent: map['is_current'] == true,
+      isRecommended: map['is_recommended'] == true,
+      primaryGoal: map['primary_goal']?.toString() ?? '',
+      sessionsPerWeek: _parseInt(map['sessions_per_week']) ?? 0,
+      startDate: _parseDate(map['start_date']) ?? DateTime.now(),
+      endDate:
+          _parseDate(map['end_date']) ??
+          DateTime.now().add(const Duration(days: 7)),
+      createdAt: _parseDateTime(map['created_at']) ?? DateTime.now(),
+      updatedAt: _parseDateTime(map['updated_at']) ?? DateTime.now(),
+    );
+  }
+}
+
 /// A single workout entry within a [AiPlanDay].
 class AiPlanWorkout {
   /// Row id in the plan_day_workouts junction table.
@@ -321,6 +373,7 @@ class AiBackendPlan {
   final String source;
 
   final bool isCurrent;
+  final bool isRecommended;
 
   /// e.g. "WEIGHT_LOSS" | "MUSCLE_GAIN" | "GENERAL_FITNESS"
   final String primaryGoal;
@@ -341,6 +394,7 @@ class AiBackendPlan {
     required this.status,
     required this.source,
     required this.isCurrent,
+    required this.isRecommended,
     required this.primaryGoal,
     required this.sessionsPerWeek,
     required this.startDate,
@@ -386,6 +440,7 @@ class AiBackendPlan {
       status: map['status']?.toString() ?? '',
       source: map['source']?.toString() ?? '',
       isCurrent: map['is_current'] == true,
+      isRecommended: map['is_recommended'] == true,
       primaryGoal: map['primary_goal']?.toString() ?? '',
       sessionsPerWeek: _parseInt(map['sessions_per_week']) ?? 0,
       startDate: _parseDate(map['start_date']) ?? DateTime.now(),
@@ -407,6 +462,7 @@ class AiBackendPlan {
     'status': status,
     'source': source,
     'is_current': isCurrent,
+    'is_recommended': isRecommended,
     'primary_goal': primaryGoal,
     'sessions_per_week': sessionsPerWeek,
     'start_date': startDate.toIso8601String().substring(0, 10),

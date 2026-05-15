@@ -192,6 +192,48 @@ func (mr *MockStoreMockRecorder) CheckSubscriptionFeaturesExist(ctx, dollar_1 an
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CheckSubscriptionFeaturesExist", reflect.TypeOf((*MockStore)(nil).CheckSubscriptionFeaturesExist), ctx, dollar_1)
 }
 
+// ClearCurrentAIMealPlans mocks base method.
+func (m *MockStore) ClearCurrentAIMealPlans(ctx context.Context, userID sql.NullInt32) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ClearCurrentAIMealPlans", ctx, userID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ClearCurrentAIMealPlans indicates an expected call of ClearCurrentAIMealPlans.
+func (mr *MockStoreMockRecorder) ClearCurrentAIMealPlans(ctx, userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClearCurrentAIMealPlans", reflect.TypeOf((*MockStore)(nil).ClearCurrentAIMealPlans), ctx, userID)
+}
+
+// ClearRecommendedAIMealPlans mocks base method.
+func (m *MockStore) ClearRecommendedAIMealPlans(ctx context.Context, userID sql.NullInt32) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ClearRecommendedAIMealPlans", ctx, userID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ClearRecommendedAIMealPlans indicates an expected call of ClearRecommendedAIMealPlans.
+func (mr *MockStoreMockRecorder) ClearRecommendedAIMealPlans(ctx, userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClearRecommendedAIMealPlans", reflect.TypeOf((*MockStore)(nil).ClearRecommendedAIMealPlans), ctx, userID)
+}
+
+// ClearRecommendedAIPlans mocks base method.
+func (m *MockStore) ClearRecommendedAIPlans(ctx context.Context, userID int32) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ClearRecommendedAIPlans", ctx, userID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ClearRecommendedAIPlans indicates an expected call of ClearRecommendedAIPlans.
+func (mr *MockStoreMockRecorder) ClearRecommendedAIPlans(ctx, userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClearRecommendedAIPlans", reflect.TypeOf((*MockStore)(nil).ClearRecommendedAIPlans), ctx, userID)
+}
+
 // CompleteWorkoutSession mocks base method.
 func (m *MockStore) CompleteWorkoutSession(ctx context.Context, arg db.CompleteWorkoutSessionParams) (db.WorkoutSession, error) {
 	m.ctrl.T.Helper()
@@ -1818,6 +1860,21 @@ func (mr *MockStoreMockRecorder) GetConnection(ctx, arg any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetConnection", reflect.TypeOf((*MockStore)(nil).GetConnection), ctx, arg)
 }
 
+// GetCurrentAIMealPlan mocks base method.
+func (m *MockStore) GetCurrentAIMealPlan(ctx context.Context, userID sql.NullInt32) (db.GetCurrentAIMealPlanRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetCurrentAIMealPlan", ctx, userID)
+	ret0, _ := ret[0].(db.GetCurrentAIMealPlanRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetCurrentAIMealPlan indicates an expected call of GetCurrentAIMealPlan.
+func (mr *MockStoreMockRecorder) GetCurrentAIMealPlan(ctx, userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetCurrentAIMealPlan", reflect.TypeOf((*MockStore)(nil).GetCurrentAIMealPlan), ctx, userID)
+}
+
 // GetCurrentAIPlan mocks base method.
 func (m *MockStore) GetCurrentAIPlan(ctx context.Context, userID int32) (db.AiPlan, error) {
 	m.ctrl.T.Helper()
@@ -2643,6 +2700,21 @@ func (mr *MockStoreMockRecorder) LeaderboardByCheckins(ctx, arg any) *gomock.Cal
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LeaderboardByCheckins", reflect.TypeOf((*MockStore)(nil).LeaderboardByCheckins), ctx, arg)
 }
 
+// ListAIMealPlansForUser mocks base method.
+func (m *MockStore) ListAIMealPlansForUser(ctx context.Context, userID sql.NullInt32) ([]db.ListAIMealPlansForUserRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListAIMealPlansForUser", ctx, userID)
+	ret0, _ := ret[0].([]db.ListAIMealPlansForUserRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListAIMealPlansForUser indicates an expected call of ListAIMealPlansForUser.
+func (mr *MockStoreMockRecorder) ListAIMealPlansForUser(ctx, userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListAIMealPlansForUser", reflect.TypeOf((*MockStore)(nil).ListAIMealPlansForUser), ctx, userID)
+}
+
 // ListAIPlanCandidateWorkouts mocks base method.
 func (m *MockStore) ListAIPlanCandidateWorkouts(ctx context.Context, userID sql.NullInt32) ([]db.ListAIPlanCandidateWorkoutsRow, error) {
 	m.ctrl.T.Helper()
@@ -2701,6 +2773,21 @@ func (m *MockStore) ListAIPlanDaysForPlan(ctx context.Context, planID int32) ([]
 func (mr *MockStoreMockRecorder) ListAIPlanDaysForPlan(ctx, planID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListAIPlanDaysForPlan", reflect.TypeOf((*MockStore)(nil).ListAIPlanDaysForPlan), ctx, planID)
+}
+
+// ListAIPlansForUser mocks base method.
+func (m *MockStore) ListAIPlansForUser(ctx context.Context, userID int32) ([]db.AiPlan, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListAIPlansForUser", ctx, userID)
+	ret0, _ := ret[0].([]db.AiPlan)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListAIPlansForUser indicates an expected call of ListAIPlansForUser.
+func (mr *MockStoreMockRecorder) ListAIPlansForUser(ctx, userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListAIPlansForUser", reflect.TypeOf((*MockStore)(nil).ListAIPlansForUser), ctx, userID)
 }
 
 // ListActiveChallenges mocks base method.
@@ -2836,6 +2923,21 @@ func (m *MockStore) ListCommentByPost(ctx context.Context, arg db.ListCommentByP
 func (mr *MockStoreMockRecorder) ListCommentByPost(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListCommentByPost", reflect.TypeOf((*MockStore)(nil).ListCommentByPost), ctx, arg)
+}
+
+// ListCurrentAIPlansReferencingWorkout mocks base method.
+func (m *MockStore) ListCurrentAIPlansReferencingWorkout(ctx context.Context, workoutID sql.NullInt32) ([]db.ListCurrentAIPlansReferencingWorkoutRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListCurrentAIPlansReferencingWorkout", ctx, workoutID)
+	ret0, _ := ret[0].([]db.ListCurrentAIPlansReferencingWorkoutRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListCurrentAIPlansReferencingWorkout indicates an expected call of ListCurrentAIPlansReferencingWorkout.
+func (mr *MockStoreMockRecorder) ListCurrentAIPlansReferencingWorkout(ctx, workoutID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListCurrentAIPlansReferencingWorkout", reflect.TypeOf((*MockStore)(nil).ListCurrentAIPlansReferencingWorkout), ctx, workoutID)
 }
 
 // ListDirectConversationsForUser mocks base method.
@@ -3256,6 +3358,66 @@ func (m *MockStore) LogWorkoutSet(ctx context.Context, arg db.LogWorkoutSetParam
 func (mr *MockStoreMockRecorder) LogWorkoutSet(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LogWorkoutSet", reflect.TypeOf((*MockStore)(nil).LogWorkoutSet), ctx, arg)
+}
+
+// MarkAIMealPlanCurrent mocks base method.
+func (m *MockStore) MarkAIMealPlanCurrent(ctx context.Context, arg db.MarkAIMealPlanCurrentParams) (db.MealPlan, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "MarkAIMealPlanCurrent", ctx, arg)
+	ret0, _ := ret[0].(db.MealPlan)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// MarkAIMealPlanCurrent indicates an expected call of MarkAIMealPlanCurrent.
+func (mr *MockStoreMockRecorder) MarkAIMealPlanCurrent(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkAIMealPlanCurrent", reflect.TypeOf((*MockStore)(nil).MarkAIMealPlanCurrent), ctx, arg)
+}
+
+// MarkAIMealPlanRecommended mocks base method.
+func (m *MockStore) MarkAIMealPlanRecommended(ctx context.Context, arg db.MarkAIMealPlanRecommendedParams) (db.MealPlan, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "MarkAIMealPlanRecommended", ctx, arg)
+	ret0, _ := ret[0].(db.MealPlan)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// MarkAIMealPlanRecommended indicates an expected call of MarkAIMealPlanRecommended.
+func (mr *MockStoreMockRecorder) MarkAIMealPlanRecommended(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkAIMealPlanRecommended", reflect.TypeOf((*MockStore)(nil).MarkAIMealPlanRecommended), ctx, arg)
+}
+
+// MarkAIPlanCurrent mocks base method.
+func (m *MockStore) MarkAIPlanCurrent(ctx context.Context, arg db.MarkAIPlanCurrentParams) (db.AiPlan, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "MarkAIPlanCurrent", ctx, arg)
+	ret0, _ := ret[0].(db.AiPlan)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// MarkAIPlanCurrent indicates an expected call of MarkAIPlanCurrent.
+func (mr *MockStoreMockRecorder) MarkAIPlanCurrent(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkAIPlanCurrent", reflect.TypeOf((*MockStore)(nil).MarkAIPlanCurrent), ctx, arg)
+}
+
+// MarkAIPlanRecommended mocks base method.
+func (m *MockStore) MarkAIPlanRecommended(ctx context.Context, arg db.MarkAIPlanRecommendedParams) (db.AiPlan, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "MarkAIPlanRecommended", ctx, arg)
+	ret0, _ := ret[0].(db.AiPlan)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// MarkAIPlanRecommended indicates an expected call of MarkAIPlanRecommended.
+func (mr *MockStoreMockRecorder) MarkAIPlanRecommended(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkAIPlanRecommended", reflect.TypeOf((*MockStore)(nil).MarkAIPlanRecommended), ctx, arg)
 }
 
 // MarkAllNotificationsRead mocks base method.

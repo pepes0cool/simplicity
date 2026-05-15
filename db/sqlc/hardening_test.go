@@ -515,8 +515,8 @@ func TestRejectedConnectionReopenAndNearbyResendEligibility(t *testing.T) {
 	requester := createHardeningUser(t, q, "rejected_reopen_requester")
 	target := createHardeningUser(t, q, "rejected_reopen_target")
 
-	setUserLocation(t, dbConn, requester.ID, 106.6297, 10.8231)
-	setUserLocation(t, dbConn, target.ID, 106.6300, 10.8232)
+	setUserLocation(t, dbConn, requester.ID, 106.7317, 10.9123)
+	setUserLocation(t, dbConn, target.ID, 106.7320, 10.9124)
 
 	conn, err := q.CreateConnectionRequest(ctx, CreateConnectionRequestParams{
 		RequesterID:    requester.ID,
@@ -537,7 +537,7 @@ func TestRejectedConnectionReopenAndNearbyResendEligibility(t *testing.T) {
 		t.Fatalf("reject connection failed: %v", err)
 	}
 
-	rejectedAt := time.Now().Add(-1 * time.Hour)
+	rejectedAt := time.Now().UTC().Add(-1 * time.Hour)
 	if _, err := dbConn.ExecContext(ctx, `
 		UPDATE user_connections
 		SET updated_at = $1
@@ -547,14 +547,14 @@ func TestRejectedConnectionReopenAndNearbyResendEligibility(t *testing.T) {
 	}
 
 	rows, err := q.FindNearbyUsers(ctx, FindNearbyUsersParams{
-		Longitude:                     106.6297,
-		Latitude:                      10.8231,
+		Longitude:                     106.7317,
+		Latitude:                      10.9123,
 		ExcludeUserID:                 requester.ID,
 		RadiusMeters:                  5000,
 		Role:                          NullUserRole{},
 		RejectedResendCooldownSeconds: int32((24 * time.Hour) / time.Second),
 		OffsetCount:                   0,
-		LimitCount:                    20,
+		LimitCount:                    200,
 	})
 	if err != nil {
 		t.Fatalf("find nearby users during cooldown failed: %v", err)
@@ -604,7 +604,7 @@ func TestRejectedConnectionReopenAndNearbyResendEligibility(t *testing.T) {
 		t.Fatalf("reject reopened connection failed: %v", err)
 	}
 
-	expiredRejectedAt := time.Now().Add(-25 * time.Hour)
+	expiredRejectedAt := time.Now().UTC().Add(-25 * time.Hour)
 	if _, err := dbConn.ExecContext(ctx, `
 		UPDATE user_connections
 		SET updated_at = $1
@@ -614,14 +614,14 @@ func TestRejectedConnectionReopenAndNearbyResendEligibility(t *testing.T) {
 	}
 
 	rows, err = q.FindNearbyUsers(ctx, FindNearbyUsersParams{
-		Longitude:                     106.6297,
-		Latitude:                      10.8231,
+		Longitude:                     106.7317,
+		Latitude:                      10.9123,
 		ExcludeUserID:                 requester.ID,
 		RadiusMeters:                  5000,
 		Role:                          NullUserRole{},
 		RejectedResendCooldownSeconds: int32((24 * time.Hour) / time.Second),
 		OffsetCount:                   0,
-		LimitCount:                    20,
+		LimitCount:                    200,
 	})
 	if err != nil {
 		t.Fatalf("find nearby users after cooldown failed: %v", err)

@@ -433,6 +433,14 @@ SELECT
     w.id, w.title, w.description, w.difficulty, w.category, w.duration_min, w.calories_burned,
     w.created_by, w.created_for, w.published, w.image_url, w.like_count, w.dislike_count, w.created_at,
     (
+        SELECT COUNT(DISTINCT d.plan_id)::int
+        FROM ai_plan_day_workouts apw
+        JOIN ai_plan_days d ON d.id = apw.day_id
+        JOIN ai_plans p ON p.id = d.plan_id
+        WHERE apw.workout_id = w.id
+          AND p.status <> 'ARCHIVED'
+    ) AS ai_plan_link_count,
+    (
         SELECT COALESCE(json_agg(
                                 json_build_object(
                                         'workout_exercise_id', we.id,
@@ -496,21 +504,22 @@ type GetWorkoutDetailParams struct {
 }
 
 type GetWorkoutDetailRow struct {
-	ID             int32                 `json:"id"`
-	Title          string                `json:"title"`
-	Description    string                `json:"description"`
-	Difficulty     DifficultyLevel       `json:"difficulty"`
-	Category       WorkoutCategory       `json:"category"`
-	DurationMin    int32                 `json:"duration_min"`
-	CaloriesBurned int32                 `json:"calories_burned"`
-	CreatedBy      int32                 `json:"created_by"`
-	CreatedFor     sql.NullInt32         `json:"created_for"`
-	Published      bool                  `json:"published"`
-	ImageUrl       string                `json:"image_url"`
-	LikeCount      int32                 `json:"like_count"`
-	DislikeCount   int32                 `json:"dislike_count"`
-	CreatedAt      sql.NullTime          `json:"created_at"`
-	Exercises      pqtype.NullRawMessage `json:"exercises"`
+	ID              int32                 `json:"id"`
+	Title           string                `json:"title"`
+	Description     string                `json:"description"`
+	Difficulty      DifficultyLevel       `json:"difficulty"`
+	Category        WorkoutCategory       `json:"category"`
+	DurationMin     int32                 `json:"duration_min"`
+	CaloriesBurned  int32                 `json:"calories_burned"`
+	CreatedBy       int32                 `json:"created_by"`
+	CreatedFor      sql.NullInt32         `json:"created_for"`
+	Published       bool                  `json:"published"`
+	ImageUrl        string                `json:"image_url"`
+	LikeCount       int32                 `json:"like_count"`
+	DislikeCount    int32                 `json:"dislike_count"`
+	CreatedAt       sql.NullTime          `json:"created_at"`
+	AiPlanLinkCount int32                 `json:"ai_plan_link_count"`
+	Exercises       pqtype.NullRawMessage `json:"exercises"`
 }
 
 func (q *Queries) GetWorkoutDetail(ctx context.Context, arg GetWorkoutDetailParams) (GetWorkoutDetailRow, error) {
@@ -531,6 +540,7 @@ func (q *Queries) GetWorkoutDetail(ctx context.Context, arg GetWorkoutDetailPara
 		&i.LikeCount,
 		&i.DislikeCount,
 		&i.CreatedAt,
+		&i.AiPlanLinkCount,
 		&i.Exercises,
 	)
 	return i, err

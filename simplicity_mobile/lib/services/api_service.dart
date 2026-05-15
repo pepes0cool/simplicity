@@ -160,6 +160,8 @@ class ApiService {
   // AI backend plan caches
   static AiBackendPlan? _currentAiPlanCache;
   static Future<AiBackendPlan?>? _currentAiPlanRequest;
+  static List<AiPlanSummary>? _aiPlanListCache;
+  static Future<List<AiPlanSummary>>? _aiPlanListRequest;
   static final Map<int, AiBackendPlan> _aiPlanCalendarCache = {};
   static final Map<int, Future<AiBackendPlan>> _aiPlanCalendarRequests = {};
 
@@ -1692,6 +1694,7 @@ class ApiService {
     bool? isPublic,
     int? minCalories,
     int? maxCalories,
+    bool forceRefresh = false,
   }) async {
     final cacheKey = [
       pageSize,
@@ -1701,9 +1704,9 @@ class ApiService {
       maxCalories?.toString() ?? '',
     ].join('|');
     final cached = _mealPlanListCache[cacheKey];
-    if (cached != null) return cached;
+    if (!forceRefresh && cached != null) return cached;
     final pending = _mealPlanListRequests[cacheKey];
-    if (pending != null) return pending;
+    if (!forceRefresh && pending != null) return pending;
 
     final request = _listMealPlansInternal(
       pageSize: pageSize,
@@ -2858,6 +2861,42 @@ class ApiService {
     return AiBackendPlan.fromMap(decoded);
   }
 
+  static Future<List<AiPlanSummary>> listAiPlans({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _aiPlanListCache != null) {
+      return _aiPlanListCache!;
+    }
+    if (!forceRefresh && _aiPlanListRequest != null) {
+      return _aiPlanListRequest!;
+    }
+
+    final request = _listAiPlansInternal();
+    _aiPlanListRequest = request;
+    try {
+      final plans = await request;
+      _aiPlanListCache = plans;
+      return plans;
+    } finally {
+      if (identical(_aiPlanListRequest, request)) {
+        _aiPlanListRequest = null;
+      }
+    }
+  }
+
+  static Future<List<AiPlanSummary>> _listAiPlansInternal() async {
+    final uri = Uri.parse('$apiBaseUrl/ai/plans');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final rawPlans = decoded?['plans'];
+    if (rawPlans is! List) return const [];
+    return rawPlans
+        .whereType<Map<String, dynamic>>()
+        .map(AiPlanSummary.fromMap)
+        .toList();
+  }
+
   /// Generates a new backend AI plan for the authenticated user.
   ///
   /// Optionally accepts [preferences] to guide the generation.
@@ -2938,6 +2977,54 @@ class ApiService {
     return plan;
   }
 
+  static Future<AiBackendPlan> setCurrentAiPlan(int planId) async {
+    final uri = Uri.parse('$apiBaseUrl/ai/plans/$planId/current');
+    final resp = await _postAuthorized(uri, body: jsonEncode(const {}));
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid AI plan selection response.');
+    }
+    final plan = AiBackendPlan.fromMap(decoded);
+    _invalidateAiPlanCaches();
+    return plan;
+  }
+
+  static Future<NutritionMealPlan?> getCurrentAiMealPlan({
+    bool forceRefresh = false,
+  }) async {
+    final plans = await listMealPlans(
+      pageSize: 10,
+      pageNumber: 1,
+      forceRefresh: forceRefresh,
+    );
+    for (final plan in plans) {
+      if (plan.source == 'AI_GENERATED' && plan.isCurrent) {
+        return plan;
+      }
+    }
+    return null;
+  }
+
+  static Future<NutritionMealPlan> setCurrentMealPlan(int mealPlanId) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/nutrition/meal_plan/$mealPlanId/current',
+    );
+    final resp = await _postAuthorized(uri, body: jsonEncode(const {}));
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid meal plan selection response');
+    }
+    final plan = NutritionMealPlan.fromMap(decoded);
+    _mealPlanListCache.clear();
+    _mealPlanListRequests.clear();
+    _mealPlanDetailCache.clear();
+    _mealPlanDetailRequests.clear();
+    _mealPlanDetailCache[mealPlanId] = plan;
+    return plan;
+  }
+
   /// Clears all cached AI backend plan data.
   ///
   /// Called automatically after [generateAiPlan] / [adjustAiPlan], and as
@@ -2945,6 +3032,8 @@ class ApiService {
   static void _invalidateAiPlanCaches() {
     _currentAiPlanCache = null;
     _currentAiPlanRequest = null;
+    _aiPlanListCache = null;
+    _aiPlanListRequest = null;
     _aiPlanCalendarCache.clear();
     _aiPlanCalendarRequests.clear();
   }
