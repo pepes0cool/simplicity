@@ -165,7 +165,7 @@ INSERT INTO ai_plan_day_workouts (
     calories_burned_snapshot
 ) VALUES (
     sqlc.arg('day_id'),
-    sqlc.arg('workout_id'),
+    sqlc.narg('workout_id'),
     sqlc.arg('order_no'),
     sqlc.arg('workout_title_snapshot'),
     sqlc.narg('workout_category_snapshot'),
