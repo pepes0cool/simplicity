@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:simplicity_mobile/models/ai_plan.dart';
 import 'package:simplicity_mobile/screens/ai_analysis_screen.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
+import 'package:simplicity_mobile/utils/premium_access.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class AiOnboardingScreen extends StatefulWidget {
@@ -353,6 +354,13 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    final hasAccess = await ensurePremiumFeatureAccess(
+      context,
+      featureKey: premiumFeatureAiPlanGeneration,
+      sourceLabel: 'AI plan generation',
+    );
+    if (!hasAccess || !mounted) return;
+
     final height = double.tryParse(_heightController.text) ?? 0;
     final weight = double.tryParse(_weightController.text) ?? 0;
     final profile = AiProfile(

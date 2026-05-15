@@ -11,6 +11,14 @@ import (
 	"strings"
 )
 
+func blankStringPtr(value string) *string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return nil
+	}
+	return &trimmed
+}
+
 type CreateForumRequest struct {
 	Name        string `json:"name" binding:"required" example:"Basketball"`
 	Description string `json:"description,omitempty" example:"This is a basketball forum"`
@@ -297,33 +305,39 @@ type upsertReactionRequest struct {
 }
 
 type communityPostListItem struct {
-	ID           int32    `json:"id"`
-	ForumID      int32    `json:"forum_id"`
-	UserID       int32    `json:"user_id"`
-	Title        string   `json:"title"`
-	Content      string   `json:"content"`
-	LikeCount    int32    `json:"like_count"`
-	DislikeCount int32    `json:"dislike_count"`
-	CommentCount int32    `json:"comment_count"`
-	CreatedAt    string   `json:"created_at,omitempty"`
-	UpdatedAt    string   `json:"updated_at,omitempty"`
-	AuthorName   string   `json:"author_name,omitempty"`
-	UserReaction *string  `json:"user_reaction"`
-	Images       []string `json:"images"`
+	ID                 int32    `json:"id"`
+	ForumID            int32    `json:"forum_id"`
+	UserID             int32    `json:"user_id"`
+	Title              string   `json:"title"`
+	Content            string   `json:"content"`
+	LikeCount          int32    `json:"like_count"`
+	DislikeCount       int32    `json:"dislike_count"`
+	CommentCount       int32    `json:"comment_count"`
+	CreatedAt          string   `json:"created_at,omitempty"`
+	UpdatedAt          string   `json:"updated_at,omitempty"`
+	AuthorName         string   `json:"author_name,omitempty"`
+	IsOfficialAccount  bool     `json:"is_official_account"`
+	OfficialLabel      *string  `json:"official_label,omitempty"`
+	OfficialBadgeStyle *string  `json:"official_badge_style,omitempty"`
+	UserReaction       *string  `json:"user_reaction"`
+	Images             []string `json:"images"`
 }
 
 type communityCommentListItem struct {
-	ID           int32    `json:"id"`
-	PostID       int32    `json:"post_id"`
-	UserID       int32    `json:"user_id"`
-	Content      string   `json:"content"`
-	LikeCount    int32    `json:"like_count"`
-	DislikeCount int32    `json:"dislike_count"`
-	CreatedAt    string   `json:"created_at,omitempty"`
-	UpdatedAt    string   `json:"updated_at,omitempty"`
-	AuthorName   string   `json:"author_name,omitempty"`
-	UserReaction *string  `json:"user_reaction"`
-	Images       []string `json:"images"`
+	ID                 int32    `json:"id"`
+	PostID             int32    `json:"post_id"`
+	UserID             int32    `json:"user_id"`
+	Content            string   `json:"content"`
+	LikeCount          int32    `json:"like_count"`
+	DislikeCount       int32    `json:"dislike_count"`
+	CreatedAt          string   `json:"created_at,omitempty"`
+	UpdatedAt          string   `json:"updated_at,omitempty"`
+	AuthorName         string   `json:"author_name,omitempty"`
+	IsOfficialAccount  bool     `json:"is_official_account"`
+	OfficialLabel      *string  `json:"official_label,omitempty"`
+	OfficialBadgeStyle *string  `json:"official_badge_style,omitempty"`
+	UserReaction       *string  `json:"user_reaction"`
+	Images             []string `json:"images"`
 }
 
 // CreateComment creates a new Comment in a post
@@ -496,19 +510,22 @@ func (server *Server) GetPostByForum(ctx *gin.Context) {
 	postItems := make([]communityPostListItem, 0, len(posts))
 	for _, post := range posts {
 		postItems = append(postItems, communityPostListItem{
-			ID:           post.ID,
-			ForumID:      post.ForumID,
-			UserID:       post.UserID,
-			Title:        post.Title,
-			Content:      strings.TrimSpace(post.Content.String),
-			LikeCount:    post.LikeCount,
-			DislikeCount: post.DislikeCount,
-			CommentCount: post.CommentCount,
-			CreatedAt:    formatNullTime(post.CreatedAt),
-			UpdatedAt:    formatNullTime(post.UpdatedAt),
-			AuthorName:   strings.TrimSpace(post.AuthorName),
-			UserReaction: normalizeUserReaction(post.UserReaction.String),
-			Images:       parseImageURLs(post.Images),
+			ID:                 post.ID,
+			ForumID:            post.ForumID,
+			UserID:             post.UserID,
+			Title:              post.Title,
+			Content:            strings.TrimSpace(post.Content.String),
+			LikeCount:          post.LikeCount,
+			DislikeCount:       post.DislikeCount,
+			CommentCount:       post.CommentCount,
+			CreatedAt:          formatNullTime(post.CreatedAt),
+			UpdatedAt:          formatNullTime(post.UpdatedAt),
+			AuthorName:         strings.TrimSpace(post.AuthorName),
+			IsOfficialAccount:  post.IsOfficialAccount,
+			OfficialLabel:      blankStringPtr(post.OfficialLabel),
+			OfficialBadgeStyle: blankStringPtr(post.OfficialBadgeStyle),
+			UserReaction:       normalizeUserReaction(post.UserReaction.String),
+			Images:             parseImageURLs(post.Images),
 		})
 	}
 
@@ -587,17 +604,20 @@ func (server *Server) GetCommentByPost(ctx *gin.Context) {
 	commentItems := make([]communityCommentListItem, 0, len(comments))
 	for _, comment := range comments {
 		commentItems = append(commentItems, communityCommentListItem{
-			ID:           comment.ID,
-			PostID:       comment.PostID,
-			UserID:       comment.UserID,
-			Content:      strings.TrimSpace(comment.Content),
-			LikeCount:    comment.LikeCount,
-			DislikeCount: comment.DislikeCount,
-			CreatedAt:    formatNullTime(comment.CreatedAt),
-			UpdatedAt:    formatNullTime(comment.UpdatedAt),
-			AuthorName:   strings.TrimSpace(comment.AuthorName),
-			UserReaction: normalizeUserReaction(comment.UserReaction.String),
-			Images:       parseImageURLs(comment.Images),
+			ID:                 comment.ID,
+			PostID:             comment.PostID,
+			UserID:             comment.UserID,
+			Content:            strings.TrimSpace(comment.Content),
+			LikeCount:          comment.LikeCount,
+			DislikeCount:       comment.DislikeCount,
+			CreatedAt:          formatNullTime(comment.CreatedAt),
+			UpdatedAt:          formatNullTime(comment.UpdatedAt),
+			AuthorName:         strings.TrimSpace(comment.AuthorName),
+			IsOfficialAccount:  comment.IsOfficialAccount,
+			OfficialLabel:      blankStringPtr(comment.OfficialLabel),
+			OfficialBadgeStyle: blankStringPtr(comment.OfficialBadgeStyle),
+			UserReaction:       normalizeUserReaction(comment.UserReaction.String),
+			Images:             parseImageURLs(comment.Images),
 		})
 	}
 

@@ -1,5 +1,5 @@
 -- name: ListActiveChallenges :many
-SELECT id, slug, title, description, kind, visibility, starts_at, ends_at, is_active, created_by, created_at, updated_at
+SELECT id, slug, title, description, kind, visibility, starts_at, ends_at, is_active, created_by, created_at, updated_at, cadence, reward_title, reward_description, discussion_forum_id
 FROM challenges
 WHERE is_active = TRUE
   AND starts_at <= sqlc.arg('now_ts')::timestamp
@@ -159,7 +159,7 @@ WHERE cs.challenge_id = $1;
 
 -- name: CreateChallenge :one
 INSERT INTO challenges (
-    slug, title, description, kind, visibility, starts_at, ends_at, is_active, created_by
+    slug, title, description, kind, visibility, starts_at, ends_at, is_active, created_by, cadence, reward_title, reward_description, discussion_forum_id
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
 ) RETURNING *;

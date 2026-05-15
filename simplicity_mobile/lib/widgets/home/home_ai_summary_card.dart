@@ -8,6 +8,7 @@ import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/utils/premium_access.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class HomeAiSummaryCard extends StatefulWidget {
@@ -142,6 +143,13 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
 
   Future<void> _createBootstrapPlan() async {
     if (_creating) return;
+    final hasAccess = await ensurePremiumFeatureAccess(
+      context,
+      featureKey: premiumFeatureAiPlanGeneration,
+      sourceLabel: 'AI plan generation',
+    );
+    if (!hasAccess || !mounted) return;
+
     setState(() => _creating = true);
     try {
       final cached = AiPersonalizationService.cachedProfile;

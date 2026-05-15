@@ -16,6 +16,7 @@ import 'package:simplicity_mobile/services/ai_plan_sync_service.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/utils/delete_confirmation_copy.dart';
+import 'package:simplicity_mobile/utils/premium_access.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
@@ -217,6 +218,13 @@ class _MealScreenState extends State<MealScreen> {
   }
 
   Future<void> _openPhotoAnalysis() async {
+    final hasAccess = await ensurePremiumFeatureAccess(
+      context,
+      featureKey: premiumFeatureAiMealGeneration,
+      sourceLabel: 'AI meal analysis',
+    );
+    if (!hasAccess || !mounted) return;
+
     await Navigator.of(
       context,
     ).push(softFadeSlideRoute(const MealPhotoAnalysisScreen()));

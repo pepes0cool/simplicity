@@ -286,6 +286,144 @@ func (q *Queries) GetInvoice(ctx context.Context, id int32) (Invoice, error) {
 	return i, err
 }
 
+const getLatestPendingCheckoutByUserAndPlan = `-- name: GetLatestPendingCheckoutByUserAndPlan :one
+SELECT
+    s.id AS subscription_id,
+    s.user_id,
+    s.plan_id,
+    s.status AS subscription_status,
+    s.start_date,
+    s.end_date,
+    s.auto_renew,
+    p.id AS payment_id,
+    p.amount,
+    p.payment_method,
+    p.gateway_transaction_id,
+    p.status AS payment_status,
+    p.created_at AS payment_created_at,
+    p.updated_at AS payment_updated_at
+FROM subscriptions s
+JOIN payments p ON p.subscription_id = s.id
+WHERE s.user_id = $1
+  AND s.plan_id = $2
+  AND s.status = 'PENDING'
+  AND p.status = 'PENDING'
+ORDER BY p.created_at DESC NULLS LAST, p.id DESC
+LIMIT 1
+`
+
+type GetLatestPendingCheckoutByUserAndPlanParams struct {
+	UserID int32 `json:"user_id"`
+	PlanID int32 `json:"plan_id"`
+}
+
+type GetLatestPendingCheckoutByUserAndPlanRow struct {
+	SubscriptionID       int32              `json:"subscription_id"`
+	UserID               int32              `json:"user_id"`
+	PlanID               int32              `json:"plan_id"`
+	SubscriptionStatus   SubscriptionStatus `json:"subscription_status"`
+	StartDate            time.Time          `json:"start_date"`
+	EndDate              sql.NullTime       `json:"end_date"`
+	AutoRenew            bool               `json:"auto_renew"`
+	PaymentID            int32              `json:"payment_id"`
+	Amount               float64            `json:"amount"`
+	PaymentMethod        string             `json:"payment_method"`
+	GatewayTransactionID sql.NullString     `json:"gateway_transaction_id"`
+	PaymentStatus        PaymentStatus      `json:"payment_status"`
+	PaymentCreatedAt     sql.NullTime       `json:"payment_created_at"`
+	PaymentUpdatedAt     sql.NullTime       `json:"payment_updated_at"`
+}
+
+func (q *Queries) GetLatestPendingCheckoutByUserAndPlan(ctx context.Context, arg GetLatestPendingCheckoutByUserAndPlanParams) (GetLatestPendingCheckoutByUserAndPlanRow, error) {
+	row := q.db.QueryRowContext(ctx, getLatestPendingCheckoutByUserAndPlan, arg.UserID, arg.PlanID)
+	var i GetLatestPendingCheckoutByUserAndPlanRow
+	err := row.Scan(
+		&i.SubscriptionID,
+		&i.UserID,
+		&i.PlanID,
+		&i.SubscriptionStatus,
+		&i.StartDate,
+		&i.EndDate,
+		&i.AutoRenew,
+		&i.PaymentID,
+		&i.Amount,
+		&i.PaymentMethod,
+		&i.GatewayTransactionID,
+		&i.PaymentStatus,
+		&i.PaymentCreatedAt,
+		&i.PaymentUpdatedAt,
+	)
+	return i, err
+}
+
+const getLatestSubscriptionPaymentByUserAndPlan = `-- name: GetLatestSubscriptionPaymentByUserAndPlan :one
+SELECT
+    s.id AS subscription_id,
+    s.user_id,
+    s.plan_id,
+    s.status AS subscription_status,
+    s.start_date,
+    s.end_date,
+    s.auto_renew,
+    p.id AS payment_id,
+    p.amount,
+    p.payment_method,
+    p.gateway_transaction_id,
+    p.status AS payment_status,
+    p.created_at AS payment_created_at,
+    p.updated_at AS payment_updated_at
+FROM subscriptions s
+LEFT JOIN payments p ON p.subscription_id = s.id
+WHERE s.user_id = $1
+  AND s.plan_id = $2
+ORDER BY s.created_at DESC NULLS LAST, p.created_at DESC NULLS LAST, p.id DESC NULLS LAST
+LIMIT 1
+`
+
+type GetLatestSubscriptionPaymentByUserAndPlanParams struct {
+	UserID int32 `json:"user_id"`
+	PlanID int32 `json:"plan_id"`
+}
+
+type GetLatestSubscriptionPaymentByUserAndPlanRow struct {
+	SubscriptionID       int32              `json:"subscription_id"`
+	UserID               int32              `json:"user_id"`
+	PlanID               int32              `json:"plan_id"`
+	SubscriptionStatus   SubscriptionStatus `json:"subscription_status"`
+	StartDate            time.Time          `json:"start_date"`
+	EndDate              sql.NullTime       `json:"end_date"`
+	AutoRenew            bool               `json:"auto_renew"`
+	PaymentID            sql.NullInt32      `json:"payment_id"`
+	Amount               sql.NullFloat64    `json:"amount"`
+	PaymentMethod        sql.NullString     `json:"payment_method"`
+	GatewayTransactionID sql.NullString     `json:"gateway_transaction_id"`
+	PaymentStatus        NullPaymentStatus  `json:"payment_status"`
+	PaymentCreatedAt     sql.NullTime       `json:"payment_created_at"`
+	PaymentUpdatedAt     sql.NullTime       `json:"payment_updated_at"`
+}
+
+func (q *Queries) GetLatestSubscriptionPaymentByUserAndPlan(ctx context.Context, arg GetLatestSubscriptionPaymentByUserAndPlanParams) (GetLatestSubscriptionPaymentByUserAndPlanRow, error) {
+	row := q.db.QueryRowContext(ctx, getLatestSubscriptionPaymentByUserAndPlan, arg.UserID, arg.PlanID)
+	var i GetLatestSubscriptionPaymentByUserAndPlanRow
+	err := row.Scan(
+		&i.SubscriptionID,
+		&i.UserID,
+		&i.PlanID,
+		&i.SubscriptionStatus,
+		&i.StartDate,
+		&i.EndDate,
+		&i.AutoRenew,
+		&i.PaymentID,
+		&i.Amount,
+		&i.PaymentMethod,
+		&i.GatewayTransactionID,
+		&i.PaymentStatus,
+		&i.PaymentCreatedAt,
+		&i.PaymentUpdatedAt,
+	)
+	return i, err
+}
+
 const getPayment = `-- name: GetPayment :one
 SELECT id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at FROM payments
 WHERE id = $1 LIMIT 1

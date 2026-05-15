@@ -102,6 +102,9 @@ class ForumPostItem {
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final String? authorName;
+  final bool isOfficialAccount;
+  final String? officialLabel;
+  final String? officialBadgeStyle;
 
   const ForumPostItem({
     required this.id,
@@ -117,6 +120,9 @@ class ForumPostItem {
     required this.createdAt,
     required this.updatedAt,
     required this.authorName,
+    required this.isOfficialAccount,
+    required this.officialLabel,
+    required this.officialBadgeStyle,
   });
 
   factory ForumPostItem.fromMap(Map<String, dynamic> json) {
@@ -160,6 +166,11 @@ class ForumPostItem {
         _buildName(authorMap),
         _buildName(userMap),
       ]),
+      isOfficialAccount: _boolFromAny([
+        json['is_official_account'],
+      ], fallback: false),
+      officialLabel: _stringOrNullFromAny([json['official_label']]),
+      officialBadgeStyle: _stringOrNullFromAny([json['official_badge_style']]),
     );
   }
 
@@ -186,6 +197,9 @@ class ForumPostItem {
       createdAt: createdAt,
       updatedAt: updatedAt,
       authorName: authorName,
+      isOfficialAccount: isOfficialAccount,
+      officialLabel: officialLabel,
+      officialBadgeStyle: officialBadgeStyle,
     );
   }
 }
@@ -202,6 +216,9 @@ class ForumCommentItem {
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final String? authorName;
+  final bool isOfficialAccount;
+  final String? officialLabel;
+  final String? officialBadgeStyle;
 
   const ForumCommentItem({
     required this.id,
@@ -215,6 +232,9 @@ class ForumCommentItem {
     required this.createdAt,
     required this.updatedAt,
     required this.authorName,
+    required this.isOfficialAccount,
+    required this.officialLabel,
+    required this.officialBadgeStyle,
   });
 
   factory ForumCommentItem.fromMap(Map<String, dynamic> json) {
@@ -253,6 +273,11 @@ class ForumCommentItem {
         _buildName(authorMap),
         _buildName(userMap),
       ]),
+      isOfficialAccount: _boolFromAny([
+        json['is_official_account'],
+      ], fallback: false),
+      officialLabel: _stringOrNullFromAny([json['official_label']]),
+      officialBadgeStyle: _stringOrNullFromAny([json['official_badge_style']]),
     );
   }
 
@@ -276,6 +301,9 @@ class ForumCommentItem {
       createdAt: createdAt,
       updatedAt: updatedAt,
       authorName: authorName,
+      isOfficialAccount: isOfficialAccount,
+      officialLabel: officialLabel,
+      officialBadgeStyle: officialBadgeStyle,
     );
   }
 }

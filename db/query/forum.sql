@@ -46,6 +46,9 @@ SELECT
     p.created_at,
     p.updated_at,
     concat_ws(' ', u.first_name, u.last_name)::text AS author_name,
+    u.is_official_account,
+    COALESCE(NULLIF(trim(u.official_label), ''), '')::text AS official_label,
+    COALESCE(NULLIF(trim(u.official_badge_style), ''), '')::text AS official_badge_style,
     COALESCE(comment_counts.comment_count, 0)::int AS comment_count,
     COALESCE(r.reaction::text, '') AS user_reaction,
     COALESCE(images.images, '[]') AS images
@@ -99,6 +102,9 @@ WHERE forum_id = $1;
            c.created_at,
            c.updated_at,
            concat_ws(' ', u.first_name, u.last_name)::text AS author_name,
+           u.is_official_account,
+           COALESCE(NULLIF(trim(u.official_label), ''), '')::text AS official_label,
+           COALESCE(NULLIF(trim(u.official_badge_style), ''), '')::text AS official_badge_style,
            COALESCE(r.reaction::text, '') AS user_reaction,
            COALESCE(images.images, '[]') AS images
     FROM paged_comments AS c

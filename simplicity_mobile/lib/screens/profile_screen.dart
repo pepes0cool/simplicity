@@ -15,6 +15,7 @@ import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
 import 'package:simplicity_mobile/screens/pro_application_screen.dart';
+import 'package:simplicity_mobile/screens/subscription_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -130,7 +131,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 SizedBox(height: sectionSpacing - 2),
                 _ProfileSection(
-                  items: const [
+                  items: [
                     _ProfileItemData(
                       icon: Icons.fitness_center,
                       label: 'Workout setting',
@@ -146,6 +147,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _ProfileItemData(
                       icon: Icons.credit_card,
                       label: 'Subscription',
+                      onTap: _openSubscription,
                     ),
                     _ProfileItemData(
                       icon: Icons.security,
@@ -220,6 +222,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       softFadeSlideRoute(const SigninScreen()),
       (route) => false,
     );
+  }
+
+  Future<void> _openSubscription() async {
+    await Navigator.of(
+      context,
+    ).push(softFadeSlideRoute(const SubscriptionScreen()));
   }
 
   Future<void> _onChangeAvatar() async {

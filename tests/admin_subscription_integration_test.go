@@ -52,7 +52,12 @@ func TestAdminSubscriptionLifecycle(t *testing.T) {
 	var listFeats []db.SubscriptionFeature
 	err := json.Unmarshal(recorder.Body.Bytes(), &listFeats)
 	require.NoError(t, err)
-	require.Len(t, listFeats, 2)
+	featureNames := make(map[string]struct{}, len(listFeats))
+	for _, feature := range listFeats {
+		featureNames[feature.MachineName] = struct{}{}
+	}
+	require.Contains(t, featureNames, "ai_workout_gen")
+	require.Contains(t, featureNames, "unlimited_meal_plans")
 
 	// 4. Create Plan
 	price := 19.99
