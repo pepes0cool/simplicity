@@ -16,6 +16,10 @@ var startupSeedCandidates = []string{
 	"db/seed/dev_seed.sql",
 }
 
+type rawSQLExecutor interface {
+	ExecRaw(ctx context.Context, script string) error
+}
+
 func (server *Server) runStartupSeedIfEnabled(config util.Config) error {
 	if !config.EnableStartupSeed {
 		return nil
@@ -27,6 +31,12 @@ func (server *Server) runStartupSeedIfEnabled(config util.Config) error {
 		return nil
 	}
 
+	return RunCommunitySeed(context.Background(), sqlStore)
+}
+
+// RunCommunitySeed executes the idempotent community/challenge SQL seed script.
+// It is intended for explicit one-off runs and for guarded startup seeding.
+func RunCommunitySeed(ctx context.Context, executor rawSQLExecutor) error {
 	seedPath, err := resolveStartupSeedPath()
 	if err != nil {
 		return err
@@ -39,15 +49,15 @@ func (server *Server) runStartupSeedIfEnabled(config util.Config) error {
 
 	script := strings.TrimSpace(strings.TrimPrefix(string(scriptBytes), "\ufeff"))
 	if script == "" {
-		log.Printf("startup SQL seed skipped: %s is empty", seedPath)
+		log.Printf("community SQL seed skipped: %s is empty", seedPath)
 		return nil
 	}
 
-	log.Printf("Running startup SQL seed from %s", seedPath)
-	if err := sqlStore.ExecRaw(context.Background(), script); err != nil {
-		return fmt.Errorf("execute startup SQL seed %s: %w", seedPath, err)
+	log.Printf("Running community SQL seed from %s", seedPath)
+	if err := executor.ExecRaw(ctx, script); err != nil {
+		return fmt.Errorf("execute community SQL seed %s: %w", seedPath, err)
 	}
-	log.Printf("Startup SQL seed completed from %s", seedPath)
+	log.Printf("Community SQL seed completed from %s", seedPath)
 	return nil
 }
 

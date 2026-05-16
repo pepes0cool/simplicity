@@ -1675,7 +1675,14 @@ class ApiService {
   static Future<List<SubscriptionPlan>> _listSubscriptionPlansInternal() async {
     final uri = Uri.parse('$apiBaseUrl/subscriptions/plans');
     final resp = await _getAuthorized(uri);
-    _throwIfFailed(resp);
+    try {
+      _throwIfFailed(resp);
+    } on ApiException catch (error) {
+      if (error.statusCode == 404) {
+        return const <SubscriptionPlan>[];
+      }
+      rethrow;
+    }
 
     final decoded = jsonDecode(resp.body);
     List<dynamic> rawList = const [];
@@ -1783,12 +1790,33 @@ class ApiService {
   static Future<EntitlementsSnapshot> _getMyEntitlementsInternal() async {
     final uri = Uri.parse('$apiBaseUrl/me/entitlements');
     final resp = await _getAuthorized(uri);
-    _throwIfFailed(resp);
+    try {
+      _throwIfFailed(resp);
+    } on ApiException catch (error) {
+      if (error.statusCode == 404) {
+        return _defaultFreeEntitlements();
+      }
+      rethrow;
+    }
     final decoded = _tryDecodeMap(resp.body);
     if (decoded == null) {
       throw const ApiException(500, 'Invalid entitlements response.');
     }
     return EntitlementsSnapshot.fromMap(decoded);
+  }
+
+  static EntitlementsSnapshot _defaultFreeEntitlements() {
+    return EntitlementsSnapshot.fromMap(const <String, dynamic>{
+      'consumer_tier': 'FREE',
+      'role': 'USER',
+      'subscription': <String, dynamic>{
+        'has_active_subscription': false,
+        'tier': 'FREE',
+        'status': 'INACTIVE',
+        'auto_renew': false,
+      },
+      'features': <String, dynamic>{},
+    });
   }
 
   static Future<MembershipOverview> getMembershipOverview({
