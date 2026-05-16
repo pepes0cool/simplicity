@@ -288,3 +288,45 @@ func TestGetMyEntitlementsAPI_ActiveSubscriptionGrantsPlusFeatures(t *testing.T)
 	require.True(t, response.Features["ai_plan_generation"].Enabled)
 	require.True(t, response.Features["premium_ai_priority"].Enabled)
 }
+
+func TestGetMyEntitlementsAPI_NoSubscriptionReturnsFreeTier(t *testing.T) {
+	user, _ := randomUser(t)
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	store := mockdb.NewMockStore(ctrl)
+	store.EXPECT().
+		ListSubscriptionFeatures(gomock.Any()).
+		Times(1).
+		Return(entitlementCatalog(), nil)
+	store.EXPECT().
+		ListActiveSubscriptionEntitlementsForUser(gomock.Any(), gomock.Any()).
+		Times(1).
+		Return([]db.ListActiveSubscriptionEntitlementsForUserRow{}, nil)
+	store.EXPECT().
+		ListActiveFeatureEntitlementGrantsForUser(gomock.Any(), gomock.Any()).
+		Times(1).
+		Return([]db.FeatureEntitlementGrant{}, nil)
+	store.EXPECT().
+		ListActiveFeatureCreditGrantsForUser(gomock.Any(), gomock.Any()).
+		Times(1).
+		Return([]db.FeatureCreditGrant{}, nil)
+
+	server := newEntitlementsTestServer(t, store)
+	recorder := httptest.NewRecorder()
+	request, err := http.NewRequest(http.MethodGet, "/api/me/entitlements", nil)
+	require.NoError(t, err)
+	addAuthorization(t, request, server.TokenMaker(), authorizationTypeBearer, user.ID, user.Role, time.Minute)
+
+	server.Router().ServeHTTP(recorder, request)
+	require.Equal(t, http.StatusOK, recorder.Code)
+
+	var response meEntitlementsResponse
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+	require.Equal(t, consumerTierFree, response.ConsumerTier)
+	require.Equal(t, subscriptionNone, response.Subscription.Status)
+	require.False(t, response.Subscription.HasActiveSubscription)
+	require.Nil(t, response.Subscription.PlanName)
+	require.False(t, response.Features["ai_form_check"].Enabled)
+	require.Zero(t, response.Features["ai_form_check"].RemainingCredits)
+}
