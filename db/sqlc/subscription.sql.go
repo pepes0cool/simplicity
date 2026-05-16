@@ -238,9 +238,56 @@ func (q *Queries) DeleteSubscriptionFeature(ctx context.Context, machineName str
 	return err
 }
 
+const expireActiveSubscriptionsDueBefore = `-- name: ExpireActiveSubscriptionsDueBefore :many
+UPDATE subscriptions
+SET
+    status = 'EXPIRED',
+    updated_at = NOW()
+WHERE status = 'ACTIVE'
+  AND end_date IS NOT NULL
+  AND end_date <= $1
+RETURNING id, user_id, plan_id, start_date, end_date, status, auto_renew, created_at, updated_at
+`
+
+func (q *Queries) ExpireActiveSubscriptionsDueBefore(ctx context.Context, endDate sql.NullTime) ([]Subscription, error) {
+	rows, err := q.db.QueryContext(ctx, expireActiveSubscriptionsDueBefore, endDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Subscription{}
+	for rows.Next() {
+		var i Subscription
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.PlanID,
+			&i.StartDate,
+			&i.EndDate,
+			&i.Status,
+			&i.AutoRenew,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getActiveSubscriptionByUserAndPlan = `-- name: GetActiveSubscriptionByUserAndPlan :one
 SELECT id, user_id, plan_id, start_date, end_date, status, auto_renew, created_at, updated_at FROM subscriptions
-WHERE user_id = $1 AND plan_id = $2 AND status = 'ACTIVE'
+WHERE user_id = $1
+  AND plan_id = $2
+  AND status = 'ACTIVE'
+  AND (end_date IS NULL OR end_date > NOW())
 LIMIT 1
 `
 
@@ -524,6 +571,126 @@ func (q *Queries) GetSubscriptionFeature(ctx context.Context, machineName string
 	return i, err
 }
 
+const listExpiredPendingCheckouts = `-- name: ListExpiredPendingCheckouts :many
+SELECT
+    s.id AS subscription_id,
+    s.user_id,
+    s.plan_id,
+    s.status AS subscription_status,
+    s.start_date,
+    s.end_date,
+    s.auto_renew,
+    p.id AS payment_id,
+    p.amount,
+    p.payment_method,
+    p.gateway_transaction_id,
+    p.status AS payment_status,
+    p.created_at AS payment_created_at,
+    p.updated_at AS payment_updated_at
+FROM subscriptions s
+JOIN payments p ON p.subscription_id = s.id
+WHERE s.status = 'PENDING'
+  AND p.status = 'PENDING'
+  AND p.created_at IS NOT NULL
+  AND p.created_at <= $1
+ORDER BY p.created_at ASC NULLS LAST, p.id ASC
+`
+
+type ListExpiredPendingCheckoutsRow struct {
+	SubscriptionID       int32              `json:"subscription_id"`
+	UserID               int32              `json:"user_id"`
+	PlanID               int32              `json:"plan_id"`
+	SubscriptionStatus   SubscriptionStatus `json:"subscription_status"`
+	StartDate            time.Time          `json:"start_date"`
+	EndDate              sql.NullTime       `json:"end_date"`
+	AutoRenew            bool               `json:"auto_renew"`
+	PaymentID            int32              `json:"payment_id"`
+	Amount               float64            `json:"amount"`
+	PaymentMethod        string             `json:"payment_method"`
+	GatewayTransactionID sql.NullString     `json:"gateway_transaction_id"`
+	PaymentStatus        PaymentStatus      `json:"payment_status"`
+	PaymentCreatedAt     sql.NullTime       `json:"payment_created_at"`
+	PaymentUpdatedAt     sql.NullTime       `json:"payment_updated_at"`
+}
+
+func (q *Queries) ListExpiredPendingCheckouts(ctx context.Context, createdAt sql.NullTime) ([]ListExpiredPendingCheckoutsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listExpiredPendingCheckouts, createdAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListExpiredPendingCheckoutsRow{}
+	for rows.Next() {
+		var i ListExpiredPendingCheckoutsRow
+		if err := rows.Scan(
+			&i.SubscriptionID,
+			&i.UserID,
+			&i.PlanID,
+			&i.SubscriptionStatus,
+			&i.StartDate,
+			&i.EndDate,
+			&i.AutoRenew,
+			&i.PaymentID,
+			&i.Amount,
+			&i.PaymentMethod,
+			&i.GatewayTransactionID,
+			&i.PaymentStatus,
+			&i.PaymentCreatedAt,
+			&i.PaymentUpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPaymentsBySubscription = `-- name: ListPaymentsBySubscription :many
+SELECT id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at
+FROM payments
+WHERE subscription_id = $1
+ORDER BY created_at DESC NULLS LAST, id DESC
+`
+
+func (q *Queries) ListPaymentsBySubscription(ctx context.Context, subscriptionID int32) ([]Payment, error) {
+	rows, err := q.db.QueryContext(ctx, listPaymentsBySubscription, subscriptionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Payment{}
+	for rows.Next() {
+		var i Payment
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubscriptionID,
+			&i.Amount,
+			&i.PaymentDate,
+			&i.PaymentMethod,
+			&i.GatewayTransactionID,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlans = `-- name: ListPlans :many
 SELECT id, name, price, billing_cycle, features, created_at, updated_at FROM plans
 ORDER BY id
@@ -585,6 +752,82 @@ func (q *Queries) ListSubscriptionFeatures(ctx context.Context) ([]SubscriptionF
 			&i.DisplayName,
 			&i.Description,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSubscriptionsEndingBetween = `-- name: ListSubscriptionsEndingBetween :many
+SELECT
+    s.id,
+    s.user_id,
+    s.plan_id,
+    s.start_date,
+    s.end_date,
+    s.status,
+    s.auto_renew,
+    s.created_at,
+    s.updated_at,
+    p.name AS plan_name,
+    p.billing_cycle
+FROM subscriptions s
+JOIN plans p ON p.id = s.plan_id
+WHERE s.status = 'ACTIVE'
+  AND s.end_date IS NOT NULL
+  AND s.end_date > $1
+  AND s.end_date <= $2
+ORDER BY s.end_date ASC, s.id ASC
+`
+
+type ListSubscriptionsEndingBetweenParams struct {
+	StartTime sql.NullTime `json:"start_time"`
+	EndTime   sql.NullTime `json:"end_time"`
+}
+
+type ListSubscriptionsEndingBetweenRow struct {
+	ID           int32              `json:"id"`
+	UserID       int32              `json:"user_id"`
+	PlanID       int32              `json:"plan_id"`
+	StartDate    time.Time          `json:"start_date"`
+	EndDate      sql.NullTime       `json:"end_date"`
+	Status       SubscriptionStatus `json:"status"`
+	AutoRenew    bool               `json:"auto_renew"`
+	CreatedAt    sql.NullTime       `json:"created_at"`
+	UpdatedAt    sql.NullTime       `json:"updated_at"`
+	PlanName     string             `json:"plan_name"`
+	BillingCycle string             `json:"billing_cycle"`
+}
+
+func (q *Queries) ListSubscriptionsEndingBetween(ctx context.Context, arg ListSubscriptionsEndingBetweenParams) ([]ListSubscriptionsEndingBetweenRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSubscriptionsEndingBetween, arg.StartTime, arg.EndTime)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSubscriptionsEndingBetweenRow{}
+	for rows.Next() {
+		var i ListSubscriptionsEndingBetweenRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.PlanID,
+			&i.StartDate,
+			&i.EndDate,
+			&i.Status,
+			&i.AutoRenew,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.PlanName,
+			&i.BillingCycle,
 		); err != nil {
 			return nil, err
 		}

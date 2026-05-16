@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 	"sort"
 	"time"
@@ -17,6 +18,8 @@ const (
 	subscriptionActive = "ACTIVE"
 	subscriptionNone   = "INACTIVE"
 )
+
+var errFeatureAccessDenied = errors.New("feature access denied")
 
 type entitlementFeatureResponse struct {
 	DisplayName              string     `json:"display_name"`
@@ -260,4 +263,90 @@ func containsString(values []string, target string) bool {
 		}
 	}
 	return false
+}
+
+type featureAccessDecision struct {
+	CreditGrantID    int64
+	RemainingCredits int32
+}
+
+func (decision featureAccessDecision) hasConsumableCredit() bool {
+	return decision.CreditGrantID > 0 && decision.RemainingCredits > 0
+}
+
+func (server *Server) resolveFeatureAccessForUse(
+	ctx context.Context,
+	userID int32,
+	featureKey string,
+) (featureAccessDecision, error) {
+	now := time.Now().UTC()
+
+	activeSubscriptions, err := server.store.ListActiveSubscriptionEntitlementsForUser(ctx, db.ListActiveSubscriptionEntitlementsForUserParams{
+		UserID: userID,
+		NowTs:  sql.NullTime{Time: now, Valid: true},
+	})
+	if err != nil {
+		return featureAccessDecision{}, err
+	}
+	for _, subscription := range activeSubscriptions {
+		if containsString(subscription.Features, featureKey) {
+			return featureAccessDecision{}, nil
+		}
+	}
+
+	featureGrants, err := server.store.ListActiveFeatureEntitlementGrantsForUser(ctx, db.ListActiveFeatureEntitlementGrantsForUserParams{
+		UserID: userID,
+		NowTs:  now,
+	})
+	if err != nil {
+		return featureAccessDecision{}, err
+	}
+	for _, grant := range featureGrants {
+		if grant.FeatureMachineName == featureKey {
+			return featureAccessDecision{}, nil
+		}
+	}
+
+	featureCredits, err := server.store.ListActiveFeatureCreditGrantsForUser(ctx, db.ListActiveFeatureCreditGrantsForUserParams{
+		UserID: userID,
+		NowTs:  now,
+	})
+	if err != nil {
+		return featureAccessDecision{}, err
+	}
+	for _, credit := range featureCredits {
+		if credit.FeatureMachineName != featureKey || credit.RemainingCredits <= 0 {
+			continue
+		}
+		return featureAccessDecision{
+			CreditGrantID:    credit.ID,
+			RemainingCredits: credit.RemainingCredits,
+		}, nil
+	}
+
+	return featureAccessDecision{}, errFeatureAccessDenied
+}
+
+func consumeFeatureCreditInTx(
+	ctx context.Context,
+	q db.Querier,
+	decision featureAccessDecision,
+) error {
+	if !decision.hasConsumableCredit() {
+		return nil
+	}
+
+	grant, err := q.GetFeatureCreditGrant(ctx, decision.CreditGrantID)
+	if err != nil {
+		return err
+	}
+	if grant.RemainingCredits <= 0 {
+		return errFeatureAccessDenied
+	}
+
+	_, err = q.UpdateFeatureCreditGrantRemainingCredits(ctx, db.UpdateFeatureCreditGrantRemainingCreditsParams{
+		ID:               grant.ID,
+		RemainingCredits: grant.RemainingCredits - 1,
+	})
+	return err
 }

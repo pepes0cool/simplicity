@@ -14,14 +14,22 @@ import (
 
 type mockCronStore struct {
 	db.Store
-	pendingHeroes       []uuid.UUID
-	pendingBosses       []uuid.UUID
-	pendingSoundtracks  []uuid.UUID
-	deletedHeroes       bool
-	deletedBosses       bool
-	deletedSoundtracks  bool
-	listNotificationsFn func(ctx context.Context, arg db.ListNotificationsParams) ([]db.ListNotificationsRow, error)
-	listUserCheckinsFn  func(ctx context.Context, arg db.ListUserCheckinsParams) ([]db.ChallengeCheckin, error)
+	pendingHeroes        []uuid.UUID
+	pendingBosses        []uuid.UUID
+	pendingSoundtracks   []uuid.UUID
+	endingSoonSubs       []db.ListSubscriptionsEndingBetweenRow
+	expiredSubs          []db.Subscription
+	expiredPendingRows   []db.ListExpiredPendingCheckoutsRow
+	updatedPaymentIDs    []int32
+	updatedSubStatusIDs  []int32
+	createdNotifications []db.CreateNotificationParams
+	deletedHeroes        bool
+	deletedBosses        bool
+	deletedSoundtracks   bool
+	expireCalledAt       *time.Time
+	expiredPendingAt     *time.Time
+	listNotificationsFn  func(ctx context.Context, arg db.ListNotificationsParams) ([]db.ListNotificationsRow, error)
+	listUserCheckinsFn   func(ctx context.Context, arg db.ListUserCheckinsParams) ([]db.ChallengeCheckin, error)
 }
 
 func (m *mockCronStore) ListPendingHeroes(ctx context.Context) ([]uuid.UUID, error) {
@@ -56,6 +64,39 @@ func (m *mockCronStore) ListUserCheckins(ctx context.Context, arg db.ListUserChe
 		return m.listUserCheckinsFn(ctx, arg)
 	}
 	return nil, nil
+}
+func (m *mockCronStore) ListSubscriptionsEndingBetween(ctx context.Context, arg db.ListSubscriptionsEndingBetweenParams) ([]db.ListSubscriptionsEndingBetweenRow, error) {
+	return m.endingSoonSubs, nil
+}
+func (m *mockCronStore) ExpireActiveSubscriptionsDueBefore(ctx context.Context, now sql.NullTime) ([]db.Subscription, error) {
+	if now.Valid {
+		m.expireCalledAt = &now.Time
+	}
+	return m.expiredSubs, nil
+}
+func (m *mockCronStore) ListExpiredPendingCheckouts(ctx context.Context, cutoff sql.NullTime) ([]db.ListExpiredPendingCheckoutsRow, error) {
+	if cutoff.Valid {
+		m.expiredPendingAt = &cutoff.Time
+	}
+	return m.expiredPendingRows, nil
+}
+func (m *mockCronStore) ExecTx(ctx context.Context, fn func(db.Querier) error) error {
+	return fn(m)
+}
+func (m *mockCronStore) UpdatePayment(ctx context.Context, arg db.UpdatePaymentParams) (db.Payment, error) {
+	m.updatedPaymentIDs = append(m.updatedPaymentIDs, arg.ID)
+	return db.Payment{ID: arg.ID, Status: arg.Status.PaymentStatus}, nil
+}
+func (m *mockCronStore) UpdateSubscription(ctx context.Context, arg db.UpdateSubscriptionParams) (db.Subscription, error) {
+	m.updatedSubStatusIDs = append(m.updatedSubStatusIDs, arg.ID)
+	return db.Subscription{ID: arg.ID, Status: arg.Status.SubscriptionStatus}, nil
+}
+func (m *mockCronStore) GetPlan(ctx context.Context, id int32) (db.Plan, error) {
+	return db.Plan{ID: id, Name: "Plus Monthly", BillingCycle: "MONTHLY"}, nil
+}
+func (m *mockCronStore) CreateNotification(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
+	m.createdNotifications = append(m.createdNotifications, arg)
+	return db.Notification{ID: int32(len(m.createdNotifications)), UserID: arg.UserID, Type: arg.Type}, nil
 }
 
 type mockCronCloud struct {
@@ -157,4 +198,43 @@ func TestServer_userHasChallengeCheckinOnDate(t *testing.T) {
 		checkinDate,
 	)
 	require.True(t, hasCheckin)
+}
+
+func TestServer_runSubscriptionMaintenanceJobs(t *testing.T) {
+	pending := db.ListExpiredPendingCheckoutsRow{
+		SubscriptionID: 11,
+		PaymentID:      29,
+		PaymentMethod:  "VNPAY",
+		PaymentStatus:  db.PaymentStatusPENDING,
+	}
+	now := time.Now().UTC()
+	store := &mockCronStore{
+		endingSoonSubs: []db.ListSubscriptionsEndingBetweenRow{
+			{
+				ID:           7,
+				UserID:       42,
+				PlanID:       3,
+				Status:       db.SubscriptionStatusACTIVE,
+				AutoRenew:    true,
+				EndDate:      sql.NullTime{Time: now.Add(48 * time.Hour), Valid: true},
+				PlanName:     "Plus Monthly",
+				BillingCycle: "MONTHLY",
+			},
+		},
+		expiredSubs: []db.Subscription{{ID: 5, UserID: 43, PlanID: 4, Status: db.SubscriptionStatusEXPIRED}},
+		expiredPendingRows: []db.ListExpiredPendingCheckoutsRow{
+			pending,
+		},
+	}
+	server := &Server{store: store}
+
+	server.runSubscriptionMaintenanceJobs()
+
+	require.NotNil(t, store.expireCalledAt)
+	require.NotNil(t, store.expiredPendingAt)
+	require.Equal(t, []int32{pending.PaymentID}, store.updatedPaymentIDs)
+	require.Equal(t, []int32{pending.SubscriptionID}, store.updatedSubStatusIDs)
+	require.Len(t, store.createdNotifications, 2)
+	require.Equal(t, notificationTypeSubscriptionRenewalDue, store.createdNotifications[0].Type)
+	require.Equal(t, notificationTypeSubscriptionExpired, store.createdNotifications[1].Type)
 }

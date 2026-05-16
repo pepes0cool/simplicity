@@ -111,6 +111,65 @@ func TestCreateVoucherAPI(t *testing.T) {
 	require.Equal(t, plan.ID, *response.PlanID)
 }
 
+func TestCreateSubscriptionDiscountVoucherAPI(t *testing.T) {
+	admin, _ := randomUser(t)
+	admin.Role = db.UserRoleADMIN
+	now := time.Now().UTC()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	store := mockdb.NewMockStore(ctrl)
+	store.EXPECT().
+		CreateVoucherCode(gomock.Any(), gomock.Any()).
+		Times(1).
+		DoAndReturn(func(ctx context.Context, arg db.CreateVoucherCodeParams) (db.VoucherCode, error) {
+			require.Equal(t, "ADMIN100", arg.Code)
+			require.Equal(t, db.VoucherTypeSUBSCRIPTIONDISCOUNT, arg.VoucherType)
+			require.True(t, arg.DiscountPercent.Valid)
+			require.Equal(t, int32(100), arg.DiscountPercent.Int32)
+			require.True(t, arg.AppliesToAllPlans)
+			require.False(t, arg.PlanID.Valid)
+
+			return db.VoucherCode{
+				ID:                19,
+				Code:              arg.Code,
+				VoucherType:       arg.VoucherType,
+				Active:            arg.Active,
+				PerUserLimit:      arg.PerUserLimit,
+				DiscountPercent:   arg.DiscountPercent,
+				AppliesToAllPlans: arg.AppliesToAllPlans,
+				CreatedByUserID:   arg.CreatedByUserID,
+				CreatedAt:         now,
+				UpdatedAt:         now,
+			}, nil
+		})
+
+	server := newVoucherTestServer(t, store)
+	body, err := json.Marshal(gin.H{
+		"code":                 "admin100",
+		"voucher_type":         "subscription_discount",
+		"discount_percent":     100,
+		"applies_to_all_plans": true,
+		"per_user_limit":       100,
+	})
+	require.NoError(t, err)
+
+	req, err := http.NewRequest(http.MethodPost, "/api/admin/vouchers", bytes.NewReader(body))
+	require.NoError(t, err)
+	addAuthorization(t, req, server.TokenMaker(), authorizationTypeBearer, admin.ID, admin.Role, time.Minute)
+
+	recorder := httptest.NewRecorder()
+	server.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusCreated, recorder.Code)
+
+	var response voucherResponse
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+	require.Equal(t, "subscription_discount", response.VoucherType)
+	require.True(t, response.AppliesToAllPlans)
+	require.NotNil(t, response.DiscountPercent)
+	require.Equal(t, int32(100), *response.DiscountPercent)
+}
+
 func TestListVouchersAPI(t *testing.T) {
 	admin, _ := randomUser(t)
 	admin.Role = db.UserRoleADMIN
@@ -453,6 +512,43 @@ func TestRedeemVoucherPerUserLimitReached(t *testing.T) {
 
 	server := newVoucherTestServer(t, store)
 	body, _ := json.Marshal(gin.H{"code": "ONCE"})
+	req, _ := http.NewRequest(http.MethodPost, "/api/vouchers/redeem", bytes.NewReader(body))
+	addAuthorization(t, req, server.TokenMaker(), authorizationTypeBearer, user.ID, user.Role, time.Minute)
+
+	recorder := httptest.NewRecorder()
+	server.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusConflict, recorder.Code)
+}
+
+func TestRedeemSubscriptionDiscountVoucherReturnsConflict(t *testing.T) {
+	user, _ := randomUser(t)
+	now := time.Now().UTC()
+	voucher := db.VoucherCode{
+		ID:                41,
+		Code:              "ADMIN100",
+		VoucherType:       db.VoucherTypeSUBSCRIPTIONDISCOUNT,
+		Active:            true,
+		PerUserLimit:      100,
+		DiscountPercent:   sql.NullInt32{Int32: 100, Valid: true},
+		AppliesToAllPlans: true,
+		CreatedAt:         now,
+		UpdatedAt:         now,
+	}
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	store := mockdb.NewMockStore(ctrl)
+	store.EXPECT().ExecTx(gomock.Any(), gomock.Any()).Times(1).DoAndReturn(func(ctx context.Context, fn func(db.Querier) error) error {
+		return fn(store)
+	})
+	store.EXPECT().GetVoucherCodeByCodeForUpdate(gomock.Any(), "ADMIN100").Times(1).Return(voucher, nil)
+	store.EXPECT().CountVoucherRedemptions(gomock.Any(), voucher.ID).Times(1).Return(int64(0), nil)
+	store.EXPECT().CountVoucherRedemptionsByUser(gomock.Any(), db.CountVoucherRedemptionsByUserParams{
+		VoucherID: voucher.ID,
+		UserID:    user.ID,
+	}).Times(1).Return(int64(0), nil)
+
+	server := newVoucherTestServer(t, store)
+	body, _ := json.Marshal(gin.H{"code": "ADMIN100"})
 	req, _ := http.NewRequest(http.MethodPost, "/api/vouchers/redeem", bytes.NewReader(body))
 	addAuthorization(t, req, server.TokenMaker(), authorizationTypeBearer, user.ID, user.Role, time.Minute)
 

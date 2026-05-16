@@ -23,6 +23,8 @@ var (
 	errAIPlanInvalidWorkoutIDs   = errors.New("planner selected invalid workout ids")
 )
 
+const featureAIPlanGeneration = "ai_plan_generation"
+
 type AIPlanner interface {
 	GeneratePlan(ctx context.Context, input AIPlannerGenerateInput) (aiPlannerPlan, error)
 	AdjustPlan(ctx context.Context, input AIPlannerAdjustInput) (aiPlannerPlan, error)
@@ -378,6 +380,16 @@ func (server *Server) GenerateAIPlan(ctx *gin.Context) {
 		return
 	}
 
+	featureAccess, err := server.resolveFeatureAccessForUse(ctx, payload.User.ID, featureAIPlanGeneration)
+	if err != nil {
+		if errors.Is(err, errFeatureAccessDenied) {
+			writeCatalogError(ctx, http.StatusForbidden, "FEATURE_ACCESS_REQUIRED", "AI plan generation requires Plus access, a temporary unlock, or available AI credits.")
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
 	startDate, err := server.resolvePlanStartDate(req.StartDate)
 	if err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -390,7 +402,14 @@ func (server *Server) GenerateAIPlan(ctx *gin.Context) {
 		return
 	}
 
-	resp, err := server.persistAndLoadAIPlan(ctx, payload.User.ID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{})
+	resp, err := server.persistAndLoadAIPlan(
+		ctx,
+		payload.User.ID,
+		plan,
+		sql.NullInt32{},
+		db.NullAiPlanAdjustmentType{},
+		featureAccess,
+	)
 	if err != nil {
 		server.writeAIPlanError(ctx, err)
 		return
@@ -586,6 +605,16 @@ func (server *Server) AdjustAIPlan(ctx *gin.Context) {
 		return
 	}
 
+	featureAccess, err := server.resolveFeatureAccessForUse(ctx, payload.User.ID, featureAIPlanGeneration)
+	if err != nil {
+		if errors.Is(err, errFeatureAccessDenied) {
+			writeCatalogError(ctx, http.StatusForbidden, "FEATURE_ACCESS_REQUIRED", "AI plan generation requires Plus access, a temporary unlock, or available AI credits.")
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
 	adjustment := parseAIPlanAdjustment(req.Adjustment)
 	currentWorkouts, err := server.store.ListAIPlanDayWorkoutsForPlan(ctx, currentPlan.ID)
 	if err != nil {
@@ -606,6 +635,7 @@ func (server *Server) AdjustAIPlan(ctx *gin.Context) {
 			plan,
 			sql.NullInt32{Int32: currentPlan.ID, Valid: true},
 			db.NullAiPlanAdjustmentType{AiPlanAdjustmentType: adjustment, Valid: true},
+			featureAccess,
 		)
 		if err != nil {
 			server.writeAIPlanError(ctx, err)
@@ -644,6 +674,7 @@ func (server *Server) AdjustAIPlan(ctx *gin.Context) {
 		plan,
 		sql.NullInt32{Int32: currentPlan.ID, Valid: true},
 		db.NullAiPlanAdjustmentType{AiPlanAdjustmentType: adjustment, Valid: true},
+		featureAccess,
 	)
 	if err != nil {
 		server.writeAIPlanError(ctx, err)
@@ -732,6 +763,7 @@ func (server *Server) persistAndLoadAIPlan(
 	plan aiPlannerPlan,
 	adjustedFrom sql.NullInt32,
 	adjustmentType db.NullAiPlanAdjustmentType,
+	featureAccess featureAccessDecision,
 ) (aiPlanResponse, error) {
 	materializedPlan, err := server.materializeGeneratedPlanWorkouts(ctx, userID, plan)
 	if err != nil {
@@ -752,6 +784,10 @@ func (server *Server) persistAndLoadAIPlan(
 	var createdPlan db.AiPlan
 	var replacedCurrentPlan bool
 	err = server.store.ExecTx(ctx, func(q db.Querier) error {
+		if err := consumeFeatureCreditInTx(ctx, q, featureAccess); err != nil {
+			return err
+		}
+
 		if _, err := q.GetCurrentAIPlan(ctx, userID); err != nil {
 			if !errors.Is(err, sql.ErrNoRows) {
 				return err
@@ -1360,6 +1396,8 @@ func (server *Server) materializeGeneratedPlanWorkouts(
 
 func (server *Server) writeAIPlanError(ctx *gin.Context, err error) {
 	switch {
+	case errors.Is(err, errFeatureAccessDenied):
+		writeCatalogError(ctx, http.StatusForbidden, "FEATURE_ACCESS_REQUIRED", "AI plan generation requires Plus access, a temporary unlock, or available AI credits.")
 	case errors.Is(err, errAIPlanNoCandidateWorkouts):
 		ctx.JSON(http.StatusConflict, gin.H{"error": "Your AI plan can't be adjusted right now because no accessible workouts are available. Create or restore a workout, then try again."})
 	case errors.Is(err, errAIPlanNoTemplateExercises):

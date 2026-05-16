@@ -1720,6 +1720,28 @@ class ApiService {
     return CheckoutSession.fromMap(decoded);
   }
 
+  static Future<void> cancelSubscription({required int subscriptionId}) async {
+    final uri = Uri.parse('$apiBaseUrl/subscriptions/$subscriptionId/cancel');
+    final resp = await _postAuthorized(uri, body: '{}');
+    _throwIfFailed(resp);
+    _invalidateSubscriptionCaches();
+  }
+
+  static Future<CheckoutSession> renewSubscription({
+    required int subscriptionId,
+    required CheckoutSessionCreateRequest request,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/subscriptions/$subscriptionId/renew');
+    final resp = await _postAuthorized(uri, body: jsonEncode(request.toMap()));
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid renewal checkout response.');
+    }
+    _invalidateSubscriptionCaches();
+    return CheckoutSession.fromMap(decoded);
+  }
+
   static Future<SubscriptionStatus> getSubscriptionStatus({
     required int planId,
   }) async {

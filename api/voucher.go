@@ -21,21 +21,26 @@ var (
 	errVoucherMaxRedemptions      = errors.New("voucher redemption limit has been reached")
 	errVoucherPerUserLimitReached = errors.New("voucher redemption limit for this user has been reached")
 	errVoucherInvalidConfig       = errors.New("voucher is misconfigured")
+	errVoucherCheckoutOnly        = errors.New("voucher can only be used during subscription checkout")
+	errVoucherWrongType           = errors.New("voucher type is not valid for this action")
+	errVoucherPlanMismatch        = errors.New("voucher does not apply to this plan")
 )
 
 type createVoucherRequest struct {
-	Code           string     `json:"code" binding:"required"`
-	VoucherType    string     `json:"voucher_type" binding:"required,oneof=subscription_trial feature_unlock ai_credits"`
-	Active         *bool      `json:"active"`
-	StartsAt       *time.Time `json:"starts_at"`
-	ExpiresAt      *time.Time `json:"expires_at"`
-	MaxRedemptions *int32     `json:"max_redemptions"`
-	PerUserLimit   *int32     `json:"per_user_limit"`
-	DurationDays   *int32     `json:"duration_days"`
-	DurationHours  *int32     `json:"duration_hours"`
-	FeatureKey     *string    `json:"feature_key"`
-	PlanID         *int32     `json:"plan_id"`
-	CreditAmount   *int32     `json:"credit_amount"`
+	Code              string     `json:"code" binding:"required"`
+	VoucherType       string     `json:"voucher_type" binding:"required,oneof=subscription_trial feature_unlock ai_credits subscription_discount"`
+	Active            *bool      `json:"active"`
+	StartsAt          *time.Time `json:"starts_at"`
+	ExpiresAt         *time.Time `json:"expires_at"`
+	MaxRedemptions    *int32     `json:"max_redemptions"`
+	PerUserLimit      *int32     `json:"per_user_limit"`
+	DurationDays      *int32     `json:"duration_days"`
+	DurationHours     *int32     `json:"duration_hours"`
+	FeatureKey        *string    `json:"feature_key"`
+	PlanID            *int32     `json:"plan_id"`
+	CreditAmount      *int32     `json:"credit_amount"`
+	DiscountPercent   *int32     `json:"discount_percent"`
+	AppliesToAllPlans *bool      `json:"applies_to_all_plans"`
 }
 
 type listVouchersRequest struct {
@@ -52,22 +57,24 @@ type redeemVoucherRequest struct {
 }
 
 type voucherResponse struct {
-	ID              int64      `json:"id"`
-	Code            string     `json:"code"`
-	VoucherType     string     `json:"voucher_type"`
-	Active          bool       `json:"active"`
-	StartsAt        *time.Time `json:"starts_at,omitempty"`
-	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
-	MaxRedemptions  *int32     `json:"max_redemptions,omitempty"`
-	PerUserLimit    int32      `json:"per_user_limit"`
-	DurationDays    *int32     `json:"duration_days,omitempty"`
-	DurationHours   *int32     `json:"duration_hours,omitempty"`
-	FeatureKey      *string    `json:"feature_key,omitempty"`
-	PlanID          *int32     `json:"plan_id,omitempty"`
-	CreditAmount    *int32     `json:"credit_amount,omitempty"`
-	CreatedByUserID *int32     `json:"created_by_user_id,omitempty"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	ID                int64      `json:"id"`
+	Code              string     `json:"code"`
+	VoucherType       string     `json:"voucher_type"`
+	Active            bool       `json:"active"`
+	StartsAt          *time.Time `json:"starts_at,omitempty"`
+	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
+	MaxRedemptions    *int32     `json:"max_redemptions,omitempty"`
+	PerUserLimit      int32      `json:"per_user_limit"`
+	DurationDays      *int32     `json:"duration_days,omitempty"`
+	DurationHours     *int32     `json:"duration_hours,omitempty"`
+	FeatureKey        *string    `json:"feature_key,omitempty"`
+	PlanID            *int32     `json:"plan_id,omitempty"`
+	CreditAmount      *int32     `json:"credit_amount,omitempty"`
+	DiscountPercent   *int32     `json:"discount_percent,omitempty"`
+	AppliesToAllPlans bool       `json:"applies_to_all_plans"`
+	CreatedByUserID   *int32     `json:"created_by_user_id,omitempty"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
 }
 
 type voucherFeatureUnlockResponse struct {
@@ -154,6 +161,9 @@ func (server *Server) createVoucher(ctx *gin.Context) {
 		DurationHours:   nullInt32FromPointer(req.DurationHours),
 		CreatedByUserID: sql.NullInt32{Int32: payload.User.ID, Valid: true},
 	}
+	if req.AppliesToAllPlans != nil {
+		arg.AppliesToAllPlans = *req.AppliesToAllPlans
+	}
 
 	switch voucherType {
 	case db.VoucherTypeSUBSCRIPTIONTRIAL:
@@ -210,6 +220,27 @@ func (server *Server) createVoucher(ctx *gin.Context) {
 		}
 		arg.FeatureKey = sql.NullString{String: featureKey, Valid: true}
 		arg.CreditAmount = sql.NullInt32{Int32: *req.CreditAmount, Valid: true}
+	case db.VoucherTypeSUBSCRIPTIONDISCOUNT:
+		if req.DiscountPercent == nil || *req.DiscountPercent != 100 {
+			ctx.JSON(http.StatusBadRequest, errorResponse(errors.New("subscription_discount vouchers currently require discount_percent = 100")))
+			return
+		}
+		if !arg.AppliesToAllPlans {
+			if req.PlanID == nil || *req.PlanID <= 0 {
+				ctx.JSON(http.StatusBadRequest, errorResponse(errors.New("plan_id is required unless applies_to_all_plans is true")))
+				return
+			}
+			if _, err := server.store.GetPlan(ctx, *req.PlanID); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					ctx.JSON(http.StatusBadRequest, errorResponse(errors.New("plan_id is invalid")))
+					return
+				}
+				ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+				return
+			}
+			arg.PlanID = sql.NullInt32{Int32: *req.PlanID, Valid: true}
+		}
+		arg.DiscountPercent = sql.NullInt32{Int32: *req.DiscountPercent, Valid: true}
 	}
 
 	voucher, err := server.store.CreateVoucherCode(ctx, arg)
@@ -331,6 +362,9 @@ func (server *Server) redeemVoucher(ctx *gin.Context) {
 		if userRedemptions >= int64(voucher.PerUserLimit) {
 			return errVoucherPerUserLimitReached
 		}
+		if voucher.VoucherType == db.VoucherTypeSUBSCRIPTIONDISCOUNT {
+			return errVoucherCheckoutOnly
+		}
 
 		redemption, txErr = q.CreateVoucherRedemption(ctx, db.CreateVoucherRedemptionParams{
 			VoucherID:  voucher.ID,
@@ -352,7 +386,8 @@ func (server *Server) redeemVoucher(ctx *gin.Context) {
 			errors.Is(err, errVoucherNotStarted),
 			errors.Is(err, errVoucherExpired),
 			errors.Is(err, errVoucherMaxRedemptions),
-			errors.Is(err, errVoucherPerUserLimitReached):
+			errors.Is(err, errVoucherPerUserLimitReached),
+			errors.Is(err, errVoucherCheckoutOnly):
 			ctx.JSON(http.StatusConflict, errorResponse(err))
 		case errors.Is(err, errVoucherInvalidConfig):
 			ctx.JSON(http.StatusInternalServerError, errorResponse(err))
@@ -470,6 +505,8 @@ func (server *Server) grantVoucherBenefitsTx(
 			CreditAmount: voucher.CreditAmount.Int32,
 			ExpiresAt:    nullTimeValuePtr(expiresAt),
 		}}, nil
+	case db.VoucherTypeSUBSCRIPTIONDISCOUNT:
+		return nil, nil, errVoucherCheckoutOnly
 	default:
 		return nil, nil, errVoucherInvalidConfig
 	}
@@ -523,6 +560,8 @@ func voucherTypeFromAPI(value string) (db.VoucherType, error) {
 		return db.VoucherTypeFEATUREUNLOCK, nil
 	case "ai_credits":
 		return db.VoucherTypeAICREDITS, nil
+	case "subscription_discount":
+		return db.VoucherTypeSUBSCRIPTIONDISCOUNT, nil
 	default:
 		return "", errors.New("voucher_type is invalid")
 	}
@@ -536,6 +575,8 @@ func voucherTypeToAPI(value db.VoucherType) string {
 		return "feature_unlock"
 	case db.VoucherTypeAICREDITS:
 		return "ai_credits"
+	case db.VoucherTypeSUBSCRIPTIONDISCOUNT:
+		return "subscription_discount"
 	default:
 		return strings.ToLower(string(value))
 	}
@@ -547,22 +588,24 @@ func normalizeVoucherCode(code string) string {
 
 func voucherToResponse(voucher db.VoucherCode) voucherResponse {
 	return voucherResponse{
-		ID:              voucher.ID,
-		Code:            voucher.Code,
-		VoucherType:     voucherTypeToAPI(voucher.VoucherType),
-		Active:          voucher.Active,
-		StartsAt:        nullTimeValuePtr(voucher.StartsAt),
-		ExpiresAt:       nullTimeValuePtr(voucher.ExpiresAt),
-		MaxRedemptions:  nullInt32ValuePtr(voucher.MaxRedemptions),
-		PerUserLimit:    voucher.PerUserLimit,
-		DurationDays:    nullInt32ValuePtr(voucher.DurationDays),
-		DurationHours:   nullInt32ValuePtr(voucher.DurationHours),
-		FeatureKey:      nullStringPtr(voucher.FeatureKey),
-		PlanID:          nullInt32ValuePtr(voucher.PlanID),
-		CreditAmount:    nullInt32ValuePtr(voucher.CreditAmount),
-		CreatedByUserID: nullInt32ValuePtr(voucher.CreatedByUserID),
-		CreatedAt:       voucher.CreatedAt,
-		UpdatedAt:       voucher.UpdatedAt,
+		ID:                voucher.ID,
+		Code:              voucher.Code,
+		VoucherType:       voucherTypeToAPI(voucher.VoucherType),
+		Active:            voucher.Active,
+		StartsAt:          nullTimeValuePtr(voucher.StartsAt),
+		ExpiresAt:         nullTimeValuePtr(voucher.ExpiresAt),
+		MaxRedemptions:    nullInt32ValuePtr(voucher.MaxRedemptions),
+		PerUserLimit:      voucher.PerUserLimit,
+		DurationDays:      nullInt32ValuePtr(voucher.DurationDays),
+		DurationHours:     nullInt32ValuePtr(voucher.DurationHours),
+		FeatureKey:        nullStringPtr(voucher.FeatureKey),
+		PlanID:            nullInt32ValuePtr(voucher.PlanID),
+		CreditAmount:      nullInt32ValuePtr(voucher.CreditAmount),
+		DiscountPercent:   nullInt32ValuePtr(voucher.DiscountPercent),
+		AppliesToAllPlans: voucher.AppliesToAllPlans,
+		CreatedByUserID:   nullInt32ValuePtr(voucher.CreatedByUserID),
+		CreatedAt:         voucher.CreatedAt,
+		UpdatedAt:         voucher.UpdatedAt,
 	}
 }
 
@@ -602,6 +645,10 @@ func voucherGrantMetadata(voucher db.VoucherCode, redemptionID int64) (json.RawM
 	if voucher.CreditAmount.Valid {
 		payload["credit_amount"] = voucher.CreditAmount.Int32
 	}
+	if voucher.DiscountPercent.Valid {
+		payload["discount_percent"] = voucher.DiscountPercent.Int32
+	}
+	payload["applies_to_all_plans"] = voucher.AppliesToAllPlans
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err

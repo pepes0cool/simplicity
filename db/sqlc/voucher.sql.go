@@ -57,26 +57,30 @@ INSERT INTO voucher_codes (
     feature_key,
     plan_id,
     credit_amount,
+    discount_percent,
+    applies_to_all_plans,
     created_by_user_id
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
-) RETURNING id, code, voucher_type, active, starts_at, expires_at, max_redemptions, per_user_limit, duration_days, duration_hours, feature_key, plan_id, credit_amount, created_by_user_id, created_at, updated_at
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+) RETURNING id, code, voucher_type, active, starts_at, expires_at, max_redemptions, per_user_limit, duration_days, duration_hours, feature_key, plan_id, credit_amount, discount_percent, applies_to_all_plans, created_by_user_id, created_at, updated_at
 `
 
 type CreateVoucherCodeParams struct {
-	Code            string         `json:"code"`
-	VoucherType     VoucherType    `json:"voucher_type"`
-	Active          bool           `json:"active"`
-	StartsAt        sql.NullTime   `json:"starts_at"`
-	ExpiresAt       sql.NullTime   `json:"expires_at"`
-	MaxRedemptions  sql.NullInt32  `json:"max_redemptions"`
-	PerUserLimit    int32          `json:"per_user_limit"`
-	DurationDays    sql.NullInt32  `json:"duration_days"`
-	DurationHours   sql.NullInt32  `json:"duration_hours"`
-	FeatureKey      sql.NullString `json:"feature_key"`
-	PlanID          sql.NullInt32  `json:"plan_id"`
-	CreditAmount    sql.NullInt32  `json:"credit_amount"`
-	CreatedByUserID sql.NullInt32  `json:"created_by_user_id"`
+	Code              string         `json:"code"`
+	VoucherType       VoucherType    `json:"voucher_type"`
+	Active            bool           `json:"active"`
+	StartsAt          sql.NullTime   `json:"starts_at"`
+	ExpiresAt         sql.NullTime   `json:"expires_at"`
+	MaxRedemptions    sql.NullInt32  `json:"max_redemptions"`
+	PerUserLimit      int32          `json:"per_user_limit"`
+	DurationDays      sql.NullInt32  `json:"duration_days"`
+	DurationHours     sql.NullInt32  `json:"duration_hours"`
+	FeatureKey        sql.NullString `json:"feature_key"`
+	PlanID            sql.NullInt32  `json:"plan_id"`
+	CreditAmount      sql.NullInt32  `json:"credit_amount"`
+	DiscountPercent   sql.NullInt32  `json:"discount_percent"`
+	AppliesToAllPlans bool           `json:"applies_to_all_plans"`
+	CreatedByUserID   sql.NullInt32  `json:"created_by_user_id"`
 }
 
 func (q *Queries) CreateVoucherCode(ctx context.Context, arg CreateVoucherCodeParams) (VoucherCode, error) {
@@ -93,6 +97,8 @@ func (q *Queries) CreateVoucherCode(ctx context.Context, arg CreateVoucherCodePa
 		arg.FeatureKey,
 		arg.PlanID,
 		arg.CreditAmount,
+		arg.DiscountPercent,
+		arg.AppliesToAllPlans,
 		arg.CreatedByUserID,
 	)
 	var i VoucherCode
@@ -110,6 +116,8 @@ func (q *Queries) CreateVoucherCode(ctx context.Context, arg CreateVoucherCodePa
 		&i.FeatureKey,
 		&i.PlanID,
 		&i.CreditAmount,
+		&i.DiscountPercent,
+		&i.AppliesToAllPlans,
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -147,7 +155,7 @@ func (q *Queries) CreateVoucherRedemption(ctx context.Context, arg CreateVoucher
 }
 
 const getVoucherCode = `-- name: GetVoucherCode :one
-SELECT id, code, voucher_type, active, starts_at, expires_at, max_redemptions, per_user_limit, duration_days, duration_hours, feature_key, plan_id, credit_amount, created_by_user_id, created_at, updated_at
+SELECT id, code, voucher_type, active, starts_at, expires_at, max_redemptions, per_user_limit, duration_days, duration_hours, feature_key, plan_id, credit_amount, discount_percent, applies_to_all_plans, created_by_user_id, created_at, updated_at
 FROM voucher_codes
 WHERE id = $1
 LIMIT 1
@@ -170,6 +178,8 @@ func (q *Queries) GetVoucherCode(ctx context.Context, id int64) (VoucherCode, er
 		&i.FeatureKey,
 		&i.PlanID,
 		&i.CreditAmount,
+		&i.DiscountPercent,
+		&i.AppliesToAllPlans,
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -178,7 +188,7 @@ func (q *Queries) GetVoucherCode(ctx context.Context, id int64) (VoucherCode, er
 }
 
 const getVoucherCodeByCodeForUpdate = `-- name: GetVoucherCodeByCodeForUpdate :one
-SELECT id, code, voucher_type, active, starts_at, expires_at, max_redemptions, per_user_limit, duration_days, duration_hours, feature_key, plan_id, credit_amount, created_by_user_id, created_at, updated_at
+SELECT id, code, voucher_type, active, starts_at, expires_at, max_redemptions, per_user_limit, duration_days, duration_hours, feature_key, plan_id, credit_amount, discount_percent, applies_to_all_plans, created_by_user_id, created_at, updated_at
 FROM voucher_codes
 WHERE code = $1
 LIMIT 1
@@ -202,6 +212,8 @@ func (q *Queries) GetVoucherCodeByCodeForUpdate(ctx context.Context, code string
 		&i.FeatureKey,
 		&i.PlanID,
 		&i.CreditAmount,
+		&i.DiscountPercent,
+		&i.AppliesToAllPlans,
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -210,7 +222,7 @@ func (q *Queries) GetVoucherCodeByCodeForUpdate(ctx context.Context, code string
 }
 
 const listVoucherCodes = `-- name: ListVoucherCodes :many
-SELECT id, code, voucher_type, active, starts_at, expires_at, max_redemptions, per_user_limit, duration_days, duration_hours, feature_key, plan_id, credit_amount, created_by_user_id, created_at, updated_at
+SELECT id, code, voucher_type, active, starts_at, expires_at, max_redemptions, per_user_limit, duration_days, duration_hours, feature_key, plan_id, credit_amount, discount_percent, applies_to_all_plans, created_by_user_id, created_at, updated_at
 FROM voucher_codes
 ORDER BY id DESC
 LIMIT $1
@@ -245,6 +257,8 @@ func (q *Queries) ListVoucherCodes(ctx context.Context, arg ListVoucherCodesPara
 			&i.FeatureKey,
 			&i.PlanID,
 			&i.CreditAmount,
+			&i.DiscountPercent,
+			&i.AppliesToAllPlans,
 			&i.CreatedByUserID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -268,7 +282,7 @@ SET
     active = $2,
     updated_at = NOW()
 WHERE id = $1
-RETURNING id, code, voucher_type, active, starts_at, expires_at, max_redemptions, per_user_limit, duration_days, duration_hours, feature_key, plan_id, credit_amount, created_by_user_id, created_at, updated_at
+RETURNING id, code, voucher_type, active, starts_at, expires_at, max_redemptions, per_user_limit, duration_days, duration_hours, feature_key, plan_id, credit_amount, discount_percent, applies_to_all_plans, created_by_user_id, created_at, updated_at
 `
 
 type UpdateVoucherCodeActiveParams struct {
@@ -293,6 +307,8 @@ func (q *Queries) UpdateVoucherCodeActive(ctx context.Context, arg UpdateVoucher
 		&i.FeatureKey,
 		&i.PlanID,
 		&i.CreditAmount,
+		&i.DiscountPercent,
+		&i.AppliesToAllPlans,
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,

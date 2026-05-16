@@ -12,9 +12,11 @@ INSERT INTO voucher_codes (
     feature_key,
     plan_id,
     credit_amount,
+    discount_percent,
+    applies_to_all_plans,
     created_by_user_id
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 ) RETURNING *;
 
 -- name: GetVoucherCode :one
