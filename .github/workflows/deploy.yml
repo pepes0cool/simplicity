@@ -75,14 +75,18 @@ jobs:
 
             cd ~/simplicity
 
+            firebase_secret_file=~/simplicity/secrets/firebase-admin.json
             if [ -n "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
-              printf "%s" "$FIREBASE_SERVICE_ACCOUNT_JSON" > ~/simplicity/secrets/firebase-admin.json
-              chmod 600 ~/simplicity/secrets/firebase-admin.json
-              export FIREBASE_CREDENTIALS_FILE=/run/secrets/firebase-admin.json
-              export GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/firebase-admin.json
+              printf "%s" "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$firebase_secret_file"
             elif [ -n "${FIREBASE_SERVICE_ACCOUNT_JSON_BASE64:-}" ]; then
-              printf "%s" "$FIREBASE_SERVICE_ACCOUNT_JSON_BASE64" | base64 --decode > ~/simplicity/secrets/firebase-admin.json
-              chmod 600 ~/simplicity/secrets/firebase-admin.json
+              if ! printf "%s" "$FIREBASE_SERVICE_ACCOUNT_JSON_BASE64" | base64 --decode > "$firebase_secret_file" 2>/dev/null; then
+                # Some environments still store raw JSON in the BASE64-named secret.
+                printf "%s" "$FIREBASE_SERVICE_ACCOUNT_JSON_BASE64" > "$firebase_secret_file"
+              fi
+            fi
+
+            if [ -f "$firebase_secret_file" ]; then
+              chmod 600 "$firebase_secret_file"
               export FIREBASE_CREDENTIALS_FILE=/run/secrets/firebase-admin.json
               export GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/firebase-admin.json
             fi
