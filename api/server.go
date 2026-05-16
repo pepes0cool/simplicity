@@ -111,6 +111,9 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 	for i := 0; i < 3; i++ {
 		go server.emailWorker()
 	}
+	if err := server.runStartupSeedIfEnabled(config); err != nil {
+		return nil, err
+	}
 	server.startCronJobs()
 	server.SetUpRouter()
 	return server, nil
@@ -213,6 +216,8 @@ func (server *Server) SetUpRouter() {
 	adminGroup.DELETE("/api/admin/plans/:id", server.deletePlan)
 
 	authGroup.POST("/api/subscriptions/checkout", server.createCheckoutSession)
+	authGroup.POST("/api/subscriptions/:id/cancel", server.cancelSubscription)
+	authGroup.POST("/api/subscriptions/:id/renew", server.renewSubscription)
 	router.GET("/api/subscriptions/vnpay/ipn", server.handleVNPayIPN)
 	router.POST("/api/subscriptions/payos/webhook", server.handlePayOSWebhook)
 

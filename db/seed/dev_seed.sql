@@ -255,6 +255,58 @@ WHERE lower(users.email) = lower(s.email)
       OR users.official_badge_style IS DISTINCT FROM s.official_badge_style
   );
 
+-- 3.2) Ensure a reusable admin-only 100% subscription checkout voucher exists
+INSERT INTO voucher_codes (
+    code,
+    voucher_type,
+    active,
+    per_user_limit,
+    discount_percent,
+    applies_to_all_plans,
+    created_by_user_id,
+    created_at,
+    updated_at
+)
+SELECT
+    'ADMIN100',
+    'SUBSCRIPTION_DISCOUNT'::voucher_type,
+    TRUE,
+    100,
+    100,
+    TRUE,
+    u.id,
+    timezone('utc', now()),
+    timezone('utc', now())
+FROM users u
+WHERE lower(u.email) = lower('community.team@simplicity.local')
+  AND NOT EXISTS (
+      SELECT 1
+      FROM voucher_codes v
+      WHERE v.code = 'ADMIN100'
+  );
+
+UPDATE voucher_codes
+SET voucher_type = 'SUBSCRIPTION_DISCOUNT'::voucher_type,
+    active = TRUE,
+    per_user_limit = 100,
+    discount_percent = 100,
+    applies_to_all_plans = TRUE,
+    created_by_user_id = (
+        SELECT u.id
+        FROM users u
+        WHERE lower(u.email) = lower('community.team@simplicity.local')
+        LIMIT 1
+    ),
+    updated_at = timezone('utc', now())
+WHERE code = 'ADMIN100'
+  AND (
+      voucher_type IS DISTINCT FROM 'SUBSCRIPTION_DISCOUNT'::voucher_type
+      OR active IS DISTINCT FROM TRUE
+      OR per_user_limit IS DISTINCT FROM 100
+      OR discount_percent IS DISTINCT FROM 100
+      OR applies_to_all_plans IS DISTINCT FROM TRUE
+  );
+
 DELETE FROM forum_posts
 WHERE title IN ('FDFs', 'hehe', 'SHbxhsx')
    OR content IN ('sasa');

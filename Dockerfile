@@ -23,6 +23,7 @@ COPY --from=builder /app/main /app/main
 COPY --from=builder /app/migrate /app/migrate
 COPY start.sh wait-for.sh seed_data.py MM-Food-100K_r2.csv /app/
 COPY db/migration /app/db/migration
+COPY db/seed /app/db/seed
 COPY static /app/static
 
 RUN sed -i 's/\r$//' /app/start.sh && \

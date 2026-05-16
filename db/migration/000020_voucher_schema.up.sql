@@ -1,7 +1,8 @@
 CREATE TYPE voucher_type AS ENUM (
     'SUBSCRIPTION_TRIAL',
     'FEATURE_UNLOCK',
-    'AI_CREDITS'
+    'AI_CREDITS',
+    'SUBSCRIPTION_DISCOUNT'
 );
 
 CREATE TABLE "voucher_codes" (
@@ -18,6 +19,8 @@ CREATE TABLE "voucher_codes" (
     "feature_key" varchar REFERENCES subscription_features(machine_name) ON DELETE RESTRICT,
     "plan_id" integer REFERENCES plans(id) ON DELETE RESTRICT,
     "credit_amount" integer CHECK (credit_amount IS NULL OR credit_amount > 0),
+    "discount_percent" integer CHECK (discount_percent IS NULL OR (discount_percent >= 1 AND discount_percent <= 100)),
+    "applies_to_all_plans" boolean NOT NULL DEFAULT false,
     "created_by_user_id" integer REFERENCES users(id) ON DELETE SET NULL,
     "created_at" timestamp NOT NULL DEFAULT NOW(),
     "updated_at" timestamp NOT NULL DEFAULT NOW()

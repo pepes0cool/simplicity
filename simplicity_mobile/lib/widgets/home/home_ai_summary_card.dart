@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/ai_backend_plan.dart';
 import 'package:simplicity_mobile/models/nutrition.dart';
+import 'package:simplicity_mobile/models/subscription.dart';
 import 'package:simplicity_mobile/screens/ai_plan_screen.dart';
 import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
@@ -14,11 +15,13 @@ import 'package:simplicity_mobile/utils/route_transitions.dart';
 class HomeAiSummaryCard extends StatefulWidget {
   final Color cardColor;
   final VoidCallback? onOpenMeals;
+  final VoidCallback? onOpenWorkouts;
 
   const HomeAiSummaryCard({
     super.key,
     required this.cardColor,
     this.onOpenMeals,
+    this.onOpenWorkouts,
   });
 
   @override
@@ -31,6 +34,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
   AiBackendPlan? _plan;
   NutritionMealPlan? _currentAiMealPlan;
   DailyNutritionSummary? _diary;
+  EntitlementsSnapshot? _entitlements;
   _WorkoutStatus _workoutStatus = _WorkoutStatus.scheduled;
 
   @override
@@ -50,9 +54,25 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
   }
 
   Future<void> _refreshCard({bool forceRefresh = false}) async {
-    await _loadPlan(forceRefresh: forceRefresh);
-    await _loadCurrentMealPlan(forceRefresh: forceRefresh);
-    await _loadDiary();
+    await Future.wait<void>([
+      _loadPlan(forceRefresh: forceRefresh),
+      _loadCurrentMealPlan(forceRefresh: forceRefresh),
+      _loadDiary(),
+      _loadEntitlements(forceRefresh: forceRefresh),
+    ]);
+  }
+
+  Future<void> _loadEntitlements({bool forceRefresh = false}) async {
+    try {
+      final entitlements = await ApiService.getMyEntitlements(
+        forceRefresh: forceRefresh,
+      );
+      if (!mounted) return;
+      setState(() => _entitlements = entitlements);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _entitlements = null);
+    }
   }
 
   Future<void> _loadPlan({bool forceRefresh = false}) async {
@@ -261,6 +281,11 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
         color: widget.cardColor,
         onTap: _createBootstrapPlan,
         isCreating: _creating,
+        hasAiAccess:
+            _entitlements?.hasFeatureAccess(premiumFeatureAiPlanGeneration) ==
+            true,
+        onOpenMeals: widget.onOpenMeals,
+        onOpenWorkouts: widget.onOpenWorkouts,
       );
     }
     return _SummaryCard(
@@ -321,15 +346,109 @@ class _CtaCard extends StatelessWidget {
   final Color color;
   final VoidCallback onTap;
   final bool isCreating;
+  final bool hasAiAccess;
+  final VoidCallback? onOpenMeals;
+  final VoidCallback? onOpenWorkouts;
 
   const _CtaCard({
     required this.color,
     required this.onTap,
     required this.isCreating,
+    required this.hasAiAccess,
+    this.onOpenMeals,
+    this.onOpenWorkouts,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (!hasAiAccess) {
+      return _Card(
+        color: color,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Manual plans stay available',
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                fontWeight: FontWeight.w800,
+                fontSize: 16,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s6),
+            const Text(
+              'AI week generation needs Plus, but you can still build workout and meal plans manually.',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                color: Colors.white70,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                if (onOpenWorkouts != null)
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadii.md),
+                        ),
+                      ),
+                      onPressed: onOpenWorkouts,
+                      child: const Text(
+                        'Build workout',
+                        style: TextStyle(
+                          fontFamily: 'Barlow',
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (onOpenWorkouts != null && onOpenMeals != null)
+                  const SizedBox(width: AppSpacing.xs),
+                if (onOpenMeals != null)
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.18),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadii.md),
+                        ),
+                      ),
+                      onPressed: onOpenMeals,
+                      child: const Text(
+                        'Meal plans',
+                        style: TextStyle(
+                          fontFamily: 'Barlow',
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: onTap,
+                child: const Text('Unlock AI plan'),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return _Card(
       color: color,
       child: Row(

@@ -36,10 +36,15 @@ class SubscriptionPlan {
   final String billingCycle;
   final List<String> features;
   final String status;
+  final String currentState;
   final DateTime? endDate;
   final String currency;
   final int? subscriptionId;
   final String? latestSubscriptionStatus;
+  final bool autoRenew;
+  final bool hasPendingRenewal;
+  final bool canRenew;
+  final bool renewalRecommended;
   final SubscriptionPaymentInfo? payment;
 
   const SubscriptionPlan({
@@ -49,10 +54,15 @@ class SubscriptionPlan {
     required this.billingCycle,
     required this.features,
     required this.status,
+    required this.currentState,
     this.endDate,
     required this.currency,
     this.subscriptionId,
     this.latestSubscriptionStatus,
+    required this.autoRenew,
+    required this.hasPendingRenewal,
+    required this.canRenew,
+    required this.renewalRecommended,
     this.payment,
   });
 
@@ -64,10 +74,15 @@ class SubscriptionPlan {
       billingCycle: _parseString(map['billing_cycle']) ?? '',
       features: _parseStringList(map['features']),
       status: _parseString(map['status']) ?? 'INACTIVE',
+      currentState: _parseString(map['current_state']) ?? 'INACTIVE',
       endDate: _parseDateTime(map['end_date']),
       currency: _parseString(map['currency']) ?? '',
       subscriptionId: _parseInt(map['subscription_id']),
       latestSubscriptionStatus: _parseString(map['latest_subscription_status']),
+      autoRenew: map['auto_renew'] == true,
+      hasPendingRenewal: map['has_pending_renewal'] == true,
+      canRenew: map['can_renew'] == true,
+      renewalRecommended: map['renewal_recommended'] == true,
       payment: _parseMap(map['payment']) == null
           ? null
           : SubscriptionPaymentInfo.fromMap(_parseMap(map['payment'])!),
@@ -86,16 +101,25 @@ class SubscriptionPlan {
 class CheckoutSessionCreateRequest {
   final int planId;
   final String paymentProvider;
+  final String? voucherCode;
 
   const CheckoutSessionCreateRequest({
     required this.planId,
     this.paymentProvider = 'VNPAY',
+    this.voucherCode,
   });
 
-  Map<String, dynamic> toMap() => {
-    'plan_id': planId,
-    'payment_provider': paymentProvider,
-  };
+  Map<String, dynamic> toMap() {
+    final data = <String, dynamic>{
+      'plan_id': planId,
+      'payment_provider': paymentProvider,
+    };
+    final code = voucherCode?.trim();
+    if (code != null && code.isNotEmpty) {
+      data['voucher_code'] = code;
+    }
+    return data;
+  }
 }
 
 class CheckoutSession {
@@ -146,8 +170,12 @@ class SubscriptionStatus {
   final DateTime? endDate;
   final bool autoRenew;
   final String status;
+  final String currentState;
   final bool hasActiveSubscription;
   final bool hasPendingCheckout;
+  final bool hasPendingRenewal;
+  final bool canRenew;
+  final bool renewalRecommended;
 
   const SubscriptionStatus({
     required this.planId,
@@ -159,8 +187,12 @@ class SubscriptionStatus {
     this.endDate,
     required this.autoRenew,
     required this.status,
+    required this.currentState,
     required this.hasActiveSubscription,
     required this.hasPendingCheckout,
+    required this.hasPendingRenewal,
+    required this.canRenew,
+    required this.renewalRecommended,
   });
 
   factory SubscriptionStatus.fromMap(Map<String, dynamic> map) {
@@ -176,8 +208,12 @@ class SubscriptionStatus {
       endDate: _parseDateTime(map['end_date']),
       autoRenew: map['auto_renew'] == true,
       status: _parseString(map['status']) ?? '',
+      currentState: _parseString(map['current_state']) ?? 'INACTIVE',
       hasActiveSubscription: map['has_active_subscription'] == true,
       hasPendingCheckout: map['has_pending_checkout'] == true,
+      hasPendingRenewal: map['has_pending_renewal'] == true,
+      canRenew: map['can_renew'] == true,
+      renewalRecommended: map['renewal_recommended'] == true,
     );
   }
 }

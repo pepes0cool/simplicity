@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/notification.dart';
 import 'package:simplicity_mobile/screens/community_screen.dart';
 import 'package:simplicity_mobile/screens/notifications/notifications_inbox_screen.dart';
+import 'package:simplicity_mobile/screens/subscription_screen.dart';
 import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/services/app_intro_service.dart';
@@ -72,7 +73,10 @@ class _DashboardScreenState extends State<DashboardScreen>
       _NavDestination(
         label: 'Home',
         headerTitle: 'DASHBOARD',
-        builder: (context) => HomeScreen(onOpenMeals: () => _switchToTab(2)),
+        builder: (context) => HomeScreen(
+          onOpenMeals: () => _switchToTab(_mealsTabIndex),
+          onOpenWorkouts: () => _switchToTab(_workoutsTabIndex),
+        ),
         showHeader: false,
       ),
       _NavDestination(
@@ -515,6 +519,16 @@ class _DashboardScreenState extends State<DashboardScreen>
           return;
         }
 
+        if (root == 'subscription' ||
+            root == 'subscriptions' ||
+            root == 'membership') {
+          if (!mounted) return;
+          await Navigator.of(
+            context,
+          ).push(softFadeSlideRoute(const SubscriptionScreen()));
+          return;
+        }
+
         if (root == 'connections' ||
             root == 'community' ||
             root == 'chat' ||
@@ -558,6 +572,13 @@ class _DashboardScreenState extends State<DashboardScreen>
       }
       if (type == 'meal_plan' || type == 'meal') {
         _switchToTab(_mealsTabIndex);
+        return;
+      }
+      if (type == 'subscription') {
+        if (!mounted) return;
+        await Navigator.of(
+          context,
+        ).push(softFadeSlideRoute(const SubscriptionScreen()));
         return;
       }
       if (type == 'forum' || type == 'post' || type == 'comment') {

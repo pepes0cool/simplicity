@@ -1405,9 +1405,10 @@ func (ns NullUserRole) Value() (driver.Value, error) {
 type VoucherType string
 
 const (
-	VoucherTypeSUBSCRIPTIONTRIAL VoucherType = "SUBSCRIPTION_TRIAL"
-	VoucherTypeFEATUREUNLOCK     VoucherType = "FEATURE_UNLOCK"
-	VoucherTypeAICREDITS         VoucherType = "AI_CREDITS"
+	VoucherTypeSUBSCRIPTIONTRIAL    VoucherType = "SUBSCRIPTION_TRIAL"
+	VoucherTypeFEATUREUNLOCK        VoucherType = "FEATURE_UNLOCK"
+	VoucherTypeAICREDITS            VoucherType = "AI_CREDITS"
+	VoucherTypeSUBSCRIPTIONDISCOUNT VoucherType = "SUBSCRIPTION_DISCOUNT"
 )
 
 func (e *VoucherType) Scan(src interface{}) error {
@@ -2116,22 +2117,24 @@ type UserRedemption struct {
 }
 
 type VoucherCode struct {
-	ID              int64          `json:"id"`
-	Code            string         `json:"code"`
-	VoucherType     VoucherType    `json:"voucher_type"`
-	Active          bool           `json:"active"`
-	StartsAt        sql.NullTime   `json:"starts_at"`
-	ExpiresAt       sql.NullTime   `json:"expires_at"`
-	MaxRedemptions  sql.NullInt32  `json:"max_redemptions"`
-	PerUserLimit    int32          `json:"per_user_limit"`
-	DurationDays    sql.NullInt32  `json:"duration_days"`
-	DurationHours   sql.NullInt32  `json:"duration_hours"`
-	FeatureKey      sql.NullString `json:"feature_key"`
-	PlanID          sql.NullInt32  `json:"plan_id"`
-	CreditAmount    sql.NullInt32  `json:"credit_amount"`
-	CreatedByUserID sql.NullInt32  `json:"created_by_user_id"`
-	CreatedAt       time.Time      `json:"created_at"`
-	UpdatedAt       time.Time      `json:"updated_at"`
+	ID                int64          `json:"id"`
+	Code              string         `json:"code"`
+	VoucherType       VoucherType    `json:"voucher_type"`
+	Active            bool           `json:"active"`
+	StartsAt          sql.NullTime   `json:"starts_at"`
+	ExpiresAt         sql.NullTime   `json:"expires_at"`
+	MaxRedemptions    sql.NullInt32  `json:"max_redemptions"`
+	PerUserLimit      int32          `json:"per_user_limit"`
+	DurationDays      sql.NullInt32  `json:"duration_days"`
+	DurationHours     sql.NullInt32  `json:"duration_hours"`
+	FeatureKey        sql.NullString `json:"feature_key"`
+	PlanID            sql.NullInt32  `json:"plan_id"`
+	CreditAmount      sql.NullInt32  `json:"credit_amount"`
+	DiscountPercent   sql.NullInt32  `json:"discount_percent"`
+	AppliesToAllPlans bool           `json:"applies_to_all_plans"`
+	CreatedByUserID   sql.NullInt32  `json:"created_by_user_id"`
+	CreatedAt         time.Time      `json:"created_at"`
+	UpdatedAt         time.Time      `json:"updated_at"`
 }
 
 type VoucherRedemption struct {

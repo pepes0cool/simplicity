@@ -55,3 +55,15 @@ The dev seed replaces older generic forum filler with official challenge-focused
 - `Official Reward Explainer: How Challenge Progress Unlocks AI`
 
 Each seeded comment is also authored by an official account. API responses expose the official-account metadata, and the Flutter forum feed/detail UI renders a visible label badge so seeded content is distinct from user-generated posts.
+
+## Seeded Voucher
+
+`db/seed/dev_seed.sql` also ensures a checkout voucher exists for admin testing:
+
+- code: `ADMIN100`
+- type: `subscription_discount`
+- effect: `100%` off subscription checkout
+- scope: all plans
+- per-user limit: `100`
+
+The seeded voucher is created under the official admin account `community.team@simplicity.local`.
