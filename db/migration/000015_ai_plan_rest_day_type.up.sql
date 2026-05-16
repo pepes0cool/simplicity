@@ -1,0 +1,1 @@
+ALTER TYPE "ai_plan_day_type" ADD VALUE IF NOT EXISTS 'REST';

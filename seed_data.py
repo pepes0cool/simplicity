@@ -8,15 +8,18 @@ from dotenv import load_dotenv
 import meilisearch
 import ast
 
-load_dotenv(dotenv_path="app.env")
+if os.path.exists("app.env"):
+    load_dotenv(dotenv_path="app.env")
 
 PG_CONFIG = {
     "dbname": os.getenv("DB_NAME"),
     "user": os.getenv("DB_USER"),
     "password": os.getenv("DB_PASSWORD"),
-    "host": os.getenv("DB_HOST"),
-    "port": os.getenv("DB_PORT"),
+    "host": os.getenv("DB_HOST", "postgres"), # Default to 'postgres' service name
+    "port": os.getenv("DB_PORT", "5432"),
 }
+
+print(f"Connecting to DB at {PG_CONFIG['host']}:{PG_CONFIG['port']} (DB: {PG_CONFIG['dbname']})")
 
 MEILI_HOST = os.getenv("MEILI_HOST")
 MEILI_KEY = os.getenv("MEILI_MASTER_KEY")
@@ -74,6 +77,13 @@ def seed_exercises():
         conn = psycopg2.connect(**PG_CONFIG)
         cur = conn.cursor()
         print("Connection successful.")
+
+        # Check if already seeded
+        cur.execute("SELECT COUNT(*) FROM exercises;")
+        count = cur.fetchone()[0]
+        if count > 0:
+            print(f"✅ Database already contains {count} exercises. Skipping seeding.")
+            return
 
         for json_path in all_json_files:
             base_name = os.path.splitext(os.path.basename(json_path))[0]
@@ -208,6 +218,13 @@ def seed_foods():
         cur = conn.cursor()
         print("✅ Connection successful.")
 
+        # Check if already seeded
+        cur.execute("SELECT COUNT(*) FROM foods;")
+        count = cur.fetchone()[0]
+        if count > 0:
+            print(f"✅ Database already contains {count} foods. Skipping seeding.")
+            return
+
         batch_size = 1000
         sql_batch = []   # For Postgres
         meili_batch = [] # For Meilisearch
@@ -217,7 +234,7 @@ def seed_foods():
                        INSERT INTO foods (
                            name, image_url, category, ingredients, portion_description,
                            calories, protein_g, fat_g, carbs_g, cooking_method, food_prob
-                       ) VALUES %s RETURNING id \
+                       ) VALUES %s RETURNING id
                        """
 
         with open(CSV_FILE_PATH, 'r', encoding='utf-8') as f:

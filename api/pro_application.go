@@ -13,7 +13,7 @@ import (
 
 type ApplyProRequest struct {
 	RequestedRole      db.UserRole `json:"requested_role" binding:"required,oneof=TRAINER NUTRITIONIST"`
-	LicenseNumber     string      `json:"license_number" binding:"required"`
+	LicenseNumber      string      `json:"license_number" binding:"required"`
 	IssuingAuthority   string      `json:"issuing_authority" binding:"required"`
 	LicenseDocumentURL string      `json:"license_document_url" binding:"required,url"`
 	Specialty          string      `json:"specialty" binding:"required"`
@@ -101,7 +101,7 @@ func (server *Server) ApplyForProfessionalRole(ctx *gin.Context) {
 	arg := db.CreateProApplicationParams{
 		UserID:             payload.User.ID,
 		RequestedRole:      req.RequestedRole,
-		LicenseNumber:     req.LicenseNumber,
+		LicenseNumber:      req.LicenseNumber,
 		IssuingAuthority:   req.IssuingAuthority,
 		LicenseDocumentUrl: req.LicenseDocumentURL,
 		Specialty:          req.Specialty,
@@ -112,6 +112,8 @@ func (server *Server) ApplyForProfessionalRole(ctx *gin.Context) {
 		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Could not submit your application. Please try again.")
 		return
 	}
+
+	server.notifyProApplicationSubmitted(ctx, payload.User.ToDBUser(), app.RequestedRole, app.ID)
 
 	ctx.JSON(http.StatusCreated, ResponseAPI{
 		Success: true,
@@ -128,7 +130,7 @@ func (server *Server) ListProfessionalApplications(ctx *gin.Context) {
 	if statusStr != "" {
 		status = db.NullApplicationStatus{
 			ApplicationStatus: db.ApplicationStatus(statusStr),
-			Valid:            true,
+			Valid:             true,
 		}
 	}
 
@@ -153,7 +155,7 @@ func (server *Server) ListProfessionalApplications(ctx *gin.Context) {
 
 type ReviewProRequest struct {
 	Status    db.ApplicationStatus `json:"status" binding:"required,oneof=APPROVED REJECTED"`
-	StaffNote string              `json:"staff_note"`
+	StaffNote string               `json:"staff_note"`
 }
 
 func (server *Server) ReviewProfessionalApplication(ctx *gin.Context) {
@@ -177,6 +179,8 @@ func (server *Server) ReviewProfessionalApplication(ctx *gin.Context) {
 		return
 	}
 
+	var reviewedApplication db.ProfessionalApplication
+
 	// Start a transaction to ensure both application update and user role change succeed
 	err = server.store.ExecTx(ctx, func(q db.Querier) error {
 		// 1. Get the application
@@ -188,6 +192,7 @@ func (server *Server) ReviewProfessionalApplication(ctx *gin.Context) {
 		if app.Status != db.ApplicationStatusPENDING {
 			return errors.New("application is no longer pending")
 		}
+		reviewedApplication = app
 
 		// 2. Update the application status
 		_, err = q.ReviewApplication(ctx, db.ReviewApplicationParams{
@@ -215,7 +220,7 @@ func (server *Server) ReviewProfessionalApplication(ctx *gin.Context) {
 			_, err = q.CreateProfessionalProfile(ctx, db.CreateProfessionalProfileParams{
 				UserID:           app.UserID,
 				Specialty:        app.Specialty,
-				LicenseNumber:   app.LicenseNumber,
+				LicenseNumber:    app.LicenseNumber,
 				IssuingAuthority: app.IssuingAuthority,
 			})
 			if err != nil {
@@ -234,6 +239,16 @@ func (server *Server) ReviewProfessionalApplication(ctx *gin.Context) {
 		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Could not review application.")
 		return
 	}
+
+	server.notifyProApplicationReviewed(
+		ctx,
+		reviewedApplication.UserID,
+		payload.User.ToDBUser(),
+		reviewedApplication.RequestedRole,
+		req.Status,
+		req.StaffNote,
+		reviewedApplication.ID,
+	)
 
 	ctx.JSON(http.StatusOK, ResponseAPI{
 		Success: true,

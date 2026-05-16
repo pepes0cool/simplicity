@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/pepes0cool/simplicity/util"
@@ -57,15 +59,30 @@ func validateClientBaseURL(raw string) (string, error) {
 }
 
 func (server *Server) resolveClientBaseURL(c *gin.Context) (string, error) {
-	if requested := c.Query("client_url"); requested != "" {
-		return validateClientBaseURL(requested)
+	configuredBase := strings.TrimSpace(server.util.config.ClientURL)
+	if configuredBase != "" {
+		normalizedConfigured, err := validateClientBaseURL(configuredBase)
+		if err != nil {
+			return "", err
+		}
+		configuredBase = normalizedConfigured
 	}
 
-	base := server.util.config.ClientURL
-	if base == "" {
+	if requested := c.Query("client_url"); requested != "" {
+		normalizedRequested, err := validateClientBaseURL(requested)
+		if err != nil {
+			return "", err
+		}
+		if configuredBase != "" && normalizedRequested != configuredBase {
+			return "", fmt.Errorf("client url does not match configured client url")
+		}
+		return normalizedRequested, nil
+	}
+
+	if configuredBase == "" {
 		return "", errors.New("client url is not configured")
 	}
-	return validateClientBaseURL(base)
+	return configuredBase, nil
 }
 
 func (server *Server) clientRedirectURL(base, path string, params map[string]string) string {
@@ -79,6 +96,24 @@ func (server *Server) clientRedirectURL(base, path string, params map[string]str
 	}
 	u.Fragment = frag.Encode()
 	return u.String()
+}
+
+func (server *Server) createAndStoreAuthSession(ctx context.Context, user db.User) (string, string, error) {
+	accessToken, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.util.config.AccessTokenDuration)
+	if err != nil {
+		return "", "", err
+	}
+
+	refreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.util.config.RefreshTokenDuration, user.ID)
+	if err != nil {
+		return "", "", err
+	}
+
+	if err := server.storeCurrentRefreshToken(ctx, user.ID, refreshToken); err != nil {
+		return "", "", err
+	}
+
+	return accessToken, refreshToken, nil
 }
 
 func isSecureRequest(c *gin.Context) bool {
@@ -208,18 +243,10 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 		return
 	}
 
-	accessToken, err := server.tokenMaker.CreateToken(token2.NewUserPayload(user), server.util.config.AccessTokenDuration)
+	accessToken, refreshToken, err := server.createAndStoreAuthSession(c, user)
 	if err != nil {
 		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
-			"error": "cannot_create_access_token",
-		}))
-		return
-	}
-
-	refreshToken, _, err := server.tokenMaker.CreateRefreshToken(server.util.config.RefreshTokenDuration, user.ID)
-	if err != nil {
-		c.Redirect(http.StatusTemporaryRedirect, server.clientRedirectURL(clientBaseURL, "/auth/sso", map[string]string{
-			"error": "cannot_create_refresh_token",
+			"error": "cannot_create_session",
 		}))
 		return
 	}
@@ -282,14 +309,27 @@ func (server *Server) CreateUserGoogle(c *gin.Context) {
 		ActiveType:  activeType,
 	})
 	if err != nil {
+		if isUniqueViolation(err) {
+			writeCatalogError(c, http.StatusConflict, "SIGNUP_EMAIL_ALREADY_REGISTERED", "This email is already registered.", withField("email"))
+			return
+		}
 		writeCatalogError(c, http.StatusInternalServerError, "GOOGLE_SIGNUP_FAILED", "Unable to complete Google sign-up right now.", withRetryable(true))
 		return
 	}
+	server.notifyWelcomeUser(c, user)
+	accessToken, refreshToken, err := server.createAndStoreAuthSession(c, user)
+	if err != nil {
+		writeCatalogError(c, http.StatusInternalServerError, "GOOGLE_SIGNUP_FAILED", "Unable to complete Google sign-up right now.", withRetryable(true))
+		return
+	}
+
 	c.JSON(http.StatusCreated, ResponseAPI{
 		Success: true,
 		Message: "User created with Google successfully",
 		Data: map[string]interface{}{
-			"user": NewUserResponse(user),
+			"user":          NewUserResponse(user),
+			"token":         accessToken,
+			"refresh_token": refreshToken,
 		},
 	})
 }

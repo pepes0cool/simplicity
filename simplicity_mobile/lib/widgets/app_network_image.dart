@@ -40,6 +40,26 @@ class AppNetworkImage extends StatelessWidget {
       return fallback;
     }
 
+    if (_isAssetPath(url)) {
+      return Image.asset(
+        url,
+        width: width,
+        height: height,
+        fit: fit,
+        alignment: alignment,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.low,
+        cacheWidth: _resolveCacheDimension(context, cacheWidth ?? width),
+        cacheHeight: _resolveCacheDimension(context, cacheHeight ?? height),
+        errorBuilder: (context, error, stackTrace) {
+          if (kDebugMode) {
+            debugPrint('[AppNetworkImage] failed asset=$url error=$error');
+          }
+          return fallback;
+        },
+      );
+    }
+
     return Image.network(
       url,
       width: width,
@@ -61,6 +81,10 @@ class AppNetworkImage extends StatelessWidget {
         return fallback;
       },
     );
+  }
+
+  bool _isAssetPath(String value) {
+    return value.startsWith('assets/') || value.startsWith('packages/');
   }
 
   int? _resolveCacheDimension(BuildContext context, double? logicalSize) {

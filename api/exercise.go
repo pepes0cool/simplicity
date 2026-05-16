@@ -31,8 +31,13 @@ func (server *Server) ListExercise(ctx *gin.Context) {
 	offset := (page - 1) * 20
 
 	arg := db.ListExercisesParams{
-		Limit:  20,
-		Offset: offset,
+		Query:     nullableSearchFilter(ctx.Query("q")),
+		Category:  nullableSearchFilter(ctx.Query("category")),
+		Equipment: nullableSearchFilter(ctx.Query("equipment")),
+		Level:     nullableSearchFilter(ctx.Query("difficulty")),
+		Muscle:    nullableSearchFilter(normalizeMuscleFilter(ctx.Query("muscle"))),
+		Limit:     20,
+		Offset:    offset,
 	}
 
 	exercises, err := server.store.ListExercises(ctx, arg)

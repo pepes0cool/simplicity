@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:simplicity_mobile/theme/app_colors.dart';
-import 'package:simplicity_mobile/theme/app_spacing.dart';
-import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
+import 'package:simplicity_mobile/models/ai_backend_plan.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
+import 'package:simplicity_mobile/services/ai_personalization_service.dart';
+import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 
@@ -17,6 +19,9 @@ class Signup4Screen extends StatefulWidget {
 }
 
 class _Signup4ScreenState extends State<Signup4Screen> {
+  bool _preparingPlan = false;
+  AiBackendPlan? _readyPlan;
+
   @override
   void initState() {
     super.initState();
@@ -25,7 +30,9 @@ class _Signup4ScreenState extends State<Signup4Screen> {
       if (!mounted) return;
       if (context.read<SignupCubit>().state.phase != SignupPhase.completed) {
         Navigator.of(context).maybePop();
+        return;
       }
+      _prepareAiPlan();
     });
   }
 
@@ -85,6 +92,55 @@ class _Signup4ScreenState extends State<Signup4Screen> {
                     color: Colors.white70,
                   ),
                 ),
+                if (_preparingPlan || _readyPlan != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s14,
+                      vertical: AppSpacing.sm,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(AppRadii.lg),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.12),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: _preparingPlan
+                              ? const CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.primary,
+                                )
+                              : const Icon(
+                                  Icons.auto_awesome,
+                                  color: AppColors.primary,
+                                  size: 18,
+                                ),
+                        ),
+                        const SizedBox(width: AppSpacing.s10),
+                        Expanded(
+                          child: Text(
+                            _preparingPlan
+                                ? 'Preparing your AI Coach plan from the profile you already entered...'
+                                : 'Your AI Coach plan is ready on the dashboard.',
+                            style: const TextStyle(
+                              fontFamily: 'FS PF BeauSans Pro',
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white70,
+                              height: 1.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.s18),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -130,31 +186,44 @@ class _Signup4ScreenState extends State<Signup4Screen> {
                 ),
                 const Spacer(),
                 GestureDetector(
-                  onTap: () {
-                    Navigator.of(context).pushAndRemoveUntil(
-                      softFadeSlideRoute(
-                        const DashboardScreen(initialIndex: 0),
-                      ),
-                      (route) => false,
-                    );
-                  },
+                  onTap: _preparingPlan
+                      ? null
+                      : () {
+                          Navigator.of(context).pushAndRemoveUntil(
+                            softFadeSlideRoute(
+                              const DashboardScreen(initialIndex: 0),
+                            ),
+                            (route) => false,
+                          );
+                        },
                   child: Container(
                     width: double.infinity,
                     height: 52,
                     decoration: BoxDecoration(
-                      color: AppColors.primary,
+                      color: _preparingPlan
+                          ? AppColors.primary.withValues(alpha: 0.55)
+                          : AppColors.primary,
                       borderRadius: BorderRadius.circular(AppRadii.md),
                     ),
-                    child: const Center(
-                      child: Text(
-                        'Go to Dashboard',
-                        style: TextStyle(
-                          fontFamily: 'Barlow',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
+                    child: Center(
+                      child: _preparingPlan
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text(
+                              'Go to Dashboard',
+                              style: TextStyle(
+                                fontFamily: 'Barlow',
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
                     ),
                   ),
                 ),
@@ -165,5 +234,20 @@ class _Signup4ScreenState extends State<Signup4Screen> {
         ),
       ),
     );
+  }
+
+  Future<void> _prepareAiPlan() async {
+    final signup = context.read<SignupCubit>().state.data;
+    final hasProfileMetrics =
+        signup.heightCm != null && signup.weightKg != null;
+    if (!hasProfileMetrics || _preparingPlan) return;
+
+    setState(() => _preparingPlan = true);
+    final plan = await AiPersonalizationService.ensureBackendPlan();
+    if (!mounted) return;
+    setState(() {
+      _readyPlan = plan;
+      _preparingPlan = false;
+    });
   }
 }

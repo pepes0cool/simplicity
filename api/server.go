@@ -12,7 +12,9 @@ import (
 	"github.com/go-redis/redis_rate/v10"
 	"github.com/pepes0cool/simplicity/cloud_ops"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
-	_ "github.com/pepes0cool/simplicity/docs"
+	"github.com/pepes0cool/simplicity/payment"
+	"github.com/pepes0cool/simplicity/payment/payos"
+	"github.com/pepes0cool/simplicity/payment/vnpay"
 	"github.com/pepes0cool/simplicity/token"
 	"github.com/pepes0cool/simplicity/util"
 	validator2 "github.com/pepes0cool/simplicity/validator"
@@ -32,15 +34,20 @@ type CloudOps struct {
 	S3Storage cloud_ops.CloudStorage
 }
 type Server struct {
-	store         db.Store
-	tokenMaker    token.Maker
-	router        *gin.Engine
-	meili         *MeiliClient
-	inference     *InferenceClient
-	workoutClient *WorkoutTrackingClient
-	foodLookup    *FoodLookupService
-	Cloud         *CloudOps
-	util          *Util
+	store          db.Store
+	tokenMaker     token.Maker
+	router         *gin.Engine
+	meili          *MeiliClient
+	inference      *InferenceClient
+	planner        AIPlanner
+	workoutClient  *WorkoutTrackingClient
+	foodLookup     *FoodLookupService
+	Cloud          *CloudOps
+	util           *Util
+	paymentService *PaymentService
+	pushSender     pushSender
+	fcmBridge      *fcmBridge
+	pushTimeout    time.Duration
 }
 
 func NewServer(config util.Config, store db.Store) (*Server, error) {
@@ -58,7 +65,10 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 	}
 	redisClient := redis.NewClient(opt)
 	limiter := redis_rate.NewLimiter(redisClient)
-	mailer := util.NewResendEmailSender(config.ResendAPIKey, config.ResendFromEmail, config.ResendName)
+	mailer, err := util.NewEmailSender(config)
+	if err != nil {
+		return nil, fmt.Errorf("can not create email sender: %w", err)
+	}
 	CloudStorage, err := cloud_ops.NewR2Store(config.R2API, config.R2AccessKeyID, config.R2SecretAccessKey,
 		config.R2AppBucket, config.R2PublicDomain)
 	if err != nil {
@@ -71,6 +81,9 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 		inference:     inference,
 		workoutClient: workoutClient,
 		foodLookup:    foodLookup,
+		pushSender:    newPushSender(config),
+		fcmBridge:     newFCMBridge(config),
+		pushTimeout:   config.PushWebhookTimeout,
 		Cloud: &CloudOps{
 			redis:     redisClient,
 			limiter:   limiter,
@@ -82,8 +95,24 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 			mailChan: make(chan util.EmailPayload, 100),
 		},
 	}
+
+	vnpayGW := vnpay.NewVNPayGateway(config)
+	payosGW := payos.NewPayOSGateway(config)
+
+	server.paymentService = &PaymentService{
+		Gateways: map[string]payment.Gateway{
+			"VNPAY": vnpayGW,
+			"PAYOS": payosGW,
+		},
+		VNPay: vnpayGW,
+		PayOS: payosGW,
+	}
+
 	for i := 0; i < 3; i++ {
 		go server.emailWorker()
+	}
+	if err := server.runStartupSeedIfEnabled(config); err != nil {
+		return nil, err
 	}
 	server.startCronJobs()
 	server.SetUpRouter()
@@ -92,12 +121,19 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 
 func (server *Server) SetUpRouter() {
 	router := gin.Default()
-	//err := router.SetTrustedProxies([]string{"127.0.0.1"})
-	//if err != nil {
-	//	return
-	//}
+	// In Docker, we trust all proxies to allow Nginx to pass the real client IP
+	err := router.SetTrustedProxies([]string{
+		"127.0.0.1",
+		"10.0.0.0/8",
+		"172.16.0.0/12",
+		"192.168.0.0/16",
+	})
+	if err != nil {
+		log.Printf("Failed to set trusted proxies: %v", err)
+	}
+
 	router.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{"http://localhost:3000", "http://127.0.0.1:3000"},
+		AllowOrigins:     []string{"http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:8081", "http://127.0.0.1:8081"},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", "Accept"},
 		ExposeHeaders:    []string{"Content-Length"},
@@ -110,10 +146,10 @@ func (server *Server) SetUpRouter() {
 		}
 		ctx.Next()
 	})
-	authLimiter := RateLimitMiddleware(server, "auth", 20, time.Minute)
+	authLimiter := RateLimitMiddleware(server, "auth", 100, time.Minute)
 	authGroup := router.Group("/", AuthMiddleware(server), authLimiter)
 	adminGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleADMIN))
-	publicLimiter := RateLimitMiddleware(server, "public", 5, time.Minute*5)
+	publicLimiter := RateLimitMiddleware(server, "public", 30, time.Minute)
 	//trainerGroup := authGroup.Group("/", AuthMiddleware(server), RoleMiddleware(db.UserRoleTRAINER))
 	validate, ok := binding.Validator.Engine().(*validator.Validate)
 	if ok {
@@ -136,6 +172,10 @@ func (server *Server) SetUpRouter() {
 	router.POST("/api/checkemail", authLimiter, server.CheckEmailAvailability)
 	router.POST("/api/login", publicLimiter, server.LoginUser)
 	router.POST("/api/refresh", publicLimiter, server.RefreshToken)
+	router.POST("/internal/push/fcm", server.DeliverFCMWebhook)
+	router.GET("/api/health", func(ctx *gin.Context) {
+		ctx.JSON(200, gin.H{"status": "ok"})
+	})
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
 	authGroup.GET("/api/user_info", server.ViewUserInformation)
@@ -143,6 +183,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.DELETE("/api/user/:id", server.DeleteUser)
 	authGroup.GET("/api/forums", server.ListForums)
 	authGroup.GET("/api/challenges", server.ListChallenges)
+	authGroup.GET("/api/challenges/:id", server.GetChallengeDetail)
 	authGroup.POST("/api/challenges/:id/join", server.JoinChallenge)
 	authGroup.POST("/api/challenges/:id/checkin", server.CheckinChallenge)
 	authGroup.GET("/api/challenges/:id/progress", server.GetChallengeProgress)
@@ -157,6 +198,29 @@ func (server *Server) SetUpRouter() {
 	adminGroup.DELETE("/api/admin/food/:id", server.AdminDeleteFood)
 	adminGroup.POST("/api/admin/exercises", server.AdminCreateExercise)
 	adminGroup.DELETE("/api/admin/exercises/:id", server.AdminDeleteExercise)
+
+	// Subscription Plans
+	adminGroup.POST("/api/admin/features", server.createFeature)
+	adminGroup.GET("/api/admin/features", server.listFeatures)
+	adminGroup.DELETE("/api/admin/features/:machine_name", server.DeleteFeature)
+	adminGroup.POST("/api/admin/plans", server.createPlan)
+	adminGroup.GET("/api/admin/plans", server.listPlans)
+	adminGroup.POST("/api/admin/vouchers", server.createVoucher)
+	adminGroup.GET("/api/admin/vouchers", server.listVouchers)
+	adminGroup.POST("/api/admin/vouchers/:id/disable", server.disableVoucher)
+	authGroup.GET("/api/subscriptions/plans", server.listUserSubscriptions)
+	authGroup.GET("/api/subscriptions/status", server.getSubscriptionStatus)
+	authGroup.GET("/api/me/entitlements", server.getMyEntitlements)
+	authGroup.POST("/api/vouchers/redeem", server.redeemVoucher)
+	adminGroup.POST("/api/admin/plans/:id", server.updatePlan)
+	adminGroup.DELETE("/api/admin/plans/:id", server.deletePlan)
+
+	authGroup.POST("/api/subscriptions/checkout", server.createCheckoutSession)
+	authGroup.POST("/api/subscriptions/:id/cancel", server.cancelSubscription)
+	authGroup.POST("/api/subscriptions/:id/renew", server.renewSubscription)
+	router.GET("/api/subscriptions/vnpay/ipn", server.handleVNPayIPN)
+	router.POST("/api/subscriptions/payos/webhook", server.handlePayOSWebhook)
+
 	adminGroup.GET("/api/admin/report/pdf", server.AdminExportReportPDF)
 	adminGroup.GET("/api/admin/statistics", server.AdminGetStatistics)
 	adminGroup.POST("/api/admin/bosses/setup", server.AdminInitBossUpload)
@@ -181,10 +245,12 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/exercises/:id", server.GetExerciseInfo)
 	authGroup.GET("/api/exercises/:id/detail", server.GetExerciseDetail)
 	authGroup.GET("/api/exercises/:id/images", server.GetExerciseGif)
+	authGroup.POST("/api/recommendations/starter-plan", server.GenerateStarterPlan)
 	authGroup.POST("/api/workout/create", server.createWorkout)
 	authGroup.GET("/api/workout", server.listWorkouts)
 	authGroup.GET("/api/workout/:id", server.getWorkoutDetail)
 	authGroup.PUT("/api/workout/:id/image", server.UpdateWorkoutImage)
+	authGroup.DELETE("/api/workout/:id", server.DeleteWorkout)
 	authGroup.DELETE("/api/workout/:id/exercises/:exercise_id", server.DeleteWorkoutExercise)
 	authGroup.GET("/api/nearby", server.FindNearbyUsers)
 	authGroup.POST("/api/notifications/devices", server.RegisterPushToken)
@@ -207,7 +273,15 @@ func (server *Server) SetUpRouter() {
 	authGroup.POST("/api/meal_plans/generate", server.GenerateMealPlan)
 	authGroup.GET("/api/nutrition/meal_plan", server.ListMealPlans)
 	authGroup.GET("/api/nutrition/meal_plan/:id", server.GetMealPlanDetail)
+	authGroup.POST("/api/nutrition/meal_plan/:id/current", server.SetCurrentMealPlan)
+	authGroup.DELETE("/api/nutrition/meal_plan/:id", server.DeleteMealPlan)
 	authGroup.PUT("/api/nutrition/meal_plan/:id/apply", server.ApplyMealPlan)
+	authGroup.POST("/api/ai/plans/generate", server.GenerateAIPlan)
+	authGroup.GET("/api/ai/plans", server.ListAIPlans)
+	authGroup.GET("/api/ai/plans/current", server.GetCurrentAIPlan)
+	authGroup.GET("/api/ai/plans/:id/calendar", server.GetAIPlanCalendar)
+	authGroup.POST("/api/ai/plans/:id/current", server.SetCurrentAIPlan)
+	authGroup.POST("/api/ai/plans/:id/adjust", server.AdjustAIPlan)
 	authGroup.POST("/api/nutrition/analyze_photo", server.AnalyzeNutritionPhoto)
 
 	// Workout-tracking service routes
@@ -225,6 +299,13 @@ func (server *Server) SetUpRouter() {
 	authGroup.POST("/api/connections/request", server.InitiateConnection)
 	authGroup.PUT("/api/connections/:user_id/accept", server.AcceptConnection)
 	authGroup.PUT("/api/connections/:user_id/reject", server.RejectConnection)
+	authGroup.DELETE("/api/connections/:user_id", server.DisconnectConnection)
+	authGroup.DELETE("/api/connections/:user_id/request", server.CancelConnectionRequest)
+	authGroup.GET("/api/chat/conversations", server.ListDirectConversations)
+	authGroup.GET("/api/chat/conversations/:id/messages", server.GetDirectConversationMessages)
+	authGroup.POST("/api/chat/conversations/direct", server.CreateDirectConversation)
+	authGroup.POST("/api/chat/conversations/:id/messages", server.CreateDirectMessage)
+	authGroup.POST("/api/chat/conversations/:id/read", server.MarkDirectConversationRead)
 
 	// Heroes & Store
 	adminGroup.POST("/api/admin/heroes/setup", server.AdminInitHeroUpload)
@@ -269,6 +350,12 @@ func (server *Server) Router() *gin.Engine {
 
 func (server *Server) TokenMaker() token.Maker {
 	return server.tokenMaker
+}
+
+type PaymentService struct {
+	Gateways map[string]payment.Gateway
+	VNPay    *vnpay.Gateway
+	PayOS    *payos.Gateway
 }
 
 func (server *Server) emailWorker() {

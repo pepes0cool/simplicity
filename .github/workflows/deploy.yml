@@ -1,0 +1,116 @@
+name: CD - Deploy to VPS
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Resolve SSH target
+        id: ssh_target
+        env:
+          VPS_PORT_SECRET: ${{ secrets.VPS_PORT }}
+          VPS_PORT_VAR: ${{ vars.VPS_PORT }}
+        run: |
+          port="${VPS_PORT_VAR:-${VPS_PORT_SECRET:-22}}"
+          echo "port=$port" >> "$GITHUB_OUTPUT"
+
+      - name: Verify SSH connectivity
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ steps.ssh_target.outputs.port }}
+        run: |
+          if [ -z "$VPS_HOST" ]; then
+            echo "::error::Missing required secret VPS_HOST."
+            exit 1
+          fi
+
+          if ! [[ "$VPS_PORT" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid SSH port '$VPS_PORT'. Set vars.VPS_PORT or secrets.VPS_PORT to a numeric value."
+            exit 1
+          fi
+
+          if ! timeout 10 bash -lc "cat < /dev/null > /dev/tcp/$VPS_HOST/$VPS_PORT"; then
+            echo "::error::Cannot reach $VPS_HOST:$VPS_PORT from the GitHub runner. Check the host, SSH port, firewall, and whether the VPS allows inbound SSH from GitHub Actions."
+            exit 1
+          fi
+
+      - name: Deploy to VPS via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          port: ${{ steps.ssh_target.outputs.port }}
+          username: ${{ secrets.VPS_USERNAME }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          command_timeout: 30m
+          script_stop: true
+          script: |
+            set -euo pipefail
+            cd ~/simplicity
+            git fetch origin ${{ github.ref_name }}
+            git reset --hard origin/${{ github.ref_name }}
+            mkdir -p ~/simplicity/secrets
+            
+            # Install Phase if missing (first time only)
+            if ! command -v phase &> /dev/null; then
+              curl -fsSL https://pkg.phase.dev/install.sh | sh
+            fi
+            
+            # Log in to Phase using a Service Token (set in GitHub Secrets)
+            export PHASE_SERVICE_TOKEN=${{ secrets.PHASE_SERVICE_TOKEN }}
+
+            cat > /tmp/simplicity-deploy.sh <<'EOF'
+            set -euo pipefail
+
+            cd ~/simplicity
+
+            firebase_secret_file=~/simplicity/secrets/firebase-admin.json
+            if [ -n "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
+              printf "%s" "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$firebase_secret_file"
+            elif [ -n "${FIREBASE_SERVICE_ACCOUNT_JSON_BASE64:-}" ]; then
+              if ! printf "%s" "$FIREBASE_SERVICE_ACCOUNT_JSON_BASE64" | base64 --decode > "$firebase_secret_file" 2>/dev/null; then
+                # Some environments still store raw JSON in the BASE64-named secret.
+                printf "%s" "$FIREBASE_SERVICE_ACCOUNT_JSON_BASE64" > "$firebase_secret_file"
+              fi
+            fi
+
+            if [ -f "$firebase_secret_file" ]; then
+              chmod 600 "$firebase_secret_file"
+              export FIREBASE_CREDENTIALS_FILE=/run/secrets/firebase-admin.json
+              export GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/firebase-admin.json
+            fi
+
+            docker compose up -d --build
+
+            seed_checksum_file=~/simplicity/.community-seed.sha256
+            current_seed_checksum="$(sha256sum db/seed/dev_seed.sql | awk '{print $1}')"
+            previous_seed_checksum=""
+            if [ -f "$seed_checksum_file" ]; then
+              previous_seed_checksum="$(cat "$seed_checksum_file")"
+            fi
+
+            if [ "$current_seed_checksum" != "$previous_seed_checksum" ]; then
+              docker compose exec -T api /app/main seed-community
+              printf "%s" "$current_seed_checksum" > "$seed_checksum_file"
+            else
+              echo "Community seed unchanged; skipping seed-community."
+            fi
+            EOF
+
+            # Deploy using Phase to inject production secrets, including push/Firebase.
+            phase run --env Production -- bash /tmp/simplicity-deploy.sh
+            rm -f /tmp/simplicity-deploy.sh
+            
+            # Cleanup old images to save space
+            docker image prune -f

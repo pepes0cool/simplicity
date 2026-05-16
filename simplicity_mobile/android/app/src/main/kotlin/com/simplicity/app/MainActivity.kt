@@ -1,4 +1,4 @@
-package com.example.simplicity_mobile
+package com.simplicity.app
 
 import io.flutter.embedding.android.FlutterActivity
 

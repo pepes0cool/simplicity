@@ -25,6 +25,10 @@ class ForumPostTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final author = _displayAuthor(post.authorName);
+    final officialLabel = _officialLabel(
+      isOfficialAccount: post.isOfficialAccount,
+      officialLabel: post.officialLabel,
+    );
     final timeText = _relativeTime(post.createdAt);
     final hasImages = post.images.isNotEmpty;
 
@@ -74,14 +78,27 @@ class ForumPostTile extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            author,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.caption.copyWith(
-                              color: Colors.white.withValues(alpha: 0.9),
-                              fontWeight: FontWeight.w700,
-                            ),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  author,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.caption.copyWith(
+                                    color: Colors.white.withValues(alpha: 0.9),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              if (officialLabel != null) ...[
+                                const SizedBox(width: AppSpacing.xxs),
+                                _OfficialBadge(
+                                  label: officialLabel,
+                                  badgeStyle: post.officialBadgeStyle,
+                                ),
+                              ],
+                            ],
                           ),
                           if (timeText.isNotEmpty)
                             Text(
@@ -141,7 +158,7 @@ class ForumPostTile extends StatelessWidget {
                 ),
                 if (hasImages) ...[
                   const SizedBox(height: AppSpacing.xs),
-                  _PostImagePreview(url: post.images.first),
+                  _PostImageGrid(urls: post.images),
                 ],
                 if (post.content.trim().isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.xs),
@@ -220,31 +237,113 @@ class ForumPostTile extends StatelessWidget {
   }
 }
 
-class _PostImagePreview extends StatelessWidget {
-  final String url;
+class _OfficialBadge extends StatelessWidget {
+  final String label;
+  final String? badgeStyle;
 
-  const _PostImagePreview({required this.url});
+  const _OfficialBadge({required this.label, required this.badgeStyle});
 
   @override
   Widget build(BuildContext context) {
-    return AppNetworkImage(
-      imageUrl: url,
-      width: double.infinity,
-      height: 148,
-      borderRadius: BorderRadius.circular(AppRadii.lg),
-      fallback: Container(
-        height: 148,
-        decoration: BoxDecoration(
-          color: AppColors.panel,
-          borderRadius: BorderRadius.circular(AppRadii.lg),
-          border: Border.all(color: AppColors.border.withValues(alpha: 0.65)),
+    final colors = _officialBadgeColors(badgeStyle);
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: 2,
+      ),
+      decoration: BoxDecoration(
+        color: colors.$1,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        border: Border.all(color: colors.$2),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppTextStyles.caption.copyWith(
+          color: colors.$3,
+          fontWeight: FontWeight.w800,
+          fontSize: 10,
         ),
-        child: const Center(
-          child: Icon(
-            Icons.image_not_supported_outlined,
-            color: Colors.white54,
-            size: 20,
-          ),
+      ),
+    );
+  }
+}
+
+class _PostImageGrid extends StatelessWidget {
+  final List<String> urls;
+
+  const _PostImageGrid({required this.urls});
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = urls.take(4).toList(growable: false);
+    final extraCount = urls.length - visible.length;
+    final crossAxisCount = visible.length == 1 ? 1 : 2;
+    final height = visible.length == 1 ? 148.0 : 188.0;
+
+    return SizedBox(
+      height: height,
+      child: GridView.builder(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        itemCount: visible.length,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: crossAxisCount,
+          mainAxisSpacing: AppSpacing.xs,
+          crossAxisSpacing: AppSpacing.xs,
+          childAspectRatio: visible.length == 1 ? 16 / 9 : 1.55,
+        ),
+        itemBuilder: (context, index) => Stack(
+          fit: StackFit.expand,
+          children: [
+            AppNetworkImage(
+              imageUrl: visible[index],
+              width: double.infinity,
+              height: double.infinity,
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+              fallback: _ImageFallback(compact: visible.length > 1),
+            ),
+            if (index == visible.length - 1 && extraCount > 0)
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.48),
+                  borderRadius: BorderRadius.circular(AppRadii.lg),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '+$extraCount',
+                  style: AppTextStyles.bodyStrong.copyWith(
+                    color: Colors.white,
+                    fontSize: 22,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ImageFallback extends StatelessWidget {
+  final bool compact;
+
+  const _ImageFallback({this.compact = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.panel,
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.65)),
+      ),
+      child: Center(
+        child: Icon(
+          Icons.image_not_supported_outlined,
+          color: Colors.white54,
+          size: compact ? 18 : 20,
         ),
       ),
     );
@@ -310,6 +409,39 @@ String _authorInitial(String author) {
   final clean = author.trim();
   if (clean.isEmpty) return 'C';
   return clean.substring(0, 1).toUpperCase();
+}
+
+String? _officialLabel({
+  required bool isOfficialAccount,
+  required String? officialLabel,
+}) {
+  if (!isOfficialAccount) return null;
+  final trimmed = officialLabel?.trim();
+  if (trimmed == null || trimmed.isEmpty) return 'Official';
+  return trimmed;
+}
+
+(Color, Color, Color) _officialBadgeColors(String? badgeStyle) {
+  switch (badgeStyle?.trim().toLowerCase()) {
+    case 'nutrition':
+      return (
+        const Color(0x2217C964),
+        const Color(0x6632D583),
+        const Color(0xFFA7F3D0),
+      );
+    case 'featured':
+      return (
+        const Color(0x22F5A524),
+        const Color(0x66F5A524),
+        const Color(0xFFF8D58B),
+      );
+    default:
+      return (
+        AppColors.primary.withValues(alpha: 0.16),
+        AppColors.primary.withValues(alpha: 0.55),
+        AppColors.primary,
+      );
+  }
 }
 
 String _relativeTime(DateTime? dateTime) {

@@ -2,7 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
-import 'package:simplicity_mobile/services/google_auth_service.dart';
+import 'package:simplicity_mobile/services/app_intro_service.dart';
 import 'package:simplicity_mobile/utils/error_popup.dart';
 
 const _unset = Object();
@@ -674,6 +674,8 @@ class SignupCubit extends Cubit<SignupState> {
         return;
       }
 
+      await AppIntroService.markPendingAfterSignup();
+
       emit(
         state.copyWith(
           phase: SignupPhase.completed,
@@ -727,43 +729,25 @@ class SignupCubit extends Cubit<SignupState> {
     );
 
     try {
-      await ApiService.completeGoogleSignup(state.data);
-      final authResult = await GoogleAuthService.authenticate();
-      switch (authResult) {
-        case GoogleAuthExistingUserResult():
-          ApiService.setAuthSession(
-            accessToken: authResult.token,
-            refreshToken: authResult.refreshToken,
-          );
-          final profile = await ApiService.fetchUserProfile();
-          if (profile != null) {
-            AiPersonalizationService.hydrateFromSignup(profile);
-          } else {
-            AiPersonalizationService.hydrateFromSignup(state.data);
-          }
-          emit(
-            state.copyWith(
-              phase: SignupPhase.completed,
-              googleSignupStatus: SignupGoogleStatus.success,
-              message: 'Signed in with Google successfully.',
-            ),
-          );
-        case GoogleAuthNewUserResult():
-          emit(
-            state.copyWith(
-              googleSignupStatus: SignupGoogleStatus.failure,
-              message:
-                  'Google sign-in completed, but the backend still returned a signup payload instead of tokens.',
-            ),
-          );
-        case GoogleAuthErrorResult():
-          emit(
-            state.copyWith(
-              googleSignupStatus: SignupGoogleStatus.failure,
-              message: authResult.message,
-            ),
-          );
+      final authResult = await ApiService.completeGoogleSignup(state.data);
+      ApiService.setAuthSession(
+        accessToken: authResult.accessToken,
+        refreshToken: authResult.refreshToken,
+      );
+      final profile = await ApiService.fetchUserProfile();
+      if (profile != null) {
+        AiPersonalizationService.hydrateFromSignup(profile);
+      } else {
+        AiPersonalizationService.hydrateFromSignup(state.data);
       }
+      await AppIntroService.markPendingAfterSignup();
+      emit(
+        state.copyWith(
+          phase: SignupPhase.completed,
+          googleSignupStatus: SignupGoogleStatus.success,
+          message: 'Signed in with Google successfully.',
+        ),
+      );
     } on ApiException catch (error) {
       emit(
         state.copyWith(

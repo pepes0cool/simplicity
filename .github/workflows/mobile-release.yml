@@ -1,0 +1,223 @@
+name: Mobile Release Artifacts
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "simplicity_mobile/**"
+      - ".github/workflows/mobile-release.yml"
+  workflow_dispatch:
+    inputs:
+      api_host:
+        description: "Override production API host"
+        required: false
+        type: string
+      google_auth_client_url:
+        description: "Override mobile deep-link callback base"
+        required: false
+        default: "simplicitymobile://callback"
+        type: string
+      run_ios:
+        description: "Also build the iOS release artifact"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-release:
+    name: Android Release
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: simplicity_mobile
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.38.1"
+          channel: stable
+          cache: true
+
+      - name: Resolve mobile release environment
+        shell: bash
+        run: |
+          API_HOST="${{ github.event.inputs.api_host }}"
+          if [ -z "$API_HOST" ]; then
+            API_HOST="${{ vars.MOBILE_API_HOST }}"
+          fi
+          if [ -z "$API_HOST" ]; then
+            echo "Missing MOBILE_API_HOST repo variable or workflow_dispatch api_host input."
+            exit 1
+          fi
+
+          GOOGLE_AUTH_API_HOST="${{ vars.GOOGLE_AUTH_API_HOST }}"
+          if [ -z "$GOOGLE_AUTH_API_HOST" ]; then
+            GOOGLE_AUTH_API_HOST="$API_HOST"
+          fi
+
+          GOOGLE_AUTH_CLIENT_URL="${{ github.event.inputs.google_auth_client_url }}"
+          if [ -z "$GOOGLE_AUTH_CLIENT_URL" ]; then
+            GOOGLE_AUTH_CLIENT_URL="${{ vars.GOOGLE_AUTH_CLIENT_URL }}"
+          fi
+          if [ -z "$GOOGLE_AUTH_CLIENT_URL" ]; then
+            GOOGLE_AUTH_CLIENT_URL="simplicitymobile://callback"
+          fi
+
+          {
+            echo "API_HOST=$API_HOST"
+            echo "GOOGLE_AUTH_API_HOST=$GOOGLE_AUTH_API_HOST"
+            echo "GOOGLE_AUTH_CLIENT_URL=$GOOGLE_AUTH_CLIENT_URL"
+          } >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Configure Android release keystore
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "No Android release keystore secret configured. Falling back to debug signing."
+            exit 0
+          fi
+
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          cat <<EOF > android/key.properties
+          storeFile=app/upload-keystore.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          EOF
+
+      - name: Build Android app bundle
+        run: >
+          flutter build appbundle --release
+          --dart-define=API_HOST=${API_HOST}
+          --dart-define=GOOGLE_AUTH_API_HOST=${GOOGLE_AUTH_API_HOST}
+          --dart-define=GOOGLE_AUTH_CLIENT_URL=${GOOGLE_AUTH_CLIENT_URL}
+
+      - name: Build Android APK
+        run: >
+          flutter build apk --release
+          --dart-define=API_HOST=${API_HOST}
+          --dart-define=GOOGLE_AUTH_API_HOST=${GOOGLE_AUTH_API_HOST}
+          --dart-define=GOOGLE_AUTH_CLIENT_URL=${GOOGLE_AUTH_CLIENT_URL}
+
+      - name: Upload Android release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-${{ github.sha }}
+          path: |
+            simplicity_mobile/build/app/outputs/bundle/release/app-release.aab
+            simplicity_mobile/build/app/outputs/flutter-apk/app-release.apk
+            simplicity_mobile/build/app/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
+
+      - name: Publish Android release summary
+        shell: bash
+        run: |
+          if [ -f android/key.properties ]; then
+            echo "Android release was built with the configured release keystore." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Android release used the debug-sign fallback because no release keystore secrets were configured." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "API host: ${API_HOST}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Google auth host: ${GOOGLE_AUTH_API_HOST}" >> "$GITHUB_STEP_SUMMARY"
+
+  ios-release:
+    name: iOS Release Build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_ios }}
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: simplicity_mobile
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.38.1"
+          channel: stable
+          cache: true
+
+      - name: Resolve mobile release environment
+        shell: bash
+        run: |
+          API_HOST="${{ github.event.inputs.api_host }}"
+          if [ -z "$API_HOST" ]; then
+            API_HOST="${{ vars.MOBILE_API_HOST }}"
+          fi
+          if [ -z "$API_HOST" ]; then
+            echo "Missing MOBILE_API_HOST repo variable or workflow_dispatch api_host input."
+            exit 1
+          fi
+
+          GOOGLE_AUTH_API_HOST="${{ vars.GOOGLE_AUTH_API_HOST }}"
+          if [ -z "$GOOGLE_AUTH_API_HOST" ]; then
+            GOOGLE_AUTH_API_HOST="$API_HOST"
+          fi
+
+          GOOGLE_AUTH_CLIENT_URL="${{ github.event.inputs.google_auth_client_url }}"
+          if [ -z "$GOOGLE_AUTH_CLIENT_URL" ]; then
+            GOOGLE_AUTH_CLIENT_URL="${{ vars.GOOGLE_AUTH_CLIENT_URL }}"
+          fi
+          if [ -z "$GOOGLE_AUTH_CLIENT_URL" ]; then
+            GOOGLE_AUTH_CLIENT_URL="simplicitymobile://callback"
+          fi
+
+          {
+            echo "API_HOST=$API_HOST"
+            echo "GOOGLE_AUTH_API_HOST=$GOOGLE_AUTH_API_HOST"
+            echo "GOOGLE_AUTH_CLIENT_URL=$GOOGLE_AUTH_CLIENT_URL"
+          } >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build iOS app without code signing
+        run: >
+          flutter build ios --release --no-codesign
+          --dart-define=API_HOST=${API_HOST}
+          --dart-define=GOOGLE_AUTH_API_HOST=${GOOGLE_AUTH_API_HOST}
+          --dart-define=GOOGLE_AUTH_CLIENT_URL=${GOOGLE_AUTH_CLIENT_URL}
+
+      - name: Package unsigned iOS app
+        shell: bash
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent build/ios/iphoneos/Runner.app build/ios/iphoneos/Runner.app.zip
+
+      - name: Upload iOS build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-release-${{ github.sha }}
+          path: simplicity_mobile/build/ios/iphoneos/Runner.app.zip
+          if-no-files-found: error
+
+      - name: Publish iOS release summary
+        run: |
+          echo "Built an unsigned iOS release artifact. TestFlight/App Store delivery still requires Apple signing credentials." >> "$GITHUB_STEP_SUMMARY"
+          echo "API host: ${API_HOST}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Google auth host: ${GOOGLE_AUTH_API_HOST}" >> "$GITHUB_STEP_SUMMARY"

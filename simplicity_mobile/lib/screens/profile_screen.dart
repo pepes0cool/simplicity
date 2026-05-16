@@ -4,8 +4,10 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
+import 'package:simplicity_mobile/models/subscription.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/location_permission_service.dart';
 import 'package:simplicity_mobile/services/notification_center_service.dart';
 import 'package:simplicity_mobile/screens/signin_screen.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
@@ -13,6 +15,8 @@ import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
+import 'package:simplicity_mobile/screens/pro_application_screen.dart';
+import 'package:simplicity_mobile/screens/subscription_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -29,7 +33,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isLoggingOut = false;
   bool _isUploadingAvatar = false;
   bool _isDeletingAccount = false;
+  bool _isUpdatingLocation = false;
   SignupData? _profile;
+  EntitlementsSnapshot? _entitlements;
   String? _error;
 
   @override
@@ -45,9 +51,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
     try {
       final profile = await ApiService.fetchUserProfile();
+      final entitlements = await ApiService.getMyEntitlements(
+        forceRefresh: true,
+      );
       if (!mounted) return;
       setState(() {
         _profile = profile;
+        _entitlements = entitlements;
         _loading = false;
       });
     } catch (e) {
@@ -105,6 +115,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       label: 'My profile',
                       onTap: _openMyProfile,
                     ),
+                    _ProfileItemData(
+                      icon: Icons.verified_user_outlined,
+                      label:
+                          _profile?.role == 'TRAINER' ||
+                              _profile?.role == 'NUTRITIONIST'
+                          ? 'My Professional Profile'
+                          : 'Become a Professional',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          softFadeSlideRoute(const ProApplicationScreen()),
+                        );
+                      },
+                    ),
                     const _ProfileItemData(
                       icon: Icons.favorite_border,
                       label: 'My favorite',
@@ -113,7 +137,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 SizedBox(height: sectionSpacing - 2),
                 _ProfileSection(
-                  items: const [
+                  items: [
                     _ProfileItemData(
                       icon: Icons.fitness_center,
                       label: 'Workout setting',
@@ -129,6 +153,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _ProfileItemData(
                       icon: Icons.credit_card,
                       label: 'Subscription',
+                      subtitle: _subscriptionSubtitle(),
+                      badgeLabel: _subscriptionBadgeLabel(),
+                      onTap: _openSubscription,
                     ),
                     _ProfileItemData(
                       icon: Icons.security,
@@ -205,6 +232,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Future<void> _openSubscription() async {
+    await Navigator.of(
+      context,
+    ).push(softFadeSlideRoute(const SubscriptionScreen()));
+    if (!mounted) return;
+    await _loadProfile();
+  }
+
+  String? _subscriptionSubtitle() {
+    final subscription = _entitlements?.subscription;
+    if (subscription == null) return null;
+    if (subscription.hasActiveSubscription) {
+      if (subscription.planName != null && subscription.endsAt != null) {
+        return '${subscription.planName} active until ${_formatDate(subscription.endsAt!)}';
+      }
+      if (subscription.planName != null) {
+        return '${subscription.planName} is active';
+      }
+      return 'Plus is active';
+    }
+    if (subscription.planName != null && subscription.endsAt != null) {
+      return '${subscription.planName} expired on ${_formatDate(subscription.endsAt!)}';
+    }
+    return 'No active Plus plan';
+  }
+
+  String? _subscriptionBadgeLabel() {
+    final subscription = _entitlements?.subscription;
+    if (subscription == null) return null;
+    if (subscription.hasActiveSubscription) {
+      return subscription.autoRenew ? 'Recurring' : 'Manual';
+    }
+    if ((subscription.status).toUpperCase() == 'EXPIRED') {
+      return 'Expired';
+    }
+    return 'Free';
+  }
+
   Future<void> _onChangeAvatar() async {
     if (_isUploadingAvatar || _profile == null) return;
 
@@ -245,8 +310,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       await ApiService.updateUserProfile(
         profile: _profile!,
-        latitude: _profile!.latitude,
-        longitude: _profile!.longitude,
+        latitude: _profile!.hasUsableCoordinates ? _profile!.latitude : null,
+        longitude: _profile!.hasUsableCoordinates ? _profile!.longitude : null,
         profilePictureUrl: upload.publicUrl,
       );
 
@@ -342,10 +407,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: AppSpacing.s10),
                   TextButton.icon(
                     onPressed: _isUploadingAvatar ? null : _onChangeAvatar,
-                    icon: const Icon(Icons.edit, color: Colors.white, size: 18),
-                    label: const Text(
-                      'Change avatar',
-                      style: TextStyle(
+                    icon: _isUploadingAvatar
+                        ? const SizedBox(
+                            height: 16,
+                            width: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.edit, color: Colors.white, size: 18),
+                    label: Text(
+                      _isUploadingAvatar ? 'Saving avatar' : 'Change avatar',
+                      style: const TextStyle(
                         fontFamily: ProfileScreen._fontFamily,
                         color: Colors.white,
                         fontWeight: FontWeight.w600,
@@ -353,6 +427,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.s6),
+                  _buildLocationActionCard(),
+                  const SizedBox(height: AppSpacing.sm),
                   _buildProfileInfoCard(),
                   const SizedBox(height: AppSpacing.sm),
                   SizedBox(
@@ -536,17 +612,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     const SizedBox(width: AppSpacing.s10),
                     Expanded(
-                      child: ElevatedButton(
+                      child: ElevatedButton.icon(
                         onPressed: () => Navigator.of(dialogContext).pop(true),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primaryAccent,
                           foregroundColor: Colors.white,
+                          minimumSize: const Size.fromHeight(44),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(AppRadii.lg),
                           ),
                         ),
-                        child: const Text(
-                          'Save',
+                        icon: const Icon(Icons.check_rounded, size: 18),
+                        label: const Text(
+                          'Use avatar',
                           style: TextStyle(
                             fontFamily: ProfileScreen._fontFamily,
                             fontWeight: FontWeight.w700,
@@ -588,11 +666,160 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  String _friendlyErrorMessage(Object error) {
+  String _friendlyErrorMessage(
+    Object error, {
+    String fallback = 'Unable to update avatar right now.',
+  }) {
     if (error is ApiException) {
       return error.message;
     }
-    return 'Unable to update avatar right now.';
+    return fallback;
+  }
+
+  Future<void> _updateNearbyLocation() async {
+    if (_isUpdatingLocation) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _isUpdatingLocation = true);
+
+    try {
+      final status = await LocationPermissionService.ensureUserLocationSaved();
+      if (!mounted) return;
+
+      switch (status) {
+        case LocationSyncStatus.updated:
+          await _reloadProfile();
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Nearby location updated successfully.'),
+            ),
+          );
+          break;
+        case LocationSyncStatus.alreadyAvailable:
+          await _reloadProfile();
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Nearby location is already available.'),
+            ),
+          );
+          break;
+        case LocationSyncStatus.denied:
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Location permission was denied. You can try again anytime.',
+              ),
+            ),
+          );
+          break;
+        case LocationSyncStatus.deniedForever:
+          await _showLocationSettingsDialog(
+            title: 'Location Permission Blocked',
+            message:
+                'Location permission is permanently denied. Open app settings to enable it for Nearby.',
+            openSettings: LocationPermissionService.openAppSettings,
+          );
+          break;
+        case LocationSyncStatus.serviceDisabled:
+          await _showLocationSettingsDialog(
+            title: 'Turn On Location Services',
+            message:
+                'Location services are turned off. Enable them to update Nearby.',
+            openSettings: LocationPermissionService.openLocationSettings,
+          );
+          break;
+        case LocationSyncStatus.unavailable:
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Could not access your profile right now.'),
+            ),
+          );
+          break;
+      }
+    } catch (error) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            _friendlyErrorMessage(
+              error,
+              fallback: 'Unable to update nearby location right now.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isUpdatingLocation = false);
+      }
+    }
+  }
+
+  Future<void> _reloadProfile() async {
+    final refreshed = await ApiService.fetchUserProfile(forceRefresh: true);
+    if (!mounted) return;
+    setState(() {
+      _profile = refreshed;
+    });
+  }
+
+  Future<void> _showLocationSettingsDialog({
+    required String title,
+    required String message,
+    required Future<void> Function() openSettings,
+  }) async {
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: Text(
+            title,
+            style: const TextStyle(
+              fontFamily: ProfileScreen._fontFamily,
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          content: Text(
+            message,
+            style: const TextStyle(
+              fontFamily: ProfileScreen._fontFamily,
+              color: Colors.white70,
+              height: 1.5,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text(
+                'Later',
+                style: TextStyle(
+                  fontFamily: ProfileScreen._fontFamily,
+                  color: Colors.white70,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () async {
+                Navigator.of(dialogContext).pop();
+                await openSettings();
+              },
+              child: const Text(
+                'Open settings',
+                style: TextStyle(
+                  fontFamily: ProfileScreen._fontFamily,
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _showDeleteAccountDialog() async {
@@ -769,6 +996,97 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     return _ProfileInfoCard(items: items);
+  }
+
+  Widget _buildLocationActionCard() {
+    final profile = _profile;
+    final hasCoordinates = profile?.hasUsableCoordinates ?? false;
+    final statusText = hasCoordinates
+        ? 'Nearby location saved'
+        : 'Nearby location not set';
+    final helperText = hasCoordinates
+        ? 'Nearby can now use your saved location to calculate distance.'
+        : 'Enable location so the Nearby tab can calculate distance from your current position.';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: const Color(0xFF161718),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                hasCoordinates
+                    ? Icons.my_location
+                    : Icons.location_off_outlined,
+                color: hasCoordinates ? AppColors.primary : Colors.white54,
+                size: 18,
+              ),
+              const SizedBox(width: AppSpacing.s10),
+              Expanded(
+                child: Text(
+                  statusText,
+                  style: const TextStyle(
+                    fontFamily: ProfileScreen._fontFamily,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            helperText,
+            style: const TextStyle(
+              fontFamily: ProfileScreen._fontFamily,
+              fontSize: 13,
+              height: 1.45,
+              color: Colors.white70,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _isUpdatingLocation ? null : _updateNearbyLocation,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.lg),
+                ),
+              ),
+              child: _isUpdatingLocation
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(
+                      hasCoordinates
+                          ? 'Refresh nearby location'
+                          : 'Enable nearby location',
+                      style: const TextStyle(
+                        fontFamily: ProfileScreen._fontFamily,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   List<_ProfileInfoItem> _profileInfoItems(SignupData profile) {
@@ -987,9 +1305,17 @@ class _ProfileInfoCard extends StatelessWidget {
 class _ProfileItemData {
   final IconData icon;
   final String label;
+  final String? subtitle;
+  final String? badgeLabel;
   final VoidCallback? onTap;
 
-  const _ProfileItemData({required this.icon, required this.label, this.onTap});
+  const _ProfileItemData({
+    required this.icon,
+    required this.label,
+    this.subtitle,
+    this.badgeLabel,
+    this.onTap,
+  });
 }
 
 class _ProfileItem extends StatelessWidget {
@@ -1011,16 +1337,56 @@ class _ProfileItem extends StatelessWidget {
             Icon(item.icon, color: Colors.white70, size: 22),
             const SizedBox(width: AppSpacing.s14),
             Expanded(
-              child: Text(
-                item.label,
-                style: const TextStyle(
-                  fontFamily: ProfileScreen._fontFamily,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.label,
+                    style: const TextStyle(
+                      fontFamily: ProfileScreen._fontFamily,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                  if (item.subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      item.subtitle!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: ProfileScreen._fontFamily,
+                        fontSize: 12,
+                        color: Colors.white54,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
+            if (item.badgeLabel != null)
+              Container(
+                margin: const EdgeInsets.only(right: AppSpacing.xs),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xs,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: Text(
+                  item.badgeLabel!,
+                  style: const TextStyle(
+                    fontFamily: ProfileScreen._fontFamily,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white70,
+                  ),
+                ),
+              ),
             const Icon(Icons.chevron_right, color: Colors.white54, size: 22),
           ],
         ),

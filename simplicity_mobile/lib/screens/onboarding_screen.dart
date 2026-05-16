@@ -135,21 +135,24 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             );
           },
           child: Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Assets.images.logo.svg(
-                  width: _logoSize,
-                  height: _logoSize,
-                  colorFilter: const ColorFilter.mode(
-                    Colors.white,
-                    BlendMode.srcIn,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Assets.images.logo.svg(
+                    width: _logoSize,
+                    height: _logoSize,
+                    colorFilter: const ColorFilter.mode(
+                      Colors.white,
+                      BlendMode.srcIn,
+                    ),
                   ),
-                ),
-                const SizedBox(width: _logoGap),
-                const Text('SIMPLICITY', style: _wordmarkStyle),
-              ],
+                  const SizedBox(width: _logoGap),
+                  const Text('SIMPLICITY', style: _wordmarkStyle),
+                ],
+              ),
             ),
           ),
         ),

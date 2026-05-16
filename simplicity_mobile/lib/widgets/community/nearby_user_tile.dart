@@ -10,21 +10,70 @@ class NearbyUserTile extends StatelessWidget {
   final NearbyUser user;
   final NearbyConnectionStatus status;
   final bool isSendingRequest;
+  final bool isCancellingRequest;
+  final bool isDisconnecting;
+  final String? connectLabel;
   final VoidCallback onConnect;
+  final VoidCallback? onCooldownInfoTap;
+  final VoidCallback? onCancel;
+  final VoidCallback? onDisconnect;
 
   const NearbyUserTile({
     super.key,
     required this.user,
     required this.status,
     required this.isSendingRequest,
+    this.connectLabel,
     required this.onConnect,
+    this.onCooldownInfoTap,
+    this.isCancellingRequest = false,
+    this.isDisconnecting = false,
+    this.onCancel,
+    this.onDisconnect,
   });
 
   @override
   Widget build(BuildContext context) {
-    final canRequest =
-        status == NearbyConnectionStatus.none && !isSendingRequest;
-    final label = _actionLabel(status, isSendingRequest);
+    final isOutgoing = status == NearbyConnectionStatus.pendingOutgoing;
+    final isActive = status == NearbyConnectionStatus.active;
+    final isConnectState =
+        status == NearbyConnectionStatus.none ||
+        status == NearbyConnectionStatus.rejected;
+    final isBusy = isSendingRequest || isCancellingRequest || isDisconnecting;
+
+    final canConnect = isConnectState && !isBusy && onCooldownInfoTap == null;
+    final canCancel = isOutgoing && !isBusy && onCancel != null;
+    final canDisconnect = isActive && !isBusy && onDisconnect != null;
+    final canShowCooldownInfo =
+        isConnectState && !isBusy && onCooldownInfoTap != null;
+
+    final label = _actionLabel(
+      status,
+      isSendingRequest,
+      isCancellingRequest,
+      isDisconnecting,
+      connectLabel: connectLabel,
+      hasCooldownInfo: canShowCooldownInfo,
+    );
+
+    Color buttonColor() {
+      if (isActive) return AppColors.success;
+      if (isOutgoing) return const Color(0xFFFFB347);
+      if (canShowCooldownInfo) {
+        return AppColors.textSecondary;
+      }
+      return AppColors.primary;
+    }
+
+    Color borderColor() {
+      if (canConnect) return AppColors.primary;
+      if (canShowCooldownInfo) {
+        return AppColors.borderStrong.withValues(alpha: 0.55);
+      }
+      if (isOutgoing) return const Color(0xFFFFB347).withValues(alpha: 0.75);
+      if (isActive) return AppColors.success.withValues(alpha: 0.75);
+      return AppColors.borderStrong.withValues(alpha: 0.55);
+    }
 
     return Container(
       decoration: BoxDecoration(
@@ -80,14 +129,18 @@ class NearbyUserTile extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.sm),
           OutlinedButton(
-            onPressed: canRequest ? onConnect : null,
+            onPressed: canConnect
+                ? onConnect
+                : canCancel
+                ? onCancel
+                : canDisconnect
+                ? onDisconnect
+                : canShowCooldownInfo
+                ? onCooldownInfoTap
+                : null,
             style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.primary,
-              side: BorderSide(
-                color: canRequest
-                    ? AppColors.primary
-                    : AppColors.borderStrong.withValues(alpha: 0.55),
-              ),
+              foregroundColor: buttonColor(),
+              side: BorderSide(color: borderColor()),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppRadii.pill),
               ),
@@ -95,15 +148,19 @@ class NearbyUserTile extends StatelessWidget {
                 horizontal: AppSpacing.sm,
                 vertical: AppSpacing.xs,
               ),
-              minimumSize: const Size(132, 34),
+              minimumSize: const Size(96, 34),
             ),
-            child: isSendingRequest
-                ? const SizedBox(
+            child: isBusy
+                ? SizedBox(
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: AppColors.primary,
+                      color: isDisconnecting
+                          ? AppColors.success
+                          : isCancellingRequest
+                          ? const Color(0xFFFFB347)
+                          : AppColors.primary,
                     ),
                   )
                 : Text(
@@ -111,9 +168,7 @@ class NearbyUserTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.caption.copyWith(
-                      color: canRequest
-                          ? AppColors.primary
-                          : AppColors.textMuted,
+                      color: buttonColor(),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -133,16 +188,27 @@ String _subtitle(NearbyUser user) {
   return '$role • $distanceText';
 }
 
-String _actionLabel(NearbyConnectionStatus status, bool isSendingRequest) {
+String _actionLabel(
+  NearbyConnectionStatus status,
+  bool isSendingRequest,
+  bool isCancellingRequest,
+  bool isDisconnecting, {
+  String? connectLabel,
+  bool hasCooldownInfo = false,
+}) {
+  if (isDisconnecting) return 'Connected';
   if (isSendingRequest) return 'Connect';
+  if (isCancellingRequest) return 'Cancel';
   switch (status) {
     case NearbyConnectionStatus.pendingOutgoing:
-      return 'Requested';
+      return 'Cancel';
     case NearbyConnectionStatus.pendingIncoming:
       return 'Respond in Requests';
     case NearbyConnectionStatus.active:
       return 'Connected';
+    case NearbyConnectionStatus.rejected:
+      return connectLabel ?? (hasCooldownInfo ? 'Try later' : 'Connect again');
     case NearbyConnectionStatus.none:
-      return 'Connect';
+      return connectLabel ?? (hasCooldownInfo ? 'Try later' : 'Connect');
   }
 }

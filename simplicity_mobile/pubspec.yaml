@@ -56,6 +56,10 @@ dependencies:
   flutter_tts: ^4.2.0
   shared_preferences: ^2.3.2
   app_settings: ^5.1.1
+  geolocator: ^13.0.2
+  url_launcher: ^6.3.2
+  firebase_core: ^4.1.1
+  firebase_messaging: ^16.0.1
 
 dev_dependencies:
   flutter_test:
@@ -160,6 +164,8 @@ flutter:
     - assets/images/workout/workout.svg
     - assets/images/workout/play.png
     - assets/images/workout/detail.png
+    - assets/images/forum/
+    - assets/images/forum1.avif
     - assets/images/meal/avocado_egg_toast.svg
     - assets/images/meal/banana_smoothie.svg
     - assets/images/meal/arrow.svg

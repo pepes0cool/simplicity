@@ -18,8 +18,32 @@ FROM exercises e
     ORDER BY position_no ASC
         LIMIT 1
 ) ei ON true
+WHERE (
+    sqlc.narg('query')::text IS NULL
+    OR e.name ILIKE '%' || sqlc.narg('query')::text || '%'
+    OR e.category::text ILIKE '%' || sqlc.narg('query')::text || '%'
+    OR e.equipment::text ILIKE '%' || sqlc.narg('query')::text || '%'
+    OR EXISTS (
+        SELECT 1
+        FROM exercise_muscles em
+        WHERE em.exercise_id = e.id
+          AND em.muscle_name::text ILIKE '%' || sqlc.narg('query')::text || '%'
+    )
+)
+  AND (sqlc.narg('category')::text IS NULL OR e.category::text = lower(sqlc.narg('category')::text))
+  AND (sqlc.narg('equipment')::text IS NULL OR e.equipment::text = lower(sqlc.narg('equipment')::text))
+  AND (sqlc.narg('level')::text IS NULL OR e.level::text = upper(sqlc.narg('level')::text))
+  AND (
+    sqlc.narg('muscle')::text IS NULL
+    OR EXISTS (
+        SELECT 1
+        FROM exercise_muscles em
+        WHERE em.exercise_id = e.id
+          AND em.muscle_name::text = lower(sqlc.narg('muscle')::text)
+    )
+)
 ORDER BY e.name
-    LIMIT $1 OFFSET $2;
+    LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
 
 
 -- name: GetExerciseInfo :one

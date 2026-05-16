@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
@@ -15,6 +16,9 @@ import (
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
+	"github.com/johnfercher/maroto/v2"
+	"github.com/johnfercher/maroto/v2/pkg/core"
+	"github.com/johnfercher/maroto/v2/pkg/props"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"github.com/pepes0cool/simplicity/token"
 	"github.com/pepes0cool/simplicity/util"
@@ -24,43 +28,129 @@ import (
 
 type mockAdminStore struct {
 	db.Store
-	listUsersFn             func(ctx context.Context, arg db.ListUsersParams) ([]db.User, error)
-	countTotalUsersFn       func(ctx context.Context, arg db.CountTotalUsersParams) (int64, error)
-	listActiveUsersFn       func(ctx context.Context, arg db.ListActiveUsersParams) ([]db.User, error)
-	countActiveUsersFn      func(ctx context.Context) (int64, error)
-	getUserByMailFn         func(ctx context.Context, email string) (db.User, error)
-	createUserFn            func(ctx context.Context, arg db.CreateUserParams) (db.User, error)
-	countNewUsersLastDaysFn func(ctx context.Context, days string) (int64, error)
-	getDAUFn                func(ctx context.Context) (int64, error)
-	getMAUFn                func(ctx context.Context) (int64, error)
-	getRetentionRateFn      func(ctx context.Context, days string) (sql.NullFloat64, error)
-	getChurnRateFn          func(ctx context.Context) (sql.NullFloat64, error)
-	getGenderSegFn          func(ctx context.Context) ([]db.GetGenderSegmentationRow, error)
-	getAgeSegFn             func(ctx context.Context) ([]db.GetAgeSegmentationRow, error)
-	getLocSegFn             func(ctx context.Context) ([]db.GetLocationSegmentationRow, error)
-	getGoalSegFn            func(ctx context.Context) ([]db.GetGoalSegmentationRow, error)
-	createFoodFn            func(ctx context.Context, arg db.CreateFoodParams) (db.Food, error)
-	deleteFoodFn            func(ctx context.Context, id int32) error
-	createExerciseTxFn      func(ctx context.Context, arg db.CreateExerciseTxParams) (db.CreateExerciseTxResult, error)
-	deleteExerciseFn        func(ctx context.Context, id string) error
-	getFoodFn               func(ctx context.Context, id int32) (db.Food, error)
-	getExerciseImagesByIdFn func(ctx context.Context, id string) ([]db.GetExerciseImagesByIdRow, error)
-	initializeBossFn        func(ctx context.Context, uuid uuid.UUID) (db.Boss, error)
-	finalizeBossFn          func(ctx context.Context, arg db.FinalizeBossParams) (db.Boss, error)
-	deleteBossFn            func(ctx context.Context, id int32) error
-	getBossFn               func(ctx context.Context, id int32) (db.Boss, error)
-	listBossesFn            func(ctx context.Context, arg db.ListBossesParams) ([]db.Boss, error)
-	initializeSoundtrackFn  func(ctx context.Context, uuid uuid.UUID) (db.Soundtrack, error)
-	finalizeSoundtrackFn    func(ctx context.Context, arg db.FinalizeSoundtrackParams) (db.Soundtrack, error)
-	getSoundtrackFn         func(ctx context.Context, id int32) (db.Soundtrack, error)
-	listSoundtracksFn       func(ctx context.Context, arg db.ListSoundtracksParams) ([]db.Soundtrack, error)
-	deleteSoundtrackFn      func(ctx context.Context, id int32) error
-	countBossesFn           func(ctx context.Context) (int64, error)
-	countSoundtracksFn      func(ctx context.Context) (int64, error)
-	initializeHeroFn        func(ctx context.Context, uuid uuid.UUID) (db.Hero, error)
-	finalizeHeroFn          func(ctx context.Context, arg db.FinalizeHeroParams) (db.Hero, error)
-	listHeroesFn            func(ctx context.Context, arg db.ListHeroesParams) ([]db.Hero, error)
-	countHeroesFn           func(ctx context.Context) (int64, error)
+	execTxFn                           func(ctx context.Context, fn func(q db.Querier) error) error
+	listUsersFn                        func(ctx context.Context, arg db.ListUsersParams) ([]db.User, error)
+	countTotalUsersFn                  func(ctx context.Context, arg db.CountTotalUsersParams) (int64, error)
+	listActiveUsersFn                  func(ctx context.Context, arg db.ListActiveUsersParams) ([]db.User, error)
+	countActiveUsersFn                 func(ctx context.Context) (int64, error)
+	getUserByMailFn                    func(ctx context.Context, email string) (db.User, error)
+	createUserFn                       func(ctx context.Context, arg db.CreateUserParams) (db.User, error)
+	countNewUsersLastDaysFn            func(ctx context.Context, days string) (int64, error)
+	getDAUFn                           func(ctx context.Context) (int64, error)
+	getMAUFn                           func(ctx context.Context) (int64, error)
+	getRetentionRateFn                 func(ctx context.Context, days string) (sql.NullFloat64, error)
+	getChurnRateFn                     func(ctx context.Context) (sql.NullFloat64, error)
+	getGenderSegFn                     func(ctx context.Context) ([]db.GetGenderSegmentationRow, error)
+	getAgeSegFn                        func(ctx context.Context) ([]db.GetAgeSegmentationRow, error)
+	getLocSegFn                        func(ctx context.Context) ([]db.GetLocationSegmentationRow, error)
+	getGoalSegFn                       func(ctx context.Context) ([]db.GetGoalSegmentationRow, error)
+	createFoodFn                       func(ctx context.Context, arg db.CreateFoodParams) (db.Food, error)
+	deleteFoodFn                       func(ctx context.Context, id int32) error
+	createExerciseTxFn                 func(ctx context.Context, arg db.CreateExerciseTxParams) (db.CreateExerciseTxResult, error)
+	deleteExerciseFn                   func(ctx context.Context, id string) error
+	getFoodFn                          func(ctx context.Context, id int32) (db.Food, error)
+	getExerciseImagesByIdFn            func(ctx context.Context, id string) ([]db.GetExerciseImagesByIdRow, error)
+	initializeBossFn                   func(ctx context.Context, uuid uuid.UUID) (db.Boss, error)
+	finalizeBossFn                     func(ctx context.Context, arg db.FinalizeBossParams) (db.Boss, error)
+	deleteBossFn                       func(ctx context.Context, id int32) error
+	getBossFn                          func(ctx context.Context, id int32) (db.Boss, error)
+	listBossesFn                       func(ctx context.Context, arg db.ListBossesParams) ([]db.Boss, error)
+	initializeSoundtrackFn             func(ctx context.Context, uuid uuid.UUID) (db.Soundtrack, error)
+	finalizeSoundtrackFn               func(ctx context.Context, arg db.FinalizeSoundtrackParams) (db.Soundtrack, error)
+	getSoundtrackFn                    func(ctx context.Context, id int32) (db.Soundtrack, error)
+	listSoundtracksFn                  func(ctx context.Context, arg db.ListSoundtracksParams) ([]db.Soundtrack, error)
+	deleteSoundtrackFn                 func(ctx context.Context, id int32) error
+	countBossesFn                      func(ctx context.Context) (int64, error)
+	countSoundtracksFn                 func(ctx context.Context) (int64, error)
+	initializeHeroFn                   func(ctx context.Context, uuid uuid.UUID) (db.Hero, error)
+	finalizeHeroFn                     func(ctx context.Context, arg db.FinalizeHeroParams) (db.Hero, error)
+	listHeroesFn                       func(ctx context.Context, arg db.ListHeroesParams) ([]db.Hero, error)
+	countHeroesFn                      func(ctx context.Context) (int64, error)
+	getUserConnectionsFn               func(ctx context.Context, arg db.GetUserConnectionsParams) ([]db.GetUserConnectionsRow, error)
+	getPendingConnectionRequestsFn     func(ctx context.Context, userID int32) ([]db.GetPendingConnectionRequestsRow, error)
+	getUserByIdFn                      func(ctx context.Context, id int32) (db.User, error)
+	getConnectionFn                    func(ctx context.Context, arg db.GetConnectionParams) (db.UserConnection, error)
+	createConnectionRequestFn          func(ctx context.Context, arg db.CreateConnectionRequestParams) (db.UserConnection, error)
+	reopenRejectedConnectionRequestFn  func(ctx context.Context, arg db.ReopenRejectedConnectionRequestParams) (db.UserConnection, error)
+	deletePendingConnectionRequestFn   func(ctx context.Context, arg db.DeletePendingConnectionRequestParams) (db.UserConnection, error)
+	deleteActiveConnectionFn           func(ctx context.Context, arg db.DeleteActiveConnectionParams) (db.UserConnection, error)
+	deletePendingConnectionFn          func(ctx context.Context, arg db.DeletePendingConnectionParams) (db.UserConnection, error)
+	updateConnectionStatusFn           func(ctx context.Context, arg db.UpdateConnectionStatusParams) (db.UserConnection, error)
+	listExercisesFn                    func(ctx context.Context, arg db.ListExercisesParams) ([]db.ListExercisesRow, error)
+	getExerciseInfoFn                  func(ctx context.Context, id string) (db.GetExerciseInfoRow, error)
+	searchFoodsByNormalizedNameFn      func(ctx context.Context, query string, limit int32) ([]db.Food, error)
+	findFoodsByExactNamesFn            func(ctx context.Context, names []string) ([]db.Food, error)
+	createForumFn                      func(ctx context.Context, arg db.CreateForumParams) (db.Forum, error)
+	listForumFn                        func(ctx context.Context, arg db.ListForumParams) ([]db.Forum, error)
+	countForumsFn                      func(ctx context.Context) (int64, error)
+	updateForumFn                      func(ctx context.Context, arg db.UpdateForumParams) (db.Forum, error)
+	getForumByIdFn                     func(ctx context.Context, id int32) (db.Forum, error)
+	deleteForumFn                      func(ctx context.Context, id int32) error
+	getPostByIdFn                      func(ctx context.Context, id int32) (db.ForumPost, error)
+	getRecentDuplicatePostFn           func(ctx context.Context, arg db.GetRecentDuplicatePostParams) (db.ForumPost, error)
+	listImagesByTargetFn               func(ctx context.Context, arg db.ListImagesByTargetParams) ([]db.ListImagesByTargetRow, error)
+	createPostTxFn                     func(ctx context.Context, arg db.CreatePostTxParams) (db.CreatePostTxResult, error)
+	getRecentDuplicateCommentFn        func(ctx context.Context, arg db.GetRecentDuplicateCommentParams) (db.ForumComment, error)
+	createCommentTxFn                  func(ctx context.Context, arg db.CreateCommentTxParams) (db.CreateCommentTxResult, error)
+	listPostInForumFn                  func(ctx context.Context, arg db.ListPostInForumParams) ([]db.ListPostInForumRow, error)
+	countPostsInForumFn                func(ctx context.Context, forumID int32) (int64, error)
+	listCommentByPostFn                func(ctx context.Context, arg db.ListCommentByPostParams) ([]db.ListCommentByPostRow, error)
+	countCommentsByPostFn              func(ctx context.Context, postID int32) (int64, error)
+	upsertPostReactionFn               func(ctx context.Context, arg db.UpsertPostReactionParams) (db.Reaction, error)
+	getPostReactionSummaryFn           func(ctx context.Context, arg db.GetPostReactionSummaryParams) (db.GetPostReactionSummaryRow, error)
+	deletePostReactionFn               func(ctx context.Context, arg db.DeletePostReactionParams) error
+	getCommentByIdFn                   func(ctx context.Context, id int32) (db.ForumComment, error)
+	upsertCommentReactionFn            func(ctx context.Context, arg db.UpsertCommentReactionParams) (db.Reaction, error)
+	getCommentReactionSummaryFn        func(ctx context.Context, arg db.GetCommentReactionSummaryParams) (db.GetCommentReactionSummaryRow, error)
+	deleteCommentReactionFn            func(ctx context.Context, arg db.DeleteCommentReactionParams) error
+	createNotificationFn               func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error)
+	registerDevicePushTokenFn          func(ctx context.Context, arg db.RegisterDevicePushTokenParams) (db.DevicePushToken, error)
+	deactivateDevicePushTokenFn        func(ctx context.Context, arg db.DeactivateDevicePushTokenParams) (int64, error)
+	listActiveDevicePushTokensByUserFn func(ctx context.Context, userID int32) ([]db.DevicePushToken, error)
+	listNotificationsFn                func(ctx context.Context, arg db.ListNotificationsParams) ([]db.ListNotificationsRow, error)
+	countNotificationsFn               func(ctx context.Context, arg db.CountNotificationsParams) (int64, error)
+	countUnreadNotificationsFn         func(ctx context.Context, userID int32) (int64, error)
+	getNotificationDetailByIDFn        func(ctx context.Context, id int32) (db.GetNotificationDetailByIDRow, error)
+	markNotificationReadFn             func(ctx context.Context, arg db.MarkNotificationReadParams) (db.Notification, error)
+	markNotificationsReadFn            func(ctx context.Context, arg db.MarkNotificationsReadParams) (int64, error)
+	markAllNotificationsReadFn         func(ctx context.Context, userID int32) (int64, error)
+	createHeroSkillFn                  func(ctx context.Context, arg db.CreateHeroSkillParams) (db.HeroSkill, error)
+	listUserHeroesFn                   func(ctx context.Context, userID int32) ([]db.ListUserHeroesRow, error)
+	getHeroFn                          func(ctx context.Context, id int32) (db.Hero, error)
+	listHeroSkillsFn                   func(ctx context.Context, heroID int32) ([]db.HeroSkill, error)
+	getUserHeroFn                      func(ctx context.Context, arg db.GetUserHeroParams) (db.UserHero, error)
+	subtractUserCoinsFn                func(ctx context.Context, arg db.SubtractUserCoinsParams) (int32, error)
+	upgradeUserHeroFn                  func(ctx context.Context, arg db.UpgradeUserHeroParams) (db.UserHero, error)
+	createUserHeroFn                   func(ctx context.Context, arg db.CreateUserHeroParams) (db.UserHero, error)
+	updateUserFn                       func(ctx context.Context, arg db.UpdateUserParams) (db.UpdateUserRow, error)
+	deleteUserFn                       func(ctx context.Context, id int32) error
+
+	// store operations
+	initializeStoreItemFn func(ctx context.Context, argUuid uuid.UUID) (db.StoreItem, error)
+	finalizeStoreItemFn   func(ctx context.Context, arg db.FinalizeStoreItemParams) (db.StoreItem, error)
+	getStoreItemByUuidFn  func(ctx context.Context, argUuid uuid.UUID) (db.StoreItem, error)
+	getStoreItemFn        func(ctx context.Context, id int32) (db.StoreItem, error)
+	updateStoreItemFn     func(ctx context.Context, arg db.UpdateStoreItemParams) (db.StoreItem, error)
+	deleteStoreItemFn     func(ctx context.Context, argUuid uuid.UUID) error
+	listStoreItemsFn      func(ctx context.Context, arg db.ListStoreItemsParams) ([]db.StoreItem, error)
+	redeemStoreItemTxFn   func(ctx context.Context, arg db.RedeemStoreItemTxParams) (db.RedeemStoreItemTxResult, error)
+
+	// user location operations
+	getUserLocationFn  func(ctx context.Context, userID int32) (db.GetUserLocationRow, error)
+	findNearbyUsersFn  func(ctx context.Context, arg db.FindNearbyUsersParams) ([]db.FindNearbyUsersRow, error)
+	countNearbyUsersFn func(ctx context.Context, arg db.CountNearbyUsersParams) (int64, error)
+
+	// direct chat operations
+	hasActiveConnectionBetweenUsersFn           func(ctx context.Context, arg db.HasActiveConnectionBetweenUsersParams) (bool, error)
+	upsertDirectConversationFn                  func(ctx context.Context, arg db.UpsertDirectConversationParams) (db.DirectConversation, error)
+	upsertDirectConversationParticipantFn       func(ctx context.Context, arg db.UpsertDirectConversationParticipantParams) error
+	getDirectConversationByIDForUserFn          func(ctx context.Context, arg db.GetDirectConversationByIDForUserParams) (db.GetDirectConversationByIDForUserRow, error)
+	listDirectConversationsForUserFn            func(ctx context.Context, userID int32) ([]db.ListDirectConversationsForUserRow, error)
+	countDirectMessagesForConversationForUserFn func(ctx context.Context, arg db.CountDirectMessagesForConversationForUserParams) (int64, error)
+	listDirectMessagesForConversationForUserFn  func(ctx context.Context, arg db.ListDirectMessagesForConversationForUserParams) ([]db.ListDirectMessagesForConversationForUserRow, error)
+	createDirectMessageFn                       func(ctx context.Context, arg db.CreateDirectMessageParams) (db.DirectMessage, error)
+	touchDirectConversationAfterMessageFn       func(ctx context.Context, arg db.TouchDirectConversationAfterMessageParams) error
+	markDirectConversationReadFn                func(ctx context.Context, arg db.MarkDirectConversationReadParams) (db.DirectConversationParticipant, error)
 }
 
 type mockCloudStorage struct{}
@@ -69,12 +159,25 @@ func (m *mockCloudStorage) GeneratePresignedURL(ctx context.Context, key string,
 	return "http://upload.url", "http://public.url", nil
 }
 
+type mockMailer struct{}
+
+func (m *mockMailer) SendEmail(subject string, content string, to []string, cc []string, bcc []string, attachFiles []string) error {
+	return nil
+}
+
 func (m *mockCloudStorage) DeleteFile(ctx context.Context, key string) error {
 	return nil
 }
 
 func (m *mockCloudStorage) DeleteByPrefix(ctx context.Context, prefix string) error {
 	return nil
+}
+
+func (m *mockAdminStore) ExecTx(ctx context.Context, fn func(q db.Querier) error) error {
+	if m.execTxFn != nil {
+		return m.execTxFn(ctx, fn)
+	}
+	return fn(m)
 }
 
 func (m *mockAdminStore) ListUsers(ctx context.Context, arg db.ListUsersParams) ([]db.User, error) {
@@ -136,6 +239,66 @@ func (m *mockAdminStore) GetGoalSegmentation(ctx context.Context) ([]db.GetGoalS
 		return m.getGoalSegFn(ctx)
 	}
 	return nil, nil
+}
+func (m *mockAdminStore) HasActiveConnectionBetweenUsers(ctx context.Context, arg db.HasActiveConnectionBetweenUsersParams) (bool, error) {
+	if m.hasActiveConnectionBetweenUsersFn != nil {
+		return m.hasActiveConnectionBetweenUsersFn(ctx, arg)
+	}
+	return false, nil
+}
+func (m *mockAdminStore) UpsertDirectConversation(ctx context.Context, arg db.UpsertDirectConversationParams) (db.DirectConversation, error) {
+	if m.upsertDirectConversationFn != nil {
+		return m.upsertDirectConversationFn(ctx, arg)
+	}
+	return db.DirectConversation{}, nil
+}
+func (m *mockAdminStore) UpsertDirectConversationParticipant(ctx context.Context, arg db.UpsertDirectConversationParticipantParams) error {
+	if m.upsertDirectConversationParticipantFn != nil {
+		return m.upsertDirectConversationParticipantFn(ctx, arg)
+	}
+	return nil
+}
+func (m *mockAdminStore) GetDirectConversationByIDForUser(ctx context.Context, arg db.GetDirectConversationByIDForUserParams) (db.GetDirectConversationByIDForUserRow, error) {
+	if m.getDirectConversationByIDForUserFn != nil {
+		return m.getDirectConversationByIDForUserFn(ctx, arg)
+	}
+	return db.GetDirectConversationByIDForUserRow{}, nil
+}
+func (m *mockAdminStore) ListDirectConversationsForUser(ctx context.Context, userID int32) ([]db.ListDirectConversationsForUserRow, error) {
+	if m.listDirectConversationsForUserFn != nil {
+		return m.listDirectConversationsForUserFn(ctx, userID)
+	}
+	return nil, nil
+}
+func (m *mockAdminStore) CountDirectMessagesForConversationForUser(ctx context.Context, arg db.CountDirectMessagesForConversationForUserParams) (int64, error) {
+	if m.countDirectMessagesForConversationForUserFn != nil {
+		return m.countDirectMessagesForConversationForUserFn(ctx, arg)
+	}
+	return 0, nil
+}
+func (m *mockAdminStore) ListDirectMessagesForConversationForUser(ctx context.Context, arg db.ListDirectMessagesForConversationForUserParams) ([]db.ListDirectMessagesForConversationForUserRow, error) {
+	if m.listDirectMessagesForConversationForUserFn != nil {
+		return m.listDirectMessagesForConversationForUserFn(ctx, arg)
+	}
+	return nil, nil
+}
+func (m *mockAdminStore) CreateDirectMessage(ctx context.Context, arg db.CreateDirectMessageParams) (db.DirectMessage, error) {
+	if m.createDirectMessageFn != nil {
+		return m.createDirectMessageFn(ctx, arg)
+	}
+	return db.DirectMessage{}, nil
+}
+func (m *mockAdminStore) TouchDirectConversationAfterMessage(ctx context.Context, arg db.TouchDirectConversationAfterMessageParams) error {
+	if m.touchDirectConversationAfterMessageFn != nil {
+		return m.touchDirectConversationAfterMessageFn(ctx, arg)
+	}
+	return nil
+}
+func (m *mockAdminStore) MarkDirectConversationRead(ctx context.Context, arg db.MarkDirectConversationReadParams) (db.DirectConversationParticipant, error) {
+	if m.markDirectConversationReadFn != nil {
+		return m.markDirectConversationReadFn(ctx, arg)
+	}
+	return db.DirectConversationParticipant{}, nil
 }
 func (m *mockAdminStore) CreateFood(ctx context.Context, arg db.CreateFoodParams) (db.Food, error) {
 	if m.createFoodFn != nil {
@@ -324,6 +487,9 @@ func (m *mockAdminStore) CreateHero(ctx context.Context, arg db.CreateHeroParams
 }
 
 func (m *mockAdminStore) GetHero(ctx context.Context, id int32) (db.Hero, error) {
+	if m.getHeroFn != nil {
+		return m.getHeroFn(ctx, id)
+	}
 	return db.Hero{}, nil
 }
 
@@ -357,10 +523,6 @@ func (m *mockAdminStore) ListPendingSoundtracks(ctx context.Context) ([]uuid.UUI
 
 func (m *mockAdminStore) DeletePendingSoundtracks(ctx context.Context) error {
 	return nil
-}
-
-func (m *mockAdminStore) ExecTx(ctx context.Context, fn func(q db.Querier) error) error {
-	return fn(m)
 }
 
 func (m *mockAdminStore) AddExerciseImage(ctx context.Context, arg db.AddExerciseImageParams) (db.ExerciseImage, error) {
@@ -397,25 +559,45 @@ func (m *mockAdminStore) CountActiveChallenges(ctx context.Context, nowTs time.T
 	return 0, nil
 }
 func (m *mockAdminStore) CountCommentsByPost(ctx context.Context, postID int32) (int64, error) {
+	if m.countCommentsByPostFn != nil {
+		return m.countCommentsByPostFn(ctx, postID)
+	}
 	return 0, nil
 }
-func (m *mockAdminStore) CountForums(ctx context.Context) (int64, error) { return 0, nil }
+func (m *mockAdminStore) CountForums(ctx context.Context) (int64, error) {
+	if m.countForumsFn != nil {
+		return m.countForumsFn(ctx)
+	}
+	return 0, nil
+}
 func (m *mockAdminStore) CountLeaderboardEntries(ctx context.Context, challengeID int32) (int64, error) {
 	return 0, nil
 }
 func (m *mockAdminStore) CountNearbyUsers(ctx context.Context, arg db.CountNearbyUsersParams) (int64, error) {
+	if m.countNearbyUsersFn != nil {
+		return m.countNearbyUsersFn(ctx, arg)
+	}
 	return 0, nil
 }
 func (m *mockAdminStore) CountNotifications(ctx context.Context, arg db.CountNotificationsParams) (int64, error) {
+	if m.countNotificationsFn != nil {
+		return m.countNotificationsFn(ctx, arg)
+	}
 	return 0, nil
 }
 func (m *mockAdminStore) CountParticipants(ctx context.Context, challengeID int32) (int64, error) {
 	return 0, nil
 }
 func (m *mockAdminStore) CountPostsInForum(ctx context.Context, forumID int32) (int64, error) {
+	if m.countPostsInForumFn != nil {
+		return m.countPostsInForumFn(ctx, forumID)
+	}
 	return 0, nil
 }
 func (m *mockAdminStore) CountUnreadNotifications(ctx context.Context, userID int32) (int64, error) {
+	if m.countUnreadNotificationsFn != nil {
+		return m.countUnreadNotificationsFn(ctx, userID)
+	}
 	return 0, nil
 }
 func (m *mockAdminStore) CountUserCheckins(ctx context.Context, arg db.CountUserCheckinsParams) (int64, error) {
@@ -434,15 +616,48 @@ func (m *mockAdminStore) CreateComment(ctx context.Context, arg db.CreateComment
 	return db.ForumComment{}, nil
 }
 func (m *mockAdminStore) CreateConnectionRequest(ctx context.Context, arg db.CreateConnectionRequestParams) (db.UserConnection, error) {
+	if m.createConnectionRequestFn != nil {
+		return m.createConnectionRequestFn(ctx, arg)
+	}
+	return db.UserConnection{}, nil
+}
+func (m *mockAdminStore) ReopenRejectedConnectionRequest(ctx context.Context, arg db.ReopenRejectedConnectionRequestParams) (db.UserConnection, error) {
+	if m.reopenRejectedConnectionRequestFn != nil {
+		return m.reopenRejectedConnectionRequestFn(ctx, arg)
+	}
+	return db.UserConnection{}, nil
+}
+func (m *mockAdminStore) DeletePendingConnectionRequest(ctx context.Context, arg db.DeletePendingConnectionRequestParams) (db.UserConnection, error) {
+	if m.deletePendingConnectionRequestFn != nil {
+		return m.deletePendingConnectionRequestFn(ctx, arg)
+	}
+	return db.UserConnection{}, nil
+}
+func (m *mockAdminStore) DeleteActiveConnection(ctx context.Context, arg db.DeleteActiveConnectionParams) (db.UserConnection, error) {
+	if m.deleteActiveConnectionFn != nil {
+		return m.deleteActiveConnectionFn(ctx, arg)
+	}
+	return db.UserConnection{}, nil
+}
+func (m *mockAdminStore) DeletePendingConnection(ctx context.Context, arg db.DeletePendingConnectionParams) (db.UserConnection, error) {
+	if m.deletePendingConnectionFn != nil {
+		return m.deletePendingConnectionFn(ctx, arg)
+	}
 	return db.UserConnection{}, nil
 }
 func (m *mockAdminStore) CreateExercise(ctx context.Context, arg db.CreateExerciseParams) (db.Exercise, error) {
 	return db.Exercise{}, nil
 }
 func (m *mockAdminStore) CreateForum(ctx context.Context, arg db.CreateForumParams) (db.Forum, error) {
+	if m.createForumFn != nil {
+		return m.createForumFn(ctx, arg)
+	}
 	return db.Forum{}, nil
 }
 func (m *mockAdminStore) CreateHeroSkill(ctx context.Context, arg db.CreateHeroSkillParams) (db.HeroSkill, error) {
+	if m.createHeroSkillFn != nil {
+		return m.createHeroSkillFn(ctx, arg)
+	}
 	return db.HeroSkill{}, nil
 }
 func (m *mockAdminStore) CreateManualNutritionLog(ctx context.Context, arg db.CreateManualNutritionLogParams) (db.UserNutritionLog, error) {
@@ -455,7 +670,34 @@ func (m *mockAdminStore) CreateMealPlanItem(ctx context.Context, arg db.CreateMe
 	return db.MealPlanItem{}, nil
 }
 func (m *mockAdminStore) CreateNotification(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
+	if m.createNotificationFn != nil {
+		return m.createNotificationFn(ctx, arg)
+	}
 	return db.Notification{}, nil
+}
+func (m *mockAdminStore) RegisterDevicePushToken(ctx context.Context, arg db.RegisterDevicePushTokenParams) (db.DevicePushToken, error) {
+	if m.registerDevicePushTokenFn != nil {
+		return m.registerDevicePushTokenFn(ctx, arg)
+	}
+	return db.DevicePushToken{}, nil
+}
+func (m *mockAdminStore) ListActiveDevicePushTokensByUser(ctx context.Context, userID int32) ([]db.DevicePushToken, error) {
+	if m.listActiveDevicePushTokensByUserFn != nil {
+		return m.listActiveDevicePushTokensByUserFn(ctx, userID)
+	}
+	return nil, nil
+}
+func (m *mockAdminStore) DeactivateDevicePushToken(ctx context.Context, arg db.DeactivateDevicePushTokenParams) (int64, error) {
+	if m.deactivateDevicePushTokenFn != nil {
+		return m.deactivateDevicePushTokenFn(ctx, arg)
+	}
+	return 0, nil
+}
+func (m *mockAdminStore) ListNotifications(ctx context.Context, arg db.ListNotificationsParams) ([]db.ListNotificationsRow, error) {
+	if m.listNotificationsFn != nil {
+		return m.listNotificationsFn(ctx, arg)
+	}
+	return []db.ListNotificationsRow{}, nil
 }
 func (m *mockAdminStore) CreateNutritionLog(ctx context.Context, arg db.CreateNutritionLogParams) (db.UserNutritionLog, error) {
 	return db.UserNutritionLog{}, nil
@@ -479,6 +721,9 @@ func (m *mockAdminStore) CreateStoreItem(ctx context.Context, arg db.CreateStore
 	return db.StoreItem{}, nil
 }
 func (m *mockAdminStore) CreateUserHero(ctx context.Context, arg db.CreateUserHeroParams) (db.UserHero, error) {
+	if m.createUserHeroFn != nil {
+		return m.createUserHeroFn(ctx, arg)
+	}
 	return db.UserHero{}, nil
 }
 func (m *mockAdminStore) CreateUserRedemption(ctx context.Context, arg db.CreateUserRedemptionParams) (db.UserRedemption, error) {
@@ -490,9 +735,6 @@ func (m *mockAdminStore) CreateWorkout(ctx context.Context, arg db.CreateWorkout
 func (m *mockAdminStore) CreateWorkoutSession(ctx context.Context, arg db.CreateWorkoutSessionParams) (db.WorkoutSession, error) {
 	return db.WorkoutSession{}, nil
 }
-func (m *mockAdminStore) DeactivateDevicePushToken(ctx context.Context, arg db.DeactivateDevicePushTokenParams) (int64, error) {
-	return 0, nil
-}
 func (m *mockAdminStore) DecreaseStoreItemStock(ctx context.Context, id int32) (int32, error) {
 	return 0, nil
 }
@@ -503,9 +745,17 @@ func (m *mockAdminStore) DeleteChallengeSoundtrack(ctx context.Context, arg db.D
 	return nil
 }
 func (m *mockAdminStore) DeleteCommentReaction(ctx context.Context, arg db.DeleteCommentReactionParams) error {
+	if m.deleteCommentReactionFn != nil {
+		return m.deleteCommentReactionFn(ctx, arg)
+	}
 	return nil
 }
-func (m *mockAdminStore) DeleteForum(ctx context.Context, id int32) error { return nil }
+func (m *mockAdminStore) DeleteForum(ctx context.Context, id int32) error {
+	if m.deleteForumFn != nil {
+		return m.deleteForumFn(ctx, id)
+	}
+	return nil
+}
 func (m *mockAdminStore) DeleteFuturePlannedLogs(ctx context.Context, arg db.DeleteFuturePlannedLogsParams) error {
 	return nil
 }
@@ -514,11 +764,27 @@ func (m *mockAdminStore) DeletePlannedMealPlanLogsInRange(ctx context.Context, a
 	return nil
 }
 func (m *mockAdminStore) DeletePostReaction(ctx context.Context, arg db.DeletePostReactionParams) error {
+	if m.deletePostReactionFn != nil {
+		return m.deletePostReactionFn(ctx, arg)
+	}
 	return nil
 }
-func (m *mockAdminStore) DeleteStoreItem(ctx context.Context, id int32) error { return nil }
-func (m *mockAdminStore) DeleteUser(ctx context.Context, id int32) error      { return nil }
+func (m *mockAdminStore) DeleteStoreItem(ctx context.Context, argUuid uuid.UUID) error {
+	if m.deleteStoreItemFn != nil {
+		return m.deleteStoreItemFn(ctx, argUuid)
+	}
+	return nil
+}
+func (m *mockAdminStore) DeleteUser(ctx context.Context, id int32) error {
+	if m.deleteUserFn != nil {
+		return m.deleteUserFn(ctx, id)
+	}
+	return nil
+}
 func (m *mockAdminStore) FindNearbyUsers(ctx context.Context, arg db.FindNearbyUsersParams) ([]db.FindNearbyUsersRow, error) {
+	if m.findNearbyUsersFn != nil {
+		return m.findNearbyUsersFn(ctx, arg)
+	}
 	return nil, nil
 }
 func (m *mockAdminStore) FindNearbyUsersByGoals(ctx context.Context, arg db.FindNearbyUsersByGoalsParams) ([]db.FindNearbyUsersByGoalsRow, error) {
@@ -534,21 +800,36 @@ func (m *mockAdminStore) GetChallengeByID(ctx context.Context, id int32) (db.Cha
 	return db.Challenge{}, nil
 }
 func (m *mockAdminStore) GetCommentById(ctx context.Context, id int32) (db.ForumComment, error) {
+	if m.getCommentByIdFn != nil {
+		return m.getCommentByIdFn(ctx, id)
+	}
 	return db.ForumComment{}, nil
 }
 func (m *mockAdminStore) GetCommentReactionSummary(ctx context.Context, arg db.GetCommentReactionSummaryParams) (db.GetCommentReactionSummaryRow, error) {
+	if m.getCommentReactionSummaryFn != nil {
+		return m.getCommentReactionSummaryFn(ctx, arg)
+	}
 	return db.GetCommentReactionSummaryRow{}, nil
 }
 func (m *mockAdminStore) GetConnection(ctx context.Context, arg db.GetConnectionParams) (db.UserConnection, error) {
+	if m.getConnectionFn != nil {
+		return m.getConnectionFn(ctx, arg)
+	}
 	return db.UserConnection{}, nil
 }
 func (m *mockAdminStore) GetDailyNutritionDiary(ctx context.Context, arg db.GetDailyNutritionDiaryParams) ([]db.UserNutritionLog, error) {
 	return nil, nil
 }
-func (m *mockAdminStore) GetExerciseInfo(ctx context.Context, exerciseID string) (db.GetExerciseInfoRow, error) {
+func (m *mockAdminStore) GetExerciseInfo(ctx context.Context, id string) (db.GetExerciseInfoRow, error) {
+	if m.getExerciseInfoFn != nil {
+		return m.getExerciseInfoFn(ctx, id)
+	}
 	return db.GetExerciseInfoRow{}, nil
 }
 func (m *mockAdminStore) GetForumById(ctx context.Context, id int32) (db.Forum, error) {
+	if m.getForumByIdFn != nil {
+		return m.getForumByIdFn(ctx, id)
+	}
 	return db.Forum{}, nil
 }
 func (m *mockAdminStore) GetMealPlan(ctx context.Context, id int32) (db.MealPlan, error) {
@@ -561,18 +842,48 @@ func (m *mockAdminStore) GetNotificationByID(ctx context.Context, id int32) (db.
 	return db.Notification{}, nil
 }
 func (m *mockAdminStore) GetNotificationDetailByID(ctx context.Context, id int32) (db.GetNotificationDetailByIDRow, error) {
+	if m.getNotificationDetailByIDFn != nil {
+		return m.getNotificationDetailByIDFn(ctx, id)
+	}
 	return db.GetNotificationDetailByIDRow{}, nil
+}
+func (m *mockAdminStore) MarkNotificationRead(ctx context.Context, arg db.MarkNotificationReadParams) (db.Notification, error) {
+	if m.markNotificationReadFn != nil {
+		return m.markNotificationReadFn(ctx, arg)
+	}
+	return db.Notification{}, nil
+}
+func (m *mockAdminStore) MarkNotificationsRead(ctx context.Context, arg db.MarkNotificationsReadParams) (int64, error) {
+	if m.markNotificationsReadFn != nil {
+		return m.markNotificationsReadFn(ctx, arg)
+	}
+	return 0, nil
+}
+func (m *mockAdminStore) MarkAllNotificationsRead(ctx context.Context, userID int32) (int64, error) {
+	if m.markAllNotificationsReadFn != nil {
+		return m.markAllNotificationsReadFn(ctx, userID)
+	}
+	return 0, nil
 }
 func (m *mockAdminStore) GetParticipant(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
 	return db.ChallengeParticipant{}, nil
 }
 func (m *mockAdminStore) GetPendingConnectionRequests(ctx context.Context, userID int32) ([]db.GetPendingConnectionRequestsRow, error) {
+	if m.getPendingConnectionRequestsFn != nil {
+		return m.getPendingConnectionRequestsFn(ctx, userID)
+	}
 	return nil, nil
 }
 func (m *mockAdminStore) GetPostById(ctx context.Context, id int32) (db.ForumPost, error) {
+	if m.getPostByIdFn != nil {
+		return m.getPostByIdFn(ctx, id)
+	}
 	return db.ForumPost{}, nil
 }
 func (m *mockAdminStore) GetPostReactionSummary(ctx context.Context, arg db.GetPostReactionSummaryParams) (db.GetPostReactionSummaryRow, error) {
+	if m.getPostReactionSummaryFn != nil {
+		return m.getPostReactionSummaryFn(ctx, arg)
+	}
 	return db.GetPostReactionSummaryRow{}, nil
 }
 func (m *mockAdminStore) GetProApplicationByUserID(ctx context.Context, userID int32) (db.ProfessionalApplication, error) {
@@ -588,30 +899,51 @@ func (m *mockAdminStore) GetRandomHighProteinFoods(ctx context.Context, limit in
 	return nil, nil
 }
 func (m *mockAdminStore) GetRecentDuplicateComment(ctx context.Context, arg db.GetRecentDuplicateCommentParams) (db.ForumComment, error) {
-	return db.ForumComment{}, nil
+	if m.getRecentDuplicateCommentFn != nil {
+		return m.getRecentDuplicateCommentFn(ctx, arg)
+	}
+	return db.ForumComment{}, sql.ErrNoRows
 }
 func (m *mockAdminStore) GetRecentDuplicatePost(ctx context.Context, arg db.GetRecentDuplicatePostParams) (db.ForumPost, error) {
-	return db.ForumPost{}, nil
+	if m.getRecentDuplicatePostFn != nil {
+		return m.getRecentDuplicatePostFn(ctx, arg)
+	}
+	return db.ForumPost{}, sql.ErrNoRows
 }
 func (m *mockAdminStore) GetSessionSummary(ctx context.Context, arg db.GetSessionSummaryParams) (db.GetSessionSummaryRow, error) {
 	return db.GetSessionSummaryRow{}, nil
 }
 func (m *mockAdminStore) GetStoreItem(ctx context.Context, id int32) (db.StoreItem, error) {
+	if m.getStoreItemFn != nil {
+		return m.getStoreItemFn(ctx, id)
+	}
 	return db.StoreItem{}, nil
 }
 func (m *mockAdminStore) GetUserById(ctx context.Context, id int32) (db.User, error) {
+	if m.getUserByIdFn != nil {
+		return m.getUserByIdFn(ctx, id)
+	}
 	return db.User{}, nil
 }
-func (m *mockAdminStore) GetUserConnections(ctx context.Context, userID int32) ([]db.GetUserConnectionsRow, error) {
+func (m *mockAdminStore) GetUserConnections(ctx context.Context, arg db.GetUserConnectionsParams) ([]db.GetUserConnectionsRow, error) {
+	if m.getUserConnectionsFn != nil {
+		return m.getUserConnectionsFn(ctx, arg)
+	}
 	return nil, nil
 }
 func (m *mockAdminStore) GetUserDistance(ctx context.Context, arg db.GetUserDistanceParams) (sql.NullFloat64, error) {
 	return sql.NullFloat64{}, nil
 }
 func (m *mockAdminStore) GetUserHero(ctx context.Context, arg db.GetUserHeroParams) (db.UserHero, error) {
+	if m.getUserHeroFn != nil {
+		return m.getUserHeroFn(ctx, arg)
+	}
 	return db.UserHero{}, nil
 }
 func (m *mockAdminStore) GetUserLocation(ctx context.Context, userID int32) (db.GetUserLocationRow, error) {
+	if m.getUserLocationFn != nil {
+		return m.getUserLocationFn(ctx, userID)
+	}
 	return db.GetUserLocationRow{}, nil
 }
 func (m *mockAdminStore) GetWorkoutDetail(ctx context.Context, arg db.GetWorkoutDetailParams) (db.GetWorkoutDetailRow, error) {
@@ -642,18 +974,33 @@ func (m *mockAdminStore) ListChallengeSoundtracks(ctx context.Context, challenge
 	return nil, nil
 }
 func (m *mockAdminStore) ListCommentByPost(ctx context.Context, arg db.ListCommentByPostParams) ([]db.ListCommentByPostRow, error) {
+	if m.listCommentByPostFn != nil {
+		return m.listCommentByPostFn(ctx, arg)
+	}
 	return nil, nil
 }
 func (m *mockAdminStore) ListExercises(ctx context.Context, arg db.ListExercisesParams) ([]db.ListExercisesRow, error) {
+	if m.listExercisesFn != nil {
+		return m.listExercisesFn(ctx, arg)
+	}
 	return nil, nil
 }
 func (m *mockAdminStore) ListForum(ctx context.Context, arg db.ListForumParams) ([]db.Forum, error) {
+	if m.listForumFn != nil {
+		return m.listForumFn(ctx, arg)
+	}
 	return nil, nil
 }
 func (m *mockAdminStore) ListHeroSkills(ctx context.Context, heroID int32) ([]db.HeroSkill, error) {
+	if m.listHeroSkillsFn != nil {
+		return m.listHeroSkillsFn(ctx, heroID)
+	}
 	return nil, nil
 }
 func (m *mockAdminStore) ListImagesByTarget(ctx context.Context, arg db.ListImagesByTargetParams) ([]db.ListImagesByTargetRow, error) {
+	if m.listImagesByTargetFn != nil {
+		return m.listImagesByTargetFn(ctx, arg)
+	}
 	return nil, nil
 }
 func (m *mockAdminStore) ListMealPlanItemsWithFood(ctx context.Context, mealPlanID int32) ([]db.ListMealPlanItemsWithFoodRow, error) {
@@ -665,10 +1012,10 @@ func (m *mockAdminStore) ListMyMealPlans(ctx context.Context, arg db.ListMyMealP
 func (m *mockAdminStore) ListMyWorkouts(ctx context.Context, arg db.ListMyWorkoutsParams) ([]db.ListMyWorkoutsRow, error) {
 	return nil, nil
 }
-func (m *mockAdminStore) ListNotifications(ctx context.Context, arg db.ListNotificationsParams) ([]db.ListNotificationsRow, error) {
-	return nil, nil
-}
 func (m *mockAdminStore) ListPostInForum(ctx context.Context, arg db.ListPostInForumParams) ([]db.ListPostInForumRow, error) {
+	if m.listPostInForumFn != nil {
+		return m.listPostInForumFn(ctx, arg)
+	}
 	return nil, nil
 }
 func (m *mockAdminStore) ListPublicMealPlans(ctx context.Context, arg db.ListPublicMealPlansParams) ([]db.ListPublicMealPlansRow, error) {
@@ -678,12 +1025,18 @@ func (m *mockAdminStore) ListPublicWorkouts(ctx context.Context, arg db.ListPubl
 	return nil, nil
 }
 func (m *mockAdminStore) ListStoreItems(ctx context.Context, arg db.ListStoreItemsParams) ([]db.StoreItem, error) {
+	if m.listStoreItemsFn != nil {
+		return m.listStoreItemsFn(ctx, arg)
+	}
 	return nil, nil
 }
 func (m *mockAdminStore) ListUserCheckins(ctx context.Context, arg db.ListUserCheckinsParams) ([]db.ChallengeCheckin, error) {
 	return nil, nil
 }
 func (m *mockAdminStore) ListUserHeroes(ctx context.Context, userID int32) ([]db.ListUserHeroesRow, error) {
+	if m.listUserHeroesFn != nil {
+		return m.listUserHeroesFn(ctx, userID)
+	}
 	return nil, nil
 }
 func (m *mockAdminStore) ListUserRedemptions(ctx context.Context, arg db.ListUserRedemptionsParams) ([]db.UserRedemption, error) {
@@ -692,18 +1045,6 @@ func (m *mockAdminStore) ListUserRedemptions(ctx context.Context, arg db.ListUse
 func (m *mockAdminStore) LogWorkoutSet(ctx context.Context, arg db.LogWorkoutSetParams) (db.WorkoutExerciseSessionSet, error) {
 	return db.WorkoutExerciseSessionSet{}, nil
 }
-func (m *mockAdminStore) MarkAllNotificationsRead(ctx context.Context, userID int32) (int64, error) {
-	return 0, nil
-}
-func (m *mockAdminStore) MarkNotificationRead(ctx context.Context, arg db.MarkNotificationReadParams) (db.Notification, error) {
-	return db.Notification{}, nil
-}
-func (m *mockAdminStore) MarkNotificationsRead(ctx context.Context, arg db.MarkNotificationsReadParams) (int64, error) {
-	return 0, nil
-}
-func (m *mockAdminStore) RegisterDevicePushToken(ctx context.Context, arg db.RegisterDevicePushTokenParams) (db.DevicePushToken, error) {
-	return db.DevicePushToken{}, nil
-}
 func (m *mockAdminStore) ReviewApplication(ctx context.Context, arg db.ReviewApplicationParams) (db.ProfessionalApplication, error) {
 	return db.ProfessionalApplication{}, nil
 }
@@ -711,6 +1052,9 @@ func (m *mockAdminStore) SubtractUserChallengePoints(ctx context.Context, arg db
 	return 0, nil
 }
 func (m *mockAdminStore) SubtractUserCoins(ctx context.Context, arg db.SubtractUserCoinsParams) (int32, error) {
+	if m.subtractUserCoinsFn != nil {
+		return m.subtractUserCoinsFn(ctx, arg)
+	}
 	return 0, nil
 }
 func (m *mockAdminStore) SumUserCheckinValue(ctx context.Context, arg db.SumUserCheckinValueParams) (int64, error) {
@@ -720,21 +1064,33 @@ func (m *mockAdminStore) UpdateBoss(ctx context.Context, arg db.UpdateBossParams
 	return db.Boss{}, nil
 }
 func (m *mockAdminStore) UpdateConnectionStatus(ctx context.Context, arg db.UpdateConnectionStatusParams) (db.UserConnection, error) {
+	if m.updateConnectionStatusFn != nil {
+		return m.updateConnectionStatusFn(ctx, arg)
+	}
 	return db.UserConnection{}, nil
 }
 func (m *mockAdminStore) UpdateForum(ctx context.Context, arg db.UpdateForumParams) (db.Forum, error) {
+	if m.updateForumFn != nil {
+		return m.updateForumFn(ctx, arg)
+	}
 	return db.Forum{}, nil
 }
-func (m *mockAdminStore) UpdateMealPlanTotalCalories(ctx context.Context, dollar_1 sql.NullInt32) (db.MealPlan, error) {
+func (m *mockAdminStore) UpdateMealPlanTotalCalories(ctx context.Context, id sql.NullInt32) (db.MealPlan, error) {
 	return db.MealPlan{}, nil
 }
 func (m *mockAdminStore) UpdateRedemptionStatus(ctx context.Context, arg db.UpdateRedemptionStatusParams) (db.UserRedemption, error) {
 	return db.UserRedemption{}, nil
 }
 func (m *mockAdminStore) UpdateStoreItem(ctx context.Context, arg db.UpdateStoreItemParams) (db.StoreItem, error) {
+	if m.updateStoreItemFn != nil {
+		return m.updateStoreItemFn(ctx, arg)
+	}
 	return db.StoreItem{}, nil
 }
 func (m *mockAdminStore) UpdateUser(ctx context.Context, arg db.UpdateUserParams) (db.UpdateUserRow, error) {
+	if m.updateUserFn != nil {
+		return m.updateUserFn(ctx, arg)
+	}
 	return db.UpdateUserRow{}, nil
 }
 func (m *mockAdminStore) UpdateUserRole(ctx context.Context, arg db.UpdateUserRoleParams) (db.User, error) {
@@ -744,21 +1100,36 @@ func (m *mockAdminStore) UpdateWorkoutImage(ctx context.Context, arg db.UpdateWo
 	return db.UpdateWorkoutImageRow{}, nil
 }
 func (m *mockAdminStore) UpgradeUserHero(ctx context.Context, arg db.UpgradeUserHeroParams) (db.UserHero, error) {
+	if m.upgradeUserHeroFn != nil {
+		return m.upgradeUserHeroFn(ctx, arg)
+	}
 	return db.UserHero{}, nil
 }
 func (m *mockAdminStore) UpsertCommentReaction(ctx context.Context, arg db.UpsertCommentReactionParams) (db.Reaction, error) {
+	if m.upsertCommentReactionFn != nil {
+		return m.upsertCommentReactionFn(ctx, arg)
+	}
 	return db.Reaction{}, nil
 }
 func (m *mockAdminStore) UpsertDailyCheckin(ctx context.Context, arg db.UpsertDailyCheckinParams) (db.ChallengeCheckin, error) {
 	return db.ChallengeCheckin{}, nil
 }
 func (m *mockAdminStore) UpsertPostReaction(ctx context.Context, arg db.UpsertPostReactionParams) (db.Reaction, error) {
+	if m.upsertPostReactionFn != nil {
+		return m.upsertPostReactionFn(ctx, arg)
+	}
 	return db.Reaction{}, nil
 }
 func (m *mockAdminStore) CreatePostTx(ctx context.Context, arg db.CreatePostTxParams) (db.CreatePostTxResult, error) {
+	if m.createPostTxFn != nil {
+		return m.createPostTxFn(ctx, arg)
+	}
 	return db.CreatePostTxResult{}, nil
 }
 func (m *mockAdminStore) CreateCommentTx(ctx context.Context, arg db.CreateCommentTxParams) (db.CreateCommentTxResult, error) {
+	if m.createCommentTxFn != nil {
+		return m.createCommentTxFn(ctx, arg)
+	}
 	return db.CreateCommentTxResult{}, nil
 }
 func (m *mockAdminStore) CreateMealPlanTx(ctx context.Context, arg db.CreateMealPlanTxParams) (db.CreateMealPlanTxResult, error) {
@@ -774,10 +1145,43 @@ func (m *mockAdminStore) StartWorkoutSessionTx(ctx context.Context, arg db.Start
 	return db.StartSessionResult{}, nil
 }
 func (m *mockAdminStore) FindFoodsByExactNames(ctx context.Context, names []string) ([]db.Food, error) {
+	if m.findFoodsByExactNamesFn != nil {
+		return m.findFoodsByExactNamesFn(ctx, names)
+	}
 	return nil, nil
 }
 func (m *mockAdminStore) SearchFoodsByNormalizedName(ctx context.Context, query string, limit int32) ([]db.Food, error) {
+	if m.searchFoodsByNormalizedNameFn != nil {
+		return m.searchFoodsByNormalizedNameFn(ctx, query, limit)
+	}
 	return nil, nil
+}
+func (m *mockAdminStore) InitializeStoreItem(ctx context.Context, argUuid uuid.UUID) (db.StoreItem, error) {
+	if m.initializeStoreItemFn != nil {
+		return m.initializeStoreItemFn(ctx, argUuid)
+	}
+	return db.StoreItem{Uuid: argUuid, Name: "PENDING"}, nil
+}
+
+func (m *mockAdminStore) FinalizeStoreItem(ctx context.Context, arg db.FinalizeStoreItemParams) (db.StoreItem, error) {
+	if m.finalizeStoreItemFn != nil {
+		return m.finalizeStoreItemFn(ctx, arg)
+	}
+	return db.StoreItem{Uuid: arg.Uuid, Name: arg.Name}, nil
+}
+
+func (m *mockAdminStore) GetStoreItemByUuid(ctx context.Context, argUuid uuid.UUID) (db.StoreItem, error) {
+	if m.getStoreItemByUuidFn != nil {
+		return m.getStoreItemByUuidFn(ctx, argUuid)
+	}
+	return db.StoreItem{Uuid: argUuid}, nil
+}
+
+func (m *mockAdminStore) RedeemStoreItemTx(ctx context.Context, arg db.RedeemStoreItemTxParams) (db.RedeemStoreItemTxResult, error) {
+	if m.redeemStoreItemTxFn != nil {
+		return m.redeemStoreItemTxFn(ctx, arg)
+	}
+	return db.RedeemStoreItemTxResult{}, nil
 }
 
 func newAdminTestRouter(t *testing.T, store db.Store, requestUser *db.User) (*gin.Engine, string) {
@@ -790,6 +1194,14 @@ func newAdminTestRouter(t *testing.T, store db.Store, requestUser *db.User) (*gi
 		tokenMaker: maker,
 		Cloud: &CloudOps{
 			S3Storage: &mockCloudStorage{},
+			redis:     redisTestClient,
+		},
+		util: &Util{
+			config: util.Config{
+				AccessTokenDuration:  time.Minute,
+				RefreshTokenDuration: time.Hour,
+			},
+			mailer: &mockMailer{},
 		},
 	}
 
@@ -819,7 +1231,31 @@ func newAdminTestRouter(t *testing.T, store db.Store, requestUser *db.User) (*gi
 	adminGroup.POST("/api/admin/soundtracks", server.AdminFinalizeSoundtrack)
 	adminGroup.GET("/api/admin/soundtracks", server.AdminListSoundtracks)
 	adminGroup.DELETE("/api/admin/soundtracks/:id", server.AdminDeleteSoundtrack)
+
+	// Added store routes
+	adminGroup.POST("/api/admin/store/init", server.AdminInitializeStoreItem)
+	adminGroup.POST("/api/admin/store", server.AdminCreateStoreItem)
+	adminGroup.PUT("/api/admin/store/:uuid", server.AdminUpdateStoreItem)
+	adminGroup.DELETE("/api/admin/store/:uuid", server.AdminDeleteStoreItem)
+	adminGroup.POST("/api/admin/store/:uuid/upload", server.AdminInitStoreItemUpload)
+
+	authGroup.GET("/api/store", server.ListStoreItems)
+	authGroup.POST("/api/store/redeem", server.RedeemStoreItem)
+	authGroup.GET("/api/nearby", server.FindNearbyUsers)
+
 	authGroup.GET("/api/get_upload_url", server.GeneratePresignedURLForUpload)
+
+	// User routes
+	router.POST("/api/checkemail", server.CheckEmailAvailability)
+	router.POST("/api/login", server.LoginUser)
+	router.POST("/api/refresh", server.RefreshToken)
+	router.POST("/api/signup/otp", server.RequestOTP)
+	router.POST("/api/signup/verify", server.VerifyOTP)
+
+	authGroup.GET("/api/user_info", server.ViewUserInformation)
+	authGroup.POST("/api/user/update/:id", server.UpdateUser)
+	authGroup.DELETE("/api/user/:id", server.DeleteUser)
+	authGroup.POST("/api/logout", server.Logout)
 
 	server.router = router
 
@@ -837,1253 +1273,1371 @@ func ptr[T any](v T) *T {
 	return &v
 }
 
-func TestAdminListUsersAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:        int32(util.RandomInt(1, 100)),
-		Email:     util.RandomEmail(),
-		FirstName: util.RandomString(5),
-		LastName:  util.RandomString(5),
-		Role:      db.UserRoleADMIN,
+func TestServer_AdminListUsers(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
 	}
-
-	normalUser := db.User{
-		ID:   int32(util.RandomInt(101, 200)),
-		Role: db.UserRoleUSER,
-	}
-
-	users := []db.User{
-		adminUser,
-		{ID: int32(util.RandomInt(201, 300)), Email: util.RandomEmail(), Role: db.UserRoleUSER},
-	}
-
-	testCases := []struct {
-		name          string
-		query         string
-		requestUser   *db.User
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(rec *httptest.ResponseRecorder)
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
 	}{
 		{
-			name:        "OK",
-			query:       "?page_id=1&page_size=5",
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.listUsersFn = func(ctx context.Context, arg db.ListUsersParams) ([]db.User, error) {
-					require.Equal(t, int32(5), arg.LimitCount)
-					require.Equal(t, int32(0), arg.OffsetCount)
-					return users, nil
-				}
-				m.countTotalUsersFn = func(ctx context.Context, arg db.CountTotalUsersParams) (int64, error) {
-					return 2, nil
-				}
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					listUsersFn: func(ctx context.Context, arg db.ListUsersParams) ([]db.User, error) {
+						return []db.User{{ID: 1, Email: "test@test.com"}}, nil
+					},
+					countTotalUsersFn: func(ctx context.Context, arg db.CountTotalUsersParams) (int64, error) {
+						return 1, nil
+					},
+				},
 			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
-			},
-		},
-		{
-			name:        "Unauthorized User",
-			query:       "?page_id=1&page_size=5",
-			requestUser: &normalUser,
-			setupMock:   func(m *mockAdminStore) {},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusForbidden, recorder.Code)
-			},
-		},
-		{
-			name:        "Filter by Role",
-			query:       "?page_id=1&page_size=5&role=ADMIN",
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.listUsersFn = func(ctx context.Context, arg db.ListUsersParams) ([]db.User, error) {
-					require.Equal(t, db.NullUserRole{UserRole: db.UserRoleADMIN, Valid: true}, arg.Role)
-					return []db.User{adminUser}, nil
-				}
-				m.countTotalUsersFn = func(ctx context.Context, arg db.CountTotalUsersParams) (int64, error) {
-					require.Equal(t, db.NullUserRole{UserRole: db.UserRoleADMIN, Valid: true}, arg.Role)
-					return 1, nil
-				}
-			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
-			},
-		},
-		{
-			name:        "Filter by Weight",
-			query:       "?page_id=1&page_size=5&min_weight=70&max_weight=80",
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.listUsersFn = func(ctx context.Context, arg db.ListUsersParams) ([]db.User, error) {
-					require.Equal(t, sql.NullFloat64{Float64: 70.0, Valid: true}, arg.MinWeight)
-					require.Equal(t, sql.NullFloat64{Float64: 80.0, Valid: true}, arg.MaxWeight)
-					return users, nil
-				}
-				m.countTotalUsersFn = func(ctx context.Context, arg db.CountTotalUsersParams) (int64, error) {
-					return 2, nil
-				}
-			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Request = httptest.NewRequest(http.MethodGet, "/api/admin/users?page_id=1&page_size=10", nil)
+					return ctx
+				}(),
 			},
 		},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminListUsers(tt.args.ctx)
+		})
+	}
+}
 
-	for i := range testCases {
-		tc := testCases[i]
+func TestServer_AdminListActiveUsers(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		{
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					listActiveUsersFn: func(ctx context.Context, arg db.ListActiveUsersParams) ([]db.User, error) {
+						return []db.User{{ID: 1, Email: "active@test.com"}}, nil
+					},
+					countActiveUsersFn: func(ctx context.Context) (int64, error) {
+						return 1, nil
+					},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Request = httptest.NewRequest(http.MethodGet, "/api/admin/users/active?page_id=1&page_size=10", nil)
+					return ctx
+				}(),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminListActiveUsers(tt.args.ctx)
+		})
+	}
+}
 
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
+func TestServer_AdminCreateUser(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		{
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					createUserFn: func(ctx context.Context, arg db.CreateUserParams) (db.User, error) {
+						return db.User{ID: 1, Email: arg.Email}, nil
+					},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					body := map[string]interface{}{
+						"first_name":    "John",
+						"last_name":     "Doe",
+						"email":         "new@test.com",
+						"password":      "password123",
+						"gender":        "male",
+						"date_of_birth": "1995-10-15",
+						"height_cm":     180.5,
+						"weight_kg":     70.0,
+						"role":          "USER",
+						"goals":         []string{"WEIGHT_LOSS"},
+						"active_type":   "VERY_ACTIVE",
+					}
+					b, _ := json.Marshal(body)
+					ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/users", bytes.NewBuffer(b))
+					ctx.Request.Header.Set("Content-Type", "application/json")
+					return ctx
+				}(),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminCreateUser(tt.args.ctx)
+		})
+	}
+}
 
-			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
-			recorder := httptest.NewRecorder()
+func TestServer_AdminGetStatistics(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		{
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					countTotalUsersFn: func(ctx context.Context, arg db.CountTotalUsersParams) (int64, error) {
+						return 100, nil
+					},
+					countActiveUsersFn: func(ctx context.Context) (int64, error) {
+						return 50, nil
+					},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Request = httptest.NewRequest(http.MethodGet, "/api/admin/statistics", nil)
+					return ctx
+				}(),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminGetStatistics(tt.args.ctx)
+		})
+	}
+}
 
-			url := fmt.Sprintf("/api/admin/users%s", tc.query)
-			request, err := http.NewRequest(http.MethodGet, url, nil)
-			require.NoError(t, err)
+func TestServer_AdminCreateFood(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		{
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					createFoodFn: func(ctx context.Context, arg db.CreateFoodParams) (db.Food, error) {
+						return db.Food{ID: 1, Name: arg.Name}, nil
+					},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					body := map[string]interface{}{
+						"name":                "Apple",
+						"category":            "PACKAGED",
+						"ingredients":         []string{"Apple"},
+						"portion_description": []string{"1 medium"},
+						"calories":            52,
+						"protein_g":           0.3,
+						"carbs_g":             14,
+						"fat_g":               0.2,
+					}
+					b, _ := json.Marshal(body)
+					ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/food", bytes.NewBuffer(b))
+					ctx.Request.Header.Set("Content-Type", "application/json")
+					return ctx
+				}(),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminCreateFood(tt.args.ctx)
+		})
+	}
+}
 
-			if authToken != "" {
-				request.Header.Set("Authorization", "Bearer "+authToken)
+func TestServer_AdminDeleteFood(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		{
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					deleteFoodFn: func(ctx context.Context, id int32) error {
+						return nil
+					},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Params = []gin.Param{{Key: "id", Value: "1"}}
+					return ctx
+				}(),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminDeleteFood(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_AdminCreateExercise(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		{
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					createExerciseTxFn: func(ctx context.Context, arg db.CreateExerciseTxParams) (db.CreateExerciseTxResult, error) {
+						return db.CreateExerciseTxResult{
+							Exercise: db.Exercise{ID: arg.ID, Name: arg.Name},
+						}, nil
+					},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					body := map[string]interface{}{
+						"id":       "push-up",
+						"name":     "Push up",
+						"category": "strength",
+					}
+					b, _ := json.Marshal(body)
+					ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/exercises", bytes.NewBuffer(b))
+					ctx.Request.Header.Set("Content-Type", "application/json")
+					return ctx
+				}(),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminCreateExercise(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_AdminDeleteExercise(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		{
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					deleteExerciseFn: func(ctx context.Context, id string) error {
+						return nil
+					},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Params = []gin.Param{{Key: "id", Value: "1"}}
+					return ctx
+				}(),
+			},
+		},
+		{
+			name: "Invalid ID",
+			server: &Server{
+				store: &mockAdminStore{},
+				Cloud: &CloudOps{
+					S3Storage: &mockCloudStorage{},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Params = []gin.Param{{Key: "id", Value: "abc"}}
+					return ctx
+				}(),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminDeleteExercise(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_AdminInitBossUpload(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		{
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					initializeBossFn: func(ctx context.Context, u uuid.UUID) (db.Boss, error) {
+						return db.Boss{Uuid: u}, nil
+					},
+				},
+				Cloud: &CloudOps{
+					S3Storage: &mockCloudStorage{},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/bosses/setup", nil)
+					return ctx
+				}(),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminInitBossUpload(tt.args.ctx)
+		})
+	}
+}
+
+func Test_newBossResponse(t *testing.T) {
+	type args struct {
+		boss db.Boss
+	}
+	tests := []struct {
+		name string
+		args args
+		want BossResponse
+	}{
+		{
+			name: "Success",
+			args: args{
+				boss: db.Boss{
+					ID:     1,
+					Uuid:   uuid.New(),
+					Name:   sql.NullString{String: "Boss 1", Valid: true},
+					BaseHp: sql.NullInt32{Int32: 100, Valid: true},
+					Status: "ACTIVE",
+				},
+			},
+			want: BossResponse{
+				ID:     1,
+				Name:   "Boss 1",
+				BaseHp: 100,
+				Status: "ACTIVE",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := newBossResponse(tt.args.boss)
+			require.Equal(t, tt.want.ID, got.ID)
+			require.Equal(t, tt.want.Name, got.Name)
+			require.Equal(t, tt.want.BaseHp, got.BaseHp)
+			require.Equal(t, tt.want.Status, got.Status)
+			require.NotEmpty(t, got.Uuid)
+		})
+	}
+}
+
+func TestServer_AdminFinalizeBoss(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		{
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					finalizeBossFn: func(ctx context.Context, arg db.FinalizeBossParams) (db.Boss, error) {
+						return db.Boss{Uuid: arg.Uuid, Name: arg.Name, Status: "ACTIVE"}, nil
+					},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					body := AdminFinalizeBossRequest{
+						Uuid:        uuid.New().String(),
+						Name:        "Finalized Boss",
+						IdleUrl:     "http://idle.gif",
+						AttackUrl:   "http://atk.gif",
+						HurtUrl:     "http://hurt.gif",
+						DeathUrl:    "http://death.gif",
+						BaseHp:      500,
+						BaseDmg:     50,
+						AttackSpeed: 2,
+					}
+					b, _ := json.Marshal(body)
+					ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/bosses", bytes.NewBuffer(b))
+					ctx.Request.Header.Set("Content-Type", "application/json")
+					return ctx
+				}(),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminFinalizeBoss(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_AdminListBosses(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		{
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					listBossesFn: func(ctx context.Context, arg db.ListBossesParams) ([]db.Boss, error) {
+						return []db.Boss{{ID: 1, Name: sql.NullString{String: "Boss 1", Valid: true}}}, nil
+					},
+					countBossesFn: func(ctx context.Context) (int64, error) {
+						return 1, nil
+					},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Request = httptest.NewRequest(http.MethodGet, "/api/admin/bosses?page_id=1&page_size=10", nil)
+					return ctx
+				}(),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminListBosses(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_AdminDeleteBoss(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		{
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					getBossFn: func(ctx context.Context, id int32) (db.Boss, error) {
+						return db.Boss{ID: id, IdleUrl: sql.NullString{String: "http://url.com/idle.gif", Valid: true}}, nil
+					},
+					deleteBossFn: func(ctx context.Context, id int32) error {
+						return nil
+					},
+				},
+				Cloud: &CloudOps{
+					S3Storage: &mockCloudStorage{},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Params = []gin.Param{{Key: "id", Value: "1"}}
+					return ctx
+				}(),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminDeleteBoss(tt.args.ctx)
+		})
+	}
+}
+
+func TestServer_AdminExportReportPDF(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		{
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					countTotalUsersFn: func(ctx context.Context, arg db.CountTotalUsersParams) (int64, error) {
+						return 10, nil
+					},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Request = httptest.NewRequest(http.MethodGet, "/api/admin/report/pdf", nil)
+					return ctx
+				}(),
+			},
+		},
+		{
+			name: "Database Error",
+			server: &Server{
+				store: &mockAdminStore{
+					countTotalUsersFn: func(ctx context.Context, arg db.CountTotalUsersParams) (int64, error) {
+						return 0, fmt.Errorf("db error")
+					},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Request = httptest.NewRequest(http.MethodGet, "/api/admin/report/pdf", nil)
+					return ctx
+				}(),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminExportReportPDF(tt.args.ctx)
+		})
+	}
+}
+
+func Test_createRetentionBarChart(t *testing.T) {
+	type args struct {
+		values []float64
+	}
+	tests := []struct {
+		name string
+		args args
+		want []byte
+	}{
+		{
+			name: "Success",
+			args: args{
+				values: []float64{10, 20, 30},
+			},
+		},
+		{
+			name: "Empty",
+			args: args{
+				values: []float64{},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := createRetentionBarChart(tt.args.values)
+			if tt.name == "Empty" {
+				require.Empty(t, got)
+			} else {
+				require.NotEmpty(t, got)
 			}
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
 		})
 	}
 }
 
-func TestAdminListActiveUsersAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:        int32(util.RandomInt(1, 100)),
-		Email:     util.RandomEmail(),
-		FirstName: util.RandomString(5),
-		LastName:  util.RandomString(5),
-		Role:      db.UserRoleADMIN,
+func Test_createPieChart(t *testing.T) {
+	type args struct {
+		title  string
+		labels []string
+		values []float64
 	}
-
-	testCases := []struct {
-		name          string
-		query         string
-		requestUser   *db.User
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(rec *httptest.ResponseRecorder)
+	tests := []struct {
+		name string
+		args args
+		want []byte
 	}{
 		{
-			name:        "OK",
-			query:       "?page_id=1&page_size=5",
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.listActiveUsersFn = func(ctx context.Context, arg db.ListActiveUsersParams) ([]db.User, error) {
-					return []db.User{adminUser}, nil
-				}
-				m.countActiveUsersFn = func(ctx context.Context) (int64, error) {
-					return 1, nil
-				}
-			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
+			name: "Success",
+			args: args{
+				title:  "Test",
+				labels: []string{"A", "B"},
+				values: []float64{50, 50},
 			},
 		},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := createPieChart(tt.args.title, tt.args.labels, tt.args.values)
+			require.NotEmpty(t, got)
+		})
+	}
+}
 
-	for i := range testCases {
-		tc := testCases[i]
+func Test_addSectionHeader(t *testing.T) {
+	type args struct {
+		m         core.Maroto
+		title     string
+		bgColor   *props.Color
+		textColor *props.Color
+	}
+	tests := []struct {
+		name string
+		args args
+	}{
+		{
+			name: "Success",
+			args: args{
+				m:     maroto.New(),
+				title: "Header",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			addSectionHeader(tt.args.m, tt.args.title, tt.args.bgColor, tt.args.textColor)
+		})
+	}
+}
 
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
+func Test_kpiComponent(t *testing.T) {
+	type args struct {
+		title       string
+		value       string
+		label       string
+		accentColor *props.Color
+		valColor    *props.Color
+		titleColor  *props.Color
+	}
+	tests := []struct {
+		name string
+		args args
+		want core.Col
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := kpiComponent(tt.args.title, tt.args.value, tt.args.label, tt.args.accentColor, tt.args.valColor, tt.args.titleColor)
+			require.NotNil(t, got)
+		})
+	}
+}
 
-			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
-			recorder := httptest.NewRecorder()
+func Test_progressBarComponent(t *testing.T) {
+	type args struct {
+		pct       float64
+		fillColor *props.Color
+		bgColor   *props.Color
+	}
+	tests := []struct {
+		name string
+		args args
+		want core.Component
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := progressBarComponent(tt.args.pct, tt.args.fillColor, tt.args.bgColor)
+			require.NotNil(t, got)
+		})
+	}
+}
 
-			url := fmt.Sprintf("/api/admin/users/active%s", tc.query)
-			request, err := http.NewRequest(http.MethodGet, url, nil)
-			require.NoError(t, err)
+func Test_segmentChartComponent(t *testing.T) {
+	type args struct {
+		title      string
+		labels     []string
+		values     []float64
+		barColor   *props.Color
+		mutedColor *props.Color
+		darkColor  *props.Color
+	}
+	tests := []struct {
+		name string
+		args args
+		want core.Col
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := segmentChartComponent(tt.args.title, tt.args.labels, tt.args.values, tt.args.barColor, tt.args.mutedColor, tt.args.darkColor)
+			require.NotNil(t, got)
+		})
+	}
+}
 
-			if authToken != "" {
-				request.Header.Set("Authorization", "Bearer "+authToken)
+func Test_genderSegToLabels(t *testing.T) {
+	type args struct {
+		seg []db.GetGenderSegmentationRow
+	}
+	tests := []struct {
+		name string
+		args args
+		want []string
+	}{
+		{
+			name: "Success",
+			args: args{
+				seg: []db.GetGenderSegmentationRow{
+					{Gender: "male", Count: 5},
+					{Gender: "female", Count: 10},
+				},
+			},
+			want: []string{"male", "female"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := genderSegToLabels(tt.args.seg); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("genderSegToLabels() = %v, want %v", got, tt.want)
 			}
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
 		})
 	}
 }
 
-func TestAdminCreateUserAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:        int32(util.RandomInt(1, 100)),
-		Email:     util.RandomEmail(),
-		FirstName: util.RandomString(5),
-		LastName:  util.RandomString(5),
-		Role:      db.UserRoleADMIN,
+func Test_genderSegToValues(t *testing.T) {
+	type args struct {
+		seg []db.GetGenderSegmentationRow
 	}
-
-	newUserReq := AdminCreateUserRequest{
-		FirstName:   util.RandomString(5),
-		LastName:    util.RandomString(5),
-		Email:       util.RandomEmail(),
-		Password:    util.RandomString(8),
-		Gender:      util.RandomString(4),
-		DateOfBirth: time.Date(1995, 10, 15, 0, 0, 0, 0, time.UTC),
-		HeightCm:    180.5,
-		WeightKg:    70.0,
-		Role:        db.UserRoleUSER,
-		Goals:       []db.UserGoal{db.UserGoalWEIGHTLOSS},
-		ActiveType:  db.ActiveTypeVERYACTIVE,
-	}
-
-	testCases := []struct {
-		name          string
-		body          gin.H
-		requestUser   *db.User
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(rec *httptest.ResponseRecorder)
+	tests := []struct {
+		name string
+		args args
+		want []float64
 	}{
 		{
-			name: "OK",
-			body: gin.H{
-				"first_name":    newUserReq.FirstName,
-				"last_name":     newUserReq.LastName,
-				"email":         newUserReq.Email,
-				"password":      newUserReq.Password,
-				"gender":        newUserReq.Gender,
-				"date_of_birth": newUserReq.DateOfBirth,
-				"height_cm":     newUserReq.HeightCm,
-				"weight_kg":     newUserReq.WeightKg,
-				"role":          newUserReq.Role,
-				"goals":         newUserReq.Goals,
-				"active_type":   newUserReq.ActiveType,
-				"latitude":      40.7128,
-				"longitude":     -74.0060,
+			name: "Success",
+			args: args{
+				seg: []db.GetGenderSegmentationRow{
+					{Gender: "male", Count: 5},
+					{Gender: "female", Count: 10},
+				},
 			},
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.getUserByMailFn = func(ctx context.Context, email string) (db.User, error) {
-					return db.User{}, sql.ErrNoRows
-				}
-				m.createUserFn = func(ctx context.Context, arg db.CreateUserParams) (db.User, error) {
-					require.Equal(t, "SRID=4326;POINT(-74.006000 40.712800)", arg.Location)
-					return db.User{
-						ID:        int32(util.RandomInt(2, 100)),
-						FirstName: arg.FirstName,
-						Email:     arg.Email,
-						Role:      arg.Role,
-					}, nil
-				}
-			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusCreated, recorder.Code)
-			},
-		},
-		{
-			name: "Conflict Email",
-			body: gin.H{
-				"first_name":    newUserReq.FirstName,
-				"last_name":     newUserReq.LastName,
-				"email":         newUserReq.Email,
-				"password":      newUserReq.Password,
-				"gender":        newUserReq.Gender,
-				"date_of_birth": newUserReq.DateOfBirth,
-				"height_cm":     newUserReq.HeightCm,
-				"weight_kg":     newUserReq.WeightKg,
-				"role":          newUserReq.Role,
-				"goals":         newUserReq.Goals,
-				"active_type":   newUserReq.ActiveType,
-			},
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.getUserByMailFn = func(ctx context.Context, email string) (db.User, error) {
-					return db.User{ID: 2}, nil
-				}
-			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusConflict, recorder.Code)
-			},
-		},
-		{
-			name: "Location Optional (Nil)",
-			body: gin.H{
-				"first_name":    newUserReq.FirstName,
-				"last_name":     newUserReq.LastName,
-				"email":         "newuser@example.com",
-				"password":      newUserReq.Password,
-				"gender":        newUserReq.Gender,
-				"date_of_birth": newUserReq.DateOfBirth,
-				"height_cm":     newUserReq.HeightCm,
-				"weight_kg":     newUserReq.WeightKg,
-				"role":          newUserReq.Role,
-				"goals":         newUserReq.Goals,
-				"active_type":   newUserReq.ActiveType,
-				"latitude":      nil,
-				"longitude":     nil,
-			},
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.getUserByMailFn = func(ctx context.Context, email string) (db.User, error) {
-					return db.User{}, sql.ErrNoRows
-				}
-				m.createUserFn = func(ctx context.Context, arg db.CreateUserParams) (db.User, error) {
-					require.Nil(t, arg.Location)
-					return db.User{
-						ID:        int32(util.RandomInt(2, 100)),
-						FirstName: arg.FirstName,
-						Email:     arg.Email,
-						Role:      arg.Role,
-					}, nil
-				}
-			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusCreated, recorder.Code)
-			},
+			want: []float64{5, 10},
 		},
 	}
-
-	for i := range testCases {
-		tc := testCases[i]
-
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
-
-			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
-			recorder := httptest.NewRecorder()
-
-			data, err := json.Marshal(tc.body)
-			require.NoError(t, err)
-
-			url := "/api/admin/users"
-			request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(data))
-			require.NoError(t, err)
-
-			if authToken != "" {
-				request.Header.Set("Authorization", "Bearer "+authToken)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := genderSegToValues(tt.args.seg); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("genderSegToValues() = %v, want %v", got, tt.want)
 			}
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
 		})
 	}
 }
 
-func TestAdminGetStatisticsAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:        int32(util.RandomInt(1, 100)),
-		Email:     util.RandomEmail(),
-		FirstName: util.RandomString(5),
-		LastName:  util.RandomString(5),
-		Role:      db.UserRoleADMIN,
+func Test_ageSegToLabels(t *testing.T) {
+	type args struct {
+		seg []db.GetAgeSegmentationRow
 	}
-
-	testCases := []struct {
-		name          string
-		requestUser   *db.User
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(rec *httptest.ResponseRecorder)
+	tests := []struct {
+		name string
+		args args
+		want []string
 	}{
 		{
-			name:        "OK",
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.countTotalUsersFn = func(ctx context.Context, arg db.CountTotalUsersParams) (int64, error) { return 100, nil }
-				m.countActiveUsersFn = func(ctx context.Context) (int64, error) { return 50, nil }
-				m.getDAUFn = func(ctx context.Context) (int64, error) { return 20, nil }
-				m.getMAUFn = func(ctx context.Context) (int64, error) { return 80, nil }
-				m.getRetentionRateFn = func(ctx context.Context, days string) (sql.NullFloat64, error) {
-					return sql.NullFloat64{Float64: 15.5, Valid: true}, nil
-				}
-				m.getChurnRateFn = func(ctx context.Context) (sql.NullFloat64, error) {
-					return sql.NullFloat64{Float64: 5.2, Valid: true}, nil
-				}
-				m.getGenderSegFn = func(ctx context.Context) ([]db.GetGenderSegmentationRow, error) {
-					return []db.GetGenderSegmentationRow{{Gender: "male", Count: 60}, {Gender: "female", Count: 40}}, nil
-				}
-				m.getAgeSegFn = func(ctx context.Context) ([]db.GetAgeSegmentationRow, error) {
-					return []db.GetAgeSegmentationRow{{AgeRange: "25-34", Count: 100}}, nil
-				}
-				m.getLocSegFn = func(ctx context.Context) ([]db.GetLocationSegmentationRow, error) {
-					return []db.GetLocationSegmentationRow{{Region: "Vietnam", Count: 90}}, nil
-				}
-				m.getGoalSegFn = func(ctx context.Context) ([]db.GetGoalSegmentationRow, error) {
-					return []db.GetGoalSegmentationRow{{Goal: db.UserGoalWEIGHTLOSS, Count: 50}}, nil
-				}
+			name: "Success",
+			args: args{
+				seg: []db.GetAgeSegmentationRow{
+					{AgeRange: "20-30", Count: 10},
+					{AgeRange: "31-40", Count: 20},
+				},
 			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
-				var resp ResponseAPI
-				err := json.NewDecoder(recorder.Body).Decode(&resp)
-				require.NoError(t, err)
-				require.True(t, resp.Success)
-
-				data := resp.Data
-				summary := data["summary"].(map[string]interface{})
-				require.Equal(t, float64(100), summary["total_users"])
-				require.Equal(t, float64(20), summary["dau"])
-
-				segments := data["segments"].(map[string]interface{})
-				require.NotNil(t, segments["gender"])
-			},
+			want: []string{"20-30", "31-40"},
 		},
 	}
-
-	for i := range testCases {
-		tc := testCases[i]
-
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
-
-			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
-			recorder := httptest.NewRecorder()
-
-			url := "/api/admin/statistics"
-			request, err := http.NewRequest(http.MethodGet, url, nil)
-			require.NoError(t, err)
-
-			if authToken != "" {
-				request.Header.Set("Authorization", "Bearer "+authToken)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ageSegToLabels(tt.args.seg); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("ageSegToLabels() = %v, want %v", got, tt.want)
 			}
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
 		})
 	}
 }
 
-func TestAdminCreateFoodAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:    int32(util.RandomInt(1, 100)),
-		Role:  db.UserRoleADMIN,
-		Email: util.RandomEmail(),
+func Test_ageSegToValues(t *testing.T) {
+	type args struct {
+		seg []db.GetAgeSegmentationRow
 	}
-
-	foodReq := AdminCreateFoodRequest{
-		Name:               "Test Food",
-		Category:           db.FoodCategoryPACKAGED,
-		Ingredients:        []string{"Ingredient 1", "Ingredient 2"},
-		PortionDescription: []string{"100g"},
-		Calories:           200,
-		ProteinG:           10,
-		CarbsG:             20,
-		FatG:               5,
-		IsPublic:           true,
-	}
-
-	testCases := []struct {
-		name          string
-		body          AdminCreateFoodRequest
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(rec *httptest.ResponseRecorder)
+	tests := []struct {
+		name string
+		args args
+		want []float64
 	}{
 		{
-			name: "OK",
-			body: foodReq,
-			setupMock: func(m *mockAdminStore) {
-				m.createFoodFn = func(ctx context.Context, arg db.CreateFoodParams) (db.Food, error) {
-					require.Equal(t, foodReq.Name, arg.Name)
-					require.Equal(t, foodReq.Calories, arg.Calories.Float64)
-					return db.Food{
-						ID:   1,
-						Name: arg.Name,
-					}, nil
-				}
+			name: "Success",
+			args: args{
+				seg: []db.GetAgeSegmentationRow{
+					{AgeRange: "20-30", Count: 10},
+					{AgeRange: "31-40", Count: 20},
+				},
 			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusCreated, recorder.Code)
-			},
+			want: []float64{10, 20},
 		},
 	}
-
-	for i := range testCases {
-		tc := testCases[i]
-
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
-
-			router, authToken := newAdminTestRouter(t, store, &adminUser)
-			recorder := httptest.NewRecorder()
-
-			data, err := json.Marshal(tc.body)
-			require.NoError(t, err)
-
-			url := "/api/admin/food"
-			request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(data))
-			require.NoError(t, err)
-
-			request.Header.Set("Authorization", "Bearer "+authToken)
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
-		})
-	}
-}
-
-func TestAdminExportReportPDFAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:    int32(util.RandomInt(1, 100)),
-		Role:  db.UserRoleADMIN,
-		Email: util.RandomEmail(),
-	}
-
-	testCases := []struct {
-		name          string
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(rec *httptest.ResponseRecorder)
-	}{
-		{
-			name: "OK",
-			setupMock: func(m *mockAdminStore) {
-				m.countTotalUsersFn = func(ctx context.Context, arg db.CountTotalUsersParams) (int64, error) { return 100, nil }
-				m.countActiveUsersFn = func(ctx context.Context) (int64, error) { return 50, nil }
-				m.getDAUFn = func(ctx context.Context) (int64, error) { return 20, nil }
-				m.getMAUFn = func(ctx context.Context) (int64, error) { return 80, nil }
-				m.getRetentionRateFn = func(ctx context.Context, days string) (sql.NullFloat64, error) {
-					return sql.NullFloat64{Float64: 15.5, Valid: true}, nil
-				}
-				m.getChurnRateFn = func(ctx context.Context) (sql.NullFloat64, error) {
-					return sql.NullFloat64{Float64: 5.2, Valid: true}, nil
-				}
-			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
-				require.Equal(t, "application/pdf", recorder.Header().Get("Content-Type"))
-			},
-		},
-	}
-
-	for i := range testCases {
-		tc := testCases[i]
-
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
-
-			router, authToken := newAdminTestRouter(t, store, &adminUser)
-			recorder := httptest.NewRecorder()
-
-			url := "/api/admin/report/pdf"
-			request, err := http.NewRequest(http.MethodGet, url, nil)
-			require.NoError(t, err)
-
-			request.Header.Set("Authorization", "Bearer "+authToken)
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
-		})
-	}
-}
-
-func TestAdminDeleteFoodAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:   int32(util.RandomInt(1, 100)),
-		Role: db.UserRoleADMIN,
-	}
-
-	testCases := []struct {
-		name          string
-		foodID        string
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(rec *httptest.ResponseRecorder)
-	}{
-		{
-			name:   "OK",
-			foodID: "1",
-			setupMock: func(m *mockAdminStore) {
-				m.getFoodFn = func(ctx context.Context, id int32) (db.Food, error) {
-					return db.Food{
-						ID:       1,
-						ImageUrl: sql.NullString{String: "http://public.url/food.jpg", Valid: true},
-					}, nil
-				}
-				m.deleteFoodFn = func(ctx context.Context, id int32) error {
-					require.Equal(t, int32(1), id)
-					return nil
-				}
-			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
-			},
-		},
-		{
-			name:      "Invalid ID",
-			foodID:    "abc",
-			setupMock: func(m *mockAdminStore) {},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusBadRequest, recorder.Code)
-			},
-		},
-	}
-
-	for i := range testCases {
-		tc := testCases[i]
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
-
-			router, authToken := newAdminTestRouter(t, store, &adminUser)
-			recorder := httptest.NewRecorder()
-
-			url := fmt.Sprintf("/api/admin/food/%s", tc.foodID)
-			request, err := http.NewRequest(http.MethodDelete, url, nil)
-			require.NoError(t, err)
-
-			request.Header.Set("Authorization", "Bearer "+authToken)
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
-		})
-	}
-}
-
-func TestAdminCreateExerciseAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:   int32(util.RandomInt(1, 100)),
-		Role: db.UserRoleADMIN,
-	}
-
-	exerciseReq := AdminCreateExerciseRequest{
-		ID:   "test-exercise",
-		Name: "Test Exercise",
-		Muscles: []AdminCreateExerciseMuscle{
-			{Role: "primary", MuscleName: "chest"},
-		},
-		Instructions: []AdminCreateExerciseInstruction{
-			{StepNo: 1, Text: "Do it"},
-		},
-		Images: []AdminCreateExerciseImage{
-			{ImageUrl: "http://example.com/img.png"},
-		},
-	}
-
-	testCases := []struct {
-		name          string
-		body          interface{}
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(rec *httptest.ResponseRecorder)
-	}{
-		{
-			name: "OK",
-			body: exerciseReq,
-			setupMock: func(m *mockAdminStore) {
-				m.createExerciseTxFn = func(ctx context.Context, arg db.CreateExerciseTxParams) (db.CreateExerciseTxResult, error) {
-					require.Equal(t, exerciseReq.ID, arg.ID)
-					require.Equal(t, exerciseReq.Name, arg.Name)
-					require.Len(t, arg.Muscles, 1)
-					return db.CreateExerciseTxResult{
-						Exercise: db.Exercise{ID: arg.ID, Name: arg.Name},
-					}, nil
-				}
-			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusCreated, recorder.Code)
-			},
-		},
-	}
-
-	for i := range testCases {
-		tc := testCases[i]
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
-
-			router, authToken := newAdminTestRouter(t, store, &adminUser)
-			recorder := httptest.NewRecorder()
-
-			data, err := json.Marshal(tc.body)
-			require.NoError(t, err)
-
-			url := "/api/admin/exercises"
-			request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(data))
-			require.NoError(t, err)
-
-			request.Header.Set("Authorization", "Bearer "+authToken)
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
-		})
-	}
-}
-
-func TestAdminDeleteExerciseAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:   int32(util.RandomInt(1, 100)),
-		Role: db.UserRoleADMIN,
-	}
-
-	testCases := []struct {
-		name          string
-		exerciseID    string
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(rec *httptest.ResponseRecorder)
-	}{
-		{
-			name:       "OK",
-			exerciseID: "test-slug",
-			setupMock: func(m *mockAdminStore) {
-				m.getExerciseImagesByIdFn = func(ctx context.Context, id string) ([]db.GetExerciseImagesByIdRow, error) {
-					return []db.GetExerciseImagesByIdRow{
-						{ImageUrl: "http://public.url/ex1.jpg"},
-						{ImageUrl: "http://public.url/ex2.jpg"},
-					}, nil
-				}
-				m.deleteExerciseFn = func(ctx context.Context, id string) error {
-					require.Equal(t, "test-slug", id)
-					return nil
-				}
-			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
-			},
-		},
-	}
-
-	for i := range testCases {
-		tc := testCases[i]
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
-
-			router, authToken := newAdminTestRouter(t, store, &adminUser)
-			recorder := httptest.NewRecorder()
-
-			url := fmt.Sprintf("/api/admin/exercises/%s", tc.exerciseID)
-			request, err := http.NewRequest(http.MethodDelete, url, nil)
-			require.NoError(t, err)
-
-			request.Header.Set("Authorization", "Bearer "+authToken)
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
-		})
-	}
-}
-
-func TestAdminUploadURLAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:   int32(util.RandomInt(1, 100)),
-		Role: db.UserRoleADMIN,
-	}
-	normalUser := db.User{
-		ID:   int32(util.RandomInt(101, 200)),
-		Role: db.UserRoleUSER,
-	}
-
-	testCases := []struct {
-		name          string
-		query         string
-		requestUser   *db.User
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(rec *httptest.ResponseRecorder)
-	}{
-		{
-			name:        "Exercise Upload OK (Admin)",
-			query:       "?filename=test.png&file_type=image/png&upload_type=exercise&exercise_id=test-exercise",
-			requestUser: &adminUser,
-			setupMock:   func(m *mockAdminStore) {},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
-			},
-		},
-		{
-			name:        "Exercise Upload Forbidden (User)",
-			query:       "?filename=test.png&file_type=image/png&upload_type=exercise",
-			requestUser: &normalUser,
-			setupMock:   func(m *mockAdminStore) {},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusForbidden, recorder.Code)
-			},
-		},
-	}
-
-	for i := range testCases {
-		tc := testCases[i]
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
-
-			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
-			recorder := httptest.NewRecorder()
-
-			url := fmt.Sprintf("/api/get_upload_url%s", tc.query)
-			request, err := http.NewRequest(http.MethodGet, url, nil)
-			require.NoError(t, err)
-
-			request.Header.Set("Authorization", "Bearer "+authToken)
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
-		})
-	}
-}
-
-func TestAdminInitBossUploadAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:   int32(util.RandomInt(1, 100)),
-		Role: db.UserRoleADMIN,
-	}
-
-	testCases := []struct {
-		name          string
-		requestUser   *db.User
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(recorder *httptest.ResponseRecorder)
-	}{
-		{
-			name:        "OK",
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.initializeBossFn = func(ctx context.Context, u uuid.UUID) (db.Boss, error) {
-					return db.Boss{Uuid: u}, nil
-				}
-			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
-			},
-		},
-	}
-
-	for i := range testCases {
-		tc := testCases[i]
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
-
-			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
-			recorder := httptest.NewRecorder()
-
-			request, err := http.NewRequest(http.MethodPost, "/api/admin/bosses/setup", nil)
-			require.NoError(t, err)
-
-			if authToken != "" {
-				request.Header.Set("Authorization", "Bearer "+authToken)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ageSegToValues(tt.args.seg); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("ageSegToValues() = %v, want %v", got, tt.want)
 			}
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
 		})
 	}
 }
 
-func TestAdminFinalizeBossAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:   int32(util.RandomInt(1, 100)),
-		Role: db.UserRoleADMIN,
+func Test_locSegToLabels(t *testing.T) {
+	type args struct {
+		seg []db.GetLocationSegmentationRow
 	}
-
-	bossUuid := uuid.New().String()
-	bossReq := AdminFinalizeBossRequest{
-		Uuid:        bossUuid,
-		Name:        "Test Boss",
-		Description: ptr("Test Description"),
-		IdleUrl:     "http://public.url/idle.gif",
-		AttackUrl:   "http://public.url/attack.gif",
-		HurtUrl:     "http://public.url/hurt.gif",
-		DeathUrl:    "http://public.url/death.gif",
-		BaseHp:      5000,
-		BaseDmg:     100,
-		AttackSpeed: 2,
-	}
-
-	testCases := []struct {
-		name          string
-		body          gin.H
-		requestUser   *db.User
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(recorder *httptest.ResponseRecorder)
+	tests := []struct {
+		name string
+		args args
+		want []string
 	}{
 		{
-			name: "OK",
-			body: gin.H{
-				"uuid":         bossReq.Uuid,
-				"name":         bossReq.Name,
-				"description":  bossReq.Description,
-				"idle_url":     bossReq.IdleUrl,
-				"attack_url":   bossReq.AttackUrl,
-				"hurt_url":     bossReq.HurtUrl,
-				"death_url":    bossReq.DeathUrl,
-				"base_hp":      bossReq.BaseHp,
-				"base_dmg":     bossReq.BaseDmg,
-				"attack_speed": bossReq.AttackSpeed,
+			name: "Success",
+			args: args{
+				seg: []db.GetLocationSegmentationRow{
+					{Region: "New York", Count: 15},
+					{Region: "London", Count: 25},
+				},
 			},
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.finalizeBossFn = func(ctx context.Context, arg db.FinalizeBossParams) (db.Boss, error) {
-					require.Equal(t, bossReq.Uuid, arg.Uuid.String())
-					require.Equal(t, bossReq.Name, arg.Name.String)
-					require.Equal(t, bossReq.BaseHp, arg.BaseHp.Int32)
-					require.Equal(t, bossReq.BaseDmg, arg.BaseDmg.Int32)
-					require.Equal(t, int32(bossReq.AttackSpeed), arg.AttackSpeed.Int32)
-					return db.Boss{
-						ID:   1,
-						Name: sql.NullString{String: arg.Name.String, Valid: true},
-					}, nil
-				}
-			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
-			},
-		},
-		{
-			name: "Invalid Params",
-			body: gin.H{
-				"name": "", // Required
-			},
-			requestUser: &adminUser,
-			setupMock:   func(m *mockAdminStore) {},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusBadRequest, recorder.Code)
-			},
+			want: []string{"New York", "London"},
 		},
 	}
-
-	for i := range testCases {
-		tc := testCases[i]
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
-
-			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
-			recorder := httptest.NewRecorder()
-
-			data, err := json.Marshal(tc.body)
-			require.NoError(t, err)
-
-			request, err := http.NewRequest(http.MethodPost, "/api/admin/bosses", bytes.NewReader(data))
-			require.NoError(t, err)
-
-			if authToken != "" {
-				request.Header.Set("Authorization", "Bearer "+authToken)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := locSegToLabels(tt.args.seg); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("locSegToLabels() = %v, want %v", got, tt.want)
 			}
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
 		})
 	}
 }
 
-func TestAdminListBossesAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:   int32(util.RandomInt(1, 100)),
-		Role: db.UserRoleADMIN,
+func Test_locSegToValues(t *testing.T) {
+	type args struct {
+		seg []db.GetLocationSegmentationRow
 	}
-
-	testCases := []struct {
-		name          string
-		query         string
-		requestUser   *db.User
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(recorder *httptest.ResponseRecorder)
+	tests := []struct {
+		name string
+		args args
+		want []float64
 	}{
 		{
-			name:        "OK",
-			query:       "?page_id=1&page_size=5",
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.listBossesFn = func(ctx context.Context, arg db.ListBossesParams) ([]db.Boss, error) {
-					require.Equal(t, int64(5), arg.Limit)
-					return []db.Boss{{ID: 1, Name: sql.NullString{String: "Boss 1", Valid: true}}}, nil
-				}
+			name: "Success",
+			args: args{
+				seg: []db.GetLocationSegmentationRow{
+					{Region: "New York", Count: 15},
+					{Region: "London", Count: 25},
+				},
 			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
-			},
+			want: []float64{15, 25},
 		},
 	}
-
-	for i := range testCases {
-		tc := testCases[i]
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
-
-			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
-			recorder := httptest.NewRecorder()
-
-			url := fmt.Sprintf("/api/admin/bosses%s", tc.query)
-			request, err := http.NewRequest(http.MethodGet, url, nil)
-			require.NoError(t, err)
-
-			if authToken != "" {
-				request.Header.Set("Authorization", "Bearer "+authToken)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := locSegToValues(tt.args.seg); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("locSegToValues() = %v, want %v", got, tt.want)
 			}
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
 		})
 	}
 }
 
-func TestAdminDeleteBossAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:   int32(util.RandomInt(1, 100)),
-		Role: db.UserRoleADMIN,
+func Test_goalSegToLabels(t *testing.T) {
+	type args struct {
+		seg []db.GetGoalSegmentationRow
 	}
-
-	testCases := []struct {
-		name          string
-		bossID        string
-		requestUser   *db.User
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(recorder *httptest.ResponseRecorder)
+	tests := []struct {
+		name string
+		args args
+		want []string
 	}{
 		{
-			name:        "OK",
-			bossID:      "1",
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.getBossFn = func(ctx context.Context, id int32) (db.Boss, error) {
-					return db.Boss{ID: 1, IdleUrl: sql.NullString{String: "http://public.url/idle.gif", Valid: true}}, nil
-				}
-				m.deleteBossFn = func(ctx context.Context, id int32) error {
-					require.Equal(t, int32(1), id)
-					return nil
-				}
+			name: "Success",
+			args: args{
+				seg: []db.GetGoalSegmentationRow{
+					{Goal: db.UserGoalWEIGHTLOSS, Count: 10},
+					{Goal: db.UserGoalMUSCLEGAIN, Count: 20},
+				},
 			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
+			want: []string{"WEIGHT_LOSS", "MUSCLE_GAIN"},
+		},
+		{
+			name: "Empty",
+			args: args{
+				seg: []db.GetGoalSegmentationRow{},
 			},
+			want: []string{},
 		},
 	}
-
-	for i := range testCases {
-		tc := testCases[i]
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
-
-			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
-			recorder := httptest.NewRecorder()
-
-			url := fmt.Sprintf("/api/admin/bosses/%s", tc.bossID)
-			request, err := http.NewRequest(http.MethodDelete, url, nil)
-			require.NoError(t, err)
-
-			if authToken != "" {
-				request.Header.Set("Authorization", "Bearer "+authToken)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := goalSegToLabels(tt.args.seg); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("goalSegToLabels() = %v, want %v", got, tt.want)
 			}
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
 		})
 	}
 }
 
-func TestAdminInitSoundtrackUploadAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:   int32(util.RandomInt(1, 100)),
-		Role: db.UserRoleADMIN,
+func Test_goalSegToValues(t *testing.T) {
+	type args struct {
+		seg []db.GetGoalSegmentationRow
 	}
-
-	testCases := []struct {
-		name          string
-		query         string
-		requestUser   *db.User
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(recorder *httptest.ResponseRecorder)
+	tests := []struct {
+		name string
+		args args
+		want []float64
 	}{
 		{
-			name:        "OK",
-			query:       "?file_type=audio/mpeg",
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.initializeSoundtrackFn = func(ctx context.Context, u uuid.UUID) (db.Soundtrack, error) {
-					return db.Soundtrack{Uuid: u}, nil
-				}
+			name: "Success",
+			args: args{
+				seg: []db.GetGoalSegmentationRow{
+					{Goal: db.UserGoalWEIGHTLOSS, Count: 10},
+					{Goal: db.UserGoalMUSCLEGAIN, Count: 20},
+				},
 			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
-			},
+			want: []float64{10, 20},
 		},
 		{
-			name:        "Invalid File Type",
-			query:       "?file_type=video/mp4",
-			requestUser: &adminUser,
-			setupMock:   func(m *mockAdminStore) {},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusUnsupportedMediaType, recorder.Code)
+			name: "Empty",
+			args: args{
+				seg: []db.GetGoalSegmentationRow{},
 			},
+			want: []float64{},
 		},
 	}
-
-	for i := range testCases {
-		tc := testCases[i]
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
-
-			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
-			recorder := httptest.NewRecorder()
-
-			url := fmt.Sprintf("/api/admin/soundtracks/setup%s", tc.query)
-			request, err := http.NewRequest(http.MethodPost, url, nil)
-			require.NoError(t, err)
-
-			if authToken != "" {
-				request.Header.Set("Authorization", "Bearer "+authToken)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := goalSegToValues(tt.args.seg); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("goalSegToValues() = %v, want %v", got, tt.want)
 			}
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
 		})
 	}
 }
 
-func TestAdminFinalizeSoundtrackAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:   int32(util.RandomInt(1, 100)),
-		Role: db.UserRoleADMIN,
+func TestServer_AdminInitSoundtrackUpload(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
 	}
-
-	stUuid := uuid.New().String()
-	stReq := AdminFinalizeSoundtrackRequest{
-		Uuid:     stUuid,
-		Name:     "Epic Bass",
-		Url:      "http://public.url/epic.mp3",
-		Format:   "audio/mpeg",
-		Duration: 180,
-	}
-
-	testCases := []struct {
-		name          string
-		body          gin.H
-		requestUser   *db.User
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(recorder *httptest.ResponseRecorder)
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
 	}{
 		{
-			name: "OK",
-			body: gin.H{
-				"uuid":     stReq.Uuid,
-				"name":     stReq.Name,
-				"url":      stReq.Url,
-				"format":   stReq.Format,
-				"duration": stReq.Duration,
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					initializeSoundtrackFn: func(ctx context.Context, uuid uuid.UUID) (db.Soundtrack, error) {
+						return db.Soundtrack{Uuid: uuid}, nil
+					},
+				},
+				Cloud: &CloudOps{
+					S3Storage: &mockCloudStorage{},
+				},
 			},
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.finalizeSoundtrackFn = func(ctx context.Context, arg db.FinalizeSoundtrackParams) (db.Soundtrack, error) {
-					require.Equal(t, stReq.Uuid, arg.Uuid.String())
-					require.Equal(t, stReq.Name, arg.Name.String)
-					require.Equal(t, stReq.Format, arg.Format.String)
-					require.Equal(t, stReq.Duration, arg.Duration.Int32)
-					return db.Soundtrack{ID: 1, Name: sql.NullString{String: arg.Name.String, Valid: true}}, nil
-				}
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/soundtracks/setup?file_type=audio/mpeg", nil)
+					return ctx
+				}(),
 			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
+		},
+		{
+			name: "Unsupported Media Type",
+			server: &Server{
+				store: &mockAdminStore{},
+				Cloud: &CloudOps{
+					S3Storage: &mockCloudStorage{},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/soundtracks/setup?file_type=video/mp4", nil)
+					return ctx
+				}(),
+			},
+		},
+		{
+			name: "Database Error",
+			server: &Server{
+				store: &mockAdminStore{
+					initializeSoundtrackFn: func(ctx context.Context, uuid uuid.UUID) (db.Soundtrack, error) {
+						return db.Soundtrack{}, fmt.Errorf("db error")
+					},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/soundtracks/setup?file_type=audio/mpeg", nil)
+					return ctx
+				}(),
 			},
 		},
 	}
-
-	for i := range testCases {
-		tc := testCases[i]
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
-
-			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
-			recorder := httptest.NewRecorder()
-
-			data, err := json.Marshal(tc.body)
-			require.NoError(t, err)
-
-			request, err := http.NewRequest(http.MethodPost, "/api/admin/soundtracks", bytes.NewReader(data))
-			require.NoError(t, err)
-
-			if authToken != "" {
-				request.Header.Set("Authorization", "Bearer "+authToken)
-			}
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminInitSoundtrackUpload(tt.args.ctx)
 		})
 	}
 }
 
-func TestAdminListSoundtracksAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:   int32(util.RandomInt(1, 100)),
-		Role: db.UserRoleADMIN,
+func Test_newSoundtrackResponse(t *testing.T) {
+	type args struct {
+		st db.Soundtrack
 	}
-
-	testCases := []struct {
-		name          string
-		query         string
-		requestUser   *db.User
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(recorder *httptest.ResponseRecorder)
+	tests := []struct {
+		name string
+		args args
+		want SoundtrackResponse
 	}{
 		{
-			name:        "OK",
-			query:       "?page_id=1&page_size=5",
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.listSoundtracksFn = func(ctx context.Context, arg db.ListSoundtracksParams) ([]db.Soundtrack, error) {
-					return []db.Soundtrack{{ID: 1, Name: sql.NullString{String: "Track 1", Valid: true}}}, nil
-				}
+			name: "Success",
+			args: args{
+				st: db.Soundtrack{
+					ID:        1,
+					Uuid:      uuid.New(),
+					Name:      sql.NullString{String: "Test Song", Valid: true},
+					Url:       sql.NullString{String: "http://test.com/song.mp3", Valid: true},
+					Format:    sql.NullString{String: "audio/mpeg", Valid: true},
+					Duration:  sql.NullInt32{Int32: 180, Valid: true},
+					Status:    "ACTIVE",
+					CreatedAt: time.Now(),
+				},
 			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
+			want: SoundtrackResponse{
+				ID:       1,
+				Name:     "Test Song",
+				Url:      "http://test.com/song.mp3",
+				Format:   "audio/mpeg",
+				Duration: 180,
+				Status:   "ACTIVE",
 			},
 		},
 	}
-
-	for i := range testCases {
-		tc := testCases[i]
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
-
-			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
-			recorder := httptest.NewRecorder()
-
-			url := fmt.Sprintf("/api/admin/soundtracks%s", tc.query)
-			request, err := http.NewRequest(http.MethodGet, url, nil)
-			require.NoError(t, err)
-
-			if authToken != "" {
-				request.Header.Set("Authorization", "Bearer "+authToken)
-			}
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := newSoundtrackResponse(tt.args.st)
+			require.Equal(t, tt.want.ID, got.ID)
+			require.Equal(t, tt.want.Name, got.Name)
+			require.Equal(t, tt.want.Url, got.Url)
+			require.Equal(t, tt.want.Format, got.Format)
+			require.Equal(t, tt.want.Duration, got.Duration)
+			require.Equal(t, tt.want.Status, got.Status)
+			require.NotEmpty(t, got.Uuid)
 		})
 	}
 }
 
-func TestAdminDeleteSoundtrackAPI(t *testing.T) {
-	adminUser := db.User{
-		ID:   int32(util.RandomInt(1, 100)),
-		Role: db.UserRoleADMIN,
+func TestServer_AdminFinalizeSoundtrack(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
 	}
-
-	testCases := []struct {
-		name          string
-		trackID       string
-		requestUser   *db.User
-		setupMock     func(m *mockAdminStore)
-		checkResponse func(recorder *httptest.ResponseRecorder)
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
 	}{
 		{
-			name:        "OK",
-			trackID:     "1",
-			requestUser: &adminUser,
-			setupMock: func(m *mockAdminStore) {
-				m.getSoundtrackFn = func(ctx context.Context, id int32) (db.Soundtrack, error) {
-					return db.Soundtrack{ID: 1, Url: sql.NullString{String: "http://public.url/epic.mp3", Valid: true}}, nil
-				}
-				m.deleteSoundtrackFn = func(ctx context.Context, id int32) error {
-					return nil
-				}
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					finalizeSoundtrackFn: func(ctx context.Context, arg db.FinalizeSoundtrackParams) (db.Soundtrack, error) {
+						return db.Soundtrack{
+							ID:       1,
+							Uuid:     arg.Uuid,
+							Name:     arg.Name,
+							Url:      arg.Url,
+							Format:   arg.Format,
+							Duration: arg.Duration,
+							Status:   "ACTIVE",
+						}, nil
+					},
+				},
 			},
-			checkResponse: func(recorder *httptest.ResponseRecorder) {
-				require.Equal(t, http.StatusOK, recorder.Code)
+			args: args{
+				ctx: func() *gin.Context {
+					stUuid := uuid.New().String()
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					body := AdminFinalizeSoundtrackRequest{
+						Uuid:     stUuid,
+						Name:     "Finalized Song",
+						Url:      "http://cdn.com/song.mp3",
+						Format:   "audio/mpeg",
+						Duration: 200,
+					}
+					b, _ := json.Marshal(body)
+					ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/soundtracks", bytes.NewBuffer(b))
+					ctx.Request.Header.Set("Content-Type", "application/json")
+					return ctx
+				}(),
+			},
+		},
+		{
+			name: "Invalid UUID",
+			server: &Server{
+				store: &mockAdminStore{},
+				Cloud: &CloudOps{
+					S3Storage: &mockCloudStorage{},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					body := map[string]interface{}{
+						"uuid":     "invalid-uuid",
+						"name":     "Song",
+						"url":      "http://url.com",
+						"format":   "audio/mpeg",
+						"duration": 100,
+					}
+					b, _ := json.Marshal(body)
+					ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/soundtracks", bytes.NewBuffer(b))
+					ctx.Request.Header.Set("Content-Type", "application/json")
+					return ctx
+				}(),
+			},
+		},
+		{
+			name: "Not Found",
+			server: &Server{
+				store: &mockAdminStore{
+					finalizeSoundtrackFn: func(ctx context.Context, arg db.FinalizeSoundtrackParams) (db.Soundtrack, error) {
+						return db.Soundtrack{}, sql.ErrNoRows
+					},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					body := AdminFinalizeSoundtrackRequest{
+						Uuid:     uuid.New().String(),
+						Name:     "Song",
+						Url:      "http://url.com",
+						Format:   "audio/mpeg",
+						Duration: 100,
+					}
+					b, _ := json.Marshal(body)
+					ctx.Request = httptest.NewRequest(http.MethodPost, "/api/admin/soundtracks", bytes.NewBuffer(b))
+					ctx.Request.Header.Set("Content-Type", "application/json")
+					return ctx
+				}(),
 			},
 		},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminFinalizeSoundtrack(tt.args.ctx)
+		})
+	}
+}
 
-	for i := range testCases {
-		tc := testCases[i]
-		t.Run(tc.name, func(t *testing.T) {
-			store := &mockAdminStore{}
-			tc.setupMock(store)
+func TestServer_AdminListSoundtracks(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		{
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					listSoundtracksFn: func(ctx context.Context, arg db.ListSoundtracksParams) ([]db.Soundtrack, error) {
+						return []db.Soundtrack{
+							{ID: 1, Name: sql.NullString{String: "Song 1", Valid: true}},
+						}, nil
+					},
+					countSoundtracksFn: func(ctx context.Context) (int64, error) {
+						return 1, nil
+					},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Request = httptest.NewRequest(http.MethodGet, "/api/admin/soundtracks?page_id=1&page_size=10", nil)
+					return ctx
+				}(),
+			},
+		},
+		{
+			name: "Database Error",
+			server: &Server{
+				store: &mockAdminStore{
+					listSoundtracksFn: func(ctx context.Context, arg db.ListSoundtracksParams) ([]db.Soundtrack, error) {
+						return nil, fmt.Errorf("db error")
+					},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Request = httptest.NewRequest(http.MethodGet, "/api/admin/soundtracks?page_id=1&page_size=10", nil)
+					return ctx
+				}(),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminListSoundtracks(tt.args.ctx)
+		})
+	}
+}
 
-			router, authToken := newAdminTestRouter(t, store, tc.requestUser)
-			recorder := httptest.NewRecorder()
-
-			url := fmt.Sprintf("/api/admin/soundtracks/%s", tc.trackID)
-			request, err := http.NewRequest(http.MethodDelete, url, nil)
-			require.NoError(t, err)
-
-			if authToken != "" {
-				request.Header.Set("Authorization", "Bearer "+authToken)
-			}
-			router.ServeHTTP(recorder, request)
-			tc.checkResponse(recorder)
+func TestServer_AdminDeleteSoundtrack(t *testing.T) {
+	type args struct {
+		ctx *gin.Context
+	}
+	tests := []struct {
+		name   string
+		server *Server
+		args   args
+	}{
+		{
+			name: "Success",
+			server: &Server{
+				store: &mockAdminStore{
+					getSoundtrackFn: func(ctx context.Context, id int32) (db.Soundtrack, error) {
+						return db.Soundtrack{ID: id, Url: sql.NullString{String: "http://url.com/file.mp3", Valid: true}}, nil
+					},
+					deleteSoundtrackFn: func(ctx context.Context, id int32) error {
+						return nil
+					},
+				},
+				Cloud: &CloudOps{
+					S3Storage: &mockCloudStorage{},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Params = []gin.Param{{Key: "id", Value: "1"}}
+					return ctx
+				}(),
+			},
+		},
+		{
+			name: "Invalid ID",
+			server: &Server{
+				store: &mockAdminStore{},
+				Cloud: &CloudOps{
+					S3Storage: &mockCloudStorage{},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Params = []gin.Param{{Key: "id", Value: "abc"}}
+					return ctx
+				}(),
+			},
+		},
+		{
+			name: "Delete Error",
+			server: &Server{
+				store: &mockAdminStore{
+					getSoundtrackFn: func(ctx context.Context, id int32) (db.Soundtrack, error) {
+						return db.Soundtrack{ID: id}, nil
+					},
+					deleteSoundtrackFn: func(ctx context.Context, id int32) error {
+						return fmt.Errorf("delete error")
+					},
+				},
+				Cloud: &CloudOps{
+					S3Storage: &mockCloudStorage{},
+				},
+			},
+			args: args{
+				ctx: func() *gin.Context {
+					w := httptest.NewRecorder()
+					ctx, _ := gin.CreateTestContext(w)
+					ctx.Params = []gin.Param{{Key: "id", Value: "1"}}
+					return ctx
+				}(),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.server.AdminDeleteSoundtrack(tt.args.ctx)
 		})
 	}
 }

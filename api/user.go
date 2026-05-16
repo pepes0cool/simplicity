@@ -50,7 +50,7 @@ func (server *Server) CheckEmailAvailability(ctx *gin.Context) {
 type CreateUserRequest struct {
 	FirstName   string        `json:"first_name" binding:"required" example:"John"`
 	LastName    string        `json:"last_name" binding:"required" example:"Doe"`
-	Email       string        `json:"email" binding:"required,email_validation" example:"john.doe@example.com"`
+	Email       string        `json:"email" binding:"required,email" example:"john.doe@example.com"`
 	Password    string        `json:"password" binding:"required,min=8" example:"password123"`
 	Gender      string        `json:"gender" binding:"required" example:"male"`
 	DateOfBirth time.Time     `json:"date_of_birth" binding:"required" example:"1990-01-01" time_format:"2006-01-02"`
@@ -194,12 +194,11 @@ func (server *Server) RequestOTP(ctx *gin.Context) {
 </html>
 `, req.FirstName, otp)
 
-	go func() {
-		err := server.util.mailer.SendEmail(subject, content, []string{req.Email}, nil, nil, nil)
-		if err != nil {
-			fmt.Printf("Failed to send email to %s: %v\n", req.Email, err)
-		}
-	}()
+	if err := server.util.mailer.SendEmail(subject, content, []string{req.Email}, nil, nil, nil); err != nil {
+		server.Cloud.redis.Del(ctx, redisKey)
+		writeCatalogError(ctx, http.StatusInternalServerError, "SIGNUP_OTP_SEND_FAILED", "Unable to send the verification code right now.", withRetryable(true))
+		return
+	}
 
 	ctx.JSON(http.StatusOK, ResponseAPI{
 		Success: true,
@@ -254,11 +253,17 @@ func (server *Server) VerifyOTP(ctx *gin.Context) {
 	})
 
 	if err != nil {
+		if isUniqueViolation(err) {
+			server.Cloud.redis.Del(ctx, redisKey)
+			writeCatalogError(ctx, http.StatusConflict, "SIGNUP_EMAIL_ALREADY_REGISTERED", "This email is already registered.", withField("email"))
+			return
+		}
 		writeCatalogError(ctx, http.StatusInternalServerError, "SIGNUP_ACCOUNT_CREATION_FAILED", "Unable to create your account right now.", withRetryable(true))
 		return
 	}
 
 	server.Cloud.redis.Del(ctx, redisKey)
+	server.notifyWelcomeUser(ctx, user)
 
 	ctx.JSON(http.StatusCreated, ResponseAPI{
 		Success: true,
@@ -471,8 +476,8 @@ type GetUserInfoResponse struct {
 	ActiveType        db.ActiveType `json:"active_type"`
 	CreatedAt         sql.NullTime  `json:"created_at"`
 	UpdatedAt         sql.NullTime  `json:"updated_at"`
-	Latitude          float64       `json:"latitude_cm"`
-	Longitude         float64       `json:"longitude_cm"`
+	Latitude          *float64      `json:"latitude"`
+	Longitude         *float64      `json:"longitude"`
 	ProfilePictureURL string        `json:"profile_picture_url"`
 }
 
@@ -503,39 +508,37 @@ func (server *Server) ViewUserInformation(ctx *gin.Context) {
 		return
 	}
 	location, err := server.store.GetUserLocation(ctx, userPayload.User.ID)
-	var latitude float64
-	var longitude float64
+	var latitude *float64
+	var longitude *float64
 
 	if err != nil {
 		if err == sql.ErrNoRows {
-			latitude = 0
-			longitude = 0
+			latitude = nil
+			longitude = nil
 		} else {
 			writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 			return
 		}
 	} else {
-		if location.Latitude.Valid {
-			latitude = location.Latitude.Float64
-		}
-		if location.Longitude.Valid {
-			longitude = location.Longitude.Float64
-		}
+		lat := interfaceFloat64(location.Latitude)
+		lng := interfaceFloat64(location.Longitude)
+		latitude = &lat
+		longitude = &lng
 	}
 	ctx.JSON(http.StatusOK, GetUserInfoResponse{
-		ID:                userPayload.User.ID,
-		FirstName:         userPayload.User.FirstName,
-		LastName:          userPayload.User.LastName,
-		Email:             userPayload.User.Email,
-		Gender:            userPayload.User.Gender,
-		DateOfBirth:       userPayload.User.DateOfBirth,
-		HeightCm:          userPayload.User.HeightCm,
-		WeightKg:          userPayload.User.WeightKg,
-		Role:              userPayload.User.Role,
-		Goals:             userPayload.User.Goals,
-		ActiveType:        userPayload.User.ActiveType,
-		CreatedAt:         userPayload.User.CreatedAt,
-		UpdatedAt:         userPayload.User.UpdatedAt,
+		ID:                user.ID,
+		FirstName:         user.FirstName,
+		LastName:          user.LastName,
+		Email:             user.Email,
+		Gender:            user.Gender,
+		DateOfBirth:       user.DateOfBirth,
+		HeightCm:          user.HeightCm,
+		WeightKg:          user.WeightKg,
+		Role:              user.Role,
+		Goals:             user.Goals,
+		ActiveType:        user.ActiveType,
+		CreatedAt:         user.CreatedAt,
+		UpdatedAt:         user.UpdatedAt,
 		Latitude:          latitude,
 		Longitude:         longitude,
 		ProfilePictureURL: user.ProfilePictureUrl.String,

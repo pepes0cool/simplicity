@@ -158,6 +158,12 @@ renumbered AS (
 SELECT id, workout_id
 FROM deleted;
 
+-- name: DeleteWorkout :one
+DELETE FROM workouts
+WHERE id = sqlc.arg('id')
+  AND created_by = sqlc.arg('user_id')
+RETURNING id, created_by;
+
 -- name: LogWorkoutSet :one
 INSERT INTO workout_exercise_session_sets (
     blueprint_id,
@@ -292,6 +298,7 @@ GROUP BY ws.id;
 -- name: GetWorkoutHistory :many
 SELECT
     ws.id,
+    ws.workout_id,
     ws.workout_title_snapshot AS title,
     ws.workout_category_snapshot AS category,
     ws.start_time,
@@ -338,6 +345,14 @@ WHERE ws.id = sqlc.arg('workout_id') AND ws.user_id = $2;
 SELECT
     w.id, w.title, w.description, w.difficulty, w.category, w.duration_min, w.calories_burned,
     w.created_by, w.created_for, w.published, w.image_url, w.like_count, w.dislike_count, w.created_at,
+    (
+        SELECT COUNT(DISTINCT d.plan_id)::int
+        FROM ai_plan_day_workouts apw
+        JOIN ai_plan_days d ON d.id = apw.day_id
+        JOIN ai_plans p ON p.id = d.plan_id
+        WHERE apw.workout_id = w.id
+          AND p.status <> 'ARCHIVED'
+    ) AS ai_plan_link_count,
     (
         SELECT COALESCE(json_agg(
                                 json_build_object(

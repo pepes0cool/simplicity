@@ -15,6 +15,7 @@ import 'package:simplicity_mobile/screens/ai_camera_screen.dart';
 import 'package:simplicity_mobile/screens/workout_summary_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/utils/ai_exercise_mapper.dart';
+import 'package:simplicity_mobile/utils/premium_access.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
@@ -672,6 +673,13 @@ class _WorkoutSessionDetailScreenState
     final aiKey = AiExerciseMapper.mapToAiKey(exerciseName);
     if (aiKey == null) return;
 
+    final hasAccess = await ensurePremiumFeatureAccess(
+      context,
+      featureKey: premiumFeatureAiFormCheck,
+      sourceLabel: 'AI form check',
+    );
+    if (!hasAccess || !mounted) return;
+
     setState(() => _isSubmitting = true);
     try {
       final workoutToken = await ApiService.ensureWorkoutToken();
@@ -692,6 +700,7 @@ class _WorkoutSessionDetailScreenState
       );
       if (!mounted) return;
       if (result != null) {
+        setState(() => _repsCompleted = result.reps);
         await _saveAiSession(
           aiKey: aiKey,
           workoutToken: workoutToken,
@@ -715,7 +724,9 @@ class _WorkoutSessionDetailScreenState
     required String workoutToken,
     required AiCameraSessionResult result,
   }) async {
-    final durationMs = result.endedAt.difference(result.startedAt).inMilliseconds;
+    final durationMs = result.endedAt
+        .difference(result.startedAt)
+        .inMilliseconds;
     final session = WorkoutTrackingSession(
       clientSessionId: _generateClientSessionId(),
       exercise: aiKey,
@@ -743,9 +754,9 @@ class _WorkoutSessionDetailScreenState
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not save AI session: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not save AI session: $e')));
     }
   }
 
@@ -758,6 +769,7 @@ class _WorkoutSessionDetailScreenState
       }
       return buf.toString();
     }
+
     return '${hex(4)}-${hex(2)}-${hex(2)}-${hex(2)}-${hex(6)}';
   }
 

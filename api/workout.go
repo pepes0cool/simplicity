@@ -5,13 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/gin-gonic/gin"
-	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"net/http"
 	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/lib/pq"
+	db "github.com/pepes0cool/simplicity/db/sqlc"
+	"github.com/sqlc-dev/pqtype"
 )
 
-type exerciseInput struct {
+type ExerciseInput struct {
 	ExerciseID  string `json:"exercise_id" binding:"required"`
 	OrderNo     int32  `json:"order_no" binding:"required,min=1"`
 	Sets        int32  `json:"sets" binding:"required,min=1"`
@@ -23,7 +26,7 @@ type exerciseInput struct {
 	Unilateral  bool   `json:"unilateral"`
 }
 
-type createWorkoutRequest struct {
+type CreateWorkoutRequest struct {
 	Title          string          `json:"title" binding:"required"`
 	Description    string          `json:"description" binding:"required"`
 	Difficulty     string          `json:"difficulty" binding:"required,oneof=BEGINNER INTERMEDIATE ADVANCED"`
@@ -32,10 +35,10 @@ type createWorkoutRequest struct {
 	CreatedFor     *int32          `json:"created_for,omitempty"`
 	CaloriesBurned int32           `json:"calories_burned" binding:"required,min=0"`
 	Published      bool            `json:"published"`
-	Exercises      []exerciseInput `json:"exercises" binding:"required,min=1,dive"`
+	Exercises      []ExerciseInput `json:"exercises" binding:"required,min=1,dive"`
 	ImageUrl       string          `json:"image_url"`
 }
-type workoutResponse struct {
+type WorkoutResponse struct {
 	ID             int32                    `json:"id"`
 	Title          string                   `json:"title"`
 	Description    string                   `json:"description"`
@@ -64,12 +67,12 @@ type workoutExerciseDetails struct {
 	Unilateral  bool   `json:"unilateral"`
 }
 
-type updateWorkoutImageRequest struct {
+type UpdateWorkoutImageRequest struct {
 	ImageURL string `json:"image_url" binding:"required,url,max=2048,min=10"`
 }
 
 func (server *Server) createWorkout(ctx *gin.Context) {
-	var req createWorkoutRequest
+	var req CreateWorkoutRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
@@ -155,7 +158,7 @@ func (server *Server) createWorkout(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
-	rsp := workoutResponse{
+	rsp := WorkoutResponse{
 		ID:             workout.ID,
 		Title:          workout.Title,
 		Description:    workout.Description,
@@ -182,7 +185,7 @@ func (server *Server) UpdateWorkoutImage(ctx *gin.Context) {
 		return
 	}
 
-	var req updateWorkoutImageRequest
+	var req UpdateWorkoutImageRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
@@ -240,6 +243,78 @@ func (server *Server) UpdateWorkoutImage(ctx *gin.Context) {
 type deleteWorkoutExerciseRequest struct {
 	WorkoutID         int32 `uri:"id" binding:"required,min=1"`
 	WorkoutExerciseID int32 `uri:"exercise_id" binding:"required,min=1"`
+}
+
+type deleteWorkoutRequest struct {
+	ID int32 `uri:"id" binding:"required,min=1"`
+}
+
+func (server *Server) DeleteWorkout(ctx *gin.Context) {
+	var req deleteWorkoutRequest
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	workout, err := server.store.GetWorkoutDetail(ctx, db.GetWorkoutDetailParams{
+		WorkoutID: req.ID,
+		UserID:    sql.NullInt32{Int32: payload.User.ID, Valid: true},
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "workout not found or you do not have permission to delete it"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+	if workout.CreatedBy != payload.User.ID {
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "workout not found or you do not have permission to delete it"})
+		return
+	}
+
+	impactedPlans, err := server.store.ListCurrentAIPlansReferencingWorkout(ctx, sql.NullInt32{Int32: req.ID, Valid: true})
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	deleted, err := server.store.DeleteWorkout(ctx, db.DeleteWorkoutParams{
+		ID:     req.ID,
+		UserID: payload.User.ID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "workout not found or you do not have permission to delete it"})
+			return
+		}
+		var pgErr *pq.Error
+		if errors.As(err, &pgErr) && string(pgErr.Code) == "23503" {
+			ctx.JSON(http.StatusConflict, gin.H{
+				"error": "This workout is still referenced by another plan or record and cannot be deleted.",
+			})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	actor := payload.User.ToDBUser()
+	for _, impactedPlan := range impactedPlans {
+		server.notifyAIPlanWorkoutRemoved(ctx, impactedPlan.UserID, impactedPlan.PlanID, workout.Title, &actor)
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"success":    true,
+		"message":    "Workout deleted successfully.",
+		"workout_id": deleted.ID,
+	})
 }
 
 func (server *Server) DeleteWorkoutExercise(ctx *gin.Context) {
@@ -366,7 +441,7 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 		// Attempt Redis Cache Hit
 		cachedData, err := server.Cloud.redis.Get(ctx, cacheKey).Result()
 		if err == nil {
-			var cachedWorkouts []workoutResponse
+			var cachedWorkouts []WorkoutResponse
 			if json.Unmarshal([]byte(cachedData), &cachedWorkouts) == nil {
 				ctx.JSON(http.StatusOK, cachedWorkouts)
 				return
@@ -458,9 +533,9 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 	}
 
 	// MAP TO JSON RESPONSE & SAVE TO CACHE
-	var resp []workoutResponse
+	var resp []WorkoutResponse
 	for _, w := range workoutsDB {
-		resp = append(resp, workoutResponse{
+		resp = append(resp, WorkoutResponse{
 			ID:             w.ID,
 			Title:          w.Title,
 			Description:    w.Description,
@@ -479,7 +554,7 @@ func (server *Server) listWorkouts(ctx *gin.Context) {
 	}
 
 	if resp == nil {
-		resp = []workoutResponse{}
+		resp = []WorkoutResponse{}
 	}
 
 	// Save to Redis ONLY if it was a public query
@@ -510,22 +585,43 @@ type WorkoutExerciseDetailResponse struct {
 	FirstImageUrl     *string `json:"first_image_url"`
 }
 
+func interfaceRawJSON(value interface{}) json.RawMessage {
+	switch v := value.(type) {
+	case nil:
+		return nil
+	case json.RawMessage:
+		return v
+	case []byte:
+		return json.RawMessage(v)
+	case string:
+		return json.RawMessage(v)
+	case pqtype.NullRawMessage:
+		if v.Valid {
+			return v.RawMessage
+		}
+		return nil
+	default:
+		return nil
+	}
+}
+
 type WorkoutDetailResponse struct {
-	ID             int32                           `json:"id"`
-	Title          string                          `json:"title"`
-	Description    string                          `json:"description"`
-	Difficulty     db.DifficultyLevel              `json:"difficulty"`
-	Category       db.WorkoutCategory              `json:"category"`
-	DurationMin    int32                           `json:"duration_min"`
-	CaloriesBurned int32                           `json:"calories_burned"`
-	CreatedBy      int32                           `json:"created_by"`
-	CreatedFor     *int32                          `json:"created_for,omitempty"`
-	Published      bool                            `json:"published"`
-	ImageUrl       string                          `json:"image_url"`
-	LikeCount      int32                           `json:"like_count"`
-	DislikeCount   int32                           `json:"dislike_count"`
-	CreatedAt      time.Time                       `json:"created_at"`
-	Exercises      []WorkoutExerciseDetailResponse `json:"exercises"`
+	ID              int32                           `json:"id"`
+	Title           string                          `json:"title"`
+	Description     string                          `json:"description"`
+	Difficulty      db.DifficultyLevel              `json:"difficulty"`
+	Category        db.WorkoutCategory              `json:"category"`
+	DurationMin     int32                           `json:"duration_min"`
+	CaloriesBurned  int32                           `json:"calories_burned"`
+	CreatedBy       int32                           `json:"created_by"`
+	CreatedFor      *int32                          `json:"created_for,omitempty"`
+	Published       bool                            `json:"published"`
+	ImageUrl        string                          `json:"image_url"`
+	LikeCount       int32                           `json:"like_count"`
+	DislikeCount    int32                           `json:"dislike_count"`
+	CreatedAt       time.Time                       `json:"created_at"`
+	AiPlanLinkCount int32                           `json:"ai_plan_link_count"`
+	Exercises       []WorkoutExerciseDetailResponse `json:"exercises"`
 }
 
 func (server *Server) getWorkoutDetail(ctx *gin.Context) {
@@ -561,27 +657,29 @@ func (server *Server) getWorkoutDetail(ctx *gin.Context) {
 	// 2. Unmarshal the exercises JSON array
 	var parsedExercises []WorkoutExerciseDetailResponse
 
-	if workout.Exercises.Valid && len(workout.Exercises.RawMessage) > 0 {
-		if err := json.Unmarshal(workout.Exercises.RawMessage, &parsedExercises); err != nil {
+	exerciseBytes := interfaceRawJSON(workout.Exercises)
+	if len(exerciseBytes) > 0 && string(exerciseBytes) != "null" {
+		if err := json.Unmarshal(exerciseBytes, &parsedExercises); err != nil {
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to parse exercises"})
 			return
 		}
 	}
 	resp := WorkoutDetailResponse{
-		ID:             workout.ID,
-		Title:          workout.Title,
-		Description:    workout.Description,
-		Difficulty:     workout.Difficulty,
-		Category:       workout.Category,
-		DurationMin:    workout.DurationMin,
-		CaloriesBurned: workout.CaloriesBurned,
-		CreatedBy:      workout.CreatedBy,
-		Published:      workout.Published,
-		ImageUrl:       workout.ImageUrl,
-		LikeCount:      workout.LikeCount,
-		DislikeCount:   workout.DislikeCount,
-		CreatedAt:      workout.CreatedAt.Time,
-		Exercises:      parsedExercises,
+		ID:              workout.ID,
+		Title:           workout.Title,
+		Description:     workout.Description,
+		Difficulty:      workout.Difficulty,
+		Category:        workout.Category,
+		DurationMin:     workout.DurationMin,
+		CaloriesBurned:  workout.CaloriesBurned,
+		CreatedBy:       workout.CreatedBy,
+		Published:       workout.Published,
+		ImageUrl:        workout.ImageUrl,
+		LikeCount:       workout.LikeCount,
+		DislikeCount:    workout.DislikeCount,
+		CreatedAt:       workout.CreatedAt.Time,
+		AiPlanLinkCount: workout.AiPlanLinkCount,
+		Exercises:       parsedExercises,
 	}
 
 	if workout.CreatedFor.Valid {
@@ -889,6 +987,7 @@ func (server *Server) FinishWorkoutSession(ctx *gin.Context) {
 
 type WorkoutHistoryResponse struct {
 	ID                  int32              `json:"id"`
+	WorkoutID           *int32             `json:"workout_id,omitempty"`
 	Title               string             `json:"title"`
 	Category            db.WorkoutCategory `json:"category"`
 	StartTime           time.Time          `json:"start_time"`
@@ -915,8 +1014,13 @@ func (server *Server) GetWorkoutHistory(ctx *gin.Context) {
 		return
 	}
 	for _, workout := range workoutHistory {
+		var workoutID *int32
+		if workout.WorkoutID.Valid {
+			workoutID = &workout.WorkoutID.Int32
+		}
 		resp = append(resp, WorkoutHistoryResponse{
 			ID:                  workout.ID,
+			WorkoutID:           workoutID,
 			Title:               workout.Title,
 			Category:            workout.Category.WorkoutCategory,
 			StartTime:           workout.StartTime.Time,

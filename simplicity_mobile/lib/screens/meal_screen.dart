@@ -7,12 +7,16 @@ import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
+import 'package:simplicity_mobile/models/ai_backend_plan.dart';
 import 'package:simplicity_mobile/models/nutrition.dart';
 import 'package:simplicity_mobile/screens/meal_photo_analysis_screen.dart';
 import 'package:simplicity_mobile/screens/meal_plan_builder_screen.dart';
 import 'package:simplicity_mobile/screens/recipe_screen.dart';
+import 'package:simplicity_mobile/services/ai_plan_sync_service.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/utils/delete_confirmation_copy.dart';
+import 'package:simplicity_mobile/utils/premium_access.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
@@ -29,15 +33,31 @@ class _MealScreenState extends State<MealScreen> {
   Map<int, NutritionMealPlan> _mealPlanDetails = const {};
   final Set<int> _loadingMealPlanDetails = <int>{};
   final Set<int> _consumingLogIds = <int>{};
+  final Set<int> _deletingMealPlanIds = <int>{};
+  final Set<int> _settingCurrentMealPlanIds = <int>{};
   bool _loading = false;
   bool _applyingMealPlan = false;
+  bool _attemptedAiMealPlanBootstrap = false;
   String? _errorMessage;
   String? _mealPlanErrorMessage;
+  int? _currentUserId;
 
   @override
   void initState() {
     super.initState();
+    _loadViewerProfile();
     _loadMealArea();
+  }
+
+  Future<void> _loadViewerProfile() async {
+    try {
+      final profile = await ApiService.fetchUserProfile();
+      if (!mounted) return;
+      setState(() => _currentUserId = profile?.id);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _currentUserId = ApiService.cachedUserProfile?.id);
+    }
   }
 
   Future<void> _loadMealArea({bool showLoading = true}) async {
@@ -79,6 +99,26 @@ class _MealScreenState extends State<MealScreen> {
       mealPlanError = error.message;
     } catch (error) {
       mealPlanError = 'Unable to load meal plans. $error';
+    }
+
+    if (nextMealPlans.isEmpty && !_attemptedAiMealPlanBootstrap) {
+      _attemptedAiMealPlanBootstrap = true;
+      try {
+        final bootstrappedPlan = await _bootstrapMealPlanFromCurrentAiPlan();
+        if (bootstrappedPlan != null) {
+          nextMealPlans = [bootstrappedPlan];
+          nextMealPlanDetails[bootstrappedPlan.id] = bootstrappedPlan;
+          nextDiary = await ApiService.getDailyNutritionDiary(
+            date: DateTime.now(),
+          );
+          diaryError = null;
+          mealPlanError = null;
+        }
+      } on ApiException catch (error) {
+        mealPlanError ??= error.message;
+      } catch (error) {
+        mealPlanError ??= 'Unable to generate your AI meal plan. $error';
+      }
     }
 
     final activeMealPlanIds = _mealPlanIdsFromDiary(nextDiary);
@@ -123,7 +163,68 @@ class _MealScreenState extends State<MealScreen> {
     });
   }
 
+  Future<NutritionMealPlan?> _bootstrapMealPlanFromCurrentAiPlan() async {
+    final currentAiPlan = await ApiService.getCurrentAiPlan(forceRefresh: true);
+    if (currentAiPlan == null) return null;
+
+    final hydratedAiPlan = currentAiPlan.days.isEmpty
+        ? await ApiService.getAiPlanCalendar(currentAiPlan.id)
+        : currentAiPlan;
+    final seedDay = _pickAiMealSeedDay(hydratedAiPlan);
+    if (seedDay == null) return null;
+
+    final createdPlan = await AiPlanSyncService.createLinkedMealPlanForDay(
+      aiPlanId: hydratedAiPlan.id,
+      day: seedDay,
+      title: '${hydratedAiPlan.title} • Day ${seedDay.dayNumber}',
+      description:
+          'Auto-generated from your active AI plan for ${_formatDateLabel(seedDay.date)}.',
+    );
+    try {
+      await ApiService.applyMealPlan(
+        mealPlanId: createdPlan.id,
+        startDate: seedDay.date,
+      );
+    } catch (_) {
+      // Keep the created plan visible even if diary scheduling fails.
+    }
+    try {
+      return await ApiService.getMealPlanDetail(createdPlan.id);
+    } catch (_) {
+      return createdPlan;
+    }
+  }
+
+  AiPlanDay? _pickAiMealSeedDay(AiBackendPlan plan) {
+    if (plan.days.isEmpty) return null;
+
+    final now = DateTime.now();
+    for (final day in plan.days) {
+      if (day.meals.isEmpty) continue;
+      if (day.date.year == now.year &&
+          day.date.month == now.month &&
+          day.date.day == now.day) {
+        return day;
+      }
+    }
+
+    for (final day in plan.days) {
+      if (day.meals.isNotEmpty) {
+        return day;
+      }
+    }
+
+    return null;
+  }
+
   Future<void> _openPhotoAnalysis() async {
+    final hasAccess = await ensurePremiumFeatureAccess(
+      context,
+      featureKey: premiumFeatureAiMealGeneration,
+      sourceLabel: 'AI meal analysis',
+    );
+    if (!hasAccess || !mounted) return;
+
     await Navigator.of(
       context,
     ).push(softFadeSlideRoute(const MealPhotoAnalysisScreen()));
@@ -142,10 +243,18 @@ class _MealScreenState extends State<MealScreen> {
       builder: (context) {
         return _MealPlanDetailSheet(
           plan: detail,
+          canDelete: _canDeleteMealPlan(detail),
+          isDeleting: _deletingMealPlanIds.contains(detail.id),
           onApply: () {
             Navigator.of(context).pop();
             _applyMealPlan(detail);
           },
+          onDelete: _deletingMealPlanIds.contains(detail.id)
+              ? null
+              : () {
+                  Navigator.of(context).pop();
+                  _deleteMealPlan(detail);
+                },
         );
       },
     );
@@ -237,6 +346,89 @@ class _MealScreenState extends State<MealScreen> {
     } finally {
       if (mounted) {
         setState(() => _applyingMealPlan = false);
+      }
+    }
+  }
+
+  Future<void> _setCurrentMealPlan(NutritionMealPlan plan) async {
+    if (_settingCurrentMealPlanIds.contains(plan.id) || plan.isCurrent) return;
+    setState(() => _settingCurrentMealPlanIds.add(plan.id));
+    try {
+      final selected = await ApiService.setCurrentMealPlan(plan.id);
+      await _loadMealArea(showLoading: false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${selected.title} is now your current AI meal plan.'),
+        ),
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to switch that meal plan. $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _settingCurrentMealPlanIds.remove(plan.id));
+      }
+    }
+  }
+
+  bool _canDeleteMealPlan(NutritionMealPlan plan) {
+    final currentUserId = _currentUserId;
+    return currentUserId != null && plan.creatorId == currentUserId;
+  }
+
+  Future<void> _deleteMealPlan(NutritionMealPlan plan) async {
+    if (!_canDeleteMealPlan(plan) || _deletingMealPlanIds.contains(plan.id)) {
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete meal plan?'),
+        content: Text(buildMealPlanDeleteConfirmationMessage(plan)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _deletingMealPlanIds.add(plan.id));
+    try {
+      final message = await ApiService.deleteMealPlan(plan.id);
+      await _loadMealArea(showLoading: false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message ?? '${plan.title} deleted.')),
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to delete that meal plan. $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _deletingMealPlanIds.remove(plan.id));
       }
     }
   }
@@ -520,8 +712,17 @@ class _MealScreenState extends State<MealScreen> {
                   isTodayPlan: activeMealPlanIds.contains(plan.id),
                   isLoadingDetail: _loadingMealPlanDetails.contains(plan.id),
                   isApplying: _applyingMealPlan,
+                  isSettingCurrent: _settingCurrentMealPlanIds.contains(
+                    plan.id,
+                  ),
+                  canDelete: _canDeleteMealPlan(plan),
+                  isDeleting: _deletingMealPlanIds.contains(plan.id),
                   onView: () => _openMealPlanDetail(plan),
                   onApply: () => _applyMealPlan(plan),
+                  onSetCurrent: plan.source == 'AI_GENERATED'
+                      ? () => _setCurrentMealPlan(plan)
+                      : null,
+                  onDelete: () => _deleteMealPlan(plan),
                 ),
               );
             }),
@@ -968,22 +1169,40 @@ class _MealPlanCard extends StatelessWidget {
   final bool isTodayPlan;
   final bool isLoadingDetail;
   final bool isApplying;
+  final bool isSettingCurrent;
+  final bool canDelete;
+  final bool isDeleting;
   final VoidCallback onView;
   final VoidCallback onApply;
+  final VoidCallback? onSetCurrent;
+  final VoidCallback? onDelete;
 
   const _MealPlanCard({
     required this.plan,
     required this.isTodayPlan,
     required this.isLoadingDetail,
     required this.isApplying,
+    required this.isSettingCurrent,
+    required this.canDelete,
+    required this.isDeleting,
     required this.onView,
     required this.onApply,
+    required this.onSetCurrent,
+    required this.onDelete,
   });
 
   @override
   Widget build(BuildContext context) {
     final calories = plan.totalCalories;
     final subtitle = plan.description?.trim();
+    final summaryParts = <String>[
+      if (plan.source == 'AI_GENERATED') 'AI meal plan',
+      if (plan.sourceAiPlanId != null) 'Linked to AI plan',
+      if (calories != null) '${calories.round()} kcal',
+    ];
+    final summaryLabel = summaryParts.isEmpty
+        ? 'Meal plan'
+        : summaryParts.join(' • ');
 
     return Container(
       width: double.infinity,
@@ -1005,9 +1224,7 @@ class _MealPlanCard extends StatelessWidget {
                     Text(plan.title, style: AppTextStyles.buttonLabel),
                     const SizedBox(height: AppSpacing.s6),
                     Text(
-                      calories != null
-                          ? '${calories.round()} kcal plan'
-                          : 'Meal plan',
+                      summaryLabel,
                       style: const TextStyle(
                         fontFamily: 'Barlow',
                         fontSize: 12,
@@ -1017,14 +1234,53 @@ class _MealPlanCard extends StatelessWidget {
                   ],
                 ),
               ),
-              _PlanStatePill(
-                label: isTodayPlan
-                    ? 'Today'
-                    : (plan.isPublic ? 'Public' : 'Private'),
-                color: isTodayPlan
-                    ? AppColors.primary
-                    : const Color(0xFF2D3034),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (plan.isRecommended)
+                    const _PlanStatePill(
+                      label: 'Recommended',
+                      color: Color(0xFF1D88FE),
+                    ),
+                  if (plan.isCurrent)
+                    const _PlanStatePill(
+                      label: 'Current',
+                      color: AppColors.primary,
+                    )
+                  else if (isTodayPlan)
+                    const _PlanStatePill(
+                      label: 'Today',
+                      color: AppColors.primary,
+                    )
+                  else
+                    _PlanStatePill(
+                      label: plan.isPublic ? 'Public' : 'Private',
+                      color: const Color(0xFF2D3034),
+                    ),
+                ],
               ),
+              if (canDelete) ...[
+                const SizedBox(width: AppSpacing.xs),
+                IconButton(
+                  onPressed: isDeleting ? null : onDelete,
+                  tooltip: 'Delete meal plan',
+                  icon: isDeleting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white70,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.delete_outline_rounded,
+                          color: Colors.white54,
+                          size: 20,
+                        ),
+                ),
+              ],
             ],
           ),
           if (subtitle != null && subtitle.isNotEmpty) ...[
@@ -1055,6 +1311,20 @@ class _MealPlanCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.s14),
           Row(
             children: [
+              if (onSetCurrent != null) ...[
+                Expanded(
+                  child: _ActionButton(
+                    label: plan.isCurrent
+                        ? 'Current plan'
+                        : (isSettingCurrent ? 'Switching...' : 'Make current'),
+                    backgroundColor: const Color(0xFF1E2431),
+                    onTap: plan.isCurrent || isSettingCurrent
+                        ? null
+                        : onSetCurrent,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+              ],
               Expanded(
                 child: _ActionButton(
                   label: isLoadingDetail ? 'Loading...' : 'View plan',
@@ -1463,9 +1733,18 @@ class _StatusPill extends StatelessWidget {
 
 class _MealPlanDetailSheet extends StatelessWidget {
   final NutritionMealPlan plan;
+  final bool canDelete;
+  final bool isDeleting;
   final VoidCallback onApply;
+  final VoidCallback? onDelete;
 
-  const _MealPlanDetailSheet({required this.plan, required this.onApply});
+  const _MealPlanDetailSheet({
+    required this.plan,
+    required this.canDelete,
+    required this.isDeleting,
+    required this.onApply,
+    required this.onDelete,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1531,6 +1810,24 @@ class _MealPlanDetailSheet extends StatelessWidget {
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close, color: Colors.white70),
                   ),
+                  if (canDelete)
+                    IconButton(
+                      onPressed: isDeleting ? null : onDelete,
+                      tooltip: 'Delete meal plan',
+                      icon: isDeleting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white70,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.delete_outline_rounded,
+                              color: Colors.white70,
+                            ),
+                    ),
                 ],
               ),
             ),
@@ -1772,6 +2069,17 @@ class _MealPlanItemRow extends StatelessWidget {
                   color: Colors.white70,
                 ),
               ),
+              if (item.isSourceMissing) ...[
+                const SizedBox(height: AppSpacing.xxs),
+                const Text(
+                  'Original food was removed. This plan is shown from saved nutrition snapshots.',
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 11,
+                    color: Color(0xFFB1B6BC),
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.s6),
               Wrap(
                 spacing: 6,

@@ -11,6 +11,14 @@ import (
 	"strings"
 )
 
+func blankStringPtr(value string) *string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return nil
+	}
+	return &trimmed
+}
+
 type CreateForumRequest struct {
 	Name        string `json:"name" binding:"required" example:"Basketball"`
 	Description string `json:"description,omitempty" example:"This is a basketball forum"`
@@ -297,31 +305,39 @@ type upsertReactionRequest struct {
 }
 
 type communityPostListItem struct {
-	ID           int32    `json:"id"`
-	ForumID      int32    `json:"forum_id"`
-	UserID       int32    `json:"user_id"`
-	Title        string   `json:"title"`
-	Content      string   `json:"content"`
-	LikeCount    int32    `json:"like_count"`
-	DislikeCount int32    `json:"dislike_count"`
-	CommentCount int32    `json:"comment_count"`
-	CreatedAt    string   `json:"created_at,omitempty"`
-	UpdatedAt    string   `json:"updated_at,omitempty"`
-	UserReaction *string  `json:"user_reaction"`
-	Images       []string `json:"images"`
+	ID                 int32    `json:"id"`
+	ForumID            int32    `json:"forum_id"`
+	UserID             int32    `json:"user_id"`
+	Title              string   `json:"title"`
+	Content            string   `json:"content"`
+	LikeCount          int32    `json:"like_count"`
+	DislikeCount       int32    `json:"dislike_count"`
+	CommentCount       int32    `json:"comment_count"`
+	CreatedAt          string   `json:"created_at,omitempty"`
+	UpdatedAt          string   `json:"updated_at,omitempty"`
+	AuthorName         string   `json:"author_name,omitempty"`
+	IsOfficialAccount  bool     `json:"is_official_account"`
+	OfficialLabel      *string  `json:"official_label,omitempty"`
+	OfficialBadgeStyle *string  `json:"official_badge_style,omitempty"`
+	UserReaction       *string  `json:"user_reaction"`
+	Images             []string `json:"images"`
 }
 
 type communityCommentListItem struct {
-	ID           int32    `json:"id"`
-	PostID       int32    `json:"post_id"`
-	UserID       int32    `json:"user_id"`
-	Content      string   `json:"content"`
-	LikeCount    int32    `json:"like_count"`
-	DislikeCount int32    `json:"dislike_count"`
-	CreatedAt    string   `json:"created_at,omitempty"`
-	UpdatedAt    string   `json:"updated_at,omitempty"`
-	UserReaction *string  `json:"user_reaction"`
-	Images       []string `json:"images"`
+	ID                 int32    `json:"id"`
+	PostID             int32    `json:"post_id"`
+	UserID             int32    `json:"user_id"`
+	Content            string   `json:"content"`
+	LikeCount          int32    `json:"like_count"`
+	DislikeCount       int32    `json:"dislike_count"`
+	CreatedAt          string   `json:"created_at,omitempty"`
+	UpdatedAt          string   `json:"updated_at,omitempty"`
+	AuthorName         string   `json:"author_name,omitempty"`
+	IsOfficialAccount  bool     `json:"is_official_account"`
+	OfficialLabel      *string  `json:"official_label,omitempty"`
+	OfficialBadgeStyle *string  `json:"official_badge_style,omitempty"`
+	UserReaction       *string  `json:"user_reaction"`
+	Images             []string `json:"images"`
 }
 
 // CreateComment creates a new Comment in a post
@@ -348,7 +364,7 @@ func (server *Server) CreateComment(ctx *gin.Context) {
 		writeResolvedError(ctx, http.StatusUnauthorized, err)
 		return
 	}
-	_, err = server.store.GetPostById(ctx, int32(postID))
+	post, err := server.store.GetPostById(ctx, int32(postID))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeCatalogError(ctx, http.StatusNotFound, "POST_NOT_FOUND", "Post was not found.")
@@ -415,6 +431,8 @@ func (server *Server) CreateComment(ctx *gin.Context) {
 		writeCatalogError(ctx, http.StatusInternalServerError, "COMMENT_CREATE_FAILED", "Unable to create the comment right now.", withRetryable(true))
 		return
 	}
+
+	server.notifyPostCommentReceived(ctx, payload.User.ToDBUser(), post, result.Comment)
 
 	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "comment created successfully", Data: map[string]interface{}{"comment": result.Comment, "images": result.Images}})
 }
@@ -492,18 +510,22 @@ func (server *Server) GetPostByForum(ctx *gin.Context) {
 	postItems := make([]communityPostListItem, 0, len(posts))
 	for _, post := range posts {
 		postItems = append(postItems, communityPostListItem{
-			ID:           post.ID,
-			ForumID:      post.ForumID,
-			UserID:       post.UserID,
-			Title:        post.Title,
-			Content:      strings.TrimSpace(post.Content.String),
-			LikeCount:    post.LikeCount,
-			DislikeCount: post.DislikeCount,
-			CommentCount: post.CommentCount,
-			CreatedAt:    formatNullTime(post.CreatedAt),
-			UpdatedAt:    formatNullTime(post.UpdatedAt),
-			UserReaction: normalizeUserReaction(post.UserReaction.String),
-			Images:       parseImageURLs(post.Images.RawMessage),
+			ID:                 post.ID,
+			ForumID:            post.ForumID,
+			UserID:             post.UserID,
+			Title:              post.Title,
+			Content:            strings.TrimSpace(post.Content.String),
+			LikeCount:          post.LikeCount,
+			DislikeCount:       post.DislikeCount,
+			CommentCount:       post.CommentCount,
+			CreatedAt:          formatNullTime(post.CreatedAt),
+			UpdatedAt:          formatNullTime(post.UpdatedAt),
+			AuthorName:         strings.TrimSpace(post.AuthorName),
+			IsOfficialAccount:  post.IsOfficialAccount,
+			OfficialLabel:      blankStringPtr(post.OfficialLabel),
+			OfficialBadgeStyle: blankStringPtr(post.OfficialBadgeStyle),
+			UserReaction:       normalizeUserReaction(post.UserReaction.String),
+			Images:             parseImageURLs(post.Images),
 		})
 	}
 
@@ -582,16 +604,20 @@ func (server *Server) GetCommentByPost(ctx *gin.Context) {
 	commentItems := make([]communityCommentListItem, 0, len(comments))
 	for _, comment := range comments {
 		commentItems = append(commentItems, communityCommentListItem{
-			ID:           comment.ID,
-			PostID:       comment.PostID,
-			UserID:       comment.UserID,
-			Content:      strings.TrimSpace(comment.Content),
-			LikeCount:    comment.LikeCount,
-			DislikeCount: comment.DislikeCount,
-			CreatedAt:    formatNullTime(comment.CreatedAt),
-			UpdatedAt:    formatNullTime(comment.UpdatedAt),
-			UserReaction: normalizeUserReaction(comment.UserReaction.String),
-			Images:       parseImageURLs(comment.Images.RawMessage),
+			ID:                 comment.ID,
+			PostID:             comment.PostID,
+			UserID:             comment.UserID,
+			Content:            strings.TrimSpace(comment.Content),
+			LikeCount:          comment.LikeCount,
+			DislikeCount:       comment.DislikeCount,
+			CreatedAt:          formatNullTime(comment.CreatedAt),
+			UpdatedAt:          formatNullTime(comment.UpdatedAt),
+			AuthorName:         strings.TrimSpace(comment.AuthorName),
+			IsOfficialAccount:  comment.IsOfficialAccount,
+			OfficialLabel:      blankStringPtr(comment.OfficialLabel),
+			OfficialBadgeStyle: blankStringPtr(comment.OfficialBadgeStyle),
+			UserReaction:       normalizeUserReaction(comment.UserReaction.String),
+			Images:             parseImageURLs(comment.Images),
 		})
 	}
 
@@ -632,7 +658,7 @@ func (server *Server) ReactPost(ctx *gin.Context) {
 		return
 	}
 
-	_, err = server.store.GetPostById(ctx, int32(postID))
+	post, err := server.store.GetPostById(ctx, int32(postID))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeCatalogError(ctx, http.StatusNotFound, "POST_NOT_FOUND", "Post was not found.")
@@ -651,6 +677,8 @@ func (server *Server) ReactPost(ctx *gin.Context) {
 		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 		return
 	}
+
+	server.notifyPostReactionReceived(ctx, payload.User.ToDBUser(), post, db.ReactionType(req.Reaction))
 
 	summary, err := server.store.GetPostReactionSummary(ctx, db.GetPostReactionSummaryParams{
 		ID:     int32(postID),
@@ -780,7 +808,7 @@ func (server *Server) ReactComment(ctx *gin.Context) {
 		return
 	}
 
-	_, err = server.store.GetCommentById(ctx, int32(commentID))
+	comment, err := server.store.GetCommentById(ctx, int32(commentID))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeCatalogError(ctx, http.StatusNotFound, "COMMENT_NOT_FOUND", "Comment was not found.")
@@ -799,6 +827,8 @@ func (server *Server) ReactComment(ctx *gin.Context) {
 		writeCatalogError(ctx, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "Something went wrong on our side. Please try again later.", withRetryable(true))
 		return
 	}
+
+	server.notifyCommentReactionReceived(ctx, payload.User.ToDBUser(), comment, db.ReactionType(req.Reaction))
 
 	summary, err := server.store.GetCommentReactionSummary(ctx, db.GetCommentReactionSummaryParams{
 		ID:     int32(commentID),

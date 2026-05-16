@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/gin-gonic/gin"
+	"github.com/lib/pq"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"io"
 	"log"
@@ -24,13 +25,15 @@ type CreateMealPlanItemRequest struct {
 }
 
 type CreateMealPlanRequest struct {
-	Title       string                      `json:"title" binding:"required"`
-	Description *string                     `json:"description"`
-	IsPublic    bool                        `json:"is_public"`
-	CreatedFor  *int32                      `json:"created_for"`
-	DietTags    []db.DietType               `json:"diet_tags" binding:"required,dive,oneof=VEGAN VEGETARIAN KETO PALEO GLUTEN_FREE DAIRY_FREE NONE"`
-	ImageURL    string                      `json:"image_url" binding:"omitempty,url,max=2048,min=10"`
-	Items       []CreateMealPlanItemRequest `json:"items" binding:"required,dive"`
+	Title                 string                      `json:"title" binding:"required"`
+	Description           *string                     `json:"description"`
+	IsPublic              bool                        `json:"is_public"`
+	CreatedFor            *int32                      `json:"created_for"`
+	DietTags              []db.DietType               `json:"diet_tags" binding:"required,dive,oneof=VEGAN VEGETARIAN KETO PALEO GLUTEN_FREE DAIRY_FREE NONE"`
+	ImageURL              string                      `json:"image_url" binding:"omitempty,url,max=2048,min=10"`
+	SourceAIPlanID        *int32                      `json:"source_ai_plan_id" binding:"omitempty,min=1"`
+	SourceAIPlanDayNumber *int32                      `json:"source_ai_plan_day_number" binding:"omitempty,min=1,max=7"`
+	Items                 []CreateMealPlanItemRequest `json:"items" binding:"required,dive"`
 }
 
 type MealPlanItemResponse struct {
@@ -44,18 +47,23 @@ type MealPlanItemResponse struct {
 }
 
 type MealPlanResponse struct {
-	ID            int32                  `json:"id"`
-	Title         string                 `json:"title"`
-	Description   *string                `json:"description"`
-	CreatorID     int32                  `json:"creator_id"`
-	CreatedFor    *int32                 `json:"created_for"`
-	IsPublic      *bool                  `json:"is_public"`
-	TotalCalories *int32                 `json:"total_calories"`
-	DietTags      []string               `json:"diet_tags"`
-	CreatedAt     time.Time              `json:"created_at"`
-	UpdatedAt     time.Time              `json:"updated_at"`
-	ImageURL      *string                `json:"image_url"`
-	Items         []MealPlanItemResponse `json:"items"`
+	ID                    int32                  `json:"id"`
+	Title                 string                 `json:"title"`
+	Description           *string                `json:"description"`
+	CreatorID             int32                  `json:"creator_id"`
+	CreatedFor            *int32                 `json:"created_for"`
+	IsPublic              *bool                  `json:"is_public"`
+	Source                string                 `json:"source"`
+	IsCurrent             bool                   `json:"is_current"`
+	IsRecommended         bool                   `json:"is_recommended"`
+	TotalCalories         *int32                 `json:"total_calories"`
+	DietTags              []string               `json:"diet_tags"`
+	CreatedAt             time.Time              `json:"created_at"`
+	UpdatedAt             time.Time              `json:"updated_at"`
+	ImageURL              *string                `json:"image_url"`
+	SourceAIPlanID        *int32                 `json:"source_ai_plan_id,omitempty"`
+	SourceAIPlanDayNumber *int32                 `json:"source_ai_plan_day_number,omitempty"`
+	Items                 []MealPlanItemResponse `json:"items"`
 }
 
 func (server *Server) CreateMealPlan(ctx *gin.Context) {
@@ -72,6 +80,20 @@ func (server *Server) CreateMealPlan(ctx *gin.Context) {
 	if payload.User.Role != db.UserRoleNUTRITIONIST && req.IsPublic == true {
 		ctx.JSON(http.StatusForbidden, gin.H{"error": "You are not authorized to create a public meal plan"})
 		return
+	}
+	if req.SourceAIPlanID != nil {
+		_, err := server.store.GetAIPlanByIDForUser(ctx, db.GetAIPlanByIDForUserParams{
+			ID:     *req.SourceAIPlanID,
+			UserID: payload.User.ID,
+		})
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				ctx.JSON(http.StatusBadRequest, gin.H{"error": "AI plan link is invalid"})
+				return
+			}
+			ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+			return
+		}
 	}
 	var createdFor bool
 	if req.CreatedFor != nil {
@@ -107,6 +129,7 @@ func (server *Server) CreateMealPlan(ctx *gin.Context) {
 		DietTags:  req.DietTags,
 		Items:     make([]db.CreateMealPlanItemParams, len(req.Items)),
 		ImageURL:  sql.NullString{String: req.ImageURL, Valid: true},
+		Source:    db.MealPlanSourceMANUAL,
 	}
 	if createdFor {
 		arg.CreatedFor = sql.NullInt32{Int32: *req.CreatedFor, Valid: true}
@@ -114,9 +137,15 @@ func (server *Server) CreateMealPlan(ctx *gin.Context) {
 	if req.Description != nil {
 		arg.Description = sql.NullString{String: *req.Description, Valid: true}
 	}
+	if req.SourceAIPlanID != nil {
+		arg.SourceAiPlanID = sql.NullInt32{Int32: *req.SourceAIPlanID, Valid: true}
+	}
+	if req.SourceAIPlanDayNumber != nil {
+		arg.SourceAiPlanDayNumber = sql.NullInt32{Int32: *req.SourceAIPlanDayNumber, Valid: true}
+	}
 	for i, itemReq := range req.Items {
 		arg.Items[i] = db.CreateMealPlanItemParams{
-			FoodID:             itemReq.FoodID,
+			FoodID:             sql.NullInt32{Int32: itemReq.FoodID, Valid: true},
 			DayNumber:          sql.NullInt32{Int32: itemReq.DayNumber, Valid: true},
 			MealTime:           itemReq.MealTime,
 			QuantityMultiplier: sql.NullFloat64{Float64: itemReq.QuantityMultiplier, Valid: true},
@@ -128,42 +157,18 @@ func (server *Server) CreateMealPlan(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
-	planResp := MealPlanResponse{
-		ID:        txResult.MealPlan.ID,
-		Title:     txResult.MealPlan.Title,
-		CreatorID: txResult.MealPlan.CreatorID,
-		CreatedAt: txResult.MealPlan.CreatedAt.Time,
-		UpdatedAt: txResult.MealPlan.UpdatedAt.Time,
-	}
-
-	if txResult.MealPlan.Description.Valid {
-		planResp.Description = &txResult.MealPlan.Description.String
-	}
-	if txResult.MealPlan.IsPublic.Valid {
-		planResp.IsPublic = &txResult.MealPlan.IsPublic.Bool
-	}
-	if txResult.MealPlan.TotalCalories.Valid {
-		planResp.TotalCalories = &txResult.MealPlan.TotalCalories.Int32
-	}
-	if txResult.MealPlan.ImageUrl.Valid {
-		planResp.ImageURL = &txResult.MealPlan.ImageUrl.String
-	}
-
-	for _, tag := range txResult.MealPlan.DietTags {
-		planResp.DietTags = append(planResp.DietTags, string(tag))
-	}
-	if planResp.DietTags == nil {
-		planResp.DietTags = []string{}
-	}
+	planResp := mealPlanResponseFromModel(txResult.MealPlan)
 
 	var itemsResp []MealPlanItemResponse
 	for _, item := range txResult.Items {
 		iResp := MealPlanItemResponse{
 			ID:         item.ID,
 			MealPlanID: item.MealPlanID,
-			FoodID:     item.FoodID,
 			MealTime:   string(item.MealTime),
 			OrderNo:    item.OrderNo,
+		}
+		if item.FoodID.Valid {
+			iResp.FoodID = item.FoodID.Int32
 		}
 
 		if item.DayNumber.Valid {
@@ -262,6 +267,9 @@ func (server *Server) ListMealPlans(ctx *gin.Context) {
 				CreatorID: p.CreatorID, CreatedFor: p.CreatedFor,
 				IsPublic: p.IsPublic, TotalCalories: p.TotalCalories,
 				DietTags: p.DietTags, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+				ImageUrl: p.ImageUrl, SourceAiPlanID: p.SourceAiPlanID,
+				SourceAiPlanDayNumber: p.SourceAiPlanDayNumber, Source: p.Source,
+				IsCurrent: p.IsCurrent, IsRecommended: p.IsRecommended,
 			})
 		}
 
@@ -289,41 +297,15 @@ func (server *Server) ListMealPlans(ctx *gin.Context) {
 				CreatorID: p.CreatorID, CreatedFor: p.CreatedFor,
 				IsPublic: p.IsPublic, TotalCalories: p.TotalCalories,
 				DietTags: p.DietTags, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+				ImageUrl: p.ImageUrl, SourceAiPlanID: p.SourceAiPlanID,
+				SourceAiPlanDayNumber: p.SourceAiPlanDayNumber, Source: p.Source,
+				IsCurrent: p.IsCurrent, IsRecommended: p.IsRecommended,
 			})
 		}
 	}
 	var resp []MealPlanResponse
 	for _, plan := range mealPlansDB {
-		pResp := MealPlanResponse{
-			ID:        plan.ID,
-			Title:     plan.Title,
-			CreatorID: plan.CreatorID,
-			CreatedAt: plan.CreatedAt.Time,
-			UpdatedAt: plan.UpdatedAt.Time,
-			Items:     []MealPlanItemResponse{}, // Keep it safe
-		}
-
-		if plan.Description.Valid {
-			pResp.Description = &plan.Description.String
-		}
-		if plan.CreatedFor.Valid {
-			pResp.CreatedFor = &plan.CreatedFor.Int32
-		}
-		if plan.IsPublic.Valid {
-			pResp.IsPublic = &plan.IsPublic.Bool
-		}
-		if plan.TotalCalories.Valid {
-			pResp.TotalCalories = &plan.TotalCalories.Int32
-		}
-
-		for _, tag := range plan.DietTags {
-			pResp.DietTags = append(pResp.DietTags, string(tag))
-		}
-		if pResp.DietTags == nil {
-			pResp.DietTags = []string{}
-		}
-
-		resp = append(resp, pResp)
+		resp = append(resp, mealPlanResponseFromModel(plan))
 	}
 
 	if resp == nil {
@@ -353,13 +335,13 @@ func (server *Server) ListMealPlans(ctx *gin.Context) {
 type MealPlanItemDetailResponse struct {
 	ID                 int32    `json:"id"`
 	MealPlanID         int32    `json:"meal_plan_id"`
-	FoodID             int32    `json:"food_id"`
+	FoodID             *int32   `json:"food_id,omitempty"`
 	DayNumber          *int32   `json:"day_number"`
 	MealTime           string   `json:"meal_time"`
 	QuantityMultiplier *float64 `json:"quantity_multiplier"`
 	OrderNo            int32    `json:"order_no"`
 	FoodName           string   `json:"food_name"`
-	FoodCategory       string   `json:"food_category"`
+	FoodCategory       *string  `json:"food_category,omitempty"`
 	FoodCalories       float64  `json:"food_calories"`
 	FoodProtein        float64  `json:"food_protein"`
 	FoodCarbs          float64  `json:"food_carbs"`
@@ -368,24 +350,188 @@ type MealPlanItemDetailResponse struct {
 	CookingMethod      *string  `json:"cooking_method"`
 	Ingredients        []string `json:"ingredients"`
 	PortionDescription []string `json:"portion_description"`
+	IsSourceMissing    bool     `json:"is_source_missing"`
 }
 
 type MealPlanDetailResponse struct {
-	ID            int32                        `json:"id"`
-	Title         string                       `json:"title"`
-	Description   *string                      `json:"description"`
-	CreatorID     int32                        `json:"creator_id"`
-	CreatedFor    *int32                       `json:"created_for"`
-	IsPublic      *bool                        `json:"is_public"`
-	TotalCalories *int32                       `json:"total_calories"`
-	DietTags      []string                     `json:"diet_tags"`
-	CreatedAt     time.Time                    `json:"created_at"`
-	UpdatedAt     time.Time                    `json:"updated_at"`
-	Items         []MealPlanItemDetailResponse `json:"items"`
+	ID                    int32                        `json:"id"`
+	Title                 string                       `json:"title"`
+	Description           *string                      `json:"description"`
+	CreatorID             int32                        `json:"creator_id"`
+	CreatedFor            *int32                       `json:"created_for"`
+	IsPublic              *bool                        `json:"is_public"`
+	Source                string                       `json:"source"`
+	IsCurrent             bool                         `json:"is_current"`
+	IsRecommended         bool                         `json:"is_recommended"`
+	TotalCalories         *int32                       `json:"total_calories"`
+	DietTags              []string                     `json:"diet_tags"`
+	CreatedAt             time.Time                    `json:"created_at"`
+	UpdatedAt             time.Time                    `json:"updated_at"`
+	SourceAIPlanID        *int32                       `json:"source_ai_plan_id,omitempty"`
+	SourceAIPlanDayNumber *int32                       `json:"source_ai_plan_day_number,omitempty"`
+	Items                 []MealPlanItemDetailResponse `json:"items"`
+}
+
+func mealPlanResponseFromModel(plan db.MealPlan) MealPlanResponse {
+	resp := MealPlanResponse{
+		ID:            plan.ID,
+		Title:         plan.Title,
+		CreatorID:     plan.CreatorID,
+		Source:        string(plan.Source),
+		IsCurrent:     plan.IsCurrent,
+		IsRecommended: plan.IsRecommended,
+		CreatedAt:     plan.CreatedAt.Time,
+		UpdatedAt:     plan.UpdatedAt.Time,
+		Items:         []MealPlanItemResponse{},
+	}
+
+	if plan.Description.Valid {
+		resp.Description = &plan.Description.String
+	}
+	if plan.CreatedFor.Valid {
+		resp.CreatedFor = &plan.CreatedFor.Int32
+	}
+	if plan.IsPublic.Valid {
+		resp.IsPublic = &plan.IsPublic.Bool
+	}
+	if plan.TotalCalories.Valid {
+		resp.TotalCalories = &plan.TotalCalories.Int32
+	}
+	if plan.ImageUrl.Valid {
+		resp.ImageURL = &plan.ImageUrl.String
+	}
+	if plan.SourceAiPlanID.Valid {
+		resp.SourceAIPlanID = &plan.SourceAiPlanID.Int32
+	}
+	if plan.SourceAiPlanDayNumber.Valid {
+		resp.SourceAIPlanDayNumber = &plan.SourceAiPlanDayNumber.Int32
+	}
+
+	for _, tag := range plan.DietTags {
+		resp.DietTags = append(resp.DietTags, string(tag))
+	}
+	if resp.DietTags == nil {
+		resp.DietTags = []string{}
+	}
+
+	return resp
+}
+
+func mealPlanDetailResponseFromModel(plan db.MealPlan) MealPlanDetailResponse {
+	resp := MealPlanDetailResponse{
+		ID:            plan.ID,
+		Title:         plan.Title,
+		CreatorID:     plan.CreatorID,
+		Source:        string(plan.Source),
+		IsCurrent:     plan.IsCurrent,
+		IsRecommended: plan.IsRecommended,
+		CreatedAt:     plan.CreatedAt.Time,
+		UpdatedAt:     plan.UpdatedAt.Time,
+		Items:         []MealPlanItemDetailResponse{},
+	}
+
+	if plan.Description.Valid {
+		resp.Description = &plan.Description.String
+	}
+	if plan.CreatedFor.Valid {
+		resp.CreatedFor = &plan.CreatedFor.Int32
+	}
+	if plan.IsPublic.Valid {
+		resp.IsPublic = &plan.IsPublic.Bool
+	}
+	if plan.TotalCalories.Valid {
+		resp.TotalCalories = &plan.TotalCalories.Int32
+	}
+	if plan.SourceAiPlanID.Valid {
+		resp.SourceAIPlanID = &plan.SourceAiPlanID.Int32
+	}
+	if plan.SourceAiPlanDayNumber.Valid {
+		resp.SourceAIPlanDayNumber = &plan.SourceAiPlanDayNumber.Int32
+	}
+
+	for _, tag := range plan.DietTags {
+		resp.DietTags = append(resp.DietTags, string(tag))
+	}
+	if resp.DietTags == nil {
+		resp.DietTags = []string{}
+	}
+
+	return resp
 }
 
 type getMealPlanRequest struct {
 	ID int32 `uri:"id" binding:"required,min=1"`
+}
+
+func (server *Server) DeleteMealPlan(ctx *gin.Context) {
+	var req getMealPlanRequest
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	mealPlan, err := server.store.GetMealPlan(ctx, req.ID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "Meal plan not found or you do not have permission to delete it"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+	if mealPlan.CreatorID != payload.User.ID {
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "Meal plan not found or you do not have permission to delete it"})
+		return
+	}
+
+	linkedCurrentPlanID := int32(0)
+	if mealPlan.SourceAiPlanID.Valid && mealPlan.CreatedFor.Valid {
+		currentPlan, err := server.store.GetCurrentAIPlan(ctx, mealPlan.CreatedFor.Int32)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+			return
+		}
+		if err == nil && currentPlan.ID == mealPlan.SourceAiPlanID.Int32 {
+			linkedCurrentPlanID = currentPlan.ID
+		}
+	}
+
+	deleted, err := server.store.DeleteMealPlan(ctx, db.DeleteMealPlanParams{
+		ID:        req.ID,
+		CreatorID: payload.User.ID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "Meal plan not found or you do not have permission to delete it"})
+			return
+		}
+		var pgErr *pq.Error
+		if errors.As(err, &pgErr) && string(pgErr.Code) == "23503" {
+			ctx.JSON(http.StatusConflict, gin.H{
+				"error": "This meal plan is still referenced elsewhere and cannot be deleted until those links are removed.",
+			})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	if linkedCurrentPlanID != 0 && mealPlan.CreatedFor.Valid {
+		actor := payload.User.ToDBUser()
+		server.notifyAIPlanMealPlanRemoved(ctx, mealPlan.CreatedFor.Int32, linkedCurrentPlanID, mealPlan.Title, &actor)
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"success":      true,
+		"message":      "Meal plan deleted successfully.",
+		"meal_plan_id": deleted.ID,
+	})
 }
 
 func (server *Server) GetMealPlanDetail(ctx *gin.Context) {
@@ -444,44 +590,24 @@ func (server *Server) GetMealPlanDetail(ctx *gin.Context) {
 		return
 	}
 
-	resp := MealPlanDetailResponse{
-		ID:        plan.ID,
-		Title:     plan.Title,
-		CreatorID: plan.CreatorID,
-		CreatedAt: plan.CreatedAt.Time,
-		UpdatedAt: plan.UpdatedAt.Time,
-		Items:     []MealPlanItemDetailResponse{},
-	}
-
-	if plan.Description.Valid {
-		resp.Description = &plan.Description.String
-	}
-	if plan.CreatedFor.Valid {
-		resp.CreatedFor = &plan.CreatedFor.Int32
-	}
-	if plan.IsPublic.Valid {
-		resp.IsPublic = &plan.IsPublic.Bool
-	}
-	if plan.TotalCalories.Valid {
-		resp.TotalCalories = &plan.TotalCalories.Int32
-	}
-
-	for _, tag := range plan.DietTags {
-		resp.DietTags = append(resp.DietTags, string(tag))
-	}
-	if resp.DietTags == nil {
-		resp.DietTags = []string{}
-	}
+	resp := mealPlanDetailResponseFromModel(plan)
 
 	for _, item := range items {
 		iResp := MealPlanItemDetailResponse{
-			ID:           item.ID,
-			MealPlanID:   item.MealPlanID,
-			FoodID:       item.FoodID,
-			MealTime:     string(item.MealTime),
-			OrderNo:      item.OrderNo,
-			FoodName:     item.FoodName,
-			FoodCategory: string(item.Category.FoodCategory),
+			ID:              item.ID,
+			MealPlanID:      item.MealPlanID,
+			MealTime:        string(item.MealTime),
+			OrderNo:         item.OrderNo,
+			FoodName:        item.FoodName,
+			IsSourceMissing: !item.FoodID.Valid,
+		}
+
+		if item.FoodID.Valid {
+			iResp.FoodID = &item.FoodID.Int32
+		}
+		if item.Category.Valid {
+			category := string(item.Category.FoodCategory)
+			iResp.FoodCategory = &category
 		}
 
 		if item.DayNumber.Valid {
@@ -497,18 +623,10 @@ func (server *Server) GetMealPlanDetail(ctx *gin.Context) {
 			iResp.CookingMethod = &item.CookingMethod.String
 		}
 
-		if item.FoodCalories.Valid {
-			iResp.FoodCalories = item.FoodCalories.Float64
-		}
-		if item.FoodProtein.Valid {
-			iResp.FoodProtein = item.FoodProtein.Float64
-		}
-		if item.FoodCarbs.Valid {
-			iResp.FoodCarbs = item.FoodCarbs.Float64
-		}
-		if item.FoodFat.Valid {
-			iResp.FoodFat = item.FoodFat.Float64
-		}
+		iResp.FoodCalories = item.FoodCalories
+		iResp.FoodProtein = item.FoodProtein
+		iResp.FoodCarbs = item.FoodCarbs
+		iResp.FoodFat = item.FoodFat
 		iResp.PortionDescription = item.PortionDescription
 		if iResp.PortionDescription == nil {
 			iResp.PortionDescription = []string{} // Prevent null in JSON
@@ -517,6 +635,52 @@ func (server *Server) GetMealPlanDetail(ctx *gin.Context) {
 		resp.Items = append(resp.Items, iResp)
 	}
 	ctx.JSON(http.StatusOK, resp)
+}
+
+func (server *Server) SetCurrentMealPlan(ctx *gin.Context) {
+	var req getMealPlanRequest
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+		return
+	}
+
+	var selected db.MealPlan
+	err = server.store.ExecTx(ctx, func(q db.Querier) error {
+		plan, err := q.GetMealPlan(ctx, req.ID)
+		if err != nil {
+			return err
+		}
+		if plan.Source != db.MealPlanSourceAIGENERATED || !plan.CreatedFor.Valid || plan.CreatedFor.Int32 != payload.User.ID {
+			return sql.ErrNoRows
+		}
+
+		currentUser := sql.NullInt32{Int32: payload.User.ID, Valid: true}
+		if err := q.ClearCurrentAIMealPlans(ctx, currentUser); err != nil {
+			return err
+		}
+
+		selected, err = q.MarkAIMealPlanCurrent(ctx, db.MarkAIMealPlanCurrentParams{
+			ID:     req.ID,
+			UserID: currentUser,
+		})
+		return err
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "AI meal plan not found"})
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, mealPlanResponseFromModel(selected))
 }
 
 type applyMealPlanRequest struct {
@@ -1134,28 +1298,28 @@ func (server *Server) GenerateMealPlan(ctx *gin.Context) {
 		}
 
 		items = append(items, db.CreateMealPlanItemParams{
-			FoodID:             bfFood.ID,
+			FoodID:             sql.NullInt32{Int32: bfFood.ID, Valid: true},
 			DayNumber:          sql.NullInt32{Int32: int32(day), Valid: true},
 			MealTime:           db.MealTimeBREAKFAST,
 			QuantityMultiplier: sql.NullFloat64{Float64: bfMult, Valid: true},
 			OrderNo:            1,
 		})
 		items = append(items, db.CreateMealPlanItemParams{
-			FoodID:             luFood.ID,
+			FoodID:             sql.NullInt32{Int32: luFood.ID, Valid: true},
 			DayNumber:          sql.NullInt32{Int32: int32(day), Valid: true},
 			MealTime:           db.MealTimeLUNCH,
 			QuantityMultiplier: sql.NullFloat64{Float64: luMult, Valid: true},
 			OrderNo:            2,
 		})
 		items = append(items, db.CreateMealPlanItemParams{
-			FoodID:             snFood.ID,
+			FoodID:             sql.NullInt32{Int32: snFood.ID, Valid: true},
 			DayNumber:          sql.NullInt32{Int32: int32(day), Valid: true},
 			MealTime:           db.MealTimeSNACK,
 			QuantityMultiplier: sql.NullFloat64{Float64: snMult, Valid: true},
 			OrderNo:            3,
 		})
 		items = append(items, db.CreateMealPlanItemParams{
-			FoodID:             dnFood.ID,
+			FoodID:             sql.NullInt32{Int32: dnFood.ID, Valid: true},
 			DayNumber:          sql.NullInt32{Int32: int32(day), Valid: true},
 			MealTime:           db.MealTimeDINNER,
 			QuantityMultiplier: sql.NullFloat64{Float64: dnMult, Valid: true},
@@ -1164,14 +1328,17 @@ func (server *Server) GenerateMealPlan(ctx *gin.Context) {
 	}
 
 	arg := db.CreateMealPlanTxParams{
-		Title:       "7-Day Personalized Template",
-		Description: sql.NullString{String: "Auto-generated based on your current goal and metrics.", Valid: true},
-		CreatorID:   payload.User.ID,
-		CreatedFor:  sql.NullInt32{Int32: payload.User.ID, Valid: true},
-		IsPublic:    sql.NullBool{Bool: false, Valid: true},
-		DietTags:    []db.DietType{},
-		ImageURL:    sql.NullString{String: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQbNBAQT9G2Q_fGwc-YkuknpEFEjj8JjMY-qg&s", Valid: true}, // arbitrary valid placeholder link
-		Items:       items,
+		Title:         "7-Day Personalized Template",
+		Description:   sql.NullString{String: "Auto-generated based on your current goal and metrics.", Valid: true},
+		CreatorID:     payload.User.ID,
+		CreatedFor:    sql.NullInt32{Int32: payload.User.ID, Valid: true},
+		IsPublic:      sql.NullBool{Bool: false, Valid: true},
+		DietTags:      []db.DietType{},
+		ImageURL:      sql.NullString{String: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQbNBAQT9G2Q_fGwc-YkuknpEFEjj8JjMY-qg&s", Valid: true}, // arbitrary valid placeholder link
+		Source:        db.MealPlanSourceAIGENERATED,
+		IsCurrent:     true,
+		IsRecommended: true,
+		Items:         items,
 	}
 
 	txResult, err := server.store.CreateMealPlanTx(ctx, arg)
@@ -1180,42 +1347,18 @@ func (server *Server) GenerateMealPlan(ctx *gin.Context) {
 		return
 	}
 
-	planResp := MealPlanResponse{
-		ID:        txResult.MealPlan.ID,
-		Title:     txResult.MealPlan.Title,
-		CreatorID: txResult.MealPlan.CreatorID,
-		CreatedAt: txResult.MealPlan.CreatedAt.Time,
-		UpdatedAt: txResult.MealPlan.UpdatedAt.Time,
-	}
-
-	if txResult.MealPlan.Description.Valid {
-		planResp.Description = &txResult.MealPlan.Description.String
-	}
-	if txResult.MealPlan.IsPublic.Valid {
-		planResp.IsPublic = &txResult.MealPlan.IsPublic.Bool
-	}
-	if txResult.MealPlan.TotalCalories.Valid {
-		planResp.TotalCalories = &txResult.MealPlan.TotalCalories.Int32
-	}
-	if txResult.MealPlan.ImageUrl.Valid {
-		planResp.ImageURL = &txResult.MealPlan.ImageUrl.String
-	}
-
-	for _, tag := range txResult.MealPlan.DietTags {
-		planResp.DietTags = append(planResp.DietTags, string(tag))
-	}
-	if planResp.DietTags == nil {
-		planResp.DietTags = []string{}
-	}
+	planResp := mealPlanResponseFromModel(txResult.MealPlan)
 
 	var itemsResp []MealPlanItemResponse
 	for _, item := range txResult.Items {
 		iResp := MealPlanItemResponse{
 			ID:         item.ID,
 			MealPlanID: item.MealPlanID,
-			FoodID:     item.FoodID,
 			MealTime:   string(item.MealTime),
 			OrderNo:    item.OrderNo,
+		}
+		if item.FoodID.Valid {
+			iResp.FoodID = item.FoodID.Int32
 		}
 
 		if item.DayNumber.Valid {

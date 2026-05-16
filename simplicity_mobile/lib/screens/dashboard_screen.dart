@@ -4,10 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/notification.dart';
 import 'package:simplicity_mobile/screens/community_screen.dart';
 import 'package:simplicity_mobile/screens/notifications/notifications_inbox_screen.dart';
+import 'package:simplicity_mobile/screens/subscription_screen.dart';
 import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/app_intro_service.dart';
+import 'package:simplicity_mobile/services/location_permission_service.dart';
 import 'package:simplicity_mobile/services/notification_center_service.dart';
+import 'package:simplicity_mobile/services/push_notification_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/screens/workout_screen.dart';
 import 'package:simplicity_mobile/screens/meal_screen.dart';
@@ -16,6 +21,7 @@ import 'package:simplicity_mobile/screens/profile_screen.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
+import 'package:simplicity_mobile/widgets/app_intro/app_intro_sheet.dart';
 import 'package:simplicity_mobile/widgets/notifications/in_app_notification_popup_presenter.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -53,6 +59,8 @@ class _DashboardScreenState extends State<DashboardScreen>
   Timer? _notificationPollingTimer;
   bool _isForeground = true;
   bool _isPollingNotifications = false;
+  bool _appIntroChecked = false;
+  bool _locationPromptHandled = false;
 
   int _currentIndex = 0;
 
@@ -65,7 +73,10 @@ class _DashboardScreenState extends State<DashboardScreen>
       _NavDestination(
         label: 'Home',
         headerTitle: 'DASHBOARD',
-        builder: (context) => HomeScreen(onOpenMeals: () => _switchToTab(2)),
+        builder: (context) => HomeScreen(
+          onOpenMeals: () => _switchToTab(_mealsTabIndex),
+          onOpenWorkouts: () => _switchToTab(_workoutsTabIndex),
+        ),
         showHeader: false,
       ),
       _NavDestination(
@@ -103,7 +114,14 @@ class _DashboardScreenState extends State<DashboardScreen>
     _pages = List<Widget?>.filled(_destinations.length, null, growable: false);
     _pages[_currentIndex] = _buildPage(_currentIndex);
     DashboardScreen._requestedTabIndex.addListener(_handleRequestedTabChange);
+    PushNotificationService.instance.pendingOpenRequest.addListener(
+      _handlePendingPushOpenRequest,
+    );
     unawaited(_bootstrapNotifications());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_maybeShowAppIntro());
+      unawaited(_maybePromptForLocation());
+    });
   }
 
   @override
@@ -111,6 +129,9 @@ class _DashboardScreenState extends State<DashboardScreen>
     WidgetsBinding.instance.removeObserver(this);
     DashboardScreen._requestedTabIndex.removeListener(
       _handleRequestedTabChange,
+    );
+    PushNotificationService.instance.pendingOpenRequest.removeListener(
+      _handlePendingPushOpenRequest,
     );
     _notificationPollingTimer?.cancel();
     _popupPresenter.dispose();
@@ -121,6 +142,9 @@ class _DashboardScreenState extends State<DashboardScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _isForeground = state == AppLifecycleState.resumed;
     if (_isForeground) {
+      // Refresh badge count immediately on foreground, regardless of which
+      // tab is active, then attempt a popup if appropriate.
+      unawaited(NotificationCenterService.instance.refreshUnreadCount());
       unawaited(_pollForegroundNotificationPopup());
     }
   }
@@ -145,6 +169,23 @@ class _DashboardScreenState extends State<DashboardScreen>
         _pages[index] ??= _buildPage(index);
       }
     });
+    // Opportunistically check for pending notifications on every tab switch.
+    // Non-blocking; failures are silenced inside the method.
+    if (index != _inboxTabIndex) {
+      unawaited(_pollForegroundNotificationPopup());
+    }
+  }
+
+  void _handlePendingPushOpenRequest() {
+    final request = PushNotificationService.instance
+        .consumePendingOpenRequest();
+    if (request == null) return;
+    unawaited(
+      _openNotificationRoute(
+        deepLink: request.deepLink,
+        entity: request.entity,
+      ),
+    );
   }
 
   Future<void> _bootstrapNotifications() async {
@@ -152,10 +193,256 @@ class _DashboardScreenState extends State<DashboardScreen>
     if (!mounted) return;
     _notificationPollingTimer?.cancel();
     _notificationPollingTimer = Timer.periodic(
-      const Duration(seconds: 25),
+      const Duration(seconds: 10),
       (_) => _pollForegroundNotificationPopup(),
     );
     await _pollForegroundNotificationPopup();
+    _handlePendingPushOpenRequest();
+  }
+
+  Future<void> _maybeShowAppIntro() async {
+    if (_appIntroChecked || !mounted) return;
+    _appIntroChecked = true;
+    final shouldShow = await AppIntroService.shouldShowAfterSignup();
+    if (!mounted || !shouldShow) return;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isDismissible: false,
+      enableDrag: false,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.sheetBackground,
+      barrierColor: Colors.black.withValues(alpha: 0.62),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xxl)),
+      ),
+      builder: (_) => AppIntroSheet(onComplete: AppIntroService.complete),
+    );
+  }
+
+  Future<void> _maybePromptForLocation() async {
+    if (!mounted || _locationPromptHandled) return;
+
+    final profile = await ApiService.fetchUserProfile(forceRefresh: true);
+    if (!mounted || profile == null) return;
+    if (profile.latitude != null && profile.longitude != null) {
+      _locationPromptHandled = true;
+      return;
+    }
+
+    _locationPromptHandled = true;
+    final shouldEnable = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xxl)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.xl,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Enable Nearby Location',
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                const Text(
+                  'Allow location access so Simplicity can save your coordinates and show nearby users in the community tab.',
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 14,
+                    height: 1.5,
+                    color: Colors.white70,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xl),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                      ),
+                    ),
+                    onPressed: () => Navigator.of(context).pop(true),
+                    child: const Text(
+                      'Allow location',
+                      style: TextStyle(
+                        fontFamily: 'Barlow',
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: AppColors.borderStrong),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                      ),
+                    ),
+                    onPressed: () => Navigator.of(context).pop(false),
+                    child: const Text(
+                      'Not now',
+                      style: TextStyle(
+                        fontFamily: 'Barlow',
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (shouldEnable != true || !mounted) return;
+    await _syncUserLocation();
+  }
+
+  Future<void> _syncUserLocation() async {
+    final messenger = ScaffoldMessenger.of(context);
+
+    try {
+      final status = await LocationPermissionService.ensureUserLocationSaved();
+      if (!mounted) return;
+
+      switch (status) {
+        case LocationSyncStatus.updated:
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Location saved. Nearby users are now available.'),
+            ),
+          );
+          break;
+        case LocationSyncStatus.alreadyAvailable:
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Your location is already up to date.'),
+            ),
+          );
+          break;
+        case LocationSyncStatus.denied:
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Location permission was denied. You can enable it later from settings.',
+              ),
+            ),
+          );
+          break;
+        case LocationSyncStatus.deniedForever:
+          await _showLocationSettingsDialog(
+            title: 'Location Permission Blocked',
+            message:
+                'Location permission is permanently denied. Open app settings to enable it for Nearby.',
+            openSettings: LocationPermissionService.openAppSettings,
+          );
+          break;
+        case LocationSyncStatus.serviceDisabled:
+          await _showLocationSettingsDialog(
+            title: 'Turn On Location Services',
+            message:
+                'Location services are turned off. Enable them to save your coordinates for Nearby.',
+            openSettings: LocationPermissionService.openLocationSettings,
+          );
+          break;
+        case LocationSyncStatus.unavailable:
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Could not access your profile to save location right now.',
+              ),
+            ),
+          );
+          break;
+      }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Unable to save your location right now.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _showLocationSettingsDialog({
+    required String title,
+    required String message,
+    required Future<void> Function() openSettings,
+  }) async {
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: Text(
+            title,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          content: Text(
+            message,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              color: Colors.white70,
+              height: 1.5,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text(
+                'Later',
+                style: TextStyle(color: Colors.white70),
+              ),
+            ),
+            TextButton(
+              onPressed: () async {
+                Navigator.of(context).pop();
+                await openSettings();
+              },
+              child: const Text(
+                'Open settings',
+                style: TextStyle(color: AppColors.primary),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _pollForegroundNotificationPopup() async {
@@ -190,10 +477,20 @@ class _DashboardScreenState extends State<DashboardScreen>
       }
     }
 
-    final deepLink = notification.deepLink?.trim();
-    final path = deepLink == null || deepLink.isEmpty
+    await _openNotificationRoute(
+      deepLink: notification.deepLink,
+      entity: notification.entity,
+    );
+  }
+
+  Future<void> _openNotificationRoute({
+    String? deepLink,
+    AppNotificationEntity? entity,
+  }) async {
+    final normalizedDeepLink = deepLink?.trim();
+    final path = normalizedDeepLink == null || normalizedDeepLink.isEmpty
         ? null
-        : (Uri.tryParse(deepLink)?.path ?? deepLink);
+        : (Uri.tryParse(normalizedDeepLink)?.path ?? normalizedDeepLink);
 
     if (path != null && path.isNotEmpty) {
       final segments = path
@@ -222,22 +519,48 @@ class _DashboardScreenState extends State<DashboardScreen>
           return;
         }
 
+        if (root == 'subscription' ||
+            root == 'subscriptions' ||
+            root == 'membership') {
+          if (!mounted) return;
+          await Navigator.of(
+            context,
+          ).push(softFadeSlideRoute(const SubscriptionScreen()));
+          return;
+        }
+
         if (root == 'connections' ||
             root == 'community' ||
+            root == 'chat' ||
+            root == 'chats' ||
+            root == 'request' ||
+            root == 'requests' ||
+            root == 'challenge' ||
+            root == 'challenges' ||
             root == 'forums' ||
             root == 'posts') {
+          if ((root == 'challenge' || root == 'challenges') &&
+              segments.length > 1) {
+            final challengeId = int.tryParse(segments[1]);
+            if (challengeId != null) {
+              final action = segments.length > 2 ? segments[2] : 'progress';
+              CommunityScreen.requestChallengeFromNotification(
+                challengeId: challengeId,
+                action: action,
+              );
+            }
+          }
           _switchToTab(_communityTabIndex);
           return;
         }
 
-        if (root == 'profile' || root == 'account') {
+        if (root == 'profile' || root == 'account' || root == 'pro') {
           _switchToTab(_profileTabIndex);
           return;
         }
       }
     }
 
-    final entity = notification.entity;
     if (entity != null) {
       final type = entity.type.toLowerCase();
       if (type == 'workout') {
@@ -249,6 +572,13 @@ class _DashboardScreenState extends State<DashboardScreen>
       }
       if (type == 'meal_plan' || type == 'meal') {
         _switchToTab(_mealsTabIndex);
+        return;
+      }
+      if (type == 'subscription') {
+        if (!mounted) return;
+        await Navigator.of(
+          context,
+        ).push(softFadeSlideRoute(const SubscriptionScreen()));
         return;
       }
       if (type == 'forum' || type == 'post' || type == 'comment') {
@@ -271,16 +601,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       ),
       bottomNavigationBar: AppBottomNav(
         currentIndex: _currentIndex,
-        onChanged: (index) {
-          setState(() {
-            _currentIndex = index;
-            if (index == _inboxTabIndex) {
-              _pages[index] = _buildPage(index);
-            } else {
-              _pages[index] ??= _buildPage(index);
-            }
-          });
-        },
+        onChanged: _switchToTab,
       ),
     );
   }

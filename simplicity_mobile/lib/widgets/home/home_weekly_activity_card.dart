@@ -1,167 +1,333 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/models/workout_session.dart';
+import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/widgets/home/home_design.dart';
 
-class HomeWeeklyActivityCard extends StatelessWidget {
+class HomeWeeklyActivityCard extends StatefulWidget {
   final Color cardColor;
 
   const HomeWeeklyActivityCard({super.key, required this.cardColor});
 
   @override
-  Widget build(BuildContext context) {
-    const days = [
-      _WeekDayData(label: 'MO', active: true),
-      _WeekDayData(label: 'TU', active: true),
-      _WeekDayData(label: 'WE', active: true),
-      _WeekDayData(label: 'TH', active: true),
-      _WeekDayData(label: 'FR', active: true, selected: true),
-      _WeekDayData(label: 'SA'),
-      _WeekDayData(label: 'SU'),
-    ];
+  State<HomeWeeklyActivityCard> createState() => _HomeWeeklyActivityCardState();
+}
 
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(AppRadii.r15),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: days
-                .map(
-                  (day) => Expanded(
-                    child: Center(
-                      child: _MiniActivityRing(isActive: day.active),
+class _HomeWeeklyActivityCardState extends State<HomeWeeklyActivityCard> {
+  late Future<_WeekSnapshot> _snapshotFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _snapshotFuture = _loadSnapshot();
+  }
+
+  Future<_WeekSnapshot> _loadSnapshot() async {
+    final history = await ApiService.getWorkoutHistory();
+    return _WeekSnapshot.fromHistory(history);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<_WeekSnapshot>(
+      future: _snapshotFuture,
+      builder: (context, snapshot) {
+        final data = snapshot.data ?? _WeekSnapshot.empty();
+        return Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: widget.cardColor,
+            borderRadius: BorderRadius.circular(AppRadii.r15),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Weekly activity',
+                      style: homeTextStyle(size: 16, weight: FontWeight.w700),
                     ),
                   ),
-                )
-                .toList(),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          const Divider(color: homeDividerColor, thickness: 1, height: 1),
-          const SizedBox(height: AppSpacing.xs),
-          Row(
-            children: days
-                .map(
-                  (day) => Expanded(
-                    child: Center(
-                      child: _DayLabel(
-                        label: day.label,
-                        isSelected: day.selected,
+                  Text(
+                    data.streakLabel,
+                    style: homeTextStyle(size: 12, color: homeMutedTextColor),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                data.rangeLabel,
+                style: homeTextStyle(size: 12, color: homeMutedTextColor),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: data.days
+                    .map(
+                      (day) => Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: _ActivityDay(day: day),
+                        ),
                       ),
+                    )
+                    .toList(),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              const Divider(color: homeDividerColor, thickness: 1, height: 1),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  Expanded(
+                    child: _WeekFact(
+                      label: 'Sessions',
+                      value: '${data.sessions}',
+                      color: const Color(0xFF1D88FE),
                     ),
                   ),
-                )
-                .toList(),
+                  Expanded(
+                    child: _WeekFact(
+                      label: 'Kcal',
+                      value: '${data.calories}',
+                      color: const Color(0xFFFF5A65),
+                    ),
+                  ),
+                  Expanded(
+                    child: _WeekFact(
+                      label: 'Minutes',
+                      value: '${data.minutes}',
+                      color: const Color(0xFF05C168),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
-class _WeekDayData {
-  final String label;
-  final bool active;
-  final bool selected;
+class _ActivityDay extends StatelessWidget {
+  final _WeekDaySnapshot day;
 
-  const _WeekDayData({
+  const _ActivityDay({required this.day});
+
+  @override
+  Widget build(BuildContext context) {
+    final height = 24.0 + (day.intensity * 42.0);
+    final color = day.hasWorkout
+        ? const Color(0xFFFF5A65)
+        : const Color(0xFF303034);
+    return Column(
+      children: [
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          height: height,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            border: Border.all(
+              color: day.isToday ? Colors.white : const Color(0xFF3A3A3F),
+              width: day.isToday ? 1.2 : 1,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          day.label,
+          style: homeTextStyle(
+            size: 12,
+            weight: day.isToday ? FontWeight.w700 : FontWeight.w400,
+            color: day.isToday ? Colors.white : homeMutedTextColor,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _WeekFact extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+
+  const _WeekFact({
     required this.label,
-    this.active = false,
-    this.selected = false,
+    required this.value,
+    required this.color,
   });
-}
-
-class _MiniActivityRing extends StatelessWidget {
-  final bool isActive;
-
-  const _MiniActivityRing({required this.isActive});
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 36,
-      height: 36,
-      child: CustomPaint(painter: _MiniRingPainter(isActive: isActive)),
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: AppSpacing.xs),
+        Flexible(
+          child: Text(
+            '$value $label',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: homeTextStyle(size: 12, color: homeMutedTextColor),
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _MiniRingPainter extends CustomPainter {
-  final bool isActive;
+class _WeekSnapshot {
+  final List<_WeekDaySnapshot> days;
+  final int sessions;
+  final int calories;
+  final int minutes;
+  final int streakDays;
+  final String rangeLabel;
 
-  const _MiniRingPainter({required this.isActive});
+  const _WeekSnapshot({
+    required this.days,
+    required this.sessions,
+    required this.calories,
+    required this.minutes,
+    required this.streakDays,
+    required this.rangeLabel,
+  });
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    const strokeWidth = 3.5;
-    final center = size.center(Offset.zero);
-    final radius = (size.width - strokeWidth) / 2;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    final basePaint = Paint()
-      ..color = const Color(0xFF393939)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
+  factory _WeekSnapshot.empty() {
+    final now = DateTime.now();
+    final start = _startOfWeek(now);
+    return _WeekSnapshot(
+      days: _buildDays(start, const []),
+      sessions: 0,
+      calories: 0,
+      minutes: 0,
+      streakDays: 0,
+      rangeLabel: _rangeLabel(start),
+    );
+  }
 
-    canvas.drawCircle(center, radius, basePaint);
+  factory _WeekSnapshot.fromHistory(List<WorkoutHistoryItem> history) {
+    final now = DateTime.now();
+    final start = _startOfWeek(now);
+    final end = start.add(const Duration(days: 7));
+    final weekHistory = history
+        .where((item) {
+          final started = item.startTime;
+          return started != null &&
+              !started.isBefore(start) &&
+              started.isBefore(end);
+        })
+        .toList(growable: false);
 
-    if (!isActive) return;
+    return _WeekSnapshot(
+      days: _buildDays(start, weekHistory),
+      sessions: weekHistory.length,
+      calories: weekHistory.fold<int>(
+        0,
+        (sum, item) => sum + item.totalCaloriesBurned.round(),
+      ),
+      minutes: weekHistory.fold<int>(
+        0,
+        (sum, item) => sum + _durationMinutes(item),
+      ),
+      streakDays: _streakDays(history),
+      rangeLabel: _rangeLabel(start),
+    );
+  }
 
-    const colors = [Color(0xFF1D88FE), Color(0xFFFF5A65), Color(0xFF05C168)];
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
+  String get streakLabel {
+    if (streakDays <= 0) return 'Start streak';
+    return '$streakDays day streak';
+  }
 
-    double start = -math.pi / 2;
-    const totalSweep = math.pi * 1.65;
-    const gap = math.pi * 0.08;
-    const ratios = [0.34, 0.33, 0.33];
-
-    for (var i = 0; i < colors.length; i++) {
-      paint.color = colors[i];
-      final sweep = totalSweep * ratios[i];
-      canvas.drawArc(rect, start, sweep, false, paint);
-      start += sweep + gap;
+  static List<_WeekDaySnapshot> _buildDays(
+    DateTime start,
+    List<WorkoutHistoryItem> history,
+  ) {
+    final now = DateTime.now();
+    final labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    final counts = List<int>.filled(7, 0);
+    for (final item in history) {
+      final started = item.startTime;
+      if (started == null) continue;
+      final index = started.difference(start).inDays;
+      if (index >= 0 && index < counts.length) counts[index]++;
     }
-  }
-
-  @override
-  bool shouldRepaint(covariant _MiniRingPainter oldDelegate) {
-    return oldDelegate.isActive != isActive;
-  }
-}
-
-class _DayLabel extends StatelessWidget {
-  final String label;
-  final bool isSelected;
-
-  const _DayLabel({required this.label, required this.isSelected});
-
-  @override
-  Widget build(BuildContext context) {
-    if (!isSelected) {
-      return Text(
-        label,
-        style: homeTextStyle(size: 14, color: const Color(0xFFA5A5A5)),
+    final maxCount = counts.fold<int>(
+      1,
+      (max, count) => count > max ? count : max,
+    );
+    return List.generate(7, (index) {
+      final day = start.add(Duration(days: index));
+      final count = counts[index];
+      return _WeekDaySnapshot(
+        label: labels[index],
+        hasWorkout: count > 0,
+        isToday:
+            day.year == now.year &&
+            day.month == now.month &&
+            day.day == now.day,
+        intensity: count == 0 ? 0 : (count / maxCount).clamp(0.25, 1.0),
       );
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.xs,
-        vertical: AppSpacing.s3,
-      ),
-      decoration: BoxDecoration(
-        color: const Color(0xFF393939),
-        borderRadius: BorderRadius.circular(AppRadii.r3),
-      ),
-      child: Text(label, style: homeTextStyle(size: 14)),
-    );
+    });
   }
+
+  static DateTime _startOfWeek(DateTime value) {
+    final local = DateTime(value.year, value.month, value.day);
+    return local.subtract(Duration(days: local.weekday - DateTime.monday));
+  }
+
+  static String _rangeLabel(DateTime start) {
+    final end = start.add(const Duration(days: 6));
+    return '${start.day}/${start.month} - ${end.day}/${end.month}';
+  }
+
+  static int _streakDays(List<WorkoutHistoryItem> history) {
+    final workoutDays = <DateTime>{};
+    for (final item in history) {
+      final started = item.startTime;
+      if (started == null) continue;
+      workoutDays.add(DateTime(started.year, started.month, started.day));
+    }
+    final today = DateTime.now();
+    var cursor = DateTime(today.year, today.month, today.day);
+    var streak = 0;
+    while (workoutDays.contains(cursor)) {
+      streak++;
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    return streak;
+  }
+
+  static int _durationMinutes(WorkoutHistoryItem item) {
+    final started = item.startTime;
+    final ended = item.endTime;
+    if (started == null || ended == null || ended.isBefore(started)) return 0;
+    return ended.difference(started).inMinutes;
+  }
+}
+
+class _WeekDaySnapshot {
+  final String label;
+  final bool hasWorkout;
+  final bool isToday;
+  final double intensity;
+
+  const _WeekDaySnapshot({
+    required this.label,
+    required this.hasWorkout,
+    required this.isToday,
+    required this.intensity,
+  });
 }

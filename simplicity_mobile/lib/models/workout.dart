@@ -55,6 +55,7 @@ class WorkoutSummary {
 }
 
 class WorkoutDetail extends WorkoutSummary {
+  final int aiPlanLinkCount;
   final List<WorkoutDetailExercise> exercises;
 
   const WorkoutDetail({
@@ -72,6 +73,7 @@ class WorkoutDetail extends WorkoutSummary {
     required super.likeCount,
     required super.dislikeCount,
     required super.createdAt,
+    required this.aiPlanLinkCount,
     required this.exercises,
   });
 
@@ -92,6 +94,7 @@ class WorkoutDetail extends WorkoutSummary {
       likeCount: _intValue(json['like_count']),
       dislikeCount: _intValue(json['dislike_count']),
       createdAt: _dateTimeOrNull(json['created_at']),
+      aiPlanLinkCount: _intOrNull(json['ai_plan_link_count']) ?? 0,
       exercises: _exerciseList(json['exercises']),
     );
   }

@@ -1,5 +1,6 @@
 app.env
 app.docker.env
+secrets/
 .idea
 .DS_Store
 
@@ -18,6 +19,10 @@ app.docker.env
 ARCHITECTURE.md
 dev.local.mk
 AGENTS.md
+Simplicity_baocao/
+docs/codex-*.md
+docs/monetization-community-roadmap.md
+docs/official-community-seeding.md
 
 # Flutter generated
 **/.flutter-plugins-dependencies

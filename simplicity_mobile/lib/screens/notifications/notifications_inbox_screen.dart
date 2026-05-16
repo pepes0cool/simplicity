@@ -105,6 +105,21 @@ class _NotificationsInboxScreenState extends State<NotificationsInboxScreen> {
       }
     }
 
+    if (!mounted) return;
+    final canOpenTarget =
+        widget.onOpenNotification != null &&
+        ((next.deepLink?.trim().isNotEmpty ?? false) || next.entity != null);
+    final action = await showModalBottomSheet<_NotificationSheetAction>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => _NotificationDetailSheet(
+        notification: next,
+        canOpenTarget: canOpenTarget,
+      ),
+    );
+    if (!mounted || action != _NotificationSheetAction.openTarget) return;
+
     final onOpen = widget.onOpenNotification;
     if (onOpen != null) {
       await onOpen(next);
@@ -368,6 +383,8 @@ class _NotificationTile extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         notification.body,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontFamily: 'Barlow',
                           fontSize: 13,
@@ -434,17 +451,207 @@ class _NotificationTile extends StatelessWidget {
   }
 }
 
+enum _NotificationSheetAction { openTarget }
+
+class _NotificationDetailSheet extends StatelessWidget {
+  final AppNotificationItem notification;
+  final bool canOpenTarget;
+
+  const _NotificationDetailSheet({
+    required this.notification,
+    required this.canOpenTarget,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadii.xl),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    height: 42,
+                    width: 42,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.inputBackground,
+                      border: Border.all(color: Colors.white12),
+                    ),
+                    child: Icon(
+                      _iconForType(notification.type),
+                      size: 20,
+                      color: notification.isRead
+                          ? Colors.white60
+                          : AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          notification.title,
+                          style: const TextStyle(
+                            fontFamily: 'Barlow',
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _formatRelativeTime(notification.createdAt),
+                          style: const TextStyle(
+                            fontFamily: 'Barlow',
+                            fontSize: 12,
+                            color: Colors.white54,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (notification.imageUrl != null &&
+                  notification.imageUrl!.trim().isNotEmpty) ...[
+                const SizedBox(height: 16),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                  child: AppNetworkImage(
+                    imageUrl: notification.imageUrl,
+                    width: double.infinity,
+                    height: 180,
+                    fit: BoxFit.cover,
+                    fallback: Container(
+                      height: 180,
+                      color: AppColors.inputBackground,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Text(
+                notification.body,
+                style: const TextStyle(
+                  fontFamily: 'Barlow',
+                  fontSize: 14,
+                  height: 1.5,
+                  color: Colors.white70,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Colors.white12),
+                        foregroundColor: Colors.white70,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadii.md),
+                        ),
+                      ),
+                      child: const Text(
+                        'Close',
+                        style: TextStyle(
+                          fontFamily: 'Barlow',
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (canOpenTarget) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(
+                          context,
+                        ).pop(_NotificationSheetAction.openTarget),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(AppRadii.md),
+                          ),
+                        ),
+                        child: const Text(
+                          'Open',
+                          style: TextStyle(
+                            fontFamily: 'Barlow',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 IconData _iconForType(String rawType) {
   switch (rawType.toUpperCase()) {
     case 'CONNECTION_REQUEST_RECEIVED':
     case 'CONNECTION_REQUEST_ACCEPTED':
       return Icons.group_add_rounded;
+    case 'CONNECTION_REQUEST_REJECTED':
+      return Icons.person_off_rounded;
+    case 'DIRECT_MESSAGE_RECEIVED':
+      return Icons.chat_bubble_outline_rounded;
+    case 'PRO_APPLICATION_SUBMITTED':
+    case 'PRO_APPLICATION_APPROVED':
+    case 'PRO_APPLICATION_REJECTED':
+      return Icons.verified_user_outlined;
+    case 'POST_COMMENT_RECEIVED':
+    case 'POST_REACTION_RECEIVED':
+    case 'COMMENT_REACTION_RECEIVED':
+      return Icons.forum_outlined;
+    case 'CHALLENGE_JOIN_CONFIRMED':
+    case 'CHALLENGE_ENDING_SOON':
+    case 'CHALLENGE_MISSED_TODAY':
+    case 'CHALLENGE_COMPLETED':
+      return Icons.emoji_events_outlined;
     case 'WORKOUT_SHARED':
     case 'REMINDER_WORKOUT':
       return Icons.fitness_center_rounded;
     case 'MEAL_PLAN_SHARED':
     case 'REMINDER_MEAL':
       return Icons.restaurant_menu_rounded;
+    case 'WELCOME':
+      return Icons.check_circle_outline_rounded;
     case 'POST_COMMENTED':
     case 'COMMENT_REPLIED':
       return Icons.chat_bubble_outline_rounded;
