@@ -35,6 +35,10 @@ class SubscriptionPlan {
   final double price;
   final String billingCycle;
   final List<String> features;
+  final String description;
+  final int displayOrder;
+  final String highlightBadge;
+  final bool isAvailable;
   final String status;
   final String currentState;
   final DateTime? endDate;
@@ -53,6 +57,10 @@ class SubscriptionPlan {
     required this.price,
     required this.billingCycle,
     required this.features,
+    required this.description,
+    required this.displayOrder,
+    required this.highlightBadge,
+    required this.isAvailable,
     required this.status,
     required this.currentState,
     this.endDate,
@@ -73,6 +81,10 @@ class SubscriptionPlan {
       price: _parseDouble(map['price']) ?? 0,
       billingCycle: _parseString(map['billing_cycle']) ?? '',
       features: _parseStringList(map['features']),
+      description: _parseString(map['description']) ?? '',
+      displayOrder: _parseInt(map['display_order']) ?? 0,
+      highlightBadge: _parseString(map['highlight_badge']) ?? '',
+      isAvailable: map['is_active'] != false,
       status: _parseString(map['status']) ?? 'INACTIVE',
       currentState: _parseString(map['current_state']) ?? 'INACTIVE',
       endDate: _parseDateTime(map['end_date']),
@@ -130,6 +142,7 @@ class CheckoutSession {
   final double amount;
   final String currency;
   final String status;
+  final CheckoutPricing pricing;
   final DateTime? expiresAt;
   final bool reused;
 
@@ -141,21 +154,70 @@ class CheckoutSession {
     required this.amount,
     required this.currency,
     required this.status,
+    required this.pricing,
     this.expiresAt,
     required this.reused,
   });
 
   factory CheckoutSession.fromMap(Map<String, dynamic> map) {
+    final amount = _parseDouble(map['amount']) ?? 0;
+    final currency = _parseString(map['currency']) ?? '';
     return CheckoutSession(
       paymentId: _parseInt(map['payment_id']) ?? 0,
       subscriptionId: _parseInt(map['subscription_id']) ?? 0,
       paymentProvider: _parseString(map['payment_provider']) ?? '',
       paymentUrl: _parseString(map['payment_url']) ?? '',
-      amount: _parseDouble(map['amount']) ?? 0,
-      currency: _parseString(map['currency']) ?? '',
+      amount: amount,
+      currency: currency,
       status: _parseString(map['status']) ?? '',
+      pricing: CheckoutPricing.fromMap(
+        _parseMap(map['pricing']),
+        amount,
+        currency,
+      ),
       expiresAt: _parseDateTime(map['expires_at']),
       reused: map['reused'] == true,
+    );
+  }
+}
+
+class CheckoutPricing {
+  final double catalogAmount;
+  final double discountAmount;
+  final int discountPercent;
+  final double finalAmount;
+  final String catalogCurrency;
+  final String billingCurrency;
+  final bool voucherApplied;
+  final String? voucherCode;
+
+  const CheckoutPricing({
+    required this.catalogAmount,
+    required this.discountAmount,
+    required this.discountPercent,
+    required this.finalAmount,
+    required this.catalogCurrency,
+    required this.billingCurrency,
+    required this.voucherApplied,
+    required this.voucherCode,
+  });
+
+  factory CheckoutPricing.fromMap(
+    Map<String, dynamic>? map,
+    double fallbackAmount,
+    String fallbackCurrency,
+  ) {
+    final source = map ?? const <String, dynamic>{};
+    return CheckoutPricing(
+      catalogAmount: _parseDouble(source['catalog_amount']) ?? fallbackAmount,
+      discountAmount: _parseDouble(source['discount_amount']) ?? 0,
+      discountPercent: _parseInt(source['discount_percent']) ?? 0,
+      finalAmount: _parseDouble(source['final_amount']) ?? fallbackAmount,
+      catalogCurrency: _parseString(source['catalog_currency']) ?? 'USD',
+      billingCurrency:
+          _parseString(source['billing_currency']) ?? fallbackCurrency,
+      voucherApplied: source['voucher_applied'] == true,
+      voucherCode: _parseString(source['voucher_code']),
     );
   }
 }

@@ -59,10 +59,39 @@ INSERT INTO voucher_redemptions (
 -- name: CountVoucherRedemptions :one
 SELECT count(*)
 FROM voucher_redemptions
-WHERE voucher_id = $1;
+WHERE voucher_id = $1
+  AND status <> 'CANCELED';
 
 -- name: CountVoucherRedemptionsByUser :one
 SELECT count(*)
 FROM voucher_redemptions
 WHERE voucher_id = $1
-  AND user_id = $2;
+  AND user_id = $2
+  AND status <> 'CANCELED';
+
+-- name: CreateVoucherCheckoutReservation :one
+INSERT INTO voucher_redemptions (
+    voucher_id,
+    user_id,
+    redeemed_at,
+    status,
+    payment_id
+) VALUES (
+    $1, $2, $3, $4, $5
+) RETURNING *;
+
+-- name: CompleteVoucherRedemptionsByPaymentID :many
+UPDATE voucher_redemptions
+SET
+    status = 'COMPLETED'
+WHERE payment_id = $1
+  AND status = 'PENDING'
+RETURNING *;
+
+-- name: CancelVoucherRedemptionsByPaymentID :many
+UPDATE voucher_redemptions
+SET
+    status = 'CANCELED'
+WHERE payment_id = $1
+  AND status = 'PENDING'
+RETURNING *;

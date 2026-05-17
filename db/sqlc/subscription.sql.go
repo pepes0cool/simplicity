@@ -74,7 +74,7 @@ INSERT INTO payments (
     gateway_transaction_id
 ) VALUES (
              $1, $2, $3, $4, $5, $6
-         ) RETURNING id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at
+         ) RETURNING id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at, voucher_id, catalog_amount, discount_amount, discount_percent
 `
 
 type CreatePaymentParams struct {
@@ -106,6 +106,10 @@ func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (P
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VoucherID,
+		&i.CatalogAmount,
+		&i.DiscountAmount,
+		&i.DiscountPercent,
 	)
 	return i, err
 }
@@ -115,17 +119,27 @@ INSERT INTO plans (
     name,
     price,
     billing_cycle,
-    features
+    features,
+    description,
+    currency,
+    display_order,
+    highlight_badge,
+    is_active
 ) VALUES (
-             $1, $2, $3, $4
-         ) RETURNING id, name, price, billing_cycle, features, created_at, updated_at
+             $1, $2, $3, $4, $5, $6, $7, $8, $9
+         ) RETURNING id, name, price, billing_cycle, features, created_at, updated_at, description, currency, display_order, highlight_badge, is_active
 `
 
 type CreatePlanParams struct {
-	Name         string   `json:"name"`
-	Price        float64  `json:"price"`
-	BillingCycle string   `json:"billing_cycle"`
-	Features     []string `json:"features"`
+	Name           string   `json:"name"`
+	Price          float64  `json:"price"`
+	BillingCycle   string   `json:"billing_cycle"`
+	Features       []string `json:"features"`
+	Description    string   `json:"description"`
+	Currency       string   `json:"currency"`
+	DisplayOrder   int32    `json:"display_order"`
+	HighlightBadge string   `json:"highlight_badge"`
+	IsActive       bool     `json:"is_active"`
 }
 
 func (q *Queries) CreatePlan(ctx context.Context, arg CreatePlanParams) (Plan, error) {
@@ -134,6 +148,11 @@ func (q *Queries) CreatePlan(ctx context.Context, arg CreatePlanParams) (Plan, e
 		arg.Price,
 		arg.BillingCycle,
 		pq.Array(arg.Features),
+		arg.Description,
+		arg.Currency,
+		arg.DisplayOrder,
+		arg.HighlightBadge,
+		arg.IsActive,
 	)
 	var i Plan
 	err := row.Scan(
@@ -144,6 +163,11 @@ func (q *Queries) CreatePlan(ctx context.Context, arg CreatePlanParams) (Plan, e
 		pq.Array(&i.Features),
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Description,
+		&i.Currency,
+		&i.DisplayOrder,
+		&i.HighlightBadge,
+		&i.IsActive,
 	)
 	return i, err
 }
@@ -344,6 +368,10 @@ SELECT
     s.auto_renew,
     p.id AS payment_id,
     p.amount,
+    p.catalog_amount,
+    p.discount_amount,
+    p.discount_percent,
+    p.voucher_id,
     p.payment_method,
     p.gateway_transaction_id,
     p.status AS payment_status,
@@ -374,6 +402,10 @@ type GetLatestPendingCheckoutByUserAndPlanRow struct {
 	AutoRenew            bool               `json:"auto_renew"`
 	PaymentID            int32              `json:"payment_id"`
 	Amount               float64            `json:"amount"`
+	CatalogAmount        float64            `json:"catalog_amount"`
+	DiscountAmount       float64            `json:"discount_amount"`
+	DiscountPercent      int32              `json:"discount_percent"`
+	VoucherID            sql.NullInt64      `json:"voucher_id"`
 	PaymentMethod        string             `json:"payment_method"`
 	GatewayTransactionID sql.NullString     `json:"gateway_transaction_id"`
 	PaymentStatus        PaymentStatus      `json:"payment_status"`
@@ -394,6 +426,10 @@ func (q *Queries) GetLatestPendingCheckoutByUserAndPlan(ctx context.Context, arg
 		&i.AutoRenew,
 		&i.PaymentID,
 		&i.Amount,
+		&i.CatalogAmount,
+		&i.DiscountAmount,
+		&i.DiscountPercent,
+		&i.VoucherID,
 		&i.PaymentMethod,
 		&i.GatewayTransactionID,
 		&i.PaymentStatus,
@@ -414,6 +450,10 @@ SELECT
     s.auto_renew,
     p.id AS payment_id,
     p.amount,
+    p.catalog_amount,
+    p.discount_amount,
+    p.discount_percent,
+    p.voucher_id,
     p.payment_method,
     p.gateway_transaction_id,
     p.status AS payment_status,
@@ -442,6 +482,10 @@ type GetLatestSubscriptionPaymentByUserAndPlanRow struct {
 	AutoRenew            bool               `json:"auto_renew"`
 	PaymentID            sql.NullInt32      `json:"payment_id"`
 	Amount               sql.NullFloat64    `json:"amount"`
+	CatalogAmount        sql.NullFloat64    `json:"catalog_amount"`
+	DiscountAmount       sql.NullFloat64    `json:"discount_amount"`
+	DiscountPercent      sql.NullInt32      `json:"discount_percent"`
+	VoucherID            sql.NullInt64      `json:"voucher_id"`
 	PaymentMethod        sql.NullString     `json:"payment_method"`
 	GatewayTransactionID sql.NullString     `json:"gateway_transaction_id"`
 	PaymentStatus        NullPaymentStatus  `json:"payment_status"`
@@ -462,6 +506,10 @@ func (q *Queries) GetLatestSubscriptionPaymentByUserAndPlan(ctx context.Context,
 		&i.AutoRenew,
 		&i.PaymentID,
 		&i.Amount,
+		&i.CatalogAmount,
+		&i.DiscountAmount,
+		&i.DiscountPercent,
+		&i.VoucherID,
 		&i.PaymentMethod,
 		&i.GatewayTransactionID,
 		&i.PaymentStatus,
@@ -472,7 +520,7 @@ func (q *Queries) GetLatestSubscriptionPaymentByUserAndPlan(ctx context.Context,
 }
 
 const getPayment = `-- name: GetPayment :one
-SELECT id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at FROM payments
+SELECT id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at, voucher_id, catalog_amount, discount_amount, discount_percent FROM payments
 WHERE id = $1 LIMIT 1
 `
 
@@ -489,12 +537,16 @@ func (q *Queries) GetPayment(ctx context.Context, id int32) (Payment, error) {
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VoucherID,
+		&i.CatalogAmount,
+		&i.DiscountAmount,
+		&i.DiscountPercent,
 	)
 	return i, err
 }
 
 const getPlan = `-- name: GetPlan :one
-SELECT id, name, price, billing_cycle, features, created_at, updated_at FROM plans
+SELECT id, name, price, billing_cycle, features, created_at, updated_at, description, currency, display_order, highlight_badge, is_active FROM plans
 WHERE id = $1 LIMIT 1
 `
 
@@ -509,12 +561,17 @@ func (q *Queries) GetPlan(ctx context.Context, id int32) (Plan, error) {
 		pq.Array(&i.Features),
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Description,
+		&i.Currency,
+		&i.DisplayOrder,
+		&i.HighlightBadge,
+		&i.IsActive,
 	)
 	return i, err
 }
 
 const getPlanByName = `-- name: GetPlanByName :one
-SELECT id, name, price, billing_cycle, features, created_at, updated_at FROM plans
+SELECT id, name, price, billing_cycle, features, created_at, updated_at, description, currency, display_order, highlight_badge, is_active FROM plans
 WHERE name = $1 LIMIT 1
 `
 
@@ -529,6 +586,11 @@ func (q *Queries) GetPlanByName(ctx context.Context, name string) (Plan, error) 
 		pq.Array(&i.Features),
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Description,
+		&i.Currency,
+		&i.DisplayOrder,
+		&i.HighlightBadge,
+		&i.IsActive,
 	)
 	return i, err
 }
@@ -571,6 +633,55 @@ func (q *Queries) GetSubscriptionFeature(ctx context.Context, machineName string
 	return i, err
 }
 
+const listActivePlans = `-- name: ListActivePlans :many
+SELECT id, name, price, billing_cycle, features, created_at, updated_at, description, currency, display_order, highlight_badge, is_active FROM plans
+WHERE is_active = true
+ORDER BY display_order, id
+LIMIT $1
+OFFSET $2
+`
+
+type ListActivePlansParams struct {
+	Limit  int64 `json:"limit"`
+	Offset int64 `json:"offset"`
+}
+
+func (q *Queries) ListActivePlans(ctx context.Context, arg ListActivePlansParams) ([]Plan, error) {
+	rows, err := q.db.QueryContext(ctx, listActivePlans, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Plan{}
+	for rows.Next() {
+		var i Plan
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Price,
+			&i.BillingCycle,
+			pq.Array(&i.Features),
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Description,
+			&i.Currency,
+			&i.DisplayOrder,
+			&i.HighlightBadge,
+			&i.IsActive,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listExpiredPendingCheckouts = `-- name: ListExpiredPendingCheckouts :many
 SELECT
     s.id AS subscription_id,
@@ -582,6 +693,10 @@ SELECT
     s.auto_renew,
     p.id AS payment_id,
     p.amount,
+    p.catalog_amount,
+    p.discount_amount,
+    p.discount_percent,
+    p.voucher_id,
     p.payment_method,
     p.gateway_transaction_id,
     p.status AS payment_status,
@@ -606,6 +721,10 @@ type ListExpiredPendingCheckoutsRow struct {
 	AutoRenew            bool               `json:"auto_renew"`
 	PaymentID            int32              `json:"payment_id"`
 	Amount               float64            `json:"amount"`
+	CatalogAmount        float64            `json:"catalog_amount"`
+	DiscountAmount       float64            `json:"discount_amount"`
+	DiscountPercent      int32              `json:"discount_percent"`
+	VoucherID            sql.NullInt64      `json:"voucher_id"`
 	PaymentMethod        string             `json:"payment_method"`
 	GatewayTransactionID sql.NullString     `json:"gateway_transaction_id"`
 	PaymentStatus        PaymentStatus      `json:"payment_status"`
@@ -632,6 +751,10 @@ func (q *Queries) ListExpiredPendingCheckouts(ctx context.Context, createdAt sql
 			&i.AutoRenew,
 			&i.PaymentID,
 			&i.Amount,
+			&i.CatalogAmount,
+			&i.DiscountAmount,
+			&i.DiscountPercent,
+			&i.VoucherID,
 			&i.PaymentMethod,
 			&i.GatewayTransactionID,
 			&i.PaymentStatus,
@@ -652,7 +775,7 @@ func (q *Queries) ListExpiredPendingCheckouts(ctx context.Context, createdAt sql
 }
 
 const listPaymentsBySubscription = `-- name: ListPaymentsBySubscription :many
-SELECT id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at
+SELECT id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at, voucher_id, catalog_amount, discount_amount, discount_percent
 FROM payments
 WHERE subscription_id = $1
 ORDER BY created_at DESC NULLS LAST, id DESC
@@ -677,6 +800,10 @@ func (q *Queries) ListPaymentsBySubscription(ctx context.Context, subscriptionID
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.VoucherID,
+			&i.CatalogAmount,
+			&i.DiscountAmount,
+			&i.DiscountPercent,
 		); err != nil {
 			return nil, err
 		}
@@ -692,8 +819,8 @@ func (q *Queries) ListPaymentsBySubscription(ctx context.Context, subscriptionID
 }
 
 const listPlans = `-- name: ListPlans :many
-SELECT id, name, price, billing_cycle, features, created_at, updated_at FROM plans
-ORDER BY id
+SELECT id, name, price, billing_cycle, features, created_at, updated_at, description, currency, display_order, highlight_badge, is_active FROM plans
+ORDER BY display_order, id
 LIMIT $1
 OFFSET $2
 `
@@ -720,6 +847,11 @@ func (q *Queries) ListPlans(ctx context.Context, arg ListPlansParams) ([]Plan, e
 			pq.Array(&i.Features),
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Description,
+			&i.Currency,
+			&i.DisplayOrder,
+			&i.HighlightBadge,
+			&i.IsActive,
 		); err != nil {
 			return nil, err
 		}
@@ -943,7 +1075,7 @@ SET
     gateway_transaction_id = COALESCE($2, gateway_transaction_id),
     updated_at = NOW()
 WHERE id = $3
-RETURNING id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at
+RETURNING id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at, voucher_id, catalog_amount, discount_amount, discount_percent
 `
 
 type UpdatePaymentParams struct {
@@ -965,6 +1097,57 @@ func (q *Queries) UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (P
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VoucherID,
+		&i.CatalogAmount,
+		&i.DiscountAmount,
+		&i.DiscountPercent,
+	)
+	return i, err
+}
+
+const updatePaymentCheckoutPricing = `-- name: UpdatePaymentCheckoutPricing :one
+UPDATE payments
+SET
+    voucher_id = $1,
+    catalog_amount = $2,
+    discount_amount = $3,
+    discount_percent = $4,
+    updated_at = NOW()
+WHERE id = $5
+RETURNING id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at, voucher_id, catalog_amount, discount_amount, discount_percent
+`
+
+type UpdatePaymentCheckoutPricingParams struct {
+	VoucherID       sql.NullInt64 `json:"voucher_id"`
+	CatalogAmount   float64       `json:"catalog_amount"`
+	DiscountAmount  float64       `json:"discount_amount"`
+	DiscountPercent int32         `json:"discount_percent"`
+	ID              int32         `json:"id"`
+}
+
+func (q *Queries) UpdatePaymentCheckoutPricing(ctx context.Context, arg UpdatePaymentCheckoutPricingParams) (Payment, error) {
+	row := q.db.QueryRowContext(ctx, updatePaymentCheckoutPricing,
+		arg.VoucherID,
+		arg.CatalogAmount,
+		arg.DiscountAmount,
+		arg.DiscountPercent,
+		arg.ID,
+	)
+	var i Payment
+	err := row.Scan(
+		&i.ID,
+		&i.SubscriptionID,
+		&i.Amount,
+		&i.PaymentDate,
+		&i.PaymentMethod,
+		&i.GatewayTransactionID,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.VoucherID,
+		&i.CatalogAmount,
+		&i.DiscountAmount,
+		&i.DiscountPercent,
 	)
 	return i, err
 }
@@ -975,7 +1158,7 @@ SET
     status = $2,
     updated_at = NOW()
 WHERE id = $1
-RETURNING id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at
+RETURNING id, subscription_id, amount, payment_date, payment_method, gateway_transaction_id, status, created_at, updated_at, voucher_id, catalog_amount, discount_amount, discount_percent
 `
 
 type UpdatePaymentStatusParams struct {
@@ -996,6 +1179,10 @@ func (q *Queries) UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStat
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VoucherID,
+		&i.CatalogAmount,
+		&i.DiscountAmount,
+		&i.DiscountPercent,
 	)
 	return i, err
 }
@@ -1007,17 +1194,27 @@ SET
     price = COALESCE($2, price),
     billing_cycle = COALESCE($3, billing_cycle),
     features = COALESCE($4, features),
+    description = COALESCE($5, description),
+    currency = COALESCE($6, currency),
+    display_order = COALESCE($7, display_order),
+    highlight_badge = COALESCE($8, highlight_badge),
+    is_active = COALESCE($9, is_active),
     updated_at = NOW()
-WHERE id = $5
-RETURNING id, name, price, billing_cycle, features, created_at, updated_at
+WHERE id = $10
+RETURNING id, name, price, billing_cycle, features, created_at, updated_at, description, currency, display_order, highlight_badge, is_active
 `
 
 type UpdatePlanParams struct {
-	Name         sql.NullString  `json:"name"`
-	Price        sql.NullFloat64 `json:"price"`
-	BillingCycle sql.NullString  `json:"billing_cycle"`
-	Features     []string        `json:"features"`
-	ID           int32           `json:"id"`
+	Name           sql.NullString  `json:"name"`
+	Price          sql.NullFloat64 `json:"price"`
+	BillingCycle   sql.NullString  `json:"billing_cycle"`
+	Features       []string        `json:"features"`
+	Description    sql.NullString  `json:"description"`
+	Currency       sql.NullString  `json:"currency"`
+	DisplayOrder   sql.NullInt32   `json:"display_order"`
+	HighlightBadge sql.NullString  `json:"highlight_badge"`
+	IsActive       sql.NullBool    `json:"is_active"`
+	ID             int32           `json:"id"`
 }
 
 func (q *Queries) UpdatePlan(ctx context.Context, arg UpdatePlanParams) (Plan, error) {
@@ -1026,6 +1223,11 @@ func (q *Queries) UpdatePlan(ctx context.Context, arg UpdatePlanParams) (Plan, e
 		arg.Price,
 		arg.BillingCycle,
 		pq.Array(arg.Features),
+		arg.Description,
+		arg.Currency,
+		arg.DisplayOrder,
+		arg.HighlightBadge,
+		arg.IsActive,
 		arg.ID,
 	)
 	var i Plan
@@ -1037,6 +1239,11 @@ func (q *Queries) UpdatePlan(ctx context.Context, arg UpdatePlanParams) (Plan, e
 		pq.Array(&i.Features),
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Description,
+		&i.Currency,
+		&i.DisplayOrder,
+		&i.HighlightBadge,
+		&i.IsActive,
 	)
 	return i, err
 }

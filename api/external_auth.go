@@ -17,6 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
 	token2 "github.com/pepes0cool/simplicity/token"
+	"github.com/redis/go-redis/v9"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )
@@ -268,6 +269,170 @@ type CreateUserGoogleRequest struct {
 	Goals       []db.UserGoal `json:"goals" binding:"required"`
 	ActiveType  db.ActiveType `json:"active_type" binding:"required"`
 	Location    string        `json:"location"`
+}
+
+type GoogleSignupOTPVerifyRequest struct {
+	SignupToken string `json:"signup_token" binding:"required"`
+	OTP         string `json:"otp" binding:"required,len=6"`
+}
+
+type GoogleRegistrationCache struct {
+	OTP      string                  `json:"otp"`
+	UserData CreateUserGoogleRequest `json:"user_data"`
+}
+
+func googleSignupOTPKey(email string) string {
+	return "google_signup_otp:" + strings.ToLower(strings.TrimSpace(email))
+}
+
+func (server *Server) RequestGoogleSignupOTP(c *gin.Context) {
+	var req CreateUserGoogleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	claims, err := token2.VerifyGoogleSignupToken(
+		server.util.config.TokenSymmetricKey,
+		req.SignupToken,
+	)
+	if err != nil {
+		writeCatalogError(c, http.StatusBadRequest, "GOOGLE_SIGNUP_TOKEN_INVALID", "Google sign-up session is invalid. Please start again.")
+		return
+	}
+
+	_, err = server.store.GetUserByMail(c, claims.Email)
+	if err == nil {
+		writeCatalogError(c, http.StatusConflict, "SIGNUP_EMAIL_ALREADY_REGISTERED", "This email is already registered.", withField("email"))
+		return
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		writeCatalogError(c, http.StatusInternalServerError, "SIGNUP_OTP_SEND_FAILED", "Unable to send the verification code right now.", withRetryable(true))
+		return
+	}
+
+	activeType, err := util.NormalizeActiveType(req.ActiveType)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+	goals, err := util.NormalizeGoals(req.Goals)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+	req.ActiveType = activeType
+	req.Goals = goals
+
+	otp := util.RandomOTP()
+	cacheData := GoogleRegistrationCache{
+		OTP:      otp,
+		UserData: req,
+	}
+	jsonData, err := json.Marshal(cacheData)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	redisKey := googleSignupOTPKey(claims.Email)
+	if err := server.Cloud.redis.Set(c, redisKey, jsonData, 10*time.Minute).Err(); err != nil {
+		writeCatalogError(c, http.StatusInternalServerError, "SIGNUP_OTP_SEND_FAILED", "Unable to send the verification code right now.", withRetryable(true))
+		return
+	}
+
+	if err := server.sendSignupOTPEmail(req.FirstName, claims.Email, otp); err != nil {
+		server.Cloud.redis.Del(c, redisKey)
+		writeCatalogError(c, http.StatusInternalServerError, "SIGNUP_OTP_SEND_FAILED", "Unable to send the verification code right now.", withRetryable(true))
+		return
+	}
+
+	c.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "OTP sent to your email. Please verify to complete registration.",
+	})
+}
+
+func (server *Server) VerifyGoogleSignupOTP(c *gin.Context) {
+	var req GoogleSignupOTPVerifyRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	claims, err := token2.VerifyGoogleSignupToken(
+		server.util.config.TokenSymmetricKey,
+		req.SignupToken,
+	)
+	if err != nil {
+		writeCatalogError(c, http.StatusBadRequest, "GOOGLE_SIGNUP_TOKEN_INVALID", "Google sign-up session is invalid. Please start again.")
+		return
+	}
+
+	redisKey := googleSignupOTPKey(claims.Email)
+	val, err := server.Cloud.redis.Get(c, redisKey).Result()
+	if errors.Is(err, redis.Nil) {
+		writeCatalogError(c, http.StatusUnauthorized, "OTP_EXPIRED", "Verification code has expired.", withField("otp"))
+		return
+	} else if err != nil {
+		c.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	var cachedData GoogleRegistrationCache
+	if err := json.Unmarshal([]byte(val), &cachedData); err != nil {
+		writeCatalogError(c, http.StatusInternalServerError, "SIGNUP_ACCOUNT_CREATION_FAILED", "Unable to create your account right now.", withRetryable(true))
+		return
+	}
+	if cachedData.OTP != req.OTP {
+		writeCatalogError(c, http.StatusUnauthorized, "OTP_INVALID", "Verification code is invalid.", withField("otp"))
+		return
+	}
+	if cachedData.UserData.SignupToken != req.SignupToken {
+		writeCatalogError(c, http.StatusBadRequest, "GOOGLE_SIGNUP_TOKEN_INVALID", "Google sign-up session is invalid. Please start again.")
+		return
+	}
+
+	userData := cachedData.UserData
+	user, err := server.store.CreateUser(c, db.CreateUserParams{
+		Email:       claims.Email,
+		FirstName:   userData.FirstName,
+		LastName:    userData.LastName,
+		Gender:      userData.Gender,
+		DateOfBirth: userData.DateOfBirth,
+		HeightCm:    userData.HeightCm,
+		WeightKg:    userData.WeightKg,
+		Role:        db.UserRoleUSER,
+		Goals:       userData.Goals,
+		ActiveType:  userData.ActiveType,
+	})
+	if err != nil {
+		if isUniqueViolation(err) {
+			server.Cloud.redis.Del(c, redisKey)
+			writeCatalogError(c, http.StatusConflict, "SIGNUP_EMAIL_ALREADY_REGISTERED", "This email is already registered.", withField("email"))
+			return
+		}
+		writeCatalogError(c, http.StatusInternalServerError, "GOOGLE_SIGNUP_FAILED", "Unable to complete Google sign-up right now.", withRetryable(true))
+		return
+	}
+
+	server.Cloud.redis.Del(c, redisKey)
+	server.notifyWelcomeUser(c, user)
+	accessToken, refreshToken, err := server.createAndStoreAuthSession(c, user)
+	if err != nil {
+		writeCatalogError(c, http.StatusInternalServerError, "GOOGLE_SIGNUP_FAILED", "Unable to complete Google sign-up right now.", withRetryable(true))
+		return
+	}
+
+	c.JSON(http.StatusCreated, ResponseAPI{
+		Success: true,
+		Message: "User created with Google successfully",
+		Data: map[string]interface{}{
+			"user":          NewUserResponse(user),
+			"token":         accessToken,
+			"refresh_token": refreshToken,
+		},
+	})
 }
 
 func (server *Server) CreateUserGoogle(c *gin.Context) {

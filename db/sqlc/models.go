@@ -1921,16 +1921,25 @@ type Payment struct {
 	Status               PaymentStatus  `json:"status"`
 	CreatedAt            sql.NullTime   `json:"created_at"`
 	UpdatedAt            sql.NullTime   `json:"updated_at"`
+	VoucherID            sql.NullInt64  `json:"voucher_id"`
+	CatalogAmount        float64        `json:"catalog_amount"`
+	DiscountAmount       float64        `json:"discount_amount"`
+	DiscountPercent      int32          `json:"discount_percent"`
 }
 
 type Plan struct {
-	ID           int32        `json:"id"`
-	Name         string       `json:"name"`
-	Price        float64      `json:"price"`
-	BillingCycle string       `json:"billing_cycle"`
-	Features     []string     `json:"features"`
-	CreatedAt    sql.NullTime `json:"created_at"`
-	UpdatedAt    sql.NullTime `json:"updated_at"`
+	ID             int32        `json:"id"`
+	Name           string       `json:"name"`
+	Price          float64      `json:"price"`
+	BillingCycle   string       `json:"billing_cycle"`
+	Features       []string     `json:"features"`
+	CreatedAt      sql.NullTime `json:"created_at"`
+	UpdatedAt      sql.NullTime `json:"updated_at"`
+	Description    string       `json:"description"`
+	Currency       string       `json:"currency"`
+	DisplayOrder   int32        `json:"display_order"`
+	HighlightBadge string       `json:"highlight_badge"`
+	IsActive       bool         `json:"is_active"`
 }
 
 type PostCommentImage struct {
@@ -2138,11 +2147,13 @@ type VoucherCode struct {
 }
 
 type VoucherRedemption struct {
-	ID         int64     `json:"id"`
-	VoucherID  int64     `json:"voucher_id"`
-	UserID     int32     `json:"user_id"`
-	RedeemedAt time.Time `json:"redeemed_at"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID         int64         `json:"id"`
+	VoucherID  int64         `json:"voucher_id"`
+	UserID     int32         `json:"user_id"`
+	RedeemedAt time.Time     `json:"redeemed_at"`
+	CreatedAt  time.Time     `json:"created_at"`
+	Status     interface{}   `json:"status"`
+	PaymentID  sql.NullInt32 `json:"payment_id"`
 }
 
 type Workout struct {

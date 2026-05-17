@@ -48,6 +48,7 @@ meili:
 MOBILE_DIR ?= $(CURDIR)/simplicity_mobile
 INFERENCE_DIR ?= $(CURDIR)/../inference_service
 FLUTTER_SDK_DIR ?= /Users/derik/flutter
+IOS_TMP_MOBILE_DIR ?= $(IOS_TMP_WORKSPACE)/simplicity_mobile
 
 EMULATOR_API_HOST ?= http://10.0.2.2:8080
 MAC_IP ?= 192.168.1.100
@@ -101,28 +102,30 @@ build-ipa:
 
 build-ipa-sideloadly:
 	rm -rf $(IOS_TMP_WORKSPACE)
-	mkdir -p $(IOS_TMP_WORKSPACE)
+	mkdir -p $(IOS_TMP_MOBILE_DIR)
 	rsync -a --delete \
-		--exclude '.git' \
-		--exclude '.venv' \
-		--exclude 'simplicity_mobile/build' \
-		--exclude 'simplicity_mobile/.dart_tool' \
-		$(CURDIR)/ $(IOS_TMP_WORKSPACE)/
-	-xattr -cr $(IOS_TMP_WORKSPACE)/simplicity_mobile/ios/Runner
-	-xattr -cr $(IOS_TMP_WORKSPACE)/simplicity_mobile/ios/Flutter
-	-xattr -cr $(IOS_TMP_WORKSPACE)/simplicity_mobile/ios/Runner.xcodeproj
-	-xattr -cr $(IOS_TMP_WORKSPACE)/simplicity_mobile/ios/Runner.xcworkspace
+		--exclude '.dart_tool' \
+		--exclude 'build' \
+		--exclude 'ios/Pods' \
+		--exclude 'ios/Flutter/ephemeral' \
+		--exclude 'ios/Runner.xcworkspace/xcuserdata' \
+		--exclude '.tmp_ios_build' \
+		$(MOBILE_DIR)/ $(IOS_TMP_MOBILE_DIR)/
+	-xattr -cr $(IOS_TMP_MOBILE_DIR)/ios/Runner
+	-xattr -cr $(IOS_TMP_MOBILE_DIR)/ios/Flutter
+	-xattr -cr $(IOS_TMP_MOBILE_DIR)/ios/Runner.xcodeproj
+	-xattr -cr $(IOS_TMP_MOBILE_DIR)/ios/Runner.xcworkspace
 	-xattr -cr $(FLUTTER_SDK_DIR)/bin/cache/artifacts/engine/ios-release/Flutter.xcframework
-	cd $(IOS_TMP_WORKSPACE)/simplicity_mobile && flutter clean && env COPYFILE_DISABLE=1 COPY_EXTENDED_ATTRIBUTES_DISABLE=1 flutter build ios --release \
+	cd $(IOS_TMP_MOBILE_DIR) && flutter clean && env COPYFILE_DISABLE=1 COPY_EXTENDED_ATTRIBUTES_DISABLE=1 flutter build ios --release \
 		--no-codesign \
 		--dart-define=API_HOST=$(RELEASE_API_HOST) \
 		--dart-define=GOOGLE_AUTH_API_HOST=$(RELEASE_GOOGLE_AUTH_API_HOST) \
 		--dart-define=GOOGLE_AUTH_CLIENT_URL=$(GOOGLE_AUTH_CLIENT_URL) && \
-		xattr -cr $(IOS_TMP_WORKSPACE)/simplicity_mobile/build/ios/Release-iphoneos/Flutter.framework || true && \
-		xattr -cr $(IOS_TMP_WORKSPACE)/simplicity_mobile/build/ios/iphoneos/Runner.app || true && \
+		xattr -cr $(IOS_TMP_MOBILE_DIR)/build/ios/Release-iphoneos/Flutter.framework || true && \
+		xattr -cr $(IOS_TMP_MOBILE_DIR)/build/ios/iphoneos/Runner.app || true && \
 		rm -rf $(MOBILE_DIR)/build/ios/sideloadly $(MOBILE_DIR)/build/ios/ipa && \
 		mkdir -p $(MOBILE_DIR)/build/ios/sideloadly/Payload $(MOBILE_DIR)/build/ios/ipa && \
-		cp -R $(IOS_TMP_WORKSPACE)/simplicity_mobile/build/ios/iphoneos/Runner.app $(MOBILE_DIR)/build/ios/sideloadly/Payload/Runner.app && \
+		cp -R $(IOS_TMP_MOBILE_DIR)/build/ios/iphoneos/Runner.app $(MOBILE_DIR)/build/ios/sideloadly/Payload/Runner.app && \
 		cd $(MOBILE_DIR)/build/ios/sideloadly && zip -qry ../ipa/Simplicity-sideloadly.ipa Payload
 
 sanitize-ios-metadata:

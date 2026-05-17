@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -499,4 +500,144 @@ func TestServer_CreateUserGoogle(t *testing.T) {
 			tt.checkResponse(recorder)
 		})
 	}
+}
+
+func TestServer_RequestGoogleSignupOTP(t *testing.T) {
+	secret := util.RandomString(32)
+	email := util.RandomEmail()
+	signupToken, err := token.CreateGoogleSignupToken(secret, email, "google-id", "Nguyễn", "Ánh", time.Minute)
+	require.NoError(t, err)
+
+	store := &mockAdminStore{
+		getUserByMailFn: func(ctx context.Context, mail string) (db.User, error) {
+			require.Equal(t, email, mail)
+			return db.User{}, sql.ErrNoRows
+		},
+	}
+
+	server := &Server{
+		store: store,
+		util: &Util{
+			config: util.Config{TokenSymmetricKey: secret},
+			mailer: &mockMailer{},
+		},
+		Cloud: &CloudOps{
+			redis: redisTestClient,
+		},
+	}
+
+	body, err := json.Marshal(gin.H{
+		"signup_token":  signupToken,
+		"first_name":    "Nguyễn",
+		"last_name":     "Ánh",
+		"gender":        "female",
+		"date_of_birth": time.Now().AddDate(-20, 0, 0).Format(time.RFC3339),
+		"height_cm":     165,
+		"weight_kg":     52,
+		"goals":         []db.UserGoal{db.UserGoalWEIGHTLOSS},
+		"active_type":   db.ActiveTypeLIGHTLYACTIVE,
+	})
+	require.NoError(t, err)
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/auth/google/signup/otp", bytes.NewReader(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+
+	server.RequestGoogleSignupOTP(c)
+	require.Equal(t, http.StatusOK, recorder.Code)
+
+	cached, err := redisTestClient.Get(context.Background(), googleSignupOTPKey(email)).Result()
+	require.NoError(t, err)
+	require.NotEmpty(t, cached)
+}
+
+func TestServer_VerifyGoogleSignupOTP(t *testing.T) {
+	secret := util.RandomString(32)
+	config := util.Config{
+		TokenSymmetricKey:    secret,
+		AccessTokenDuration:  time.Minute,
+		RefreshTokenDuration: time.Hour,
+	}
+	email := util.RandomEmail()
+	signupToken, err := token.CreateGoogleSignupToken(secret, email, "google-id", "Nguyễn", "Ánh", time.Minute)
+	require.NoError(t, err)
+	otp := "123456"
+	cached := GoogleRegistrationCache{
+		OTP: otp,
+		UserData: CreateUserGoogleRequest{
+			SignupToken: signupToken,
+			FirstName:   "Nguyễn",
+			LastName:    "Ánh",
+			Gender:      "female",
+			DateOfBirth: time.Now().AddDate(-20, 0, 0),
+			HeightCm:    165,
+			WeightKg:    52,
+			Goals:       []db.UserGoal{db.UserGoalWEIGHTLOSS},
+			ActiveType:  db.ActiveTypeLIGHTLYACTIVE,
+		},
+	}
+	raw, err := json.Marshal(cached)
+	require.NoError(t, err)
+	err = redisTestClient.Set(context.Background(), googleSignupOTPKey(email), raw, time.Minute).Err()
+	require.NoError(t, err)
+
+	user := db.User{
+		ID:        88,
+		Email:     email,
+		FirstName: "Nguyễn",
+		LastName:  "Ánh",
+	}
+
+	store := &mockAdminStore{
+		createUserFn: func(ctx context.Context, arg db.CreateUserParams) (db.User, error) {
+			require.Equal(t, email, arg.Email)
+			require.Equal(t, "Nguyễn", arg.FirstName)
+			require.Equal(t, "Ánh", arg.LastName)
+			return user, nil
+		},
+		createNotificationFn: func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
+			return db.Notification{ID: 1, UserID: arg.UserID, Type: arg.Type}, nil
+		},
+	}
+	maker, err := token.NewPasetoMaker(secret)
+	require.NoError(t, err)
+
+	server := &Server{
+		store:      store,
+		tokenMaker: maker,
+		util: &Util{
+			config: config,
+		},
+		Cloud: &CloudOps{
+			redis: redisTestClient,
+		},
+	}
+
+	body, err := json.Marshal(gin.H{
+		"signup_token": signupToken,
+		"otp":          otp,
+	})
+	require.NoError(t, err)
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/auth/google/signup/verify", bytes.NewReader(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+
+	server.VerifyGoogleSignupOTP(c)
+	require.Equal(t, http.StatusCreated, recorder.Code)
+
+	var response ResponseAPI
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+	data := response.Data
+	accessToken, ok := data["token"].(string)
+	require.True(t, ok)
+	require.NotEmpty(t, accessToken)
+	refreshToken, ok := data["refresh_token"].(string)
+	require.True(t, ok)
+	require.NotEmpty(t, refreshToken)
+
+	_, err = redisTestClient.Get(context.Background(), googleSignupOTPKey(email)).Result()
+	require.Error(t, err)
 }

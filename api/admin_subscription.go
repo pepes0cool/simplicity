@@ -93,15 +93,29 @@ func (server *Server) DeleteFeature(ctx *gin.Context) {
 }
 
 type CreatePlanRequest struct {
-	Name         string   `json:"name" binding:"required"`
-	Price        *float64 `json:"price" binding:"required,gte=0"`
-	BillingCycle string   `json:"billing_cycle" binding:"required,oneof=MONTHLY YEARLY LIFETIME"`
-	Features     []string `json:"features"`
+	Name           string   `json:"name" binding:"required"`
+	Price          *float64 `json:"price" binding:"required,gte=0"`
+	BillingCycle   string   `json:"billing_cycle" binding:"required,oneof=MONTHLY YEARLY LIFETIME"`
+	Features       []string `json:"features"`
+	Description    string   `json:"description"`
+	Currency       string   `json:"currency"`
+	DisplayOrder   *int32   `json:"display_order"`
+	HighlightBadge string   `json:"highlight_badge"`
+	IsActive       *bool    `json:"is_active"`
 }
 
 func isSupportedBillingCycle(value string) bool {
 	switch value {
 	case "MONTHLY", "YEARLY", "LIFETIME":
+		return true
+	default:
+		return false
+	}
+}
+
+func isSupportedPlanCurrency(value string) bool {
+	switch value {
+	case "USD", "VND":
 		return true
 	default:
 		return false
@@ -139,11 +153,35 @@ func (server *Server) createPlan(ctx *gin.Context) {
 		}
 	}
 
+	currency := req.Currency
+	if currency == "" {
+		currency = "USD"
+	}
+	if !isSupportedPlanCurrency(currency) {
+		ctx.JSON(http.StatusBadRequest, errorResponse(errors.New("currency must be one of USD, VND")))
+		return
+	}
+
+	displayOrder := int32(0)
+	if req.DisplayOrder != nil {
+		displayOrder = *req.DisplayOrder
+	}
+
+	isActive := true
+	if req.IsActive != nil {
+		isActive = *req.IsActive
+	}
+
 	arg := db.CreatePlanParams{
-		Name:         req.Name,
-		Price:        *req.Price,
-		BillingCycle: req.BillingCycle,
-		Features:     req.Features,
+		Name:           req.Name,
+		Price:          *req.Price,
+		BillingCycle:   req.BillingCycle,
+		Features:       req.Features,
+		Description:    req.Description,
+		Currency:       currency,
+		DisplayOrder:   displayOrder,
+		HighlightBadge: req.HighlightBadge,
+		IsActive:       isActive,
 	}
 
 	plan, err := server.store.CreatePlan(ctx, arg)
@@ -199,10 +237,15 @@ type updatePlanRequestURI struct {
 }
 
 type UpdatePlanRequestBody struct {
-	Name         *string  `json:"name"`
-	Price        *float64 `json:"price"`
-	BillingCycle *string  `json:"billing_cycle"`
-	Features     []string `json:"features"`
+	Name           *string  `json:"name"`
+	Price          *float64 `json:"price"`
+	BillingCycle   *string  `json:"billing_cycle"`
+	Features       []string `json:"features"`
+	Description    *string  `json:"description"`
+	Currency       *string  `json:"currency"`
+	DisplayOrder   *int32   `json:"display_order"`
+	HighlightBadge *string  `json:"highlight_badge"`
+	IsActive       *bool    `json:"is_active"`
 }
 
 // @Summary Update an existing subscription plan
@@ -247,6 +290,10 @@ func (server *Server) updatePlan(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, errorResponse(errors.New("billing_cycle must be one of MONTHLY, YEARLY, LIFETIME")))
 		return
 	}
+	if reqBody.Currency != nil && !isSupportedPlanCurrency(*reqBody.Currency) {
+		ctx.JSON(http.StatusBadRequest, errorResponse(errors.New("currency must be one of USD, VND")))
+		return
+	}
 
 	arg := db.UpdatePlanParams{
 		ID: reqURI.ID,
@@ -263,6 +310,21 @@ func (server *Server) updatePlan(ctx *gin.Context) {
 	}
 	if reqBody.Features != nil {
 		arg.Features = reqBody.Features
+	}
+	if reqBody.Description != nil {
+		arg.Description = sql.NullString{String: *reqBody.Description, Valid: true}
+	}
+	if reqBody.Currency != nil {
+		arg.Currency = sql.NullString{String: *reqBody.Currency, Valid: true}
+	}
+	if reqBody.DisplayOrder != nil {
+		arg.DisplayOrder = sql.NullInt32{Int32: *reqBody.DisplayOrder, Valid: true}
+	}
+	if reqBody.HighlightBadge != nil {
+		arg.HighlightBadge = sql.NullString{String: *reqBody.HighlightBadge, Valid: true}
+	}
+	if reqBody.IsActive != nil {
+		arg.IsActive = sql.NullBool{Bool: *reqBody.IsActive, Valid: true}
 	}
 
 	plan, err := server.store.UpdatePlan(ctx, arg)

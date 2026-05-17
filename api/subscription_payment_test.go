@@ -210,6 +210,23 @@ func TestCreateCheckoutSessionWithFreeVoucherCompletesImmediately(t *testing.T) 
 		PaymentMethod:  "VOUCHER",
 		Status:         db.PaymentStatusCOMPLETED,
 	}).Return(paymentRow, nil)
+	store.EXPECT().UpdatePaymentCheckoutPricing(goMock.Any(), db.UpdatePaymentCheckoutPricingParams{
+		ID:              paymentRow.ID,
+		VoucherID:       sql.NullInt64{Int64: voucher.ID, Valid: true},
+		CatalogAmount:   253746,
+		DiscountAmount:  253746,
+		DiscountPercent: 100,
+	}).Return(db.Payment{
+		ID:              paymentRow.ID,
+		SubscriptionID:  subscription.ID,
+		Amount:          0,
+		PaymentMethod:   "VOUCHER",
+		Status:          db.PaymentStatusCOMPLETED,
+		VoucherID:       sql.NullInt64{Int64: voucher.ID, Valid: true},
+		CatalogAmount:   253746,
+		DiscountAmount:  253746,
+		DiscountPercent: 100,
+	}, nil)
 	store.EXPECT().CreateVoucherRedemption(goMock.Any(), goMock.Any()).DoAndReturn(
 		func(ctx context.Context, arg db.CreateVoucherRedemptionParams) (db.VoucherRedemption, error) {
 			require.Equal(t, voucher.ID, arg.VoucherID)
@@ -275,6 +292,151 @@ func TestCreateCheckoutSessionWithFreeVoucherCompletesImmediately(t *testing.T) 
 	require.Equal(t, checkoutCurrency, response.Currency)
 	require.Equal(t, "COMPLETED", response.Status)
 	require.False(t, response.Reused)
+}
+
+func TestCreateCheckoutSessionWithDiscountVoucherCreatesPendingCheckout(t *testing.T) {
+	user, _ := randomUser(t)
+	plan := randomPlan()
+	now := time.Now().UTC()
+	voucher := db.VoucherCode{
+		ID:                62,
+		Code:              "SAVE25",
+		VoucherType:       db.VoucherTypeSUBSCRIPTIONDISCOUNT,
+		Active:            true,
+		PerUserLimit:      100,
+		DiscountPercent:   sql.NullInt32{Int32: 25, Valid: true},
+		AppliesToAllPlans: true,
+		CreatedAt:         now,
+		UpdatedAt:         now,
+	}
+	subscription := db.Subscription{
+		ID:        93,
+		UserID:    user.ID,
+		PlanID:    plan.ID,
+		Status:    db.SubscriptionStatusPENDING,
+		AutoRenew: true,
+	}
+	paymentRow := db.Payment{
+		ID:              94,
+		SubscriptionID:  subscription.ID,
+		Amount:          190310,
+		PaymentMethod:   "PAYOS",
+		Status:          db.PaymentStatusPENDING,
+		VoucherID:       sql.NullInt64{Int64: voucher.ID, Valid: true},
+		CatalogAmount:   253746,
+		DiscountAmount:  63436,
+		DiscountPercent: 25,
+		CreatedAt:       sql.NullTime{Time: now, Valid: true},
+	}
+
+	ctrl := goMock.NewController(t)
+	defer ctrl.Finish()
+	store := mockdb.NewMockStore(ctrl)
+	store.EXPECT().
+		GetActiveSubscriptionByUserAndPlan(goMock.Any(), db.GetActiveSubscriptionByUserAndPlanParams{
+			UserID: user.ID,
+			PlanID: plan.ID,
+		}).
+		Times(1).
+		Return(db.Subscription{}, sql.ErrNoRows)
+	store.EXPECT().
+		GetPlan(goMock.Any(), plan.ID).
+		Times(1).
+		Return(plan, nil)
+	store.EXPECT().
+		GetLatestPendingCheckoutByUserAndPlan(goMock.Any(), db.GetLatestPendingCheckoutByUserAndPlanParams{
+			UserID: user.ID,
+			PlanID: plan.ID,
+		}).
+		Times(1).
+		Return(db.GetLatestPendingCheckoutByUserAndPlanRow{}, sql.ErrNoRows)
+	store.EXPECT().ExecTx(goMock.Any(), goMock.Any()).DoAndReturn(func(ctx context.Context, fn func(db.Querier) error) error {
+		return fn(store)
+	})
+	store.EXPECT().GetVoucherCodeByCodeForUpdate(goMock.Any(), "SAVE25").Return(voucher, nil)
+	store.EXPECT().CountVoucherRedemptions(goMock.Any(), voucher.ID).Return(int64(0), nil)
+	store.EXPECT().CountVoucherRedemptionsByUser(goMock.Any(), db.CountVoucherRedemptionsByUserParams{
+		VoucherID: voucher.ID,
+		UserID:    user.ID,
+	}).Return(int64(0), nil)
+	store.EXPECT().CreateSubscription(goMock.Any(), db.CreateSubscriptionParams{
+		UserID:    user.ID,
+		PlanID:    plan.ID,
+		Status:    db.SubscriptionStatusPENDING,
+		AutoRenew: true,
+	}).Return(subscription, nil)
+	store.EXPECT().CreatePayment(goMock.Any(), db.CreatePaymentParams{
+		SubscriptionID: subscription.ID,
+		Amount:         190310,
+		PaymentMethod:  "PAYOS",
+		Status:         db.PaymentStatusPENDING,
+	}).Return(paymentRow, nil)
+	store.EXPECT().UpdatePaymentCheckoutPricing(goMock.Any(), db.UpdatePaymentCheckoutPricingParams{
+		ID:              paymentRow.ID,
+		VoucherID:       sql.NullInt64{Int64: voucher.ID, Valid: true},
+		CatalogAmount:   253746,
+		DiscountAmount:  63436,
+		DiscountPercent: 25,
+	}).Return(paymentRow, nil)
+	store.EXPECT().CreateVoucherCheckoutReservation(goMock.Any(), goMock.Any()).DoAndReturn(
+		func(ctx context.Context, arg db.CreateVoucherCheckoutReservationParams) (db.VoucherRedemption, error) {
+			require.Equal(t, voucher.ID, arg.VoucherID)
+			require.Equal(t, user.ID, arg.UserID)
+			require.Equal(t, "PENDING", arg.Status)
+			require.Equal(t, sql.NullInt32{Int32: paymentRow.ID, Valid: true}, arg.PaymentID)
+			return db.VoucherRedemption{
+				ID:         72,
+				VoucherID:  voucher.ID,
+				UserID:     user.ID,
+				RedeemedAt: arg.RedeemedAt,
+				CreatedAt:  now,
+				Status:     "PENDING",
+				PaymentID:  sql.NullInt32{Int32: paymentRow.ID, Valid: true},
+			}, nil
+		},
+	)
+
+	gateway := &mockCheckoutGateway{
+		createPaymentURLFn: func(ctx context.Context, req payment.CheckoutRequest) (*payment.CheckoutResult, error) {
+			require.Equal(t, paymentRow.ID, req.PaymentID)
+			require.Equal(t, paymentRow.Amount, req.Amount)
+			return &payment.CheckoutResult{PaymentURL: "https://pay.example/discount"}, nil
+		},
+	}
+
+	server := newSubscriptionPaymentTestServer(t, store, gateway)
+	body, err := json.Marshal(gin.H{
+		"plan_id":          plan.ID,
+		"payment_provider": "PAYOS",
+		"voucher_code":     "save25",
+	})
+	require.NoError(t, err)
+	req, err := http.NewRequest(http.MethodPost, "/api/subscriptions/checkout", bytes.NewReader(body))
+	require.NoError(t, err)
+	addAuthorization(t, req, server.TokenMaker(), authorizationTypeBearer, user.ID, user.Role, time.Minute)
+
+	recorder := httptest.NewRecorder()
+	server.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusOK, recorder.Code)
+
+	var response checkoutSessionResponse
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+	require.Equal(t, paymentRow.ID, response.PaymentID)
+	require.Equal(t, subscription.ID, response.SubscriptionID)
+	require.Equal(t, "PAYOS", response.PaymentProvider)
+	require.Equal(t, "https://pay.example/discount", response.PaymentURL)
+	require.Equal(t, paymentRow.Amount, response.Amount)
+	require.Equal(t, checkoutCurrency, response.Currency)
+	require.Equal(t, "PENDING", response.Status)
+	require.NotNil(t, response.ExpiresAt)
+	require.False(t, response.Reused)
+	require.Equal(t, 253746.0, response.Pricing.CatalogAmount)
+	require.Equal(t, 63436.0, response.Pricing.DiscountAmount)
+	require.Equal(t, int32(25), response.Pricing.DiscountPercent)
+	require.Equal(t, 190310.0, response.Pricing.FinalAmount)
+	require.True(t, response.Pricing.VoucherApplied)
+	require.NotNil(t, response.Pricing.VoucherCode)
+	require.Equal(t, "SAVE25", *response.Pricing.VoucherCode)
 }
 
 func TestGetSubscriptionStatusAPI(t *testing.T) {
@@ -661,6 +823,100 @@ func TestProcessPaymentCompletionSuccessLifetimeTurnsOffAutoRenew(t *testing.T) 
 	require.NoError(t, err)
 }
 
+func TestProcessPaymentCompletionSuccessCompletesVoucherReservation(t *testing.T) {
+	now := time.Now().UTC()
+	paymentRow := db.Payment{
+		ID:              82,
+		SubscriptionID:  20,
+		Amount:          190310,
+		Status:          db.PaymentStatusPENDING,
+		VoucherID:       sql.NullInt64{Int64: 62, Valid: true},
+		CatalogAmount:   253746,
+		DiscountAmount:  63436,
+		DiscountPercent: 25,
+	}
+	subscription := db.Subscription{
+		ID:        20,
+		UserID:    8,
+		PlanID:    4,
+		Status:    db.SubscriptionStatusPENDING,
+		AutoRenew: true,
+	}
+	plan := db.Plan{
+		ID:           4,
+		Name:         "Monthly Plus",
+		BillingCycle: "MONTHLY",
+	}
+
+	ctrl := goMock.NewController(t)
+	defer ctrl.Finish()
+	store := mockdb.NewMockStore(ctrl)
+	store.EXPECT().ExecTx(goMock.Any(), goMock.Any()).DoAndReturn(func(ctx context.Context, fn func(db.Querier) error) error {
+		return fn(store)
+	})
+	store.EXPECT().UpdatePayment(goMock.Any(), db.UpdatePaymentParams{
+		ID: paymentRow.ID,
+		Status: db.NullPaymentStatus{
+			PaymentStatus: db.PaymentStatusCOMPLETED,
+			Valid:         true,
+		},
+		GatewayTransactionID: sql.NullString{String: "txn-25", Valid: true},
+	}).Return(paymentRow, nil)
+	store.EXPECT().
+		GetSubscription(goMock.Any(), paymentRow.SubscriptionID).
+		Return(subscription, nil)
+	store.EXPECT().
+		GetPlan(goMock.Any(), subscription.PlanID).
+		Return(plan, nil)
+	store.EXPECT().
+		CompleteVoucherRedemptionsByPaymentID(goMock.Any(), sql.NullInt32{Int32: paymentRow.ID, Valid: true}).
+		Return([]db.VoucherRedemption{{
+			ID:         73,
+			VoucherID:  62,
+			UserID:     subscription.UserID,
+			RedeemedAt: now,
+			CreatedAt:  now,
+			Status:     "COMPLETED",
+			PaymentID:  sql.NullInt32{Int32: paymentRow.ID, Valid: true},
+		}}, nil)
+	store.EXPECT().UpdateSubscription(goMock.Any(), goMock.Any()).DoAndReturn(
+		func(ctx context.Context, arg db.UpdateSubscriptionParams) (db.Subscription, error) {
+			require.Equal(t, subscription.ID, arg.ID)
+			require.True(t, arg.Status.Valid)
+			require.Equal(t, db.SubscriptionStatusACTIVE, arg.Status.SubscriptionStatus)
+			require.True(t, arg.AutoRenew.Valid)
+			require.True(t, arg.AutoRenew.Bool)
+			require.True(t, arg.EndDate.Valid)
+			return db.Subscription{
+				ID:        subscription.ID,
+				UserID:    subscription.UserID,
+				PlanID:    subscription.PlanID,
+				Status:    db.SubscriptionStatusACTIVE,
+				EndDate:   arg.EndDate,
+				AutoRenew: true,
+			}, nil
+		},
+	)
+	store.EXPECT().CreateInvoice(goMock.Any(), goMock.Any()).DoAndReturn(
+		func(ctx context.Context, arg db.CreateInvoiceParams) (db.Invoice, error) {
+			require.Equal(t, paymentRow.ID, arg.PaymentID)
+			require.Equal(t, paymentRow.Amount, arg.TotalAmount)
+			require.Equal(t, db.InvoiceStatusPAID, arg.Status)
+			return db.Invoice{ID: 2}, nil
+		},
+	)
+	store.EXPECT().CreateNotification(goMock.Any(), goMock.Any()).DoAndReturn(
+		func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
+			require.Equal(t, notificationTypeSubscriptionActivated, arg.Type)
+			return db.Notification{ID: 2, UserID: arg.UserID, Type: arg.Type}, nil
+		},
+	)
+
+	server := &Server{store: store}
+	err := server.processPaymentCompletion(context.Background(), paymentRow, true, "txn-25")
+	require.NoError(t, err)
+}
+
 func TestHandleVNPayIPNInvalidSignature(t *testing.T) {
 	ctrl := goMock.NewController(t)
 	defer ctrl.Finish()
@@ -777,4 +1033,41 @@ func signVNPayParams(values map[string]string, secret string) string {
 	h := hmac.New(sha512.New, []byte(secret))
 	h.Write([]byte(raw))
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+func TestBuildSubscriptionStatusResponseMarksActiveRenewalDue(t *testing.T) {
+	plan := randomPlan()
+	now := time.Now().UTC()
+	latest := db.GetLatestSubscriptionPaymentByUserAndPlanRow{
+		SubscriptionID:     72,
+		PlanID:             plan.ID,
+		SubscriptionStatus: db.SubscriptionStatusACTIVE,
+		EndDate:            sql.NullTime{Time: now.Add(24 * time.Hour), Valid: true},
+		AutoRenew:          true,
+	}
+
+	response := buildSubscriptionStatusResponse(plan, latest)
+	require.True(t, response.HasActiveSubscription)
+	require.False(t, response.HasPendingRenewal)
+	require.True(t, response.CanRenew)
+	require.True(t, response.RenewalRecommended)
+	require.Equal(t, "ACTIVE_RENEWAL_DUE", response.CurrentState)
+}
+
+func TestBuildSubscriptionStatusResponseMarksExpiredRenewable(t *testing.T) {
+	plan := randomPlan()
+	now := time.Now().UTC()
+	latest := db.GetLatestSubscriptionPaymentByUserAndPlanRow{
+		SubscriptionID:     73,
+		PlanID:             plan.ID,
+		SubscriptionStatus: db.SubscriptionStatusEXPIRED,
+		EndDate:            sql.NullTime{Time: now.Add(-24 * time.Hour), Valid: true},
+		AutoRenew:          true,
+	}
+
+	response := buildSubscriptionStatusResponse(plan, latest)
+	require.False(t, response.HasActiveSubscription)
+	require.False(t, response.HasPendingRenewal)
+	require.True(t, response.CanRenew)
+	require.Equal(t, "EXPIRED_RENEWABLE", response.CurrentState)
 }

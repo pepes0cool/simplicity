@@ -42,3 +42,9 @@ simplicity_mobile/.flutter-plugins-dependencies *
 # Go binaries and executables
 *.exe
 *.test
+simplicity_mobile/.tmp_ios_build
+simplicity_mobile/.dart_tool/
+simplicity_mobile/build/
+simplicity_mobile/ios/Pods/
+simplicity_mobile/ios/Flutter/ephemeral/
+simplicity_mobile/ios/Runner.xcworkspace/xcuserdata/
