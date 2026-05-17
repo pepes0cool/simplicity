@@ -19,6 +19,10 @@ import (
 	"github.com/pepes0cool/simplicity/token"
 )
 
+var (
+	errAlreadySubscribed = errors.New("you already have an active subscription for this plan")
+)
+
 const CURRENT_PAYMENT_PROVIDER = "VNPAY"
 const (
 	checkoutSessionTTL  = 30 * time.Minute
@@ -168,7 +172,8 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 		PlanID: req.PlanID,
 	})
 	if err == nil {
-		ctx.JSON(http.StatusConflict, errorResponse(fmt.Errorf("you already have an active subscription for this plan")))
+		fmt.Printf("You already have an active subscription for this plan")
+		ctx.JSON(http.StatusConflict, errorResponse(errAlreadySubscribed))
 		return
 	}
 	if err != sql.ErrNoRows {
