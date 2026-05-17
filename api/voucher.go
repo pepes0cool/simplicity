@@ -221,8 +221,8 @@ func (server *Server) createVoucher(ctx *gin.Context) {
 		arg.FeatureKey = sql.NullString{String: featureKey, Valid: true}
 		arg.CreditAmount = sql.NullInt32{Int32: *req.CreditAmount, Valid: true}
 	case db.VoucherTypeSUBSCRIPTIONDISCOUNT:
-		if req.DiscountPercent == nil || *req.DiscountPercent != 100 {
-			ctx.JSON(http.StatusBadRequest, errorResponse(errors.New("subscription_discount vouchers currently require discount_percent = 100")))
+		if req.DiscountPercent == nil || *req.DiscountPercent < 1 || *req.DiscountPercent > 100 {
+			ctx.JSON(http.StatusBadRequest, errorResponse(errors.New("subscription_discount vouchers require discount_percent between 1 and 100")))
 			return
 		}
 		if !arg.AppliesToAllPlans {

@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/subscription.dart';
+import 'package:simplicity_mobile/screens/subscription_checkout_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_text_styles.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class SubscriptionScreen extends StatefulWidget {
   final String? requiredFeatureKey;
@@ -25,8 +26,7 @@ class SubscriptionScreen extends StatefulWidget {
   State<SubscriptionScreen> createState() => _SubscriptionScreenState();
 }
 
-class _SubscriptionScreenState extends State<SubscriptionScreen>
-    with WidgetsBindingObserver {
+class _SubscriptionScreenState extends State<SubscriptionScreen> {
   static const List<String> _months = <String>[
     'Jan',
     'Feb',
@@ -41,39 +41,16 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
     'Nov',
     'Dec',
   ];
-  static const _checkoutProvider = 'VNPAY';
 
-  final TextEditingController _voucherCodeController = TextEditingController();
   MembershipOverview? _overview;
   bool _loading = true;
-  bool _refreshing = false;
   String? _errorMessage;
-  int? _buyingPlanId;
-  int? _renewingSubscriptionId;
-  int? _cancellingSubscriptionId;
-  int? _pendingCheckoutPlanId;
-  SubscriptionStatus? _pendingCheckoutStatus;
-  _CheckoutFeedback? _checkoutFeedback;
+  int? _openingPlanId;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     unawaited(_loadOverview());
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _voucherCodeController.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _pendingCheckoutPlanId != null) {
-      unawaited(_refreshCheckoutStatus());
-    }
   }
 
   Future<void> _loadOverview({bool forceRefresh = false}) async {
@@ -105,347 +82,39 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
     }
   }
 
-  Future<void> _refreshCheckoutStatus() async {
-    final planId = _pendingCheckoutPlanId;
-    if (planId == null || _refreshing) return;
-
+  Future<void> _openPlanCheckout(
+    MembershipOverview overview,
+    SubscriptionPlan plan,
+  ) async {
+    if (_openingPlanId != null) return;
     setState(() {
-      _refreshing = true;
+      _openingPlanId = plan.id;
       _errorMessage = null;
     });
-    try {
-      final status = await ApiService.getSubscriptionStatus(planId: planId);
-      final overview = await ApiService.getMembershipOverview(
-        forceRefresh: true,
-      );
-      if (!mounted) return;
 
-      final accessConfirmed = widget.requiredFeatureKey == null
-          ? overview.isPlus
-          : overview.entitlements.hasFeatureAccess(widget.requiredFeatureKey!);
-
-      setState(() {
-        _overview = overview;
-        _pendingCheckoutStatus = status;
-        _refreshing = false;
-        _loading = false;
-        _checkoutFeedback = _buildCheckoutFeedback(
-          status: status,
-          accessConfirmed: accessConfirmed,
-        );
-        if (!status.hasPendingCheckout &&
-            !status.hasPendingRenewal &&
-            (status.hasActiveSubscription || accessConfirmed)) {
-          _pendingCheckoutPlanId = null;
-        }
-      });
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _refreshing = false;
-        _errorMessage = error.message;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _refreshing = false;
-        _errorMessage = 'Unable to refresh payment status. $error';
-      });
-    }
-  }
-
-  _CheckoutFeedback _buildCheckoutFeedback({
-    required SubscriptionStatus status,
-    required bool accessConfirmed,
-  }) {
-    if (status.hasPendingRenewal) {
-      return _CheckoutFeedback(
-        tone: _CheckoutFeedbackTone.pending,
-        title: 'Renewal is still pending',
-        message:
-            'Your current plan is still active, but the renewal payment has not been confirmed yet. Finish payment in your browser, then refresh here.',
-      );
-    }
-
-    if (status.hasActiveSubscription || accessConfirmed) {
-      return _CheckoutFeedback(
-        tone: _CheckoutFeedbackTone.success,
-        title: 'Plus is active now',
-        message:
-            'Your backend status now shows Plus access. Premium AI features are ready.',
-      );
-    }
-
-    if (status.hasPendingCheckout) {
-      return _CheckoutFeedback(
-        tone: _CheckoutFeedbackTone.pending,
-        title: 'Checkout is still pending',
-        message:
-            'We found your checkout, but payment is not confirmed yet. Finish payment in your browser, then return here again.',
-      );
-    }
-
-    final normalizedStatus = status.status.toUpperCase();
-    if (normalizedStatus == 'EXPIRED') {
-      return _CheckoutFeedback(
-        tone: _CheckoutFeedbackTone.failure,
-        title: 'Checkout session expired',
-        message:
-            'That payment session expired before completion. Start a new checkout when you are ready.',
-      );
-    }
-
-    final paymentStatus = (status.payment.status ?? '').toUpperCase();
-    if (paymentStatus == 'FAILED' ||
-        normalizedStatus == 'FAILED' ||
-        normalizedStatus == 'CANCELED' ||
-        normalizedStatus == 'INACTIVE') {
-      return _CheckoutFeedback(
-        tone: _CheckoutFeedbackTone.failure,
-        title: 'Payment not completed',
-        message:
-            'The backend does not show a completed Plus payment yet. You can try checkout again at any time.',
-      );
-    }
-
-    return _CheckoutFeedback(
-      tone: _CheckoutFeedbackTone.pending,
-      title: 'Waiting for confirmation',
-      message:
-          'We refreshed your status, but the backend has not confirmed Plus access yet.',
-    );
-  }
-
-  Future<void> _startCheckout(SubscriptionPlan plan) async {
-    if (_buyingPlanId != null ||
-        _renewingSubscriptionId != null ||
-        _cancellingSubscriptionId != null) {
-      return;
-    }
-
-    setState(() {
-      _buyingPlanId = plan.id;
-      _errorMessage = null;
-      _checkoutFeedback = null;
-    });
-
-    try {
-      final voucherCode = _voucherCodeController.text.trim();
-      final session = await ApiService.createCheckoutSession(
-        CheckoutSessionCreateRequest(
-          planId: plan.id,
-          paymentProvider: _checkoutProvider,
-          voucherCode: voucherCode.isEmpty ? null : voucherCode,
+    final unlocked = await Navigator.of(context).push<bool>(
+      softFadeSlideRoute(
+        SubscriptionCheckoutScreen(
+          overview: overview,
+          plan: plan,
+          requiredFeatureKey: widget.requiredFeatureKey,
+          sourceLabel: widget.sourceLabel,
+          autoCloseOnSuccess: widget.autoCloseOnSuccess,
         ),
-      );
-      await _handleBillingSessionResult(
-        plan: plan,
-        session: session,
-        pendingTitle: 'Finish payment in your browser',
-        pendingMessage:
-            'Complete checkout in the payment page, then return to the app. We will refresh your Plus status from the backend.',
-      );
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _buyingPlanId = null;
-        _errorMessage = error.message;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _buyingPlanId = null;
-        _errorMessage = 'Unable to start checkout. $error';
-      });
-    }
-  }
-
-  Future<void> _startRenewal(SubscriptionPlan plan) async {
-    final subscriptionId = plan.subscriptionId;
-    if (subscriptionId == null ||
-        _buyingPlanId != null ||
-        _renewingSubscriptionId != null ||
-        _cancellingSubscriptionId != null) {
-      return;
-    }
-
-    setState(() {
-      _renewingSubscriptionId = subscriptionId;
-      _errorMessage = null;
-      _checkoutFeedback = null;
-    });
-
-    try {
-      final voucherCode = _voucherCodeController.text.trim();
-      final session = await ApiService.renewSubscription(
-        subscriptionId: subscriptionId,
-        request: CheckoutSessionCreateRequest(
-          planId: plan.id,
-          paymentProvider: _checkoutProvider,
-          voucherCode: voucherCode.isEmpty ? null : voucherCode,
-        ),
-      );
-      await _handleBillingSessionResult(
-        plan: plan,
-        session: session,
-        pendingTitle: 'Finish renewal in your browser',
-        pendingMessage:
-            'Your renewal checkout is ready. Complete payment in the browser, then return here to refresh plan status.',
-      );
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _renewingSubscriptionId = null;
-        _errorMessage = error.message;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _renewingSubscriptionId = null;
-        _errorMessage = 'Unable to start renewal. $error';
-      });
-    }
-  }
-
-  Future<void> _handleBillingSessionResult({
-    required SubscriptionPlan plan,
-    required CheckoutSession session,
-    required String pendingTitle,
-    required String pendingMessage,
-  }) async {
-    if (session.status.toUpperCase() == 'COMPLETED' ||
-        session.paymentUrl.trim().isEmpty) {
-      final status = await ApiService.getSubscriptionStatus(planId: plan.id);
-      final overview = await ApiService.getMembershipOverview(
-        forceRefresh: true,
-      );
-      if (!mounted) return;
-
-      final accessConfirmed = widget.requiredFeatureKey == null
-          ? overview.isPlus
-          : overview.entitlements.hasFeatureAccess(widget.requiredFeatureKey!);
-
-      setState(() {
-        _overview = overview;
-        _buyingPlanId = null;
-        _renewingSubscriptionId = null;
-        _pendingCheckoutPlanId = null;
-        _pendingCheckoutStatus = status;
-        _checkoutFeedback = _buildCheckoutFeedback(
-          status: status,
-          accessConfirmed: accessConfirmed,
-        );
-        _voucherCodeController.clear();
-      });
-      return;
-    }
-
-    final paymentUri = Uri.tryParse(session.paymentUrl);
-    if (paymentUri == null) {
-      throw const ApiException(
-        500,
-        'The payment page could not be opened because the checkout URL was invalid.',
-      );
-    }
-
-    final launched = await launchUrl(
-      paymentUri,
-      mode: LaunchMode.externalApplication,
+      ),
     );
-    if (!launched) {
-      throw const ApiException(
-        500,
-        'We could not open the payment page. Please try again.',
-      );
-    }
 
     if (!mounted) return;
-    setState(() {
-      _buyingPlanId = null;
-      _renewingSubscriptionId = null;
-      _pendingCheckoutPlanId = plan.id;
-      _pendingCheckoutStatus = null;
-      _checkoutFeedback = _CheckoutFeedback(
-        tone: _CheckoutFeedbackTone.pending,
-        title: pendingTitle,
-        message: pendingMessage,
-      );
-    });
-  }
+    setState(() => _openingPlanId = null);
 
-  Future<void> _cancelSubscription({
-    required int subscriptionId,
-    required bool pendingCheckout,
-  }) async {
-    if (_buyingPlanId != null ||
-        _renewingSubscriptionId != null ||
-        _cancellingSubscriptionId != null) {
-      return;
-    }
-
-    setState(() {
-      _cancellingSubscriptionId = subscriptionId;
-      _errorMessage = null;
-    });
-
-    try {
-      await ApiService.cancelSubscription(subscriptionId: subscriptionId);
-      final overview = await ApiService.getMembershipOverview(
-        forceRefresh: true,
-      );
-      if (!mounted) return;
-
-      setState(() {
-        _overview = overview;
-        _loading = false;
-        _refreshing = false;
-        _buyingPlanId = null;
-        _renewingSubscriptionId = null;
-        _cancellingSubscriptionId = null;
-        if (pendingCheckout) {
-          _pendingCheckoutPlanId = null;
-          _pendingCheckoutStatus = null;
-          _checkoutFeedback = _CheckoutFeedback(
-            tone: _CheckoutFeedbackTone.failure,
-            title: 'Checkout canceled',
-            message:
-                'The pending checkout was canceled. You can start a fresh checkout whenever you are ready.',
-          );
-        } else {
-          _checkoutFeedback = _CheckoutFeedback(
-            tone: _CheckoutFeedbackTone.pending,
-            title: 'Auto-renew turned off',
-            message:
-                'Your current access is unchanged. The subscription will stop at the end of the paid period.',
-          );
-        }
-      });
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _buyingPlanId = null;
-        _renewingSubscriptionId = null;
-        _cancellingSubscriptionId = null;
-        _errorMessage = error.message;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _buyingPlanId = null;
-        _renewingSubscriptionId = null;
-        _cancellingSubscriptionId = null;
-        _errorMessage = 'Unable to update subscription. $error';
-      });
-    }
-  }
-
-  Future<void> _handleRefresh() async {
-    if (_pendingCheckoutPlanId != null) {
-      await _refreshCheckoutStatus();
+    if (unlocked == true && widget.autoCloseOnSuccess) {
+      Navigator.of(context).pop(true);
       return;
     }
     await _loadOverview(forceRefresh: true);
   }
+
+  Future<void> _handleRefresh() => _loadOverview(forceRefresh: true);
 
   @override
   Widget build(BuildContext context) {
@@ -513,18 +182,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
         children: [
           if (widget.sourceLabel != null) _buildLockedFeatureCard(),
           _buildMembershipHero(overview),
-          if (_refreshing) ...[
-            const SizedBox(height: AppSpacing.sm),
-            const LinearProgressIndicator(
-              minHeight: 3,
-              color: AppColors.primary,
-              backgroundColor: Colors.white12,
-            ),
-          ],
-          if (_checkoutFeedback != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            _buildCheckoutFeedbackCard(_checkoutFeedback!),
-          ],
           if (_errorMessage != null) ...[
             const SizedBox(height: AppSpacing.sm),
             _buildInlineError(_errorMessage!),
@@ -542,9 +199,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
             ...overview.entitlements.creditFeatures.map(_buildCreditCard),
           ],
           const SizedBox(height: AppSpacing.lg),
-          _buildVoucherCard(),
-          const SizedBox(height: AppSpacing.lg),
           _buildSectionTitle('Plans'),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Open a plan to review everything included, choose a gateway, and apply a voucher at checkout.',
+            style: AppTextStyles.body.copyWith(color: Colors.white60),
+          ),
           const SizedBox(height: AppSpacing.sm),
           ...overview.plans.map((plan) => _buildPlanCard(overview, plan)),
           const SizedBox(height: AppSpacing.lg),
@@ -578,7 +238,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            '$sourceLabel uses premium AI access. Plus gives stable access, and temporary unlocks or credits also work when your backend entitlements include them. Completing eligible challenges can also unlock premium AI temporarily.',
+            '$sourceLabel uses premium AI access. Choose a plan below to unlock it, or continue using temporary unlocks and credits when available.',
             style: AppTextStyles.body.copyWith(color: Colors.white70),
           ),
         ],
@@ -695,143 +355,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
           fontWeight: FontWeight.w700,
           color: active ? Colors.white : Colors.white60,
         ),
-      ),
-    );
-  }
-
-  Widget _buildVoucherCard() {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: const Color(0xFF121417),
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Voucher code',
-            style: TextStyle(
-              fontFamily: 'Barlow',
-              fontWeight: FontWeight.w700,
-              fontSize: 16,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Optional. A 100% checkout voucher completes the subscription instantly without opening the payment gateway.',
-            style: AppTextStyles.body.copyWith(color: Colors.white70),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          TextField(
-            controller: _voucherCodeController,
-            autocorrect: false,
-            textCapitalization: TextCapitalization.characters,
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-              hintText: 'Enter voucher code',
-              hintStyle: const TextStyle(color: Colors.white38),
-              filled: true,
-              fillColor: Colors.white.withValues(alpha: 0.04),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadii.lg),
-                borderSide: const BorderSide(color: Colors.white12),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadii.lg),
-                borderSide: const BorderSide(color: AppColors.primary),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCheckoutFeedbackCard(_CheckoutFeedback feedback) {
-    final background = switch (feedback.tone) {
-      _CheckoutFeedbackTone.success => AppColors.success.withValues(
-        alpha: 0.14,
-      ),
-      _CheckoutFeedbackTone.pending => AppColors.primary.withValues(
-        alpha: 0.12,
-      ),
-      _CheckoutFeedbackTone.failure => AppColors.danger.withValues(alpha: 0.14),
-    };
-    final border = switch (feedback.tone) {
-      _CheckoutFeedbackTone.success => AppColors.success.withValues(
-        alpha: 0.45,
-      ),
-      _CheckoutFeedbackTone.pending => AppColors.primary.withValues(
-        alpha: 0.45,
-      ),
-      _CheckoutFeedbackTone.failure => AppColors.danger.withValues(alpha: 0.45),
-    };
-    final icon = switch (feedback.tone) {
-      _CheckoutFeedbackTone.success => Icons.check_circle_outline,
-      _CheckoutFeedbackTone.pending => Icons.hourglass_top_rounded,
-      _CheckoutFeedbackTone.failure => Icons.error_outline,
-    };
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-        border: Border.all(color: border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, color: Colors.white, size: 20),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  feedback.title,
-                  style: const TextStyle(
-                    fontFamily: 'Barlow',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            feedback.message,
-            style: AppTextStyles.body.copyWith(color: Colors.white70),
-          ),
-          if (feedback.tone == _CheckoutFeedbackTone.success &&
-              widget.autoCloseOnSuccess) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: AppColors.black,
-                ),
-                child: const Text('Continue'),
-              ),
-            ),
-          ] else if (feedback.tone != _CheckoutFeedbackTone.success) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: _handleRefresh,
-                child: const Text('Refresh status'),
-              ),
-            ),
-          ],
-        ],
       ),
     );
   }
@@ -970,37 +493,16 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
         .toList(growable: false);
     final isCurrentPlan =
         overview.entitlements.subscription.planId == plan.id || plan.isActive;
-    final pendingStatus = _pendingCheckoutPlanId == plan.id
-        ? _pendingCheckoutStatus
-        : null;
-    final checkoutPending =
-        pendingStatus?.hasPendingCheckout ?? plan.hasPendingCheckout;
-    final renewalPending =
-        pendingStatus?.hasPendingRenewal ?? plan.hasPendingRenewal;
     final latestStatus = (plan.latestSubscriptionStatus ?? '').toUpperCase();
-    final canCancelPendingCheckout =
-        (checkoutPending || renewalPending) && plan.subscriptionId != null;
-    final canDisableAutoRenew =
-        isCurrentPlan &&
-        plan.subscriptionId != null &&
-        overview.entitlements.subscription.autoRenew;
-    final isCancelling = _cancellingSubscriptionId == plan.subscriptionId;
-    final isRenewing = _renewingSubscriptionId == plan.subscriptionId;
-    final usesRenewalFlow =
-        plan.subscriptionId != null && (renewalPending || plan.canRenew);
-    final buttonLabel = usesRenewalFlow
-        ? renewalPending
-              ? 'Continue renewal'
-              : plan.canRenew
-              ? 'Renew now'
-              : 'Current plan'
-        : checkoutPending
+    final buttonLabel = plan.hasPendingRenewal
+        ? 'Continue renewal'
+        : plan.hasPendingCheckout
         ? 'Continue checkout'
-        : 'Continue to checkout';
-    final buttonEnabled = usesRenewalFlow
-        ? plan.canRenew || renewalPending
-        : true;
+        : isCurrentPlan
+        ? 'Manage plan'
+        : 'Open checkout';
     final stateDescription = _planStateDescription(plan, isCurrentPlan);
+    final isOpening = _openingPlanId == plan.id;
 
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -1032,11 +534,27 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
                         color: Colors.white,
                       ),
                     ),
+                    if (plan.highlightBadge.trim().isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xxs),
+                      _buildStatusChip(
+                        label: plan.highlightBadge.trim(),
+                        color: const Color(0xFFE49822),
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.xxs),
                     Text(
                       _billingLabel(plan.billingCycle),
                       style: AppTextStyles.body.copyWith(color: Colors.white70),
                     ),
+                    if (plan.description.trim().isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        plan.description.trim(),
+                        style: AppTextStyles.body.copyWith(
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.xxs),
                     Text(
                       _formatPlanPrice(plan),
@@ -1067,12 +585,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
                       ? const Color(0xFFE49822)
                       : AppColors.primary,
                 )
-              else if (renewalPending)
+              else if (plan.hasPendingRenewal)
                 _buildStatusChip(
                   label: 'Renewal pending',
                   color: const Color(0xFFE49822),
                 )
-              else if (checkoutPending)
+              else if (plan.hasPendingCheckout)
                 _buildStatusChip(
                   label: 'Pending',
                   color: const Color(0xFFE49822),
@@ -1149,15 +667,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
           SizedBox(
             width: double.infinity,
             child: FilledButton(
-              onPressed:
-                  !buttonEnabled ||
-                      _buyingPlanId != null ||
-                      _renewingSubscriptionId != null ||
-                      _cancellingSubscriptionId != null
+              onPressed: isOpening
                   ? null
-                  : () => usesRenewalFlow
-                        ? _startRenewal(plan)
-                        : _startCheckout(plan),
+                  : () => _openPlanCheckout(overview, plan),
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 disabledBackgroundColor: Colors.white10,
@@ -1166,7 +678,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
                   borderRadius: BorderRadius.circular(AppRadii.lg),
                 ),
               ),
-              child: _buyingPlanId == plan.id || isRenewing
+              child: isOpening
                   ? const SizedBox(
                       width: 18,
                       height: 18,
@@ -1178,43 +690,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
                   : Text(buttonLabel),
             ),
           ),
-          if (canCancelPendingCheckout || canDisableAutoRenew) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Wrap(
-              spacing: AppSpacing.xs,
-              runSpacing: AppSpacing.xs,
-              children: [
-                if (canCancelPendingCheckout)
-                  TextButton(
-                    onPressed: isCancelling
-                        ? null
-                        : () => _cancelSubscription(
-                            subscriptionId: plan.subscriptionId!,
-                            pendingCheckout: checkoutPending || renewalPending,
-                          ),
-                    child: Text(
-                      isCancelling
-                          ? 'Canceling...'
-                          : renewalPending
-                          ? 'Cancel pending renewal'
-                          : 'Cancel pending checkout',
-                    ),
-                  ),
-                if (canDisableAutoRenew)
-                  TextButton(
-                    onPressed: isCancelling
-                        ? null
-                        : () => _cancelSubscription(
-                            subscriptionId: plan.subscriptionId!,
-                            pendingCheckout: false,
-                          ),
-                    child: Text(
-                      isCancelling ? 'Updating...' : 'Turn off auto-renew',
-                    ),
-                  ),
-              ],
-            ),
-          ],
         ],
       ),
     );
@@ -1251,7 +726,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
         border: Border.all(color: Colors.white10),
       ),
       child: Text(
-        'Payment success is never faked on the client. This screen only trusts the backend subscription and entitlement status after you return from checkout.',
+        'Checkout, voucher application, and payment confirmation now live in a separate flow. This screen is only for browsing plans and reviewing current access.',
         style: AppTextStyles.body.copyWith(color: Colors.white70),
       ),
     );
@@ -1391,18 +866,4 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
     final period = local.hour >= 12 ? 'PM' : 'AM';
     return '$month ${local.day}, ${local.year} at $hour:$minute $period';
   }
-}
-
-enum _CheckoutFeedbackTone { success, pending, failure }
-
-class _CheckoutFeedback {
-  final _CheckoutFeedbackTone tone;
-  final String title;
-  final String message;
-
-  const _CheckoutFeedback({
-    required this.tone,
-    required this.title,
-    required this.message,
-  });
 }

@@ -12,6 +12,10 @@ void main() {
           'price': 19.99,
           'billing_cycle': 'MONTHLY',
           'features': ['ai_plan_generation'],
+          'description': 'Great for consistent training',
+          'display_order': 2,
+          'highlight_badge': 'Popular',
+          'is_active': true,
           'status': 'INACTIVE',
           'currency': 'USD',
           'latest_subscription_status': 'PENDING',
@@ -19,6 +23,10 @@ void main() {
         });
 
         expect(plan.isActive, isFalse);
+        expect(plan.description, 'Great for consistent training');
+        expect(plan.displayOrder, 2);
+        expect(plan.highlightBadge, 'Popular');
+        expect(plan.isAvailable, isTrue);
         expect(plan.hasPendingCheckout, isTrue);
       },
     );
@@ -54,6 +62,38 @@ void main() {
         ).toMap(),
         {'plan_id': 7, 'payment_provider': 'VNPAY', 'voucher_code': 'ADMIN100'},
       );
+    });
+  });
+
+  group('CheckoutSession', () {
+    test('parses checkout pricing when backend returns discount details', () {
+      final session = CheckoutSession.fromMap({
+        'payment_id': 91,
+        'subscription_id': 12,
+        'payment_provider': 'PAYOS',
+        'payment_url': 'https://pay.payos.vn/example',
+        'amount': 199000,
+        'currency': 'VND',
+        'status': 'PENDING',
+        'pricing': {
+          'catalog_amount': 299000,
+          'discount_amount': 100000,
+          'discount_percent': 33,
+          'final_amount': 199000,
+          'catalog_currency': 'VND',
+          'billing_currency': 'VND',
+          'voucher_applied': true,
+          'voucher_code': 'SAVE33',
+        },
+      });
+
+      expect(session.paymentProvider, 'PAYOS');
+      expect(session.pricing.catalogAmount, 299000);
+      expect(session.pricing.discountAmount, 100000);
+      expect(session.pricing.discountPercent, 33);
+      expect(session.pricing.finalAmount, 199000);
+      expect(session.pricing.voucherApplied, isTrue);
+      expect(session.pricing.voucherCode, 'SAVE33');
     });
   });
 

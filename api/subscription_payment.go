@@ -93,15 +93,37 @@ type createCheckoutRequest struct {
 }
 
 type checkoutSessionResponse struct {
-	PaymentID       int32      `json:"payment_id"`
-	SubscriptionID  int32      `json:"subscription_id"`
-	PaymentProvider string     `json:"payment_provider"`
-	PaymentURL      string     `json:"payment_url"`
-	Amount          float64    `json:"amount"`
-	Currency        string     `json:"currency"`
-	Status          string     `json:"status"`
-	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
-	Reused          bool       `json:"reused"`
+	PaymentID       int32                   `json:"payment_id"`
+	SubscriptionID  int32                   `json:"subscription_id"`
+	PaymentProvider string                  `json:"payment_provider"`
+	PaymentURL      string                  `json:"payment_url"`
+	Amount          float64                 `json:"amount"`
+	Currency        string                  `json:"currency"`
+	Status          string                  `json:"status"`
+	Pricing         checkoutPricingResponse `json:"pricing"`
+	ExpiresAt       *time.Time              `json:"expires_at,omitempty"`
+	Reused          bool                    `json:"reused"`
+}
+
+type checkoutPricingResponse struct {
+	CatalogAmount   float64 `json:"catalog_amount"`
+	DiscountAmount  float64 `json:"discount_amount"`
+	DiscountPercent int32   `json:"discount_percent"`
+	FinalAmount     float64 `json:"final_amount"`
+	CatalogCurrency string  `json:"catalog_currency"`
+	BillingCurrency string  `json:"billing_currency"`
+	VoucherApplied  bool    `json:"voucher_applied"`
+	VoucherCode     *string `json:"voucher_code,omitempty"`
+}
+
+type checkoutPricingDetails struct {
+	CatalogAmount   float64
+	DiscountAmount  float64
+	DiscountPercent int32
+	FinalAmount     float64
+	CatalogCurrency string
+	VoucherCode     string
+	VoucherApplied  bool
 }
 
 type planPaymentStatusResponse struct {
@@ -215,6 +237,7 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 				Amount:          pendingCheckout.Amount,
 				Currency:        checkoutCurrency,
 				Status:          "PENDING",
+				Pricing:         checkoutPricingResponseFromPendingRow(pendingCheckout, ""),
 				ExpiresAt:       checkoutExpiresAt(pendingCheckout.PaymentCreatedAt),
 				Reused:          true,
 			})
@@ -236,7 +259,8 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 	var payment db.Payment
 	var subscription db.Subscription
 	usdToVndRate := server.getUsdToVndRate(ctx)
-	vndAmount := math.Ceil(plan.Price * usdToVndRate)
+	catalogVndAmount := calculateCatalogCheckoutAmount(plan, usdToVndRate)
+	pricing := defaultCheckoutPricing(catalogVndAmount, plan.Currency)
 
 	err = server.store.ExecTx(ctx, func(q db.Querier) error {
 		var txErr error
@@ -268,35 +292,69 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 				return errVoucherPerUserLimitReached
 			}
 
+			pricing = calculateDiscountedCheckoutPricing(catalogVndAmount, plan.Currency, voucher, voucherCode)
+
 			subscription, txErr = q.CreateSubscription(ctx, db.CreateSubscriptionParams{
 				UserID:    authPayload.User.ID,
 				PlanID:    plan.ID,
 				Status:    db.SubscriptionStatusPENDING,
-				AutoRenew: false,
+				AutoRenew: pricing.FinalAmount > 0 && plan.BillingCycle != "LIFETIME",
 			})
 			if txErr != nil {
 				return txErr
+			}
+
+			paymentMethod := req.PaymentProvider
+			paymentStatus := db.PaymentStatusPENDING
+			if pricing.FinalAmount == 0 {
+				paymentMethod = "VOUCHER"
+				paymentStatus = db.PaymentStatusCOMPLETED
 			}
 
 			payment, txErr = q.CreatePayment(ctx, db.CreatePaymentParams{
 				SubscriptionID: subscription.ID,
-				Amount:         0,
-				PaymentMethod:  "VOUCHER",
-				Status:         db.PaymentStatusCOMPLETED,
+				Amount:         pricing.FinalAmount,
+				PaymentMethod:  paymentMethod,
+				Status:         paymentStatus,
 			})
 			if txErr != nil {
 				return txErr
 			}
 
-			if _, txErr = q.CreateVoucherRedemption(ctx, db.CreateVoucherRedemptionParams{
+			payment, txErr = q.UpdatePaymentCheckoutPricing(ctx, db.UpdatePaymentCheckoutPricingParams{
+				ID:              payment.ID,
+				VoucherID:       sql.NullInt64{Int64: voucher.ID, Valid: true},
+				CatalogAmount:   pricing.CatalogAmount,
+				DiscountAmount:  pricing.DiscountAmount,
+				DiscountPercent: pricing.DiscountPercent,
+			})
+			if txErr != nil {
+				return txErr
+			}
+
+			if pricing.FinalAmount == 0 {
+				if _, txErr = q.CreateVoucherRedemption(ctx, db.CreateVoucherRedemptionParams{
+					VoucherID:  voucher.ID,
+					UserID:     authPayload.User.ID,
+					RedeemedAt: now,
+				}); txErr != nil {
+					return txErr
+				}
+
+				return activateSubscriptionTx(ctx, q, subscription, plan, payment, false, now)
+			}
+
+			if _, txErr = q.CreateVoucherCheckoutReservation(ctx, db.CreateVoucherCheckoutReservationParams{
 				VoucherID:  voucher.ID,
 				UserID:     authPayload.User.ID,
 				RedeemedAt: now,
+				Status:     "PENDING",
+				PaymentID:  sql.NullInt32{Int32: payment.ID, Valid: true},
 			}); txErr != nil {
 				return txErr
 			}
 
-			return activateSubscriptionTx(ctx, q, subscription, plan, payment, false, now)
+			return nil
 		}
 
 		subscription, txErr = q.CreateSubscription(ctx, db.CreateSubscriptionParams{
@@ -311,7 +369,7 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 
 		payment, txErr = q.CreatePayment(ctx, db.CreatePaymentParams{
 			SubscriptionID: subscription.ID,
-			Amount:         vndAmount,
+			Amount:         catalogVndAmount,
 			PaymentMethod:  req.PaymentProvider,
 			Status:         db.PaymentStatusPENDING,
 		})
@@ -339,21 +397,24 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 	}
 
 	if voucherCode != "" {
-		server.notifySubscriptionActivated(ctx, authPayload.User.ID, plan, subscription.ID)
-		ctx.JSON(http.StatusOK, checkoutSessionResponse{
-			PaymentID:       payment.ID,
-			SubscriptionID:  subscription.ID,
-			PaymentProvider: payment.PaymentMethod,
-			PaymentURL:      "",
-			Amount:          payment.Amount,
-			Currency:        checkoutCurrency,
-			Status:          "COMPLETED",
-			Reused:          false,
-		})
-		return
+		if pricing.FinalAmount == 0 {
+			server.notifySubscriptionActivated(ctx, authPayload.User.ID, plan, subscription.ID)
+			ctx.JSON(http.StatusOK, checkoutSessionResponse{
+				PaymentID:       payment.ID,
+				SubscriptionID:  subscription.ID,
+				PaymentProvider: payment.PaymentMethod,
+				PaymentURL:      "",
+				Amount:          payment.Amount,
+				Currency:        checkoutCurrency,
+				Status:          "COMPLETED",
+				Pricing:         pricing.toResponse(),
+				Reused:          false,
+			})
+			return
+		}
 	}
 
-	checkoutURL, err := server.buildCheckoutURL(ctx, authPayload, plan, payment.ID, vndAmount, req.PaymentProvider, ctx.ClientIP())
+	checkoutURL, err := server.buildCheckoutURL(ctx, authPayload, plan, payment.ID, payment.Amount, req.PaymentProvider, ctx.ClientIP())
 	if err != nil {
 		log.Printf("[Checkout Error] buildCheckoutURL failed: %v", err)
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
@@ -365,9 +426,10 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 		SubscriptionID:  subscription.ID,
 		PaymentProvider: req.PaymentProvider,
 		PaymentURL:      checkoutURL,
-		Amount:          vndAmount,
+		Amount:          payment.Amount,
 		Currency:        checkoutCurrency,
 		Status:          "PENDING",
+		Pricing:         pricing.toResponse(),
 		ExpiresAt:       checkoutExpiresAt(payment.CreatedAt),
 		Reused:          false,
 	})
@@ -448,6 +510,7 @@ func (server *Server) renewSubscription(ctx *gin.Context) {
 				Amount:          reusable.Amount,
 				Currency:        checkoutCurrency,
 				Status:          "PENDING",
+				Pricing:         checkoutPricingResponseFromPayment(*reusable, ""),
 				ExpiresAt:       checkoutExpiresAt(reusable.CreatedAt),
 				Reused:          true,
 			})
@@ -458,6 +521,13 @@ func (server *Server) renewSubscription(ctx *gin.Context) {
 	for _, payment := range payments {
 		if payment.Status != db.PaymentStatusPENDING {
 			continue
+		}
+		if payment.VoucherID.Valid || payment.DiscountPercent > 0 || payment.DiscountAmount > 0 {
+			if _, err := server.store.CancelVoucherRedemptionsByPaymentID(ctx, sql.NullInt32{Int32: payment.ID, Valid: true}); err != nil {
+				log.Printf("[Checkout Error] CancelVoucherRedemptionsByPaymentID failed: %v", err)
+				ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+				return
+			}
 		}
 		if _, err := server.store.UpdatePayment(ctx, db.UpdatePaymentParams{
 			ID: payment.ID,
@@ -473,9 +543,10 @@ func (server *Server) renewSubscription(ctx *gin.Context) {
 	}
 
 	usdToVndRate := server.getUsdToVndRate(ctx)
-	vndAmount := math.Ceil(plan.Price * usdToVndRate)
+	catalogVndAmount := calculateCatalogCheckoutAmount(plan, usdToVndRate)
 	autoRenew := plan.BillingCycle != "LIFETIME" && subscription.AutoRenew
 	var paymentRow db.Payment
+	pricing := defaultCheckoutPricing(catalogVndAmount, plan.Currency)
 
 	if voucherCode != "" {
 		err = server.store.ExecTx(ctx, func(q db.Querier) error {
@@ -506,25 +577,58 @@ func (server *Server) renewSubscription(ctx *gin.Context) {
 				return errVoucherPerUserLimitReached
 			}
 
+			pricing = calculateDiscountedCheckoutPricing(catalogVndAmount, plan.Currency, voucher, voucherCode)
+			paymentMethod := req.PaymentProvider
+			paymentStatus := db.PaymentStatusPENDING
+			if pricing.FinalAmount == 0 {
+				paymentMethod = "VOUCHER"
+				paymentStatus = db.PaymentStatusCOMPLETED
+			}
+
 			paymentRow, txErr = q.CreatePayment(ctx, db.CreatePaymentParams{
 				SubscriptionID: subscription.ID,
-				Amount:         0,
-				PaymentMethod:  "VOUCHER",
-				Status:         db.PaymentStatusCOMPLETED,
+				Amount:         pricing.FinalAmount,
+				PaymentMethod:  paymentMethod,
+				Status:         paymentStatus,
 			})
 			if txErr != nil {
 				return txErr
 			}
 
-			if _, txErr = q.CreateVoucherRedemption(ctx, db.CreateVoucherRedemptionParams{
+			paymentRow, txErr = q.UpdatePaymentCheckoutPricing(ctx, db.UpdatePaymentCheckoutPricingParams{
+				ID:              paymentRow.ID,
+				VoucherID:       sql.NullInt64{Int64: voucher.ID, Valid: true},
+				CatalogAmount:   pricing.CatalogAmount,
+				DiscountAmount:  pricing.DiscountAmount,
+				DiscountPercent: pricing.DiscountPercent,
+			})
+			if txErr != nil {
+				return txErr
+			}
+
+			if pricing.FinalAmount == 0 {
+				if _, txErr = q.CreateVoucherRedemption(ctx, db.CreateVoucherRedemptionParams{
+					VoucherID:  voucher.ID,
+					UserID:     payload.User.ID,
+					RedeemedAt: now,
+				}); txErr != nil {
+					return txErr
+				}
+
+				return activateSubscriptionTx(ctx, q, subscription, plan, paymentRow, autoRenew, now)
+			}
+
+			if _, txErr = q.CreateVoucherCheckoutReservation(ctx, db.CreateVoucherCheckoutReservationParams{
 				VoucherID:  voucher.ID,
 				UserID:     payload.User.ID,
 				RedeemedAt: now,
+				Status:     "PENDING",
+				PaymentID:  sql.NullInt32{Int32: paymentRow.ID, Valid: true},
 			}); txErr != nil {
 				return txErr
 			}
 
-			return activateSubscriptionTx(ctx, q, subscription, plan, paymentRow, autoRenew, now)
+			return nil
 		})
 		if err != nil {
 			switch {
@@ -546,23 +650,26 @@ func (server *Server) renewSubscription(ctx *gin.Context) {
 			return
 		}
 
-		server.notifySubscriptionRenewed(ctx, payload.User.ID, plan, subscription.ID)
-		ctx.JSON(http.StatusOK, checkoutSessionResponse{
-			PaymentID:       paymentRow.ID,
-			SubscriptionID:  subscription.ID,
-			PaymentProvider: paymentRow.PaymentMethod,
-			PaymentURL:      "",
-			Amount:          paymentRow.Amount,
-			Currency:        checkoutCurrency,
-			Status:          "COMPLETED",
-			Reused:          false,
-		})
-		return
+		if pricing.FinalAmount == 0 {
+			server.notifySubscriptionRenewed(ctx, payload.User.ID, plan, subscription.ID)
+			ctx.JSON(http.StatusOK, checkoutSessionResponse{
+				PaymentID:       paymentRow.ID,
+				SubscriptionID:  subscription.ID,
+				PaymentProvider: paymentRow.PaymentMethod,
+				PaymentURL:      "",
+				Amount:          paymentRow.Amount,
+				Currency:        checkoutCurrency,
+				Status:          "COMPLETED",
+				Pricing:         pricing.toResponse(),
+				Reused:          false,
+			})
+			return
+		}
 	}
 
 	paymentRow, err = server.store.CreatePayment(ctx, db.CreatePaymentParams{
 		SubscriptionID: subscription.ID,
-		Amount:         vndAmount,
+		Amount:         catalogVndAmount,
 		PaymentMethod:  req.PaymentProvider,
 		Status:         db.PaymentStatusPENDING,
 	})
@@ -572,7 +679,7 @@ func (server *Server) renewSubscription(ctx *gin.Context) {
 		return
 	}
 
-	checkoutURL, err := server.buildCheckoutURL(ctx, payload, plan, paymentRow.ID, vndAmount, req.PaymentProvider, ctx.ClientIP())
+	checkoutURL, err := server.buildCheckoutURL(ctx, payload, plan, paymentRow.ID, paymentRow.Amount, req.PaymentProvider, ctx.ClientIP())
 	if err != nil {
 		log.Printf("[Checkout Error] buildCheckoutURL failed: %v", err)
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
@@ -584,9 +691,10 @@ func (server *Server) renewSubscription(ctx *gin.Context) {
 		SubscriptionID:  subscription.ID,
 		PaymentProvider: req.PaymentProvider,
 		PaymentURL:      checkoutURL,
-		Amount:          vndAmount,
+		Amount:          paymentRow.Amount,
 		Currency:        checkoutCurrency,
 		Status:          "PENDING",
+		Pricing:         pricing.toResponse(),
 		ExpiresAt:       checkoutExpiresAt(paymentRow.CreatedAt),
 		Reused:          false,
 	})
@@ -709,6 +817,11 @@ func (server *Server) processPaymentCompletion(ctx context.Context, payment db.P
 		renewalFlow = subscription.Status == db.SubscriptionStatusACTIVE || subscription.Status == db.SubscriptionStatusEXPIRED
 
 		if isSuccess {
+			if payment.VoucherID.Valid || payment.DiscountPercent > 0 || payment.DiscountAmount > 0 {
+				if _, txErr = q.CompleteVoucherRedemptionsByPaymentID(ctx, sql.NullInt32{Int32: payment.ID, Valid: true}); txErr != nil {
+					return txErr
+				}
+			}
 			now := time.Now().UTC()
 			autoRenew := plan.BillingCycle != "LIFETIME" && subscription.AutoRenew
 			if subscription.Status == db.SubscriptionStatusPENDING {
@@ -717,7 +830,14 @@ func (server *Server) processPaymentCompletion(ctx context.Context, payment db.P
 			if txErr = activateSubscriptionTx(ctx, q, subscription, plan, payment, autoRenew, now); txErr != nil {
 				return txErr
 			}
-		} else if subscription.Status == db.SubscriptionStatusPENDING {
+		} else {
+			if payment.VoucherID.Valid || payment.DiscountPercent > 0 || payment.DiscountAmount > 0 {
+				if _, txErr = q.CancelVoucherRedemptionsByPaymentID(ctx, sql.NullInt32{Int32: payment.ID, Valid: true}); txErr != nil {
+					return txErr
+				}
+			}
+		}
+		if !isSuccess && subscription.Status == db.SubscriptionStatusPENDING {
 			_, txErr := q.UpdateSubscription(ctx, db.UpdateSubscriptionParams{
 				ID: payment.SubscriptionID,
 				Status: db.NullSubscriptionStatus{
@@ -834,6 +954,11 @@ func (server *Server) cancelSubscription(ctx *gin.Context) {
 				if payment.Status != db.PaymentStatusPENDING {
 					continue
 				}
+				if payment.VoucherID.Valid || payment.DiscountPercent > 0 || payment.DiscountAmount > 0 {
+					if _, txErr = q.CancelVoucherRedemptionsByPaymentID(ctx, sql.NullInt32{Int32: payment.ID, Valid: true}); txErr != nil {
+						return txErr
+					}
+				}
 				if _, txErr = q.UpdatePayment(ctx, db.UpdatePaymentParams{
 					ID: payment.ID,
 					Status: db.NullPaymentStatus{
@@ -930,6 +1055,10 @@ type userPlanResponse struct {
 	Price                    float64                    `json:"price"`
 	BillingCycle             string                     `json:"billing_cycle"`
 	Features                 []string                   `json:"features"`
+	Description              string                     `json:"description"`
+	DisplayOrder             int32                      `json:"display_order"`
+	HighlightBadge           string                     `json:"highlight_badge"`
+	IsActive                 bool                       `json:"is_active"`
 	Status                   string                     `json:"status"` // "ACTIVE" or "INACTIVE"
 	CurrentState             string                     `json:"current_state"`
 	EndDate                  *time.Time                 `json:"end_date,omitempty"`
@@ -949,7 +1078,7 @@ func (server *Server) listUserSubscriptions(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
-	plans, err := server.store.ListPlans(ctx, db.ListPlansParams{
+	plans, err := server.store.ListActivePlans(ctx, db.ListActivePlansParams{
 		Limit:  100,
 		Offset: 0,
 	})
@@ -1021,10 +1150,14 @@ func (server *Server) listUserSubscriptions(ctx *gin.Context) {
 			Price:                    plan.Price,
 			BillingCycle:             plan.BillingCycle,
 			Features:                 plan.Features,
+			Description:              plan.Description,
+			DisplayOrder:             plan.DisplayOrder,
+			HighlightBadge:           plan.HighlightBadge,
+			IsActive:                 plan.IsActive,
 			Status:                   status,
 			CurrentState:             currentState,
 			EndDate:                  endDate,
-			Currency:                 planCatalogCurrency,
+			Currency:                 plan.Currency,
 			SubscriptionID:           subscriptionID,
 			LatestSubscriptionStatus: latestSubscriptionStatus,
 			AutoRenew:                autoRenew,
@@ -1169,7 +1302,7 @@ func validateSubscriptionDiscountVoucher(voucher db.VoucherCode, planID, userID 
 	if voucher.VoucherType != db.VoucherTypeSUBSCRIPTIONDISCOUNT {
 		return errVoucherWrongType
 	}
-	if !voucher.DiscountPercent.Valid || voucher.DiscountPercent.Int32 != 100 {
+	if !voucher.DiscountPercent.Valid || voucher.DiscountPercent.Int32 < 1 || voucher.DiscountPercent.Int32 > 100 {
 		return errVoucherInvalidConfig
 	}
 	if !voucher.AppliesToAllPlans {
@@ -1185,6 +1318,9 @@ func validateSubscriptionDiscountVoucher(voucher db.VoucherCode, planID, userID 
 
 func (server *Server) cancelPendingCheckoutByIDs(ctx context.Context, subscriptionID, paymentID int32) error {
 	return server.store.ExecTx(ctx, func(q db.Querier) error {
+		if _, err := q.CancelVoucherRedemptionsByPaymentID(ctx, sql.NullInt32{Int32: paymentID, Valid: true}); err != nil {
+			return err
+		}
 		if _, err := q.UpdatePayment(ctx, db.UpdatePaymentParams{
 			ID: paymentID,
 			Status: db.NullPaymentStatus{
@@ -1204,6 +1340,89 @@ func (server *Server) cancelPendingCheckoutByIDs(ctx context.Context, subscripti
 		})
 		return err
 	})
+}
+
+func calculateCatalogCheckoutAmount(plan db.Plan, usdToVndRate float64) float64 {
+	if plan.Currency == checkoutCurrency {
+		return math.Ceil(plan.Price)
+	}
+	return math.Ceil(plan.Price * usdToVndRate)
+}
+
+func defaultCheckoutPricing(catalogAmount float64, catalogCurrency string) checkoutPricingDetails {
+	if catalogCurrency == "" {
+		catalogCurrency = planCatalogCurrency
+	}
+	return checkoutPricingDetails{
+		CatalogAmount:   catalogAmount,
+		FinalAmount:     catalogAmount,
+		CatalogCurrency: catalogCurrency,
+	}
+}
+
+func calculateDiscountedCheckoutPricing(catalogAmount float64, catalogCurrency string, voucher db.VoucherCode, voucherCode string) checkoutPricingDetails {
+	details := defaultCheckoutPricing(catalogAmount, catalogCurrency)
+	if !voucher.DiscountPercent.Valid || voucher.DiscountPercent.Int32 <= 0 {
+		return details
+	}
+
+	details.DiscountPercent = voucher.DiscountPercent.Int32
+	details.FinalAmount = math.Round(catalogAmount * float64(100-details.DiscountPercent) / 100)
+	if details.FinalAmount < 0 {
+		details.FinalAmount = 0
+	}
+	details.DiscountAmount = catalogAmount - details.FinalAmount
+	details.VoucherApplied = true
+	details.VoucherCode = voucherCode
+	return details
+}
+
+func (details checkoutPricingDetails) toResponse() checkoutPricingResponse {
+	response := checkoutPricingResponse{
+		CatalogAmount:   details.CatalogAmount,
+		DiscountAmount:  details.DiscountAmount,
+		DiscountPercent: details.DiscountPercent,
+		FinalAmount:     details.FinalAmount,
+		CatalogCurrency: details.CatalogCurrency,
+		BillingCurrency: checkoutCurrency,
+		VoucherApplied:  details.VoucherApplied,
+	}
+	if details.VoucherCode != "" {
+		response.VoucherCode = &details.VoucherCode
+	}
+	return response
+}
+
+func checkoutPricingResponseFromPendingRow(pending db.GetLatestPendingCheckoutByUserAndPlanRow, voucherCode string) checkoutPricingResponse {
+	details := checkoutPricingDetails{
+		CatalogAmount:   pending.CatalogAmount,
+		DiscountAmount:  pending.DiscountAmount,
+		DiscountPercent: pending.DiscountPercent,
+		FinalAmount:     pending.Amount,
+		CatalogCurrency: planCatalogCurrency,
+		VoucherCode:     voucherCode,
+		VoucherApplied:  pending.VoucherID.Valid || pending.DiscountPercent > 0 || pending.DiscountAmount > 0,
+	}
+	if details.CatalogAmount <= 0 {
+		details.CatalogAmount = pending.Amount
+	}
+	return details.toResponse()
+}
+
+func checkoutPricingResponseFromPayment(payment db.Payment, voucherCode string) checkoutPricingResponse {
+	details := checkoutPricingDetails{
+		CatalogAmount:   payment.CatalogAmount,
+		DiscountAmount:  payment.DiscountAmount,
+		DiscountPercent: payment.DiscountPercent,
+		FinalAmount:     payment.Amount,
+		CatalogCurrency: planCatalogCurrency,
+		VoucherCode:     voucherCode,
+		VoucherApplied:  payment.VoucherID.Valid || payment.DiscountPercent > 0 || payment.DiscountAmount > 0,
+	}
+	if details.CatalogAmount <= 0 {
+		details.CatalogAmount = payment.Amount
+	}
+	return details.toResponse()
 }
 
 func isPendingCheckoutReusable(pending db.GetLatestPendingCheckoutByUserAndPlanRow, requestedProvider string, now time.Time) bool {
@@ -1313,9 +1532,6 @@ func subscriptionCanRenew(plan db.Plan, status db.SubscriptionStatus, endDate sq
 		return true
 	}
 	if status == db.SubscriptionStatusEXPIRED {
-		return true
-	}
-	if status == db.SubscriptionStatusACTIVE && endDate.Valid && !endDate.Time.After(now) {
 		return true
 	}
 	return false

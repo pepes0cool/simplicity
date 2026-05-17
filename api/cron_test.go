@@ -14,22 +14,23 @@ import (
 
 type mockCronStore struct {
 	db.Store
-	pendingHeroes        []uuid.UUID
-	pendingBosses        []uuid.UUID
-	pendingSoundtracks   []uuid.UUID
-	endingSoonSubs       []db.ListSubscriptionsEndingBetweenRow
-	expiredSubs          []db.Subscription
-	expiredPendingRows   []db.ListExpiredPendingCheckoutsRow
-	updatedPaymentIDs    []int32
-	updatedSubStatusIDs  []int32
-	createdNotifications []db.CreateNotificationParams
-	deletedHeroes        bool
-	deletedBosses        bool
-	deletedSoundtracks   bool
-	expireCalledAt       *time.Time
-	expiredPendingAt     *time.Time
-	listNotificationsFn  func(ctx context.Context, arg db.ListNotificationsParams) ([]db.ListNotificationsRow, error)
-	listUserCheckinsFn   func(ctx context.Context, arg db.ListUserCheckinsParams) ([]db.ChallengeCheckin, error)
+	pendingHeroes             []uuid.UUID
+	pendingBosses             []uuid.UUID
+	pendingSoundtracks        []uuid.UUID
+	endingSoonSubs            []db.ListSubscriptionsEndingBetweenRow
+	expiredSubs               []db.Subscription
+	expiredPendingRows        []db.ListExpiredPendingCheckoutsRow
+	updatedPaymentIDs         []int32
+	updatedSubStatusIDs       []int32
+	canceledVoucherPaymentIDs []int32
+	createdNotifications      []db.CreateNotificationParams
+	deletedHeroes             bool
+	deletedBosses             bool
+	deletedSoundtracks        bool
+	expireCalledAt            *time.Time
+	expiredPendingAt          *time.Time
+	listNotificationsFn       func(ctx context.Context, arg db.ListNotificationsParams) ([]db.ListNotificationsRow, error)
+	listUserCheckinsFn        func(ctx context.Context, arg db.ListUserCheckinsParams) ([]db.ChallengeCheckin, error)
 }
 
 func (m *mockCronStore) ListPendingHeroes(ctx context.Context) ([]uuid.UUID, error) {
@@ -86,6 +87,12 @@ func (m *mockCronStore) ExecTx(ctx context.Context, fn func(db.Querier) error) e
 func (m *mockCronStore) UpdatePayment(ctx context.Context, arg db.UpdatePaymentParams) (db.Payment, error) {
 	m.updatedPaymentIDs = append(m.updatedPaymentIDs, arg.ID)
 	return db.Payment{ID: arg.ID, Status: arg.Status.PaymentStatus}, nil
+}
+func (m *mockCronStore) CancelVoucherRedemptionsByPaymentID(ctx context.Context, paymentID sql.NullInt32) ([]db.VoucherRedemption, error) {
+	if paymentID.Valid {
+		m.canceledVoucherPaymentIDs = append(m.canceledVoucherPaymentIDs, paymentID.Int32)
+	}
+	return nil, nil
 }
 func (m *mockCronStore) UpdateSubscription(ctx context.Context, arg db.UpdateSubscriptionParams) (db.Subscription, error) {
 	m.updatedSubStatusIDs = append(m.updatedSubStatusIDs, arg.ID)

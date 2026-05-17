@@ -11,10 +11,91 @@ import (
 	"time"
 )
 
+const cancelVoucherRedemptionsByPaymentID = `-- name: CancelVoucherRedemptionsByPaymentID :many
+UPDATE voucher_redemptions
+SET
+    status = 'CANCELED'
+WHERE payment_id = $1
+  AND status = 'PENDING'
+RETURNING id, voucher_id, user_id, redeemed_at, created_at, status, payment_id
+`
+
+func (q *Queries) CancelVoucherRedemptionsByPaymentID(ctx context.Context, paymentID sql.NullInt32) ([]VoucherRedemption, error) {
+	rows, err := q.db.QueryContext(ctx, cancelVoucherRedemptionsByPaymentID, paymentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []VoucherRedemption{}
+	for rows.Next() {
+		var i VoucherRedemption
+		if err := rows.Scan(
+			&i.ID,
+			&i.VoucherID,
+			&i.UserID,
+			&i.RedeemedAt,
+			&i.CreatedAt,
+			&i.Status,
+			&i.PaymentID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const completeVoucherRedemptionsByPaymentID = `-- name: CompleteVoucherRedemptionsByPaymentID :many
+UPDATE voucher_redemptions
+SET
+    status = 'COMPLETED'
+WHERE payment_id = $1
+  AND status = 'PENDING'
+RETURNING id, voucher_id, user_id, redeemed_at, created_at, status, payment_id
+`
+
+func (q *Queries) CompleteVoucherRedemptionsByPaymentID(ctx context.Context, paymentID sql.NullInt32) ([]VoucherRedemption, error) {
+	rows, err := q.db.QueryContext(ctx, completeVoucherRedemptionsByPaymentID, paymentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []VoucherRedemption{}
+	for rows.Next() {
+		var i VoucherRedemption
+		if err := rows.Scan(
+			&i.ID,
+			&i.VoucherID,
+			&i.UserID,
+			&i.RedeemedAt,
+			&i.CreatedAt,
+			&i.Status,
+			&i.PaymentID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countVoucherRedemptions = `-- name: CountVoucherRedemptions :one
 SELECT count(*)
 FROM voucher_redemptions
 WHERE voucher_id = $1
+  AND status <> 'CANCELED'
 `
 
 func (q *Queries) CountVoucherRedemptions(ctx context.Context, voucherID int64) (int64, error) {
@@ -29,6 +110,7 @@ SELECT count(*)
 FROM voucher_redemptions
 WHERE voucher_id = $1
   AND user_id = $2
+  AND status <> 'CANCELED'
 `
 
 type CountVoucherRedemptionsByUserParams struct {
@@ -41,6 +123,47 @@ func (q *Queries) CountVoucherRedemptionsByUser(ctx context.Context, arg CountVo
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const createVoucherCheckoutReservation = `-- name: CreateVoucherCheckoutReservation :one
+INSERT INTO voucher_redemptions (
+    voucher_id,
+    user_id,
+    redeemed_at,
+    status,
+    payment_id
+) VALUES (
+    $1, $2, $3, $4, $5
+) RETURNING id, voucher_id, user_id, redeemed_at, created_at, status, payment_id
+`
+
+type CreateVoucherCheckoutReservationParams struct {
+	VoucherID  int64         `json:"voucher_id"`
+	UserID     int32         `json:"user_id"`
+	RedeemedAt time.Time     `json:"redeemed_at"`
+	Status     interface{}   `json:"status"`
+	PaymentID  sql.NullInt32 `json:"payment_id"`
+}
+
+func (q *Queries) CreateVoucherCheckoutReservation(ctx context.Context, arg CreateVoucherCheckoutReservationParams) (VoucherRedemption, error) {
+	row := q.db.QueryRowContext(ctx, createVoucherCheckoutReservation,
+		arg.VoucherID,
+		arg.UserID,
+		arg.RedeemedAt,
+		arg.Status,
+		arg.PaymentID,
+	)
+	var i VoucherRedemption
+	err := row.Scan(
+		&i.ID,
+		&i.VoucherID,
+		&i.UserID,
+		&i.RedeemedAt,
+		&i.CreatedAt,
+		&i.Status,
+		&i.PaymentID,
+	)
+	return i, err
 }
 
 const createVoucherCode = `-- name: CreateVoucherCode :one
@@ -132,7 +255,7 @@ INSERT INTO voucher_redemptions (
     redeemed_at
 ) VALUES (
     $1, $2, $3
-) RETURNING id, voucher_id, user_id, redeemed_at, created_at
+) RETURNING id, voucher_id, user_id, redeemed_at, created_at, status, payment_id
 `
 
 type CreateVoucherRedemptionParams struct {
@@ -150,6 +273,8 @@ func (q *Queries) CreateVoucherRedemption(ctx context.Context, arg CreateVoucher
 		&i.UserID,
 		&i.RedeemedAt,
 		&i.CreatedAt,
+		&i.Status,
+		&i.PaymentID,
 	)
 	return i, err
 }

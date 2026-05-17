@@ -13,6 +13,8 @@ import 'package:simplicity_mobile/widgets/signup_progress_bar.dart';
 import 'package:simplicity_mobile/widgets/animated_input_field.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 
+final RegExp _nameInputRegex = RegExp(r"[A-Za-zÀ-ÖØ-öø-ÿĀ-žḀ-ỿ' -]");
+
 class Signup2Screen extends StatefulWidget {
   const Signup2Screen({super.key});
 
@@ -191,7 +193,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                 textInputAction: TextInputAction.next,
                 errorText: state.firstNameError,
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]')),
+                  FilteringTextInputFormatter.allow(_nameInputRegex),
                 ],
                 onChanged: (_) {
                   if (state.firstNameError != null) {
@@ -209,7 +211,7 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                 textInputAction: TextInputAction.next,
                 errorText: state.lastNameError,
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]')),
+                  FilteringTextInputFormatter.allow(_nameInputRegex),
                 ],
                 onChanged: (_) {
                   if (state.lastNameError != null) {

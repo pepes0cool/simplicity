@@ -166,6 +166,8 @@ func (server *Server) SetUpRouter() {
 	router.POST("/api/signup/verify", otpVerifyLimiter, server.VerifyOTP)
 	router.GET("/auth/google/login", server.GoogleLogin)
 	router.GET("/auth/google/callback", server.GoogleCallback)
+	router.POST("/auth/google/signup/otp", otpRequestLimiter, server.RequestGoogleSignupOTP)
+	router.POST("/auth/google/signup/verify", otpVerifyLimiter, server.VerifyGoogleSignupOTP)
 	router.POST("/auth/google/signup", server.CreateUserGoogle)
 	router.GET("/api/foods/image_proxy", server.ProxyFoodImage)
 	router.GET("/api/exercises/image_proxy", server.ProxyExerciseImage)

@@ -20,11 +20,13 @@ type Querier interface {
 	AddUserChallengePoints(ctx context.Context, arg AddUserChallengePointsParams) (int32, error)
 	AddUserCoins(ctx context.Context, arg AddUserCoinsParams) (int32, error)
 	AddWorkoutExercise(ctx context.Context, arg AddWorkoutExerciseParams) error
+	CancelVoucherRedemptionsByPaymentID(ctx context.Context, paymentID sql.NullInt32) ([]VoucherRedemption, error)
 	CheckActiveConnection(ctx context.Context, arg CheckActiveConnectionParams) (bool, error)
 	CheckSubscriptionFeaturesExist(ctx context.Context, dollar_1 []string) (bool, error)
 	ClearCurrentAIMealPlans(ctx context.Context, userID sql.NullInt32) error
 	ClearRecommendedAIMealPlans(ctx context.Context, userID sql.NullInt32) error
 	ClearRecommendedAIPlans(ctx context.Context, userID int32) error
+	CompleteVoucherRedemptionsByPaymentID(ctx context.Context, paymentID sql.NullInt32) ([]VoucherRedemption, error)
 	CompleteWorkoutSession(ctx context.Context, arg CompleteWorkoutSessionParams) (WorkoutSession, error)
 	ConsumePlannedLog(ctx context.Context, arg ConsumePlannedLogParams) (UserNutritionLog, error)
 	CountActiveChallenges(ctx context.Context, nowTs time.Time) (int64, error)
@@ -89,6 +91,7 @@ type Querier interface {
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateUserHero(ctx context.Context, arg CreateUserHeroParams) (UserHero, error)
 	CreateUserRedemption(ctx context.Context, arg CreateUserRedemptionParams) (UserRedemption, error)
+	CreateVoucherCheckoutReservation(ctx context.Context, arg CreateVoucherCheckoutReservationParams) (VoucherRedemption, error)
 	CreateVoucherCode(ctx context.Context, arg CreateVoucherCodeParams) (VoucherCode, error)
 	CreateVoucherRedemption(ctx context.Context, arg CreateVoucherRedemptionParams) (VoucherRedemption, error)
 	CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (CreateWorkoutRow, error)
@@ -217,6 +220,7 @@ type Querier interface {
 	ListActiveChallenges(ctx context.Context, arg ListActiveChallengesParams) ([]Challenge, error)
 	ListActiveFeatureCreditGrantsForUser(ctx context.Context, arg ListActiveFeatureCreditGrantsForUserParams) ([]FeatureCreditGrant, error)
 	ListActiveFeatureEntitlementGrantsForUser(ctx context.Context, arg ListActiveFeatureEntitlementGrantsForUserParams) ([]FeatureEntitlementGrant, error)
+	ListActivePlans(ctx context.Context, arg ListActivePlansParams) ([]Plan, error)
 	ListActiveSubscriptionEntitlementsForUser(ctx context.Context, arg ListActiveSubscriptionEntitlementsForUserParams) ([]ListActiveSubscriptionEntitlementsForUserRow, error)
 	ListActiveUsers(ctx context.Context, arg ListActiveUsersParams) ([]User, error)
 	ListApplicationsByStatus(ctx context.Context, status NullApplicationStatus) ([]ProfessionalApplication, error)
@@ -281,6 +285,7 @@ type Querier interface {
 	UpdateInvoiceStatus(ctx context.Context, arg UpdateInvoiceStatusParams) (Invoice, error)
 	UpdateMealPlanTotalCalories(ctx context.Context, dollar_1 sql.NullInt32) (MealPlan, error)
 	UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (Payment, error)
+	UpdatePaymentCheckoutPricing(ctx context.Context, arg UpdatePaymentCheckoutPricingParams) (Payment, error)
 	UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStatusParams) (Payment, error)
 	UpdatePlan(ctx context.Context, arg UpdatePlanParams) (Plan, error)
 	UpdateRedemptionStatus(ctx context.Context, arg UpdateRedemptionStatusParams) (UserRedemption, error)

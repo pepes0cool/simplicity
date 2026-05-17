@@ -775,6 +775,17 @@ class ApiService {
     return _readResponseMessage(resp);
   }
 
+  static Future<String?> requestGoogleSignupOtp(SignupData signup) async {
+    final uri = Uri.parse('$apiHost/auth/google/signup/otp');
+    final resp = await _post(
+      uri,
+      headers: _jsonHeaders,
+      body: jsonEncode(signup.toGoogleSignupPayload()),
+    );
+    _throwIfFailed(resp);
+    return _readResponseMessage(resp);
+  }
+
   static Future<String?> verifySignupOtp({
     required String email,
     required String otp,
@@ -787,6 +798,35 @@ class ApiService {
     );
     _throwIfFailed(resp);
     return _readResponseMessage(resp);
+  }
+
+  static Future<AuthSessionResult> verifyGoogleSignupOtp({
+    required String signupToken,
+    required String otp,
+  }) async {
+    final uri = Uri.parse('$apiHost/auth/google/signup/verify');
+    final resp = await _post(
+      uri,
+      headers: _jsonHeaders,
+      body: jsonEncode({'signup_token': signupToken, 'otp': otp}),
+    );
+    _throwIfFailed(resp);
+    final json = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = json['data'] as Map<String, dynamic>?;
+    final token = data?['token'] as String?;
+    final refreshToken = data?['refresh_token'] as String?;
+    if (token == null ||
+        token.isEmpty ||
+        refreshToken == null ||
+        refreshToken.isEmpty) {
+      throw const ApiException(
+        500,
+        'Unable to sign in with Google right now. Please try again.',
+        errorCode: 'INTERNAL_SERVER_ERROR',
+        retryable: true,
+      );
+    }
+    return AuthSessionResult(accessToken: token, refreshToken: refreshToken);
   }
 
   static Future<AuthSessionResult> completeGoogleSignup(

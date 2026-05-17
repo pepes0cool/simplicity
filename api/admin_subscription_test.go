@@ -130,6 +130,8 @@ func TestCreatePlanAPI(t *testing.T) {
 					Price:        plan.Price,
 					BillingCycle: plan.BillingCycle,
 					Features:     plan.Features,
+					Currency:     "USD",
+					IsActive:     true,
 				}
 				store.EXPECT().
 					CreatePlan(gomock.Any(), gomock.Eq(arg)).
@@ -453,11 +455,16 @@ func TestUpdatePlanAPI(t *testing.T) {
 					Return(true, nil)
 
 				arg := db.UpdatePlanParams{
-					ID:           plan.ID,
-					Name:         sql.NullString{String: newName, Valid: true},
-					Price:        sql.NullFloat64{Float64: newPrice, Valid: true},
-					BillingCycle: sql.NullString{String: newCycle, Valid: true},
-					Features:     newFeatures,
+					ID:             plan.ID,
+					Name:           sql.NullString{String: newName, Valid: true},
+					Price:          sql.NullFloat64{Float64: newPrice, Valid: true},
+					BillingCycle:   sql.NullString{String: newCycle, Valid: true},
+					Features:       newFeatures,
+					Description:    sql.NullString{},
+					Currency:       sql.NullString{},
+					DisplayOrder:   sql.NullInt32{},
+					HighlightBadge: sql.NullString{},
+					IsActive:       sql.NullBool{},
 				}
 				store.EXPECT().
 					UpdatePlan(gomock.Any(), gomock.Eq(arg)).

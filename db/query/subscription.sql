@@ -24,9 +24,14 @@ INSERT INTO plans (
     name,
     price,
     billing_cycle,
-    features
+    features,
+    description,
+    currency,
+    display_order,
+    highlight_badge,
+    is_active
 ) VALUES (
-             $1, $2, $3, $4
+             $1, $2, $3, $4, $5, $6, $7, $8, $9
          ) RETURNING *;
 
 -- name: GetPlan :one
@@ -39,7 +44,14 @@ WHERE name = $1 LIMIT 1;
 
 -- name: ListPlans :many
 SELECT * FROM plans
-ORDER BY id
+ORDER BY display_order, id
+LIMIT $1
+OFFSET $2;
+
+-- name: ListActivePlans :many
+SELECT * FROM plans
+WHERE is_active = true
+ORDER BY display_order, id
 LIMIT $1
 OFFSET $2;
 
@@ -50,6 +62,11 @@ SET
     price = COALESCE(sqlc.narg(price), price),
     billing_cycle = COALESCE(sqlc.narg(billing_cycle), billing_cycle),
     features = COALESCE(sqlc.narg(features), features),
+    description = COALESCE(sqlc.narg(description), description),
+    currency = COALESCE(sqlc.narg(currency), currency),
+    display_order = COALESCE(sqlc.narg(display_order), display_order),
+    highlight_badge = COALESCE(sqlc.narg(highlight_badge), highlight_badge),
+    is_active = COALESCE(sqlc.narg(is_active), is_active),
     updated_at = NOW()
 WHERE id = sqlc.arg(id)
 RETURNING *;
@@ -111,6 +128,17 @@ UPDATE payments
 SET
     status = COALESCE(sqlc.narg(status), status),
     gateway_transaction_id = COALESCE(sqlc.narg(gateway_transaction_id), gateway_transaction_id),
+    updated_at = NOW()
+WHERE id = sqlc.arg(id)
+RETURNING *;
+
+-- name: UpdatePaymentCheckoutPricing :one
+UPDATE payments
+SET
+    voucher_id = sqlc.narg(voucher_id),
+    catalog_amount = sqlc.arg(catalog_amount),
+    discount_amount = sqlc.arg(discount_amount),
+    discount_percent = sqlc.arg(discount_percent),
     updated_at = NOW()
 WHERE id = sqlc.arg(id)
 RETURNING *;
@@ -195,6 +223,10 @@ SELECT
     s.auto_renew,
     p.id AS payment_id,
     p.amount,
+    p.catalog_amount,
+    p.discount_amount,
+    p.discount_percent,
+    p.voucher_id,
     p.payment_method,
     p.gateway_transaction_id,
     p.status AS payment_status,
@@ -220,6 +252,10 @@ SELECT
     s.auto_renew,
     p.id AS payment_id,
     p.amount,
+    p.catalog_amount,
+    p.discount_amount,
+    p.discount_percent,
+    p.voucher_id,
     p.payment_method,
     p.gateway_transaction_id,
     p.status AS payment_status,
@@ -244,6 +280,10 @@ SELECT
     s.auto_renew,
     p.id AS payment_id,
     p.amount,
+    p.catalog_amount,
+    p.discount_amount,
+    p.discount_percent,
+    p.voucher_id,
     p.payment_method,
     p.gateway_transaction_id,
     p.status AS payment_status,

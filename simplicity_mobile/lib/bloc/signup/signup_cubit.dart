@@ -209,6 +209,7 @@ class SignupCubit extends Cubit<SignupState> {
            mode: SignupMode.google,
            data: SignupData.initial().copyWith(
              email: email,
+             password: '',
              googleSignupToken: signupToken,
              firstName: firstName,
              lastName: lastName,
@@ -218,7 +219,9 @@ class SignupCubit extends Cubit<SignupState> {
 
   static const int minPasswordLength = 8;
   final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-  final RegExp _nameRegex = RegExp(r'^[A-Za-z]+$');
+  final RegExp _nameRegex = RegExp(
+    r"^[A-Za-zÀ-ÖØ-öø-ÿĀ-žḀ-ỿ]+(?:[ '\-][A-Za-zÀ-ÖØ-öø-ÿĀ-žḀ-ỿ]+)*$",
+  );
   final RegExp _letters = RegExp(r'[A-Za-z]');
   final RegExp _numbers = RegExp(r'[0-9]');
   final RegExp _special = RegExp(r'[!@#\$%^&*(),.?":{}|<>]');
@@ -308,10 +311,14 @@ class SignupCubit extends Cubit<SignupState> {
 
     final firstNameError = trimmedFirst.isEmpty
         ? 'First name is required.'
-        : (_nameRegex.hasMatch(trimmedFirst) ? null : 'Use letters only.');
+        : (_nameRegex.hasMatch(trimmedFirst)
+              ? null
+              : 'Use letters, spaces, apostrophes, or hyphens only.');
     final lastNameError = trimmedLast.isEmpty
         ? 'Last name is required.'
-        : (_nameRegex.hasMatch(trimmedLast) ? null : 'Use letters only.');
+        : (_nameRegex.hasMatch(trimmedLast)
+              ? null
+              : 'Use letters, spaces, apostrophes, or hyphens only.');
     final emailError = trimmedEmail.contains(' ')
         ? 'Email cannot contain spaces.'
         : (_emailRegex.hasMatch(trimmedEmail)
@@ -439,10 +446,14 @@ class SignupCubit extends Cubit<SignupState> {
 
     final firstNameError = trimmedFirst.isEmpty
         ? 'First name is required.'
-        : (_nameRegex.hasMatch(trimmedFirst) ? null : 'Use letters only.');
+        : (_nameRegex.hasMatch(trimmedFirst)
+              ? null
+              : 'Use letters, spaces, apostrophes, or hyphens only.');
     final lastNameError = trimmedLast.isEmpty
         ? 'Last name is required.'
-        : (_nameRegex.hasMatch(trimmedLast) ? null : 'Use letters only.');
+        : (_nameRegex.hasMatch(trimmedLast)
+              ? null
+              : 'Use letters, spaces, apostrophes, or hyphens only.');
     final genderError = gender == null ? 'Please select a gender.' : null;
     final birthdayError = birthday == null
         ? 'Please select your date of birth.'
@@ -499,7 +510,6 @@ class SignupCubit extends Cubit<SignupState> {
   }
 
   Future<void> requestSignupOtp() async {
-    if (state.isGoogleFlow) return;
     if (state.isBusy) return;
 
     emit(
@@ -515,7 +525,9 @@ class SignupCubit extends Cubit<SignupState> {
     );
 
     try {
-      final message = await ApiService.requestSignupOtp(state.data);
+      final message = state.isGoogleFlow
+          ? await ApiService.requestGoogleSignupOtp(state.data)
+          : await ApiService.requestSignupOtp(state.data);
       emit(
         state.copyWith(
           phase: SignupPhase.awaitingOtp,
@@ -550,7 +562,6 @@ class SignupCubit extends Cubit<SignupState> {
   }
 
   Future<void> resendSignupOtp() async {
-    if (state.isGoogleFlow) return;
     if (state.phase != SignupPhase.awaitingOtp) {
       await requestSignupOtp();
       return;
@@ -566,7 +577,9 @@ class SignupCubit extends Cubit<SignupState> {
     );
 
     try {
-      final message = await ApiService.requestSignupOtp(state.data);
+      final message = state.isGoogleFlow
+          ? await ApiService.requestGoogleSignupOtp(state.data)
+          : await ApiService.requestSignupOtp(state.data);
       emit(
         state.copyWith(
           phase: SignupPhase.awaitingOtp,
@@ -599,7 +612,6 @@ class SignupCubit extends Cubit<SignupState> {
   }
 
   Future<void> verifySignupOtp(String otp) async {
-    if (state.isGoogleFlow) return;
     final trimmedOtp = otp.trim();
     if (state.phase != SignupPhase.awaitingOtp) {
       emit(
@@ -634,16 +646,43 @@ class SignupCubit extends Cubit<SignupState> {
     );
 
     try {
-      final message = await ApiService.verifySignupOtp(
-        email: state.data.email,
-        otp: trimmedOtp,
-      );
-
+      String? message;
       try {
-        await ApiService.login(
-          email: state.data.email,
-          password: state.data.password,
-        );
+        if (state.isGoogleFlow) {
+          final signupToken = state.data.googleSignupToken;
+          if (signupToken == null || signupToken.isEmpty) {
+            emit(
+              state.copyWith(
+                phase: SignupPhase.awaitingOtp,
+                verifyOtpStatus: SignupVerifyOtpStatus.failure,
+                otpError: null,
+                message:
+                    'Google sign-up is missing the signup token. Start Google sign-in again.',
+              ),
+            );
+            return;
+          }
+          final authResult = await ApiService.verifyGoogleSignupOtp(
+            signupToken: signupToken,
+            otp: trimmedOtp,
+          );
+          ApiService.setAuthSession(
+            accessToken: authResult.accessToken,
+            refreshToken: authResult.refreshToken,
+          );
+          message =
+              'Your email has been verified and you have been signed in successfully.';
+        } else {
+          message = await ApiService.verifySignupOtp(
+            email: state.data.email,
+            otp: trimmedOtp,
+          );
+          await ApiService.login(
+            email: state.data.email,
+            password: state.data.password,
+          );
+        }
+
         final profile = await ApiService.fetchUserProfile();
         if (profile != null) {
           AiPersonalizationService.hydrateFromSignup(profile);
