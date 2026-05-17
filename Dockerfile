@@ -16,7 +16,7 @@ RUN curl -L https://github.com/golang-migrate/migrate/releases/download/v4.18.2/
 FROM alpine:3.21
 WORKDIR /app
 
-RUN apk add --no-cache python3 py3-pip py3-psycopg2 curl
+RUN apk add --no-cache python3 py3-pip py3-psycopg2 curl tzdata
 RUN pip3 install python-dotenv --break-system-packages requests meilisearch
 
 COPY --from=builder /app/main /app/main
