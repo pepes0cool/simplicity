@@ -279,6 +279,21 @@ func (mr *MockStoreMockRecorder) CountActiveChallenges(ctx, nowTs any) *gomock.C
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountActiveChallenges", reflect.TypeOf((*MockStore)(nil).CountActiveChallenges), ctx, nowTs)
 }
 
+// CountActiveSubscriptionsByPlan mocks base method.
+func (m *MockStore) CountActiveSubscriptionsByPlan(ctx context.Context, arg db.CountActiveSubscriptionsByPlanParams) (int32, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountActiveSubscriptionsByPlan", ctx, arg)
+	ret0, _ := ret[0].(int32)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountActiveSubscriptionsByPlan indicates an expected call of CountActiveSubscriptionsByPlan.
+func (mr *MockStoreMockRecorder) CountActiveSubscriptionsByPlan(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountActiveSubscriptionsByPlan", reflect.TypeOf((*MockStore)(nil).CountActiveSubscriptionsByPlan), ctx, arg)
+}
+
 // CountActiveUsers mocks base method.
 func (m *MockStore) CountActiveUsers(ctx context.Context) (int64, error) {
 	m.ctrl.T.Helper()
@@ -3073,6 +3088,21 @@ func (m *MockStore) ListActiveSubscriptionEntitlementsForUser(ctx context.Contex
 func (mr *MockStoreMockRecorder) ListActiveSubscriptionEntitlementsForUser(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListActiveSubscriptionEntitlementsForUser", reflect.TypeOf((*MockStore)(nil).ListActiveSubscriptionEntitlementsForUser), ctx, arg)
+}
+
+// ListActiveSubscriptionsByPlan mocks base method.
+func (m *MockStore) ListActiveSubscriptionsByPlan(ctx context.Context, arg db.ListActiveSubscriptionsByPlanParams) ([]db.ListActiveSubscriptionsByPlanRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListActiveSubscriptionsByPlan", ctx, arg)
+	ret0, _ := ret[0].([]db.ListActiveSubscriptionsByPlanRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListActiveSubscriptionsByPlan indicates an expected call of ListActiveSubscriptionsByPlan.
+func (mr *MockStoreMockRecorder) ListActiveSubscriptionsByPlan(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListActiveSubscriptionsByPlan", reflect.TypeOf((*MockStore)(nil).ListActiveSubscriptionsByPlan), ctx, arg)
 }
 
 // ListActiveUsers mocks base method.

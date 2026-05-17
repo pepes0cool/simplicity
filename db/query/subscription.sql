@@ -43,6 +43,36 @@ ORDER BY id
 LIMIT $1
 OFFSET $2;
 
+-- name: CountActiveSubscriptionsByPlan :one
+SELECT COUNT(*)::int
+FROM subscriptions
+WHERE plan_id = sqlc.arg(plan_id)
+  AND status = 'ACTIVE'
+  AND (end_date IS NULL OR end_date > sqlc.arg(now_ts));
+
+-- name: ListActiveSubscriptionsByPlan :many
+SELECT
+    s.id AS subscription_id,
+    s.user_id,
+    u.first_name,
+    u.last_name,
+    u.email,
+    s.plan_id,
+    s.start_date,
+    s.end_date,
+    s.status,
+    s.auto_renew,
+    s.created_at,
+    s.updated_at
+FROM subscriptions s
+JOIN users u ON u.id = s.user_id
+WHERE s.plan_id = sqlc.arg(plan_id)
+  AND s.status = 'ACTIVE'
+  AND (s.end_date IS NULL OR s.end_date > sqlc.arg(now_ts))
+ORDER BY s.created_at DESC NULLS LAST, s.id DESC
+LIMIT sqlc.arg(limit_count)
+OFFSET sqlc.arg(offset_count);
+
 -- name: UpdatePlan :one
 UPDATE plans
 SET

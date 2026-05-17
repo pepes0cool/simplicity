@@ -205,6 +205,8 @@ func (server *Server) SetUpRouter() {
 	adminGroup.DELETE("/api/admin/features/:machine_name", server.DeleteFeature)
 	adminGroup.POST("/api/admin/plans", server.createPlan)
 	adminGroup.GET("/api/admin/plans", server.listPlans)
+	adminGroup.GET("/api/admin/plans/:id/subscribers", server.listPlanSubscribers)
+	adminGroup.POST("/api/admin/plans/:id/grant", server.grantPlanToUser)
 	adminGroup.POST("/api/admin/vouchers", server.createVoucher)
 	adminGroup.GET("/api/admin/vouchers", server.listVouchers)
 	adminGroup.POST("/api/admin/vouchers/:id/disable", server.disableVoucher)

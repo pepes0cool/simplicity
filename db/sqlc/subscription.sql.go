@@ -26,6 +26,26 @@ func (q *Queries) CheckSubscriptionFeaturesExist(ctx context.Context, dollar_1 [
 	return all_exist, err
 }
 
+const countActiveSubscriptionsByPlan = `-- name: CountActiveSubscriptionsByPlan :one
+SELECT COUNT(*)::int
+FROM subscriptions
+WHERE plan_id = $1
+  AND status = 'ACTIVE'
+  AND (end_date IS NULL OR end_date > $2)
+`
+
+type CountActiveSubscriptionsByPlanParams struct {
+	PlanID int32        `json:"plan_id"`
+	NowTs  sql.NullTime `json:"now_ts"`
+}
+
+func (q *Queries) CountActiveSubscriptionsByPlan(ctx context.Context, arg CountActiveSubscriptionsByPlanParams) (int32, error) {
+	row := q.db.QueryRowContext(ctx, countActiveSubscriptionsByPlan, arg.PlanID, arg.NowTs)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createInvoice = `-- name: CreateInvoice :one
 INSERT INTO invoices (
     payment_id,
@@ -569,6 +589,93 @@ func (q *Queries) GetSubscriptionFeature(ctx context.Context, machineName string
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listActiveSubscriptionsByPlan = `-- name: ListActiveSubscriptionsByPlan :many
+SELECT
+    s.id AS subscription_id,
+    s.user_id,
+    u.first_name,
+    u.last_name,
+    u.email,
+    s.plan_id,
+    s.start_date,
+    s.end_date,
+    s.status,
+    s.auto_renew,
+    s.created_at,
+    s.updated_at
+FROM subscriptions s
+JOIN users u ON u.id = s.user_id
+WHERE s.plan_id = $1
+  AND s.status = 'ACTIVE'
+  AND (s.end_date IS NULL OR s.end_date > $2)
+ORDER BY s.created_at DESC NULLS LAST, s.id DESC
+LIMIT $4
+OFFSET $3
+`
+
+type ListActiveSubscriptionsByPlanParams struct {
+	PlanID      int32        `json:"plan_id"`
+	NowTs       sql.NullTime `json:"now_ts"`
+	OffsetCount int64        `json:"offset_count"`
+	LimitCount  int64        `json:"limit_count"`
+}
+
+type ListActiveSubscriptionsByPlanRow struct {
+	SubscriptionID int32              `json:"subscription_id"`
+	UserID         int32              `json:"user_id"`
+	FirstName      string             `json:"first_name"`
+	LastName       string             `json:"last_name"`
+	Email          string             `json:"email"`
+	PlanID         int32              `json:"plan_id"`
+	StartDate      time.Time          `json:"start_date"`
+	EndDate        sql.NullTime       `json:"end_date"`
+	Status         SubscriptionStatus `json:"status"`
+	AutoRenew      bool               `json:"auto_renew"`
+	CreatedAt      sql.NullTime       `json:"created_at"`
+	UpdatedAt      sql.NullTime       `json:"updated_at"`
+}
+
+func (q *Queries) ListActiveSubscriptionsByPlan(ctx context.Context, arg ListActiveSubscriptionsByPlanParams) ([]ListActiveSubscriptionsByPlanRow, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveSubscriptionsByPlan,
+		arg.PlanID,
+		arg.NowTs,
+		arg.OffsetCount,
+		arg.LimitCount,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveSubscriptionsByPlanRow{}
+	for rows.Next() {
+		var i ListActiveSubscriptionsByPlanRow
+		if err := rows.Scan(
+			&i.SubscriptionID,
+			&i.UserID,
+			&i.FirstName,
+			&i.LastName,
+			&i.Email,
+			&i.PlanID,
+			&i.StartDate,
+			&i.EndDate,
+			&i.Status,
+			&i.AutoRenew,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listExpiredPendingCheckouts = `-- name: ListExpiredPendingCheckouts :many

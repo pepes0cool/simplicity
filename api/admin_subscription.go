@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
@@ -192,6 +193,158 @@ func (server *Server) listPlans(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, plans)
+}
+
+type listPlanSubscribersRequest struct {
+	ID       int32 `uri:"id" binding:"required,min=1"`
+	PageID   int32 `form:"page_id" binding:"required,min=1"`
+	PageSize int32 `form:"page_size" binding:"required,min=5,max=100"`
+}
+
+func (server *Server) listPlanSubscribers(ctx *gin.Context) {
+	var req listPlanSubscribersRequest
+	if err := ctx.ShouldBindUri(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	plan, err := server.store.GetPlan(ctx, req.ID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, errorResponse(errors.New("plan not found")))
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	now := time.Now().UTC()
+	nowArg := sql.NullTime{Time: now, Valid: true}
+	total, err := server.store.CountActiveSubscriptionsByPlan(ctx, db.CountActiveSubscriptionsByPlanParams{
+		PlanID: req.ID,
+		NowTs:  nowArg,
+	})
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	subscribers, err := server.store.ListActiveSubscriptionsByPlan(ctx, db.ListActiveSubscriptionsByPlanParams{
+		PlanID:      req.ID,
+		NowTs:       nowArg,
+		LimitCount:  int64(req.PageSize),
+		OffsetCount: int64((req.PageID - 1) * req.PageSize),
+	})
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	totalPages := int(total) / int(req.PageSize)
+	if int(total)%int(req.PageSize) != 0 {
+		totalPages++
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"plan":           plan,
+		"subscribers":    subscribers,
+		"total_active":   total,
+		"total_pages":    totalPages,
+		"page_id":        req.PageID,
+		"page_size":      req.PageSize,
+		"counted_at_utc": now,
+	})
+}
+
+type grantPlanToUserRequestURI struct {
+	ID int32 `uri:"id" binding:"required,min=1"`
+}
+
+type grantPlanToUserRequestBody struct {
+	UserID       int32  `json:"user_id" binding:"required,min=1"`
+	DurationDays *int32 `json:"duration_days" binding:"omitempty,min=1"`
+}
+
+func (server *Server) grantPlanToUser(ctx *gin.Context) {
+	var uriReq grantPlanToUserRequestURI
+	if err := ctx.ShouldBindUri(&uriReq); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	var body grantPlanToUserRequestBody
+	if err := ctx.ShouldBindJSON(&body); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	plan, err := server.store.GetPlan(ctx, uriReq.ID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, errorResponse(errors.New("plan not found")))
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	user, err := server.store.GetUserById(ctx, body.UserID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusNotFound, errorResponse(errors.New("user not found")))
+			return
+		}
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	existing, err := server.store.GetActiveSubscriptionByUserAndPlan(ctx, db.GetActiveSubscriptionByUserAndPlanParams{
+		UserID: body.UserID,
+		PlanID: uriReq.ID,
+	})
+	if err == nil {
+		ctx.JSON(http.StatusConflict, gin.H{
+			"error":        "user already has an active subscription for this plan",
+			"subscription": existing,
+		})
+		return
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	now := time.Now().UTC()
+	endDate := calculateSubscriptionEndDate(plan.BillingCycle, now)
+	if body.DurationDays != nil {
+		endDate = now.AddDate(0, 0, int(*body.DurationDays))
+	}
+
+	subscription, err := server.store.CreateSubscription(ctx, db.CreateSubscriptionParams{
+		UserID:    body.UserID,
+		PlanID:    uriReq.ID,
+		StartDate: now,
+		EndDate: sql.NullTime{
+			Time:  endDate,
+			Valid: true,
+		},
+		Status:    db.SubscriptionStatusACTIVE,
+		AutoRenew: false,
+	})
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusCreated, gin.H{
+		"subscription": subscription,
+		"plan":         plan,
+		"user":         NewUserResponse(user),
+	})
 }
 
 type updatePlanRequestURI struct {
