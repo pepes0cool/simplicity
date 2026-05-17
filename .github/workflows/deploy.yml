@@ -92,20 +92,7 @@ jobs:
             fi
 
             docker compose up -d --build
-
-            seed_checksum_file=~/simplicity/.community-seed.sha256
-            current_seed_checksum="$(sha256sum db/seed/dev_seed.sql | awk '{print $1}')"
-            previous_seed_checksum=""
-            if [ -f "$seed_checksum_file" ]; then
-              previous_seed_checksum="$(cat "$seed_checksum_file")"
-            fi
-
-            if [ "$current_seed_checksum" != "$previous_seed_checksum" ]; then
-              docker compose exec -T api /app/main seed-community
-              printf "%s" "$current_seed_checksum" > "$seed_checksum_file"
-            else
-              echo "Community seed unchanged; skipping seed-community."
-            fi
+            echo "Deployment completed successfully. Startup migrations and seeding will run inside the container entrypoint."
             EOF
 
             # Deploy using Phase to inject production secrets, including push/Firebase.

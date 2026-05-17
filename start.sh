@@ -15,8 +15,8 @@ if [ "${RUN_DB_MIGRATIONS:-true}" = "true" ]; then
   /app/migrate -path /app/db/migration -database "$DB_SOURCE" -verbose up
 fi
 
-if [ "${ENABLE_STARTUP_SEED:-false}" = "true" ]; then
-  echo "Seeding catalog data..."
+if [ "${ENABLE_STARTUP_SEED:-true}" = "true" ]; then
+  echo "Seeding database and catalog data..."
   python3 seed_data.py
 fi
 
