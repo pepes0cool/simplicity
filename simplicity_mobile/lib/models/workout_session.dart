@@ -170,6 +170,7 @@ class WorkoutSessionSummary {
 
 class WorkoutHistoryItem {
   final int id;
+  final int? workoutId;
   final String title;
   final String? category;
   final DateTime? startTime;
@@ -180,6 +181,7 @@ class WorkoutHistoryItem {
 
   const WorkoutHistoryItem({
     required this.id,
+    required this.workoutId,
     required this.title,
     required this.category,
     required this.startTime,
@@ -192,6 +194,7 @@ class WorkoutHistoryItem {
   factory WorkoutHistoryItem.fromMap(Map<String, dynamic> json) {
     return WorkoutHistoryItem(
       id: _intValue(json['id']),
+      workoutId: _intOrNull(json['workout_id']),
       title: _stringValue(json['title']),
       category: _stringOrNull(json['category']),
       startTime: _dateTimeOrNull(json['start_time']),

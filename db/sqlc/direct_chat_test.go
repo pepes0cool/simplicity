@@ -196,8 +196,8 @@ func TestDisconnectRemovesActiveConnectionAndChatAccess(t *testing.T) {
 	userA := createHardeningUser(t, q, "disconnect_a")
 	userB := createHardeningUser(t, q, "disconnect_b")
 
-	setUserLocation(t, dbConn, userA.ID, 106.6297, 10.8231)
-	setUserLocation(t, dbConn, userB.ID, 106.6300, 10.8232)
+	setUserLocation(t, dbConn, userA.ID, 106.8417, 10.9521)
+	setUserLocation(t, dbConn, userB.ID, 106.8420, 10.9522)
 
 	_, err := q.CreateConnectionRequest(ctx, CreateConnectionRequestParams{
 		RequesterID:    userA.ID,
@@ -229,13 +229,13 @@ func TestDisconnectRemovesActiveConnectionAndChatAccess(t *testing.T) {
 	}
 
 	nearbyBefore, err := q.FindNearbyUsers(ctx, FindNearbyUsersParams{
-		Longitude:     106.6297,
-		Latitude:      10.8231,
+		Longitude:     106.8417,
+		Latitude:      10.9521,
 		ExcludeUserID: userA.ID,
 		RadiusMeters:  5000,
 		Role:          NullUserRole{},
 		OffsetCount:   0,
-		LimitCount:    20,
+		LimitCount:    200,
 	})
 	if err != nil {
 		t.Fatalf("find nearby before disconnect failed: %v", err)
@@ -287,13 +287,13 @@ func TestDisconnectRemovesActiveConnectionAndChatAccess(t *testing.T) {
 	}
 
 	nearbyAfter, err := q.FindNearbyUsers(ctx, FindNearbyUsersParams{
-		Longitude:     106.6297,
-		Latitude:      10.8231,
+		Longitude:     106.8417,
+		Latitude:      10.9521,
 		ExcludeUserID: userA.ID,
 		RadiusMeters:  5000,
 		Role:          NullUserRole{},
 		OffsetCount:   0,
-		LimitCount:    20,
+		LimitCount:    200,
 	})
 	if err != nil {
 		t.Fatalf("find nearby after disconnect failed: %v", err)

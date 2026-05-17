@@ -25,6 +25,10 @@ class ForumPostTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final author = _displayAuthor(post.authorName);
+    final officialLabel = _officialLabel(
+      isOfficialAccount: post.isOfficialAccount,
+      officialLabel: post.officialLabel,
+    );
     final timeText = _relativeTime(post.createdAt);
     final hasImages = post.images.isNotEmpty;
 
@@ -74,14 +78,27 @@ class ForumPostTile extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            author,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.caption.copyWith(
-                              color: Colors.white.withValues(alpha: 0.9),
-                              fontWeight: FontWeight.w700,
-                            ),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  author,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.caption.copyWith(
+                                    color: Colors.white.withValues(alpha: 0.9),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              if (officialLabel != null) ...[
+                                const SizedBox(width: AppSpacing.xxs),
+                                _OfficialBadge(
+                                  label: officialLabel,
+                                  badgeStyle: post.officialBadgeStyle,
+                                ),
+                              ],
+                            ],
                           ),
                           if (timeText.isNotEmpty)
                             Text(
@@ -214,6 +231,39 @@ class ForumPostTile extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OfficialBadge extends StatelessWidget {
+  final String label;
+  final String? badgeStyle;
+
+  const _OfficialBadge({required this.label, required this.badgeStyle});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _officialBadgeColors(badgeStyle);
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: 2,
+      ),
+      decoration: BoxDecoration(
+        color: colors.$1,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        border: Border.all(color: colors.$2),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppTextStyles.caption.copyWith(
+          color: colors.$3,
+          fontWeight: FontWeight.w800,
+          fontSize: 10,
         ),
       ),
     );
@@ -359,6 +409,39 @@ String _authorInitial(String author) {
   final clean = author.trim();
   if (clean.isEmpty) return 'C';
   return clean.substring(0, 1).toUpperCase();
+}
+
+String? _officialLabel({
+  required bool isOfficialAccount,
+  required String? officialLabel,
+}) {
+  if (!isOfficialAccount) return null;
+  final trimmed = officialLabel?.trim();
+  if (trimmed == null || trimmed.isEmpty) return 'Official';
+  return trimmed;
+}
+
+(Color, Color, Color) _officialBadgeColors(String? badgeStyle) {
+  switch (badgeStyle?.trim().toLowerCase()) {
+    case 'nutrition':
+      return (
+        const Color(0x2217C964),
+        const Color(0x6632D583),
+        const Color(0xFFA7F3D0),
+      );
+    case 'featured':
+      return (
+        const Color(0x22F5A524),
+        const Color(0x66F5A524),
+        const Color(0xFFF8D58B),
+      );
+    default:
+      return (
+        AppColors.primary.withValues(alpha: 0.16),
+        AppColors.primary.withValues(alpha: 0.55),
+        AppColors.primary,
+      );
+  }
 }
 
 String _relativeTime(DateTime? dateTime) {

@@ -12,6 +12,7 @@ import '../models/community.dart';
 import '../models/exercise.dart';
 import '../models/notification.dart';
 import '../models/nutrition.dart';
+import '../models/subscription.dart';
 import '../models/signup_data.dart';
 import '../models/workout.dart';
 import '../models/workout_session.dart';
@@ -62,6 +63,63 @@ class UploadUrlResult {
   const UploadUrlResult({required this.uploadUrl, required this.publicUrl});
 }
 
+class AuthSessionResult {
+  final String accessToken;
+  final String refreshToken;
+
+  const AuthSessionResult({
+    required this.accessToken,
+    required this.refreshToken,
+  });
+}
+
+class StarterPlanResult {
+  final int workoutId;
+  final int mealPlanId;
+  final String workoutPath;
+  final String mealPlanPath;
+  final int calories;
+  final int proteinG;
+  final int carbsG;
+  final int fatG;
+  final String rationale;
+
+  const StarterPlanResult({
+    required this.workoutId,
+    required this.mealPlanId,
+    required this.workoutPath,
+    required this.mealPlanPath,
+    required this.calories,
+    required this.proteinG,
+    required this.carbsG,
+    required this.fatG,
+    required this.rationale,
+  });
+
+  factory StarterPlanResult.fromMap(Map<String, dynamic> map) {
+    final targets = map['targets'] as Map<String, dynamic>? ?? const {};
+    return StarterPlanResult(
+      workoutId: _starterIntValue(map['workout_id']),
+      mealPlanId: _starterIntValue(map['meal_plan_id']),
+      workoutPath: _starterStringValue(map['workout_path']),
+      mealPlanPath: _starterStringValue(map['meal_plan_path']),
+      calories: _starterIntValue(targets['calories']),
+      proteinG: _starterIntValue(targets['protein_g']),
+      carbsG: _starterIntValue(targets['carbs_g']),
+      fatG: _starterIntValue(targets['fat_g']),
+      rationale: _starterStringValue(map['rationale']),
+    );
+  }
+}
+
+int _starterIntValue(dynamic value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '') ?? 0;
+}
+
+String _starterStringValue(dynamic value) => value?.toString() ?? '';
+
 class ApiService {
   static const String _authAccessTokenKey = 'auth.access_token';
   static const String _authRefreshTokenKey = 'auth.refresh_token';
@@ -83,6 +141,8 @@ class ApiService {
   static final Map<String, List<ExerciseSummary>> _exerciseSearchCache = {};
   static final Map<String, Future<List<ExerciseSummary>>>
   _exerciseSearchRequests = {};
+  static String? lastExerciseSearchSource;
+  static String? lastExerciseSearchIndexStatus;
   static final Map<String, ExerciseDetail> _exerciseDetailCache = {};
   static final Map<String, Future<ExerciseDetail>> _exerciseDetailRequests = {};
   static final Map<String, List<FoodSearchItem>> _foodSearchCache = {};
@@ -101,8 +161,14 @@ class ApiService {
   // AI backend plan caches
   static AiBackendPlan? _currentAiPlanCache;
   static Future<AiBackendPlan?>? _currentAiPlanRequest;
+  static List<AiPlanSummary>? _aiPlanListCache;
+  static Future<List<AiPlanSummary>>? _aiPlanListRequest;
   static final Map<int, AiBackendPlan> _aiPlanCalendarCache = {};
   static final Map<int, Future<AiBackendPlan>> _aiPlanCalendarRequests = {};
+  static List<SubscriptionPlan>? _subscriptionPlansCache;
+  static Future<List<SubscriptionPlan>>? _subscriptionPlansRequest;
+  static EntitlementsSnapshot? _entitlementsCache;
+  static Future<EntitlementsSnapshot>? _entitlementsRequest;
 
   // Community / chat stale-while-revalidate (SWR) caches.
   // These are TTL-bounded so stale connection status is never trusted long.
@@ -263,6 +329,7 @@ class ApiService {
     _mealPlanDetailCache.clear();
     _mealPlanDetailRequests.clear();
     _invalidateAiPlanCaches();
+    _invalidateSubscriptionCaches();
     _forumListSWR.clear();
     _forumPostsSWR.clear();
     _nearbySWR.clear();
@@ -274,6 +341,13 @@ class ApiService {
   static ValueListenable<int> get profileChanges => _profileVersion;
   static ValueListenable<int> get nutritionChanges => _nutritionVersion;
   static SignupData? get cachedUserProfile => _cachedUserProfile;
+
+  static void _invalidateSubscriptionCaches() {
+    _subscriptionPlansCache = null;
+    _subscriptionPlansRequest = null;
+    _entitlementsCache = null;
+    _entitlementsRequest = null;
+  }
 
   // SWR cache reads — used by screens to show stale data while fetching fresh.
   static CommunityPage<ForumItem>? get cachedForumList => _forumListSWR.value;
@@ -715,7 +789,9 @@ class ApiService {
     return _readResponseMessage(resp);
   }
 
-  static Future<String?> completeGoogleSignup(SignupData signup) async {
+  static Future<AuthSessionResult> completeGoogleSignup(
+    SignupData signup,
+  ) async {
     final uri = Uri.parse('$apiHost/auth/google/signup');
     final resp = await _post(
       uri,
@@ -723,20 +799,44 @@ class ApiService {
       body: jsonEncode(signup.toGoogleSignupPayload()),
     );
     _throwIfFailed(resp);
-    return _readResponseMessage(resp);
+    final json = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = json['data'] as Map<String, dynamic>?;
+    final token = data?['token'] as String?;
+    final refreshToken = data?['refresh_token'] as String?;
+    if (token == null ||
+        token.isEmpty ||
+        refreshToken == null ||
+        refreshToken.isEmpty) {
+      throw const ApiException(
+        500,
+        'Unable to sign in with Google right now. Please try again.',
+        errorCode: 'INTERNAL_SERVER_ERROR',
+        retryable: true,
+      );
+    }
+    return AuthSessionResult(accessToken: token, refreshToken: refreshToken);
   }
 
   static Future<List<ExerciseSummary>> searchExercises({
     required String category,
     String query = '',
+    String? equipment,
+    String? difficulty,
+    String? muscle,
     int page = 1,
     int limit = 20,
   }) async {
     final normalizedCategory = category.trim();
     final normalizedQuery = query.trim();
+    final normalizedEquipment = equipment?.trim() ?? '';
+    final normalizedDifficulty = difficulty?.trim() ?? '';
+    final normalizedMuscle = muscle?.trim() ?? '';
     final cacheKey = [
       normalizedCategory.toLowerCase(),
       normalizedQuery.toLowerCase(),
+      normalizedEquipment.toLowerCase(),
+      normalizedDifficulty.toLowerCase(),
+      normalizedMuscle.toLowerCase(),
       page,
       limit,
     ].join('|');
@@ -748,6 +848,9 @@ class ApiService {
     final request = _searchExercisesInternal(
       category: normalizedCategory,
       query: normalizedQuery,
+      equipment: normalizedEquipment,
+      difficulty: normalizedDifficulty,
+      muscle: normalizedMuscle,
       page: page,
       limit: limit,
     );
@@ -766,6 +869,9 @@ class ApiService {
   static Future<List<ExerciseSummary>> _searchExercisesInternal({
     required String category,
     required String query,
+    required String equipment,
+    required String difficulty,
+    required String muscle,
     required int page,
     required int limit,
   }) async {
@@ -779,6 +885,15 @@ class ApiService {
     if (category.isNotEmpty) {
       params['category'] = category;
     }
+    if (equipment.isNotEmpty) {
+      params['equipment'] = equipment;
+    }
+    if (difficulty.isNotEmpty) {
+      params['difficulty'] = difficulty;
+    }
+    if (muscle.isNotEmpty) {
+      params['muscle'] = muscle;
+    }
     final uri = Uri.parse(
       '$apiBaseUrl/exercises/search',
     ).replace(queryParameters: params);
@@ -786,6 +901,8 @@ class ApiService {
     _throwIfFailed(resp);
     final json = jsonDecode(resp.body) as Map<String, dynamic>;
     final data = json['data'] as Map<String, dynamic>?;
+    lastExerciseSearchSource = data?['source']?.toString();
+    lastExerciseSearchIndexStatus = data?['index_status']?.toString();
     final list = data?['exercises'] as List<dynamic>? ?? const [];
     return list
         .whereType<Map<String, dynamic>>()
@@ -1182,6 +1299,28 @@ class ApiService {
     return workout;
   }
 
+  static Future<StarterPlanResult> generateStarterPlan({
+    int? daysPerWeek,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/recommendations/starter-plan');
+    final body = <String, dynamic>{};
+    if (daysPerWeek != null) {
+      body['days_per_week'] = daysPerWeek;
+    }
+    final resp = await _postAuthorized(uri, body: jsonEncode(body));
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = decoded?['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const ApiException(500, 'Invalid starter plan response.');
+    }
+    _workoutListCache.clear();
+    _mealPlanListCache.clear();
+    _mealPlanDetailCache.clear();
+    _notifyNutritionChanged();
+    return StarterPlanResult.fromMap(data);
+  }
+
   static Future<String?> updateWorkoutImage({
     required int workoutId,
     required String imageUrl,
@@ -1510,6 +1649,186 @@ class ApiService {
     );
   }
 
+  static Future<List<SubscriptionPlan>> listSubscriptionPlans({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _subscriptionPlansCache != null) {
+      return _subscriptionPlansCache!;
+    }
+    if (!forceRefresh && _subscriptionPlansRequest != null) {
+      return _subscriptionPlansRequest!;
+    }
+
+    final request = _listSubscriptionPlansInternal();
+    _subscriptionPlansRequest = request;
+    try {
+      final plans = await request;
+      _subscriptionPlansCache = plans;
+      return plans;
+    } finally {
+      if (identical(_subscriptionPlansRequest, request)) {
+        _subscriptionPlansRequest = null;
+      }
+    }
+  }
+
+  static Future<List<SubscriptionPlan>> _listSubscriptionPlansInternal() async {
+    final uri = Uri.parse('$apiBaseUrl/subscriptions/plans');
+    final resp = await _getAuthorized(uri);
+    try {
+      _throwIfFailed(resp);
+    } on ApiException catch (error) {
+      if (error.statusCode == 404) {
+        return const <SubscriptionPlan>[];
+      }
+      rethrow;
+    }
+
+    final decoded = jsonDecode(resp.body);
+    List<dynamic> rawList = const [];
+    if (decoded is List) {
+      rawList = decoded;
+    } else if (decoded is Map<String, dynamic>) {
+      final rawData = decoded['data'];
+      if (rawData is List) {
+        rawList = rawData;
+      } else if (rawData is Map<String, dynamic>) {
+        final nested =
+            rawData['plans'] ?? rawData['items'] ?? rawData['subscriptions'];
+        if (nested is List) rawList = nested;
+      } else {
+        final nested =
+            decoded['plans'] ?? decoded['items'] ?? decoded['subscriptions'];
+        if (nested is List) rawList = nested;
+      }
+    }
+
+    return rawList
+        .whereType<Map>()
+        .map(
+          (item) => SubscriptionPlan.fromMap(
+            item.map((key, value) => MapEntry(key.toString(), value)),
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  static Future<CheckoutSession> createCheckoutSession(
+    CheckoutSessionCreateRequest request,
+  ) async {
+    final uri = Uri.parse('$apiBaseUrl/subscriptions/checkout');
+    final resp = await _postAuthorized(uri, body: jsonEncode(request.toMap()));
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid checkout session response.');
+    }
+    _invalidateSubscriptionCaches();
+    return CheckoutSession.fromMap(decoded);
+  }
+
+  static Future<void> cancelSubscription({required int subscriptionId}) async {
+    final uri = Uri.parse('$apiBaseUrl/subscriptions/$subscriptionId/cancel');
+    final resp = await _postAuthorized(uri, body: '{}');
+    _throwIfFailed(resp);
+    _invalidateSubscriptionCaches();
+  }
+
+  static Future<CheckoutSession> renewSubscription({
+    required int subscriptionId,
+    required CheckoutSessionCreateRequest request,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/subscriptions/$subscriptionId/renew');
+    final resp = await _postAuthorized(uri, body: jsonEncode(request.toMap()));
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid renewal checkout response.');
+    }
+    _invalidateSubscriptionCaches();
+    return CheckoutSession.fromMap(decoded);
+  }
+
+  static Future<SubscriptionStatus> getSubscriptionStatus({
+    required int planId,
+  }) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/subscriptions/status',
+    ).replace(queryParameters: {'plan_id': '$planId'});
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid subscription status response.');
+    }
+    return SubscriptionStatus.fromMap(decoded);
+  }
+
+  static Future<EntitlementsSnapshot> getMyEntitlements({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _entitlementsCache != null) {
+      return _entitlementsCache!;
+    }
+    if (!forceRefresh && _entitlementsRequest != null) {
+      return _entitlementsRequest!;
+    }
+
+    final request = _getMyEntitlementsInternal();
+    _entitlementsRequest = request;
+    try {
+      final entitlements = await request;
+      _entitlementsCache = entitlements;
+      return entitlements;
+    } finally {
+      if (identical(_entitlementsRequest, request)) {
+        _entitlementsRequest = null;
+      }
+    }
+  }
+
+  static Future<EntitlementsSnapshot> _getMyEntitlementsInternal() async {
+    final uri = Uri.parse('$apiBaseUrl/me/entitlements');
+    final resp = await _getAuthorized(uri);
+    try {
+      _throwIfFailed(resp);
+    } on ApiException catch (error) {
+      if (error.statusCode == 404) {
+        return _defaultFreeEntitlements();
+      }
+      rethrow;
+    }
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid entitlements response.');
+    }
+    return EntitlementsSnapshot.fromMap(decoded);
+  }
+
+  static EntitlementsSnapshot _defaultFreeEntitlements() {
+    return EntitlementsSnapshot.fromMap(const <String, dynamic>{
+      'consumer_tier': 'FREE',
+      'role': 'USER',
+      'subscription': <String, dynamic>{
+        'has_active_subscription': false,
+        'tier': 'FREE',
+        'status': 'INACTIVE',
+        'auto_renew': false,
+      },
+      'features': <String, dynamic>{},
+    });
+  }
+
+  static Future<MembershipOverview> getMembershipOverview({
+    bool forceRefresh = false,
+  }) async {
+    final plansFuture = listSubscriptionPlans(forceRefresh: forceRefresh);
+    final entitlementsFuture = getMyEntitlements(forceRefresh: forceRefresh);
+    final plans = await plansFuture;
+    final entitlements = await entitlementsFuture;
+    return MembershipOverview(plans: plans, entitlements: entitlements);
+  }
+
   static Future<List<ExerciseSummary>> fetchExercises({
     int page = 1,
     int limit = 10,
@@ -1568,6 +1887,7 @@ class ApiService {
     bool? isPublic,
     int? minCalories,
     int? maxCalories,
+    bool forceRefresh = false,
   }) async {
     final cacheKey = [
       pageSize,
@@ -1577,9 +1897,9 @@ class ApiService {
       maxCalories?.toString() ?? '',
     ].join('|');
     final cached = _mealPlanListCache[cacheKey];
-    if (cached != null) return cached;
+    if (!forceRefresh && cached != null) return cached;
     final pending = _mealPlanListRequests[cacheKey];
-    if (pending != null) return pending;
+    if (!forceRefresh && pending != null) return pending;
 
     final request = _listMealPlansInternal(
       pageSize: pageSize,
@@ -1766,6 +2086,15 @@ class ApiService {
     return ChallengeJoinResult.fromMap(data);
   }
 
+  static Future<ChallengeDetail> getChallengeDetail(int challengeId) async {
+    final uri = Uri.parse('$apiBaseUrl/challenges/$challengeId');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final data = _extractDataMap(decoded) ?? const {};
+    return ChallengeDetail.fromMap(data);
+  }
+
   static Future<ChallengeCheckinResult> checkinChallenge({
     required int challengeId,
     int? value,
@@ -1783,6 +2112,7 @@ class ApiService {
     _throwIfFailed(resp);
     final decoded = _tryDecodeMap(resp.body);
     final data = _extractDataMap(decoded) ?? const {};
+    _invalidateSubscriptionCaches();
     return ChallengeCheckinResult.fromMap(data);
   }
 
@@ -2734,6 +3064,42 @@ class ApiService {
     return AiBackendPlan.fromMap(decoded);
   }
 
+  static Future<List<AiPlanSummary>> listAiPlans({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _aiPlanListCache != null) {
+      return _aiPlanListCache!;
+    }
+    if (!forceRefresh && _aiPlanListRequest != null) {
+      return _aiPlanListRequest!;
+    }
+
+    final request = _listAiPlansInternal();
+    _aiPlanListRequest = request;
+    try {
+      final plans = await request;
+      _aiPlanListCache = plans;
+      return plans;
+    } finally {
+      if (identical(_aiPlanListRequest, request)) {
+        _aiPlanListRequest = null;
+      }
+    }
+  }
+
+  static Future<List<AiPlanSummary>> _listAiPlansInternal() async {
+    final uri = Uri.parse('$apiBaseUrl/ai/plans');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final rawPlans = decoded?['plans'];
+    if (rawPlans is! List) return const [];
+    return rawPlans
+        .whereType<Map<String, dynamic>>()
+        .map(AiPlanSummary.fromMap)
+        .toList();
+  }
+
   /// Generates a new backend AI plan for the authenticated user.
   ///
   /// Optionally accepts [preferences] to guide the generation.
@@ -2742,7 +3108,11 @@ class ApiService {
     AiPlanPreferences? preferences,
   }) async {
     final uri = Uri.parse('$apiBaseUrl/ai/plans/generate');
-    final body = jsonEncode(preferences?.toMap() ?? const {});
+    final payload = <String, dynamic>{
+      'start_date': _formatDate(DateTime.now()),
+      ...?preferences?.toMap(),
+    };
+    final body = jsonEncode(payload);
     final resp = await _postAuthorized(uri, body: body);
     _throwIfFailed(resp);
     final decoded = _tryDecodeMap(resp.body);
@@ -2810,6 +3180,54 @@ class ApiService {
     return plan;
   }
 
+  static Future<AiBackendPlan> setCurrentAiPlan(int planId) async {
+    final uri = Uri.parse('$apiBaseUrl/ai/plans/$planId/current');
+    final resp = await _postAuthorized(uri, body: jsonEncode(const {}));
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid AI plan selection response.');
+    }
+    final plan = AiBackendPlan.fromMap(decoded);
+    _invalidateAiPlanCaches();
+    return plan;
+  }
+
+  static Future<NutritionMealPlan?> getCurrentAiMealPlan({
+    bool forceRefresh = false,
+  }) async {
+    final plans = await listMealPlans(
+      pageSize: 10,
+      pageNumber: 1,
+      forceRefresh: forceRefresh,
+    );
+    for (final plan in plans) {
+      if (plan.source == 'AI_GENERATED' && plan.isCurrent) {
+        return plan;
+      }
+    }
+    return null;
+  }
+
+  static Future<NutritionMealPlan> setCurrentMealPlan(int mealPlanId) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/nutrition/meal_plan/$mealPlanId/current',
+    );
+    final resp = await _postAuthorized(uri, body: jsonEncode(const {}));
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid meal plan selection response');
+    }
+    final plan = NutritionMealPlan.fromMap(decoded);
+    _mealPlanListCache.clear();
+    _mealPlanListRequests.clear();
+    _mealPlanDetailCache.clear();
+    _mealPlanDetailRequests.clear();
+    _mealPlanDetailCache[mealPlanId] = plan;
+    return plan;
+  }
+
   /// Clears all cached AI backend plan data.
   ///
   /// Called automatically after [generateAiPlan] / [adjustAiPlan], and as
@@ -2817,6 +3235,8 @@ class ApiService {
   static void _invalidateAiPlanCaches() {
     _currentAiPlanCache = null;
     _currentAiPlanRequest = null;
+    _aiPlanListCache = null;
+    _aiPlanListRequest = null;
     _aiPlanCalendarCache.clear();
     _aiPlanCalendarRequests.clear();
   }

@@ -11,8 +11,9 @@ import 'package:simplicity_mobile/widgets/home/home_weekly_activity_card.dart';
 
 class HomeScreen extends StatefulWidget {
   final VoidCallback? onOpenMeals;
+  final VoidCallback? onOpenWorkouts;
 
-  const HomeScreen({super.key, this.onOpenMeals});
+  const HomeScreen({super.key, this.onOpenMeals, this.onOpenWorkouts});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -78,7 +79,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       SizedBox(height: AppSpacing.s6),
                       const HomeGreetingCard(),
                       const SizedBox(height: AppSpacing.s14),
-                      const HomeAiSummaryCard(cardColor: _aiCardColor),
+                      HomeAiSummaryCard(
+                        cardColor: _aiCardColor,
+                        onOpenMeals: widget.onOpenMeals,
+                        onOpenWorkouts: widget.onOpenWorkouts,
+                      ),
                       const SizedBox(height: AppSpacing.s14),
                       const HomeProgramCard(cardColor: homeCardColor),
                       const SizedBox(height: AppSpacing.sm),

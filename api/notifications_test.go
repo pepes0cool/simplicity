@@ -202,7 +202,13 @@ func TestServer_ListNotifications(t *testing.T) {
 			query: "page=1&page_size=10",
 			buildStubs: func(store *mockAdminStore) {
 				store.listNotificationsFn = func(ctx context.Context, arg db.ListNotificationsParams) ([]db.ListNotificationsRow, error) {
-					return []db.ListNotificationsRow{{ID: 1, Title: "N1"}}, nil
+					return []db.ListNotificationsRow{{
+						ID:       1,
+						Type:     notificationTypeAIPlanUpdated,
+						Title:    "AI Coach plan updated",
+						Body:     "Your AI Coach plan was updated successfully. Review the latest schedule.",
+						Priority: notificationPriorityNormal,
+					}}, nil
 				}
 				store.countNotificationsFn = func(ctx context.Context, arg db.CountNotificationsParams) (int64, error) {
 					return 1, nil
@@ -213,6 +219,15 @@ func TestServer_ListNotifications(t *testing.T) {
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusOK, recorder.Code)
+				var resp ResponseAPI
+				require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
+				items, ok := resp.Data["items"].([]interface{})
+				require.True(t, ok)
+				require.Len(t, items, 1)
+				item, ok := items[0].(map[string]interface{})
+				require.True(t, ok)
+				require.Equal(t, notificationTypeAIPlanUpdated, item["type"])
+				require.Equal(t, "AI Coach plan updated", item["title"])
 			},
 		},
 	}

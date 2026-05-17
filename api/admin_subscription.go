@@ -95,8 +95,17 @@ func (server *Server) DeleteFeature(ctx *gin.Context) {
 type CreatePlanRequest struct {
 	Name         string   `json:"name" binding:"required"`
 	Price        *float64 `json:"price" binding:"required,gte=0"`
-	BillingCycle string   `json:"billing_cycle" binding:"required,oneof=MONTHLY YEARLY LIFETIME ONE_TIME"`
+	BillingCycle string   `json:"billing_cycle" binding:"required,oneof=MONTHLY YEARLY LIFETIME"`
 	Features     []string `json:"features"`
+}
+
+func isSupportedBillingCycle(value string) bool {
+	switch value {
+	case "MONTHLY", "YEARLY", "LIFETIME":
+		return true
+	default:
+		return false
+	}
 }
 
 // @Summary Create a new subscription plan
@@ -233,6 +242,10 @@ func (server *Server) updatePlan(ctx *gin.Context) {
 			ctx.JSON(http.StatusBadRequest, errorResponse(errors.New("one or more features are invalid or do not exist")))
 			return
 		}
+	}
+	if reqBody.BillingCycle != nil && !isSupportedBillingCycle(*reqBody.BillingCycle) {
+		ctx.JSON(http.StatusBadRequest, errorResponse(errors.New("billing_cycle must be one of MONTHLY, YEARLY, LIFETIME")))
+		return
 	}
 
 	arg := db.UpdatePlanParams{

@@ -21,10 +21,15 @@ import (
 
 type mockNutritionStore struct {
 	db.Store
+	execTxFn                    func(ctx context.Context, fn func(q db.Querier) error) error
 	createMealPlanTxFn          func(ctx context.Context, arg db.CreateMealPlanTxParams) (db.CreateMealPlanTxResult, error)
 	listPublicMealPlansFn       func(ctx context.Context, arg db.ListPublicMealPlansParams) ([]db.ListPublicMealPlansRow, error)
 	listMyMealPlansFn           func(ctx context.Context, arg db.ListMyMealPlansParams) ([]db.ListMyMealPlansRow, error)
 	getMealPlanFn               func(ctx context.Context, id int32) (db.MealPlan, error)
+	getCurrentAIPlanFn          func(ctx context.Context, userID int32) (db.AiPlan, error)
+	createNotificationFn        func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error)
+	clearCurrentAIMealPlansFn   func(ctx context.Context, userID sql.NullInt32) error
+	markAIMealPlanCurrentFn     func(ctx context.Context, arg db.MarkAIMealPlanCurrentParams) (db.MealPlan, error)
 	deleteMealPlanFn            func(ctx context.Context, arg db.DeleteMealPlanParams) (db.DeleteMealPlanRow, error)
 	listMealPlanItemsWithFoodFn func(ctx context.Context, mealPlanID int32) ([]db.ListMealPlanItemsWithFoodRow, error)
 	checkActiveConnectionFn     func(ctx context.Context, arg db.CheckActiveConnectionParams) (bool, error)
@@ -34,6 +39,9 @@ type mockNutritionStore struct {
 	createManualNutritionLogFn  func(ctx context.Context, arg db.CreateManualNutritionLogParams) (db.UserNutritionLog, error)
 }
 
+func (m *mockNutritionStore) ExecTx(ctx context.Context, fn func(q db.Querier) error) error {
+	return m.execTxFn(ctx, fn)
+}
 func (m *mockNutritionStore) CreateMealPlanTx(ctx context.Context, arg db.CreateMealPlanTxParams) (db.CreateMealPlanTxResult, error) {
 	return m.createMealPlanTxFn(ctx, arg)
 }
@@ -45,6 +53,18 @@ func (m *mockNutritionStore) ListMyMealPlans(ctx context.Context, arg db.ListMyM
 }
 func (m *mockNutritionStore) GetMealPlan(ctx context.Context, id int32) (db.MealPlan, error) {
 	return m.getMealPlanFn(ctx, id)
+}
+func (m *mockNutritionStore) GetCurrentAIPlan(ctx context.Context, userID int32) (db.AiPlan, error) {
+	return m.getCurrentAIPlanFn(ctx, userID)
+}
+func (m *mockNutritionStore) CreateNotification(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
+	return m.createNotificationFn(ctx, arg)
+}
+func (m *mockNutritionStore) ClearCurrentAIMealPlans(ctx context.Context, userID sql.NullInt32) error {
+	return m.clearCurrentAIMealPlansFn(ctx, userID)
+}
+func (m *mockNutritionStore) MarkAIMealPlanCurrent(ctx context.Context, arg db.MarkAIMealPlanCurrentParams) (db.MealPlan, error) {
+	return m.markAIMealPlanCurrentFn(ctx, arg)
 }
 func (m *mockNutritionStore) DeleteMealPlan(ctx context.Context, arg db.DeleteMealPlanParams) (db.DeleteMealPlanRow, error) {
 	return m.deleteMealPlanFn(ctx, arg)
@@ -92,6 +112,7 @@ func newNutritionTestRouter(t *testing.T, store db.Store, role db.UserRole) (*gi
 	authGroup.POST("/api/nutrition/meal_plan", server.CreateMealPlan)
 	authGroup.GET("/api/nutrition/meal_plan", server.ListMealPlans)
 	authGroup.GET("/api/nutrition/meal_plan/:id", server.GetMealPlanDetail)
+	authGroup.POST("/api/nutrition/meal_plan/:id/current", server.SetCurrentMealPlan)
 	authGroup.DELETE("/api/nutrition/meal_plan/:id", server.DeleteMealPlan)
 	authGroup.PUT("/api/nutrition/meal_plan/:id/apply", server.ApplyMealPlan)
 	authGroup.GET("/api/nutrition/diary", server.GetDailyDiary)
@@ -228,7 +249,12 @@ func TestGetMealPlanDetail(t *testing.T) {
 			id:   1,
 			setupMock: func(m *mockNutritionStore) {
 				m.getMealPlanFn = func(ctx context.Context, id int32) (db.MealPlan, error) {
-					return db.MealPlan{ID: 1, IsPublic: sql.NullBool{Bool: true, Valid: true}}, nil
+					return db.MealPlan{
+						ID:                    1,
+						IsPublic:              sql.NullBool{Bool: true, Valid: true},
+						SourceAiPlanID:        sql.NullInt32{Int32: 12, Valid: true},
+						SourceAiPlanDayNumber: sql.NullInt32{Int32: 3, Valid: true},
+					}, nil
 				}
 				m.listMealPlanItemsWithFoodFn = func(ctx context.Context, mealPlanID int32) ([]db.ListMealPlanItemsWithFoodRow, error) {
 					return []db.ListMealPlanItemsWithFoodRow{}, nil
@@ -236,6 +262,12 @@ func TestGetMealPlanDetail(t *testing.T) {
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusOK, recorder.Code)
+				var resp MealPlanDetailResponse
+				require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
+				require.NotNil(t, resp.SourceAIPlanID)
+				require.Equal(t, int32(12), *resp.SourceAIPlanID)
+				require.NotNil(t, resp.SourceAIPlanDayNumber)
+				require.Equal(t, int32(3), *resp.SourceAIPlanDayNumber)
 			},
 		},
 		{
@@ -248,6 +280,55 @@ func TestGetMealPlanDetail(t *testing.T) {
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusForbidden, recorder.Code)
+			},
+		},
+		{
+			name: "DeletedFoodFallsBackToSnapshots",
+			id:   3,
+			setupMock: func(m *mockNutritionStore) {
+				m.getMealPlanFn = func(ctx context.Context, id int32) (db.MealPlan, error) {
+					return db.MealPlan{
+						ID:        3,
+						CreatorID: 1,
+						IsPublic:  sql.NullBool{Bool: false, Valid: true},
+						Source:    db.MealPlanSourceAIGENERATED,
+						IsCurrent: true,
+					}, nil
+				}
+				m.listMealPlanItemsWithFoodFn = func(ctx context.Context, mealPlanID int32) ([]db.ListMealPlanItemsWithFoodRow, error) {
+					return []db.ListMealPlanItemsWithFoodRow{
+						{
+							ID:                 11,
+							MealPlanID:         mealPlanID,
+							FoodID:             sql.NullInt32{},
+							DayNumber:          sql.NullInt32{Int32: 1, Valid: true},
+							MealTime:           db.MealTimeBREAKFAST,
+							QuantityMultiplier: sql.NullFloat64{Float64: 1, Valid: true},
+							OrderNo:            1,
+							FoodName:           "Removed oats bowl",
+							FoodCalories:       410,
+							FoodProtein:        24,
+							FoodCarbs:          48,
+							FoodFat:            12,
+							FoodImageUrl:       sql.NullString{String: "https://example.com/oats.png", Valid: true},
+							Category:           db.NullFoodCategory{FoodCategory: db.FoodCategoryPACKAGED, Valid: true},
+						},
+					}, nil
+				}
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusOK, recorder.Code)
+				var resp MealPlanDetailResponse
+				require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
+				require.Len(t, resp.Items, 1)
+				require.Equal(t, "AI_GENERATED", resp.Source)
+				require.True(t, resp.IsCurrent)
+				require.Nil(t, resp.Items[0].FoodID)
+				require.True(t, resp.Items[0].IsSourceMissing)
+				require.Equal(t, "Removed oats bowl", resp.Items[0].FoodName)
+				require.Equal(t, 410.0, resp.Items[0].FoodCalories)
+				require.NotNil(t, resp.Items[0].FoodCategory)
+				require.Equal(t, "PACKAGED", *resp.Items[0].FoodCategory)
 			},
 		},
 	}
@@ -299,6 +380,92 @@ func TestGetDailyDiary(t *testing.T) {
 	require.Equal(t, "BREAKFAST", resp.Meals[0].MealTime)
 }
 
+func TestDeleteMealPlanCreatesAINotification(t *testing.T) {
+	store := &mockNutritionStore{}
+	store.getMealPlanFn = func(ctx context.Context, id int32) (db.MealPlan, error) {
+		return db.MealPlan{
+			ID:             id,
+			Title:          "AI Cut Week",
+			CreatorID:      1,
+			CreatedFor:     sql.NullInt32{Int32: 8, Valid: true},
+			SourceAiPlanID: sql.NullInt32{Int32: 21, Valid: true},
+		}, nil
+	}
+	store.getCurrentAIPlanFn = func(ctx context.Context, userID int32) (db.AiPlan, error) {
+		require.Equal(t, int32(8), userID)
+		return db.AiPlan{ID: 21, UserID: userID, IsCurrent: true}, nil
+	}
+	store.deleteMealPlanFn = func(ctx context.Context, arg db.DeleteMealPlanParams) (db.DeleteMealPlanRow, error) {
+		return db.DeleteMealPlanRow{ID: arg.ID, CreatorID: arg.CreatorID}, nil
+	}
+	store.createNotificationFn = func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
+		require.Equal(t, int32(8), arg.UserID)
+		require.Equal(t, notificationTypeAIPlanMealPlanRemoved, arg.Type)
+		require.Equal(t, "Meal plan removed from AI Coach plan", arg.Title)
+		require.Contains(t, arg.Body, "AI Cut Week")
+		require.True(t, arg.ActorUserID.Valid)
+		require.Equal(t, int32(1), arg.ActorUserID.Int32)
+		require.True(t, arg.EntityID.Valid)
+		require.Equal(t, int32(21), arg.EntityID.Int32)
+		return db.Notification{ID: 91, UserID: arg.UserID, Type: arg.Type, Title: arg.Title, Body: arg.Body}, nil
+	}
+
+	router, authToken, _ := newNutritionTestRouter(t, store, db.UserRoleUSER)
+	recorder := httptest.NewRecorder()
+
+	req, _ := http.NewRequest(http.MethodDelete, "/api/nutrition/meal_plan/7", nil)
+	req.Header.Set("Authorization", "Bearer "+authToken)
+
+	router.ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Contains(t, recorder.Body.String(), "\"meal_plan_id\":7")
+}
+
+func TestSetCurrentMealPlan(t *testing.T) {
+	store := &mockNutritionStore{}
+	userID := int32(1)
+
+	store.execTxFn = func(ctx context.Context, fn func(q db.Querier) error) error {
+		return fn(store)
+	}
+	store.getMealPlanFn = func(ctx context.Context, id int32) (db.MealPlan, error) {
+		return db.MealPlan{
+			ID:         id,
+			CreatedFor: sql.NullInt32{Int32: userID, Valid: true},
+			Source:     db.MealPlanSourceAIGENERATED,
+		}, nil
+	}
+	store.clearCurrentAIMealPlansFn = func(ctx context.Context, userIDArg sql.NullInt32) error {
+		require.True(t, userIDArg.Valid)
+		require.Equal(t, userID, userIDArg.Int32)
+		return nil
+	}
+	store.markAIMealPlanCurrentFn = func(ctx context.Context, arg db.MarkAIMealPlanCurrentParams) (db.MealPlan, error) {
+		require.True(t, arg.UserID.Valid)
+		require.Equal(t, userID, arg.UserID.Int32)
+		return db.MealPlan{
+			ID:            arg.ID,
+			Title:         "AI Cut Week",
+			CreatedFor:    sql.NullInt32{Int32: userID, Valid: true},
+			Source:        db.MealPlanSourceAIGENERATED,
+			IsCurrent:     true,
+			IsRecommended: true,
+		}, nil
+	}
+
+	router, authToken, _ := newNutritionTestRouter(t, store, db.UserRoleUSER)
+	recorder := httptest.NewRecorder()
+
+	req, _ := http.NewRequest(http.MethodPost, "/api/nutrition/meal_plan/7/current", bytes.NewReader([]byte("{}")))
+	req.Header.Set("Authorization", "Bearer "+authToken)
+	req.Header.Set("Content-Type", "application/json")
+
+	router.ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Contains(t, recorder.Body.String(), "\"is_current\":true")
+	require.Contains(t, recorder.Body.String(), "\"source\":\"AI_GENERATED\"")
+}
+
 func TestApplyMealPlan(t *testing.T) {
 	testCases := []struct {
 		name          string
@@ -321,9 +488,9 @@ func TestApplyMealPlan(t *testing.T) {
 			},
 		},
 		{
-			name: "InvalidDate",
-			id:   1,
-			body: gin.H{"start_date": "invalid-date"},
+			name:      "InvalidDate",
+			id:        1,
+			body:      gin.H{"start_date": "invalid-date"},
 			setupMock: func(m *mockNutritionStore) {},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusBadRequest, recorder.Code)
@@ -455,8 +622,6 @@ func TestCreateManualNutritionLog(t *testing.T) {
 		})
 	}
 }
-
-
 
 func Test_collectAnalyzePhotoLabels(t *testing.T) {
 	type args struct {
@@ -609,9 +774,9 @@ func TestServer_CreateMealPlan(t *testing.T) {
 		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
 		{
-			name: "BadRequest_MissingBody",
-			role: db.UserRoleUSER,
-			body: gin.H{},
+			name:      "BadRequest_MissingBody",
+			role:      db.UserRoleUSER,
+			body:      gin.H{},
 			setupMock: func(m *mockNutritionStore) {},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusBadRequest, recorder.Code)
@@ -760,9 +925,9 @@ func TestServer_ApplyMealPlan(t *testing.T) {
 		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
 		{
-			name: "BadRequest_BadDate",
-			id:   1,
-			body: gin.H{"start_date": "not-a-date"},
+			name:      "BadRequest_BadDate",
+			id:        1,
+			body:      gin.H{"start_date": "not-a-date"},
 			setupMock: func(m *mockNutritionStore) {},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusBadRequest, recorder.Code)
@@ -905,8 +1070,8 @@ func TestServer_CreateManualNutritionLog(t *testing.T) {
 		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
 		{
-			name: "BadRequest_InvalidBody",
-			body: gin.H{},
+			name:      "BadRequest_InvalidBody",
+			body:      gin.H{},
 			setupMock: func(m *mockNutritionStore) {},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusBadRequest, recorder.Code)
@@ -1061,5 +1226,3 @@ func TestServer_handleAnalyzePhotoInferenceError(t *testing.T) {
 		})
 	}
 }
-
-

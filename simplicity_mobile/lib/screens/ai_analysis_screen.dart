@@ -5,6 +5,7 @@ import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
+import 'package:simplicity_mobile/models/ai_backend_plan.dart';
 import 'package:simplicity_mobile/models/ai_plan.dart';
 import 'package:simplicity_mobile/screens/ai_plan_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
@@ -56,16 +57,33 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
   }
 
   Future<void> _runGeneration() async {
-    final plan = await ApiService.generateAiPlan();
-    if (!mounted) return;
-    _timer?.cancel();
-    _progress = 1.0;
-    Future.delayed(const Duration(milliseconds: 400), () {
+    try {
+      final plan = await ApiService.generateAiPlan(
+        preferences: AiPlanPreferences(
+          startDate: DateTime.now(),
+          primaryGoal: widget.profile.goal,
+          sessionsPerWeek: widget.profile.sessionsPerWeek,
+          experience: widget.profile.experience,
+          location: widget.profile.trainingLocation,
+        ),
+      );
       if (!mounted) return;
-      Navigator.of(
-        context,
-      ).pushReplacement(softFadeSlideRoute(AiPlanScreen(plan: plan)));
-    });
+      _timer?.cancel();
+      _progress = 1.0;
+      Future.delayed(const Duration(milliseconds: 400), () {
+        if (!mounted) return;
+        Navigator.of(
+          context,
+        ).pushReplacement(softFadeSlideRoute(AiPlanScreen(plan: plan)));
+      });
+    } catch (error) {
+      if (!mounted) return;
+      _timer?.cancel();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to generate your AI plan. $error')),
+      );
+      Navigator.of(context).pop();
+    }
   }
 
   @override

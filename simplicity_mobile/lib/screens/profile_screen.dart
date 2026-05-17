@@ -4,6 +4,7 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
+import 'package:simplicity_mobile/models/subscription.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/services/location_permission_service.dart';
@@ -15,6 +16,7 @@ import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
 import 'package:simplicity_mobile/screens/pro_application_screen.dart';
+import 'package:simplicity_mobile/screens/subscription_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -33,6 +35,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isDeletingAccount = false;
   bool _isUpdatingLocation = false;
   SignupData? _profile;
+  EntitlementsSnapshot? _entitlements;
   String? _error;
 
   @override
@@ -48,9 +51,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
     try {
       final profile = await ApiService.fetchUserProfile();
+      final entitlements = await ApiService.getMyEntitlements(
+        forceRefresh: true,
+      );
       if (!mounted) return;
       setState(() {
         _profile = profile;
+        _entitlements = entitlements;
         _loading = false;
       });
     } catch (e) {
@@ -130,7 +137,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 SizedBox(height: sectionSpacing - 2),
                 _ProfileSection(
-                  items: const [
+                  items: [
                     _ProfileItemData(
                       icon: Icons.fitness_center,
                       label: 'Workout setting',
@@ -146,6 +153,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _ProfileItemData(
                       icon: Icons.credit_card,
                       label: 'Subscription',
+                      subtitle: _subscriptionSubtitle(),
+                      badgeLabel: _subscriptionBadgeLabel(),
+                      onTap: _openSubscription,
                     ),
                     _ProfileItemData(
                       icon: Icons.security,
@@ -220,6 +230,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
       softFadeSlideRoute(const SigninScreen()),
       (route) => false,
     );
+  }
+
+  Future<void> _openSubscription() async {
+    await Navigator.of(
+      context,
+    ).push(softFadeSlideRoute(const SubscriptionScreen()));
+    if (!mounted) return;
+    await _loadProfile();
+  }
+
+  String? _subscriptionSubtitle() {
+    final subscription = _entitlements?.subscription;
+    if (subscription == null) return null;
+    if (subscription.hasActiveSubscription) {
+      if (subscription.planName != null && subscription.endsAt != null) {
+        return '${subscription.planName} active until ${_formatDate(subscription.endsAt!)}';
+      }
+      if (subscription.planName != null) {
+        return '${subscription.planName} is active';
+      }
+      return 'Plus is active';
+    }
+    if (subscription.planName != null && subscription.endsAt != null) {
+      return '${subscription.planName} expired on ${_formatDate(subscription.endsAt!)}';
+    }
+    return 'No active Plus plan';
+  }
+
+  String? _subscriptionBadgeLabel() {
+    final subscription = _entitlements?.subscription;
+    if (subscription == null) return null;
+    if (subscription.hasActiveSubscription) {
+      return subscription.autoRenew ? 'Recurring' : 'Manual';
+    }
+    if ((subscription.status).toUpperCase() == 'EXPIRED') {
+      return 'Expired';
+    }
+    return 'Free';
   }
 
   Future<void> _onChangeAvatar() async {
@@ -1257,9 +1305,17 @@ class _ProfileInfoCard extends StatelessWidget {
 class _ProfileItemData {
   final IconData icon;
   final String label;
+  final String? subtitle;
+  final String? badgeLabel;
   final VoidCallback? onTap;
 
-  const _ProfileItemData({required this.icon, required this.label, this.onTap});
+  const _ProfileItemData({
+    required this.icon,
+    required this.label,
+    this.subtitle,
+    this.badgeLabel,
+    this.onTap,
+  });
 }
 
 class _ProfileItem extends StatelessWidget {
@@ -1281,16 +1337,56 @@ class _ProfileItem extends StatelessWidget {
             Icon(item.icon, color: Colors.white70, size: 22),
             const SizedBox(width: AppSpacing.s14),
             Expanded(
-              child: Text(
-                item.label,
-                style: const TextStyle(
-                  fontFamily: ProfileScreen._fontFamily,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.label,
+                    style: const TextStyle(
+                      fontFamily: ProfileScreen._fontFamily,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                  if (item.subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      item.subtitle!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: ProfileScreen._fontFamily,
+                        fontSize: 12,
+                        color: Colors.white54,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
+            if (item.badgeLabel != null)
+              Container(
+                margin: const EdgeInsets.only(right: AppSpacing.xs),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xs,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: Text(
+                  item.badgeLabel!,
+                  style: const TextStyle(
+                    fontFamily: ProfileScreen._fontFamily,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white70,
+                  ),
+                ),
+              ),
             const Icon(Icons.chevron_right, color: Colors.white54, size: 22),
           ],
         ),

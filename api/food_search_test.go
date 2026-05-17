@@ -94,7 +94,7 @@ func TestServer_searchFoodsWithDB(t *testing.T) {
 	config := util.Config{
 		TokenSymmetricKey: secret,
 	}
-	
+
 	t.Run("Filters by category", func(t *testing.T) {
 		store := &mockAdminStore{
 			searchFoodsByNormalizedNameFn: func(ctx context.Context, query string, limit int32) ([]db.Food, error) {
@@ -108,7 +108,7 @@ func TestServer_searchFoodsWithDB(t *testing.T) {
 			store: store,
 			util:  &Util{config: config},
 		}
-		
+
 		foods, total, err := server.searchFoodsWithDB(nil, "apple", "PACKAGED", 10, 0)
 		require.NoError(t, err)
 		require.Equal(t, 1, total)
@@ -117,12 +117,10 @@ func TestServer_searchFoodsWithDB(t *testing.T) {
 	})
 }
 
-
-
 func Test_foodSearchItemFromDB(t *testing.T) {
 	food := db.Food{
-		ID:   1,
-		Name: "Apple",
+		ID:       1,
+		Name:     "Apple",
 		Calories: sql.NullFloat64{Float64: 52, Valid: true},
 	}
 	got := foodSearchItemFromDB(food)
@@ -133,8 +131,8 @@ func Test_foodSearchItemFromDB(t *testing.T) {
 
 func Test_foodSearchItemFromMeili(t *testing.T) {
 	hit := map[string]interface{}{
-		"id":   "1",
-		"name": "Apple",
+		"id":       "1",
+		"name":     "Apple",
 		"calories": 52.0,
 	}
 	got := foodSearchItemFromMeili(hit)
@@ -180,4 +178,3 @@ func Test_meiliStringList(t *testing.T) {
 	require.Equal(t, []string{"a", "b"}, meiliStringList([]interface{}{"a", "b"}))
 	require.Equal(t, []string{}, meiliStringList("not a list"))
 }
-

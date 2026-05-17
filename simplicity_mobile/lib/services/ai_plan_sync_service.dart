@@ -143,6 +143,47 @@ class AiPlanSyncService {
     );
   }
 
+  static Future<CreateNutritionMealPlanRequest> buildLinkedMealPlanRequest({
+    required int aiPlanId,
+    required AiPlanDay day,
+    String? title,
+    String? description,
+  }) async {
+    final seed = await buildMealPlanSeedForDay(day);
+    return CreateNutritionMealPlanRequest(
+      title: title ?? seed.title,
+      description: description ?? seed.description,
+      dietTags: const ['NONE'],
+      sourceAiPlanId: aiPlanId,
+      sourceAiPlanDayNumber: day.dayNumber,
+      items: [
+        for (int index = 0; index < seed.items.length; index++)
+          CreateNutritionMealPlanItemRequest(
+            foodId: seed.items[index].food.id,
+            dayNumber: seed.items[index].dayNumber,
+            mealTime: seed.items[index].mealTime,
+            quantityMultiplier: seed.items[index].quantityMultiplier,
+            orderNo: index + 1,
+          ),
+      ],
+    );
+  }
+
+  static Future<NutritionMealPlan> createLinkedMealPlanForDay({
+    required int aiPlanId,
+    required AiPlanDay day,
+    String? title,
+    String? description,
+  }) async {
+    final request = await buildLinkedMealPlanRequest(
+      aiPlanId: aiPlanId,
+      day: day,
+      title: title,
+      description: description,
+    );
+    return ApiService.createMealPlan(request);
+  }
+
   static Future<List<ExerciseSummary>> suggestReplacementExercises({
     required AiPlanDay day,
     required AiPlanWorkout currentWorkout,

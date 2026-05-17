@@ -180,6 +180,29 @@ func TestCreatePlanAPI(t *testing.T) {
 				require.Equal(t, http.StatusForbidden, recorder.Code)
 			},
 		},
+		{
+			name: "InvalidBillingCycle",
+			body: gin.H{
+				"name":          plan.Name,
+				"price":         plan.Price,
+				"billing_cycle": "ONE_TIME",
+				"features":      plan.Features,
+			},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationTypeBearer, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().
+					CheckSubscriptionFeaturesExist(gomock.Any(), gomock.Any()).
+					Times(0)
+				store.EXPECT().
+					CreatePlan(gomock.Any(), gomock.Any()).
+					Times(0)
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
 	}
 
 	for i := range testCases {
@@ -480,6 +503,27 @@ func TestUpdatePlanAPI(t *testing.T) {
 					CheckSubscriptionFeaturesExist(gomock.Any(), gomock.Any()).
 					Times(1).
 					Return(false, nil)
+			},
+			checkResponse: func(recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name:   "InvalidBillingCycle",
+			planID: plan.ID,
+			body: gin.H{
+				"billing_cycle": "ONE_TIME",
+			},
+			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
+				addAuthorization(t, request, tokenMaker, authorizationTypeBearer, user.ID, user.Role, time.Minute)
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().
+					CheckSubscriptionFeaturesExist(gomock.Any(), gomock.Any()).
+					Times(0)
+				store.EXPECT().
+					UpdatePlan(gomock.Any(), gomock.Any()).
+					Times(0)
 			},
 			checkResponse: func(recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusBadRequest, recorder.Code)

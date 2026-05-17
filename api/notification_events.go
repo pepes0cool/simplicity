@@ -32,6 +32,14 @@ const (
 	notificationTypeChallengeMissedToday      = "CHALLENGE_MISSED_TODAY"
 	notificationTypeChallengeCompleted        = "CHALLENGE_COMPLETED"
 	notificationTypeWelcome                   = "WELCOME"
+	notificationTypeAIPlanUpdated             = "AI_PLAN_UPDATED"
+	notificationTypeAIPlanWorkoutRemoved      = "AI_PLAN_WORKOUT_REMOVED"
+	notificationTypeAIPlanMealPlanRemoved     = "AI_PLAN_MEAL_PLAN_REMOVED"
+	notificationTypeSubscriptionActivated     = "SUBSCRIPTION_ACTIVATED"
+	notificationTypeSubscriptionRenewed       = "SUBSCRIPTION_RENEWED"
+	notificationTypeSubscriptionRenewalDue    = "SUBSCRIPTION_RENEWAL_DUE"
+	notificationTypeSubscriptionExpired       = "SUBSCRIPTION_EXPIRED"
+	notificationTypeSubscriptionAutoRenewOff  = "SUBSCRIPTION_AUTO_RENEW_OFF"
 )
 
 func notificationDisplayName(user db.User) string {
@@ -347,6 +355,153 @@ func (server *Server) notifyChallengeCompleted(ctx context.Context, userID int32
 	})
 }
 
+func (server *Server) notifyAIPlanUpdated(ctx context.Context, userID int32, plan db.AiPlan) {
+	if userID == 0 || plan.ID == 0 {
+		return
+	}
+
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:     userID,
+		Type:       notificationTypeAIPlanUpdated,
+		Title:      "AI Coach plan updated",
+		Body:       "Your AI Coach plan was updated successfully. Review the latest schedule.",
+		Priority:   notificationPriorityNormal,
+		EntityType: notificationStringPtr("ai_plan"),
+		EntityID:   notificationValidInt32Ptr(plan.ID),
+		DeepLink:   notificationStringPtr("/ai-plans/" + notificationInt32ToString(plan.ID)),
+	})
+}
+
+func (server *Server) notifyAIPlanWorkoutRemoved(ctx context.Context, userID int32, planID int32, workoutTitle string, actor *db.User) {
+	if userID == 0 || planID == 0 {
+		return
+	}
+
+	body := "A linked workout was removed from your current AI Coach plan. Review the plan before your next session."
+	if title := strings.TrimSpace(notificationPreview(workoutTitle, 60)); title != "" {
+		body = title + " was removed from your current AI Coach plan. Review the plan before your next session."
+	}
+
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:      userID,
+		Type:        notificationTypeAIPlanWorkoutRemoved,
+		Title:       "Workout removed from AI Coach plan",
+		Body:        body,
+		Priority:    notificationPriorityNormal,
+		ActorUserID: notificationActorIDForRecipient(actor, userID),
+		EntityType:  notificationStringPtr("ai_plan"),
+		EntityID:    notificationValidInt32Ptr(planID),
+		DeepLink:    notificationStringPtr("/ai-plans/" + notificationInt32ToString(planID)),
+	})
+}
+
+func (server *Server) notifyAIPlanMealPlanRemoved(ctx context.Context, userID int32, planID int32, mealPlanTitle string, actor *db.User) {
+	if userID == 0 || planID == 0 {
+		return
+	}
+
+	body := "A linked meal plan was removed from your current AI Coach plan. Review the plan before logging meals."
+	if title := strings.TrimSpace(notificationPreview(mealPlanTitle, 60)); title != "" {
+		body = title + " was removed from your current AI Coach plan. Review the plan before logging meals."
+	}
+
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:      userID,
+		Type:        notificationTypeAIPlanMealPlanRemoved,
+		Title:       "Meal plan removed from AI Coach plan",
+		Body:        body,
+		Priority:    notificationPriorityNormal,
+		ActorUserID: notificationActorIDForRecipient(actor, userID),
+		EntityType:  notificationStringPtr("ai_plan"),
+		EntityID:    notificationValidInt32Ptr(planID),
+		DeepLink:    notificationStringPtr("/ai-plans/" + notificationInt32ToString(planID)),
+	})
+}
+
+func (server *Server) notifySubscriptionActivated(ctx context.Context, userID int32, plan db.Plan, subscriptionID int32) {
+	if userID == 0 || subscriptionID == 0 {
+		return
+	}
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:     userID,
+		Type:       notificationTypeSubscriptionActivated,
+		Title:      "Plan activated",
+		Body:       strings.TrimSpace(plan.Name) + " is now active on your account.",
+		Priority:   notificationPriorityHigh,
+		EntityType: notificationStringPtr("subscription"),
+		EntityID:   notificationValidInt32Ptr(subscriptionID),
+		DeepLink:   notificationStringPtr("/subscriptions"),
+	})
+}
+
+func (server *Server) notifySubscriptionRenewed(ctx context.Context, userID int32, plan db.Plan, subscriptionID int32) {
+	if userID == 0 || subscriptionID == 0 {
+		return
+	}
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:     userID,
+		Type:       notificationTypeSubscriptionRenewed,
+		Title:      "Plan renewed",
+		Body:       strings.TrimSpace(plan.Name) + " has been renewed successfully.",
+		Priority:   notificationPriorityHigh,
+		EntityType: notificationStringPtr("subscription"),
+		EntityID:   notificationValidInt32Ptr(subscriptionID),
+		DeepLink:   notificationStringPtr("/subscriptions"),
+	})
+}
+
+func (server *Server) notifySubscriptionRenewalDue(ctx context.Context, subscription db.ListSubscriptionsEndingBetweenRow) {
+	if subscription.UserID == 0 {
+		return
+	}
+	body := strings.TrimSpace(subscription.PlanName) + " ends soon. Open membership to continue without losing access."
+	if subscription.EndDate.Valid {
+		body = strings.TrimSpace(subscription.PlanName) + " ends on " + subscription.EndDate.Time.Format("2006-01-02 15:04 MST") + ". Open membership to continue without losing access."
+	}
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:     subscription.UserID,
+		Type:       notificationTypeSubscriptionRenewalDue,
+		Title:      "Renewal due soon",
+		Body:       body,
+		Priority:   notificationPriorityNormal,
+		EntityType: notificationStringPtr("subscription"),
+		EntityID:   notificationValidInt32Ptr(subscription.ID),
+		DeepLink:   notificationStringPtr("/subscriptions"),
+	})
+}
+
+func (server *Server) notifySubscriptionExpired(ctx context.Context, userID int32, plan db.Plan, subscriptionID int32) {
+	if userID == 0 || subscriptionID == 0 {
+		return
+	}
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:     userID,
+		Type:       notificationTypeSubscriptionExpired,
+		Title:      "Plan expired",
+		Body:       strings.TrimSpace(plan.Name) + " has expired. Renew to restore access.",
+		Priority:   notificationPriorityHigh,
+		EntityType: notificationStringPtr("subscription"),
+		EntityID:   notificationValidInt32Ptr(subscriptionID),
+		DeepLink:   notificationStringPtr("/subscriptions"),
+	})
+}
+
+func (server *Server) notifySubscriptionAutoRenewDisabled(ctx context.Context, userID int32, plan db.Plan, subscriptionID int32) {
+	if userID == 0 || subscriptionID == 0 {
+		return
+	}
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:     userID,
+		Type:       notificationTypeSubscriptionAutoRenewOff,
+		Title:      "Auto-renew turned off",
+		Body:       strings.TrimSpace(plan.Name) + " will stay active until the end of the current paid period.",
+		Priority:   notificationPriorityNormal,
+		EntityType: notificationStringPtr("subscription"),
+		EntityID:   notificationValidInt32Ptr(subscriptionID),
+		DeepLink:   notificationStringPtr("/subscriptions"),
+	})
+}
+
 func notificationStringPtr(value string) *string {
 	return &value
 }
@@ -364,6 +519,13 @@ func notificationNullStringPtr(value sql.NullString) *string {
 	}
 	s := value.String
 	return &s
+}
+
+func notificationActorIDForRecipient(actor *db.User, recipientID int32) *int32 {
+	if actor == nil || actor.ID == 0 || actor.ID == recipientID {
+		return nil
+	}
+	return &actor.ID
 }
 
 func notificationInt32ToString(value int32) string {

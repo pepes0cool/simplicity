@@ -91,6 +91,13 @@ SET is_current = false,
 WHERE user_id = sqlc.arg('user_id')
   AND is_current = true;
 
+-- name: ClearRecommendedAIPlans :exec
+UPDATE ai_plans
+SET is_recommended = false,
+    updated_at = NOW()
+WHERE user_id = sqlc.arg('user_id')
+  AND is_recommended = true;
+
 -- name: CreateAIPlan :one
 INSERT INTO ai_plans (
     user_id,
@@ -99,6 +106,7 @@ INSERT INTO ai_plans (
     status,
     source,
     is_current,
+    is_recommended,
     adjusted_from_plan_id,
     adjustment_type,
     primary_goal,
@@ -116,6 +124,7 @@ INSERT INTO ai_plans (
     sqlc.arg('status'),
     sqlc.arg('source'),
     sqlc.arg('is_current'),
+    sqlc.arg('is_recommended'),
     sqlc.narg('adjusted_from_plan_id'),
     sqlc.narg('adjustment_type'),
     sqlc.narg('primary_goal'),
@@ -165,7 +174,7 @@ INSERT INTO ai_plan_day_workouts (
     calories_burned_snapshot
 ) VALUES (
     sqlc.arg('day_id'),
-    sqlc.arg('workout_id'),
+    sqlc.narg('workout_id'),
     sqlc.arg('order_no'),
     sqlc.arg('workout_title_snapshot'),
     sqlc.narg('workout_category_snapshot'),
@@ -205,6 +214,29 @@ WHERE user_id = sqlc.arg('user_id')
 ORDER BY created_at DESC
 LIMIT 1;
 
+-- name: ListAIPlansForUser :many
+SELECT *
+FROM ai_plans
+WHERE user_id = sqlc.arg('user_id')
+ORDER BY is_current DESC, is_recommended DESC, created_at DESC, id DESC;
+
+-- name: MarkAIPlanCurrent :one
+UPDATE ai_plans
+SET is_current = true,
+    status = 'ACTIVE'::ai_plan_status,
+    updated_at = NOW()
+WHERE id = sqlc.arg('id')
+  AND user_id = sqlc.arg('user_id')
+RETURNING *;
+
+-- name: MarkAIPlanRecommended :one
+UPDATE ai_plans
+SET is_recommended = true,
+    updated_at = NOW()
+WHERE id = sqlc.arg('id')
+  AND user_id = sqlc.arg('user_id')
+RETURNING *;
+
 -- name: GetAIPlanByIDForUser :one
 SELECT *
 FROM ai_plans
@@ -234,6 +266,18 @@ FROM ai_plan_day_workouts w
 JOIN ai_plan_days d ON d.id = w.day_id
 WHERE d.plan_id = sqlc.arg('plan_id')
 ORDER BY d.day_number ASC, w.order_no ASC, w.id ASC;
+
+-- name: ListCurrentAIPlansReferencingWorkout :many
+SELECT DISTINCT
+    p.id AS plan_id,
+    p.user_id,
+    p.title
+FROM ai_plan_day_workouts w
+JOIN ai_plan_days d ON d.id = w.day_id
+JOIN ai_plans p ON p.id = d.plan_id
+WHERE w.workout_id = $1
+  AND p.is_current = true
+ORDER BY p.user_id ASC, p.id ASC;
 
 -- name: ListAIPlanDayMealsForPlan :many
 SELECT

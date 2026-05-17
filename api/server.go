@@ -46,8 +46,8 @@ type Server struct {
 	util           *Util
 	paymentService *PaymentService
 	pushSender     pushSender
-	fcmBridge     *fcmBridge
-	pushTimeout   time.Duration
+	fcmBridge      *fcmBridge
+	pushTimeout    time.Duration
 }
 
 func NewServer(config util.Config, store db.Store) (*Server, error) {
@@ -95,10 +95,10 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 			mailChan: make(chan util.EmailPayload, 100),
 		},
 	}
-	
+
 	vnpayGW := vnpay.NewVNPayGateway(config)
 	payosGW := payos.NewPayOSGateway(config)
-	
+
 	server.paymentService = &PaymentService{
 		Gateways: map[string]payment.Gateway{
 			"VNPAY": vnpayGW,
@@ -110,6 +110,9 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 
 	for i := 0; i < 3; i++ {
 		go server.emailWorker()
+	}
+	if err := server.runStartupSeedIfEnabled(config); err != nil {
+		return nil, err
 	}
 	server.startCronJobs()
 	server.SetUpRouter()
@@ -180,6 +183,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.DELETE("/api/user/:id", server.DeleteUser)
 	authGroup.GET("/api/forums", server.ListForums)
 	authGroup.GET("/api/challenges", server.ListChallenges)
+	authGroup.GET("/api/challenges/:id", server.GetChallengeDetail)
 	authGroup.POST("/api/challenges/:id/join", server.JoinChallenge)
 	authGroup.POST("/api/challenges/:id/checkin", server.CheckinChallenge)
 	authGroup.GET("/api/challenges/:id/progress", server.GetChallengeProgress)
@@ -201,11 +205,19 @@ func (server *Server) SetUpRouter() {
 	adminGroup.DELETE("/api/admin/features/:machine_name", server.DeleteFeature)
 	adminGroup.POST("/api/admin/plans", server.createPlan)
 	adminGroup.GET("/api/admin/plans", server.listPlans)
+	adminGroup.POST("/api/admin/vouchers", server.createVoucher)
+	adminGroup.GET("/api/admin/vouchers", server.listVouchers)
+	adminGroup.POST("/api/admin/vouchers/:id/disable", server.disableVoucher)
 	authGroup.GET("/api/subscriptions/plans", server.listUserSubscriptions)
+	authGroup.GET("/api/subscriptions/status", server.getSubscriptionStatus)
+	authGroup.GET("/api/me/entitlements", server.getMyEntitlements)
+	authGroup.POST("/api/vouchers/redeem", server.redeemVoucher)
 	adminGroup.POST("/api/admin/plans/:id", server.updatePlan)
 	adminGroup.DELETE("/api/admin/plans/:id", server.deletePlan)
 
 	authGroup.POST("/api/subscriptions/checkout", server.createCheckoutSession)
+	authGroup.POST("/api/subscriptions/:id/cancel", server.cancelSubscription)
+	authGroup.POST("/api/subscriptions/:id/renew", server.renewSubscription)
 	router.GET("/api/subscriptions/vnpay/ipn", server.handleVNPayIPN)
 	router.POST("/api/subscriptions/payos/webhook", server.handlePayOSWebhook)
 
@@ -233,6 +245,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/exercises/:id", server.GetExerciseInfo)
 	authGroup.GET("/api/exercises/:id/detail", server.GetExerciseDetail)
 	authGroup.GET("/api/exercises/:id/images", server.GetExerciseGif)
+	authGroup.POST("/api/recommendations/starter-plan", server.GenerateStarterPlan)
 	authGroup.POST("/api/workout/create", server.createWorkout)
 	authGroup.GET("/api/workout", server.listWorkouts)
 	authGroup.GET("/api/workout/:id", server.getWorkoutDetail)
@@ -260,11 +273,14 @@ func (server *Server) SetUpRouter() {
 	authGroup.POST("/api/meal_plans/generate", server.GenerateMealPlan)
 	authGroup.GET("/api/nutrition/meal_plan", server.ListMealPlans)
 	authGroup.GET("/api/nutrition/meal_plan/:id", server.GetMealPlanDetail)
+	authGroup.POST("/api/nutrition/meal_plan/:id/current", server.SetCurrentMealPlan)
 	authGroup.DELETE("/api/nutrition/meal_plan/:id", server.DeleteMealPlan)
 	authGroup.PUT("/api/nutrition/meal_plan/:id/apply", server.ApplyMealPlan)
 	authGroup.POST("/api/ai/plans/generate", server.GenerateAIPlan)
+	authGroup.GET("/api/ai/plans", server.ListAIPlans)
 	authGroup.GET("/api/ai/plans/current", server.GetCurrentAIPlan)
 	authGroup.GET("/api/ai/plans/:id/calendar", server.GetAIPlanCalendar)
+	authGroup.POST("/api/ai/plans/:id/current", server.SetCurrentAIPlan)
 	authGroup.POST("/api/ai/plans/:id/adjust", server.AdjustAIPlan)
 	authGroup.POST("/api/nutrition/analyze_photo", server.AnalyzeNutritionPhoto)
 

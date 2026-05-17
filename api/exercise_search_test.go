@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"github.com/stretchr/testify/require"
 )
 
@@ -53,6 +55,37 @@ func TestServer_SearchExercises(t *testing.T) {
 		server.SearchExercises(ctx)
 
 		require.Equal(t, http.StatusServiceUnavailable, w.Code)
+	})
+
+	t.Run("FallsBackToDatabase", func(t *testing.T) {
+		store := &mockAdminStore{
+			listExercisesFn: func(ctx context.Context, arg db.ListExercisesParams) ([]db.ListExercisesRow, error) {
+				require.Equal(t, "push", arg.Query.String)
+				require.True(t, arg.Query.Valid)
+				require.Equal(t, "strength", arg.Category.String)
+				require.True(t, arg.Category.Valid)
+				require.Equal(t, "body only", arg.Equipment.String)
+				require.True(t, arg.Equipment.Valid)
+				require.Equal(t, "BEGINNER", arg.Level.String)
+				require.True(t, arg.Level.Valid)
+				require.Equal(t, "chest", arg.Muscle.String)
+				require.True(t, arg.Muscle.Valid)
+				return []db.ListExercisesRow{{ID: "ex-1", Name: "Push Up"}}, nil
+			},
+		}
+		server := &Server{store: store}
+		w := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(w)
+		ctx.Request, _ = http.NewRequest(http.MethodGet, "/api/exercises/search?q=push&category=strength&equipment=body%20only&difficulty=beginner&muscle=chest&page=1&limit=10", nil)
+
+		server.SearchExercises(ctx)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		var body ResponseAPI
+		err := json.Unmarshal(w.Body.Bytes(), &body)
+		require.NoError(t, err)
+		require.Equal(t, "database", body.Data["source"])
+		require.Equal(t, "fallback", body.Data["index_status"])
 	})
 }
 

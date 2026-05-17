@@ -68,8 +68,8 @@ type WorkoutLoginResponse struct {
 }
 
 type WorkoutExerciseConfigItem struct {
-	Exercise   string                 `json:"exercise"`
-	Thresholds map[string]interface{} `json:"thresholds"`
+	Exercise   string                   `json:"exercise"`
+	Thresholds map[string]interface{}   `json:"thresholds"`
 	FormRules  []map[string]interface{} `json:"form_rules"`
 }
 
@@ -86,14 +86,14 @@ type WorkoutSessionSummary struct {
 }
 
 type WorkoutSessionPayload struct {
-	ClientSessionID string                 `json:"client_session_id"`
-	Exercise        string                 `json:"exercise"`
-	StartedAt       string                 `json:"started_at"`
-	EndedAt         string                 `json:"ended_at"`
-	ConfigVersion   string                 `json:"config_version"`
-	Summary         WorkoutSessionSummary  `json:"summary"`
+	ClientSessionID string                   `json:"client_session_id"`
+	Exercise        string                   `json:"exercise"`
+	StartedAt       string                   `json:"started_at"`
+	EndedAt         string                   `json:"ended_at"`
+	ConfigVersion   string                   `json:"config_version"`
+	Summary         WorkoutSessionSummary    `json:"summary"`
 	Timeline        []map[string]interface{} `json:"timeline,omitempty"`
-	KPIs            map[string]interface{} `json:"kpis,omitempty"`
+	KPIs            map[string]interface{}   `json:"kpis,omitempty"`
 }
 
 type WorkoutSessionUpsertResponse struct {

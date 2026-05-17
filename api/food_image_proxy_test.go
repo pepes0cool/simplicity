@@ -21,16 +21,16 @@ func (m *mockTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 func TestServer_ProxyFoodImage(t *testing.T) {
 	server := &Server{}
-	
+
 	t.Run("Calls proxyRemoteImage with food path", func(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(recorder)
 		c.Request = httptest.NewRequest(http.MethodGet, "/?source=https://simplicityfitness.site/static/food/apple.jpg", nil)
-		
+
 		// Mock transport to avoid real HTTP call
 		oldTransport := remoteImageProxyClient.Transport
 		defer func() { remoteImageProxyClient.Transport = oldTransport }()
-		
+
 		remoteImageProxyClient.Transport = &mockTransport{
 			roundTrip: func(req *http.Request) (*http.Response, error) {
 				require.Equal(t, "https://simplicityfitness.site/static/food/apple.jpg", req.URL.String())
@@ -50,16 +50,16 @@ func TestServer_ProxyFoodImage(t *testing.T) {
 
 func TestServer_ProxyExerciseImage(t *testing.T) {
 	server := &Server{}
-	
+
 	t.Run("Calls proxyRemoteImage with exercise path", func(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(recorder)
 		c.Request = httptest.NewRequest(http.MethodGet, "/?source=https://simplicityfitness.site/static/exercises/pushup.gif", nil)
-		
+
 		// Mock transport
 		oldTransport := remoteImageProxyClient.Transport
 		defer func() { remoteImageProxyClient.Transport = oldTransport }()
-		
+
 		remoteImageProxyClient.Transport = &mockTransport{
 			roundTrip: func(req *http.Request) (*http.Response, error) {
 				return &http.Response{
@@ -80,12 +80,12 @@ func TestServer_proxyRemoteImage(t *testing.T) {
 	server := &Server{}
 
 	tests := []struct {
-		name          string
-		query         string
-		allowedPaths  []string
-		mockResp      *http.Response
-		wantStatus    int
-		wantBody      string
+		name         string
+		query        string
+		allowedPaths []string
+		mockResp     *http.Response
+		wantStatus   int
+		wantBody     string
 	}{
 		{
 			name:         "Success",
@@ -154,4 +154,3 @@ func TestServer_proxyRemoteImage(t *testing.T) {
 		})
 	}
 }
-
