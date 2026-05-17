@@ -67,3 +67,6 @@ Each seeded comment is also authored by an official account. API responses expos
 - per-user limit: `100`
 
 The seeded voucher is created under the official admin account `community.team@simplicity.local`.
+
+
+Admin account pw:simplicity@fitness123

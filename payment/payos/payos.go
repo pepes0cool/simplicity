@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"time"
 
 	payos "github.com/payOSHQ/payos-lib-golang"
 	"github.com/pepes0cool/simplicity/payment"
@@ -20,10 +21,16 @@ func NewPayOSGateway(config util.Config) *Gateway {
 	if config.PayOSClientID != "" && config.PayOSAPIKey != "" && config.PayOSChecksumKey != "" {
 		payos.Key(config.PayOSClientID, config.PayOSAPIKey, config.PayOSChecksumKey)
 		if config.PayOSWebhookURL != "" {
-			_, err := payos.ConfirmWebhook(config.PayOSWebhookURL)
-			if err != nil {
-				fmt.Printf("Failed to confirm PayOS webhook URL: %v\n", err)
-			}
+			go func() {
+				// Wait for server to start
+				time.Sleep(2 * time.Second)
+				_, err := payos.ConfirmWebhook(config.PayOSWebhookURL)
+				if err != nil {
+					fmt.Printf("Failed to confirm PayOS webhook URL: %v\n", err)
+				} else {
+					fmt.Printf("Successfully confirmed PayOS webhook URL: %s\n", config.PayOSWebhookURL)
+				}
+			}()
 		}
 	}
 
