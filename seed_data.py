@@ -350,12 +350,7 @@ def seed_dev_data():
         conn = psycopg2.connect(**PG_CONFIG)
         cur = conn.cursor()
         
-        # Psycopg2 parses '%' as a format placeholder. Since this static script uses literal '%'
-        # (for modulo operations or LIKE wildcards) and no actual placeholders, we double all '%' characters
-        # to '%%' to prevent psycopg2 from attempting format interpolation.
-        escaped_script = sql_script.replace('%', '%%')
-        
-        cur.execute(escaped_script)
+        cur.execute(sql_script)
         conn.commit()
         print("✅ Dev seed data executed successfully.")
 
