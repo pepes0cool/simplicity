@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"strconv"
 	"time"
 
 	payos "github.com/payOSHQ/payos-lib-golang"
@@ -63,6 +64,13 @@ func (g *Gateway) CreatePaymentURL(ctx context.Context, req payment.CheckoutRequ
 
 	data, err := payos.CreatePaymentLink(body)
 	if err != nil {
+		existingData, getErr := payos.GetPaymentLinkInformation(strconv.FormatInt(orderCode, 10))
+		if getErr == nil {
+			checkoutUrl := fmt.Sprintf("https://pay.payos.vn/web/%s", existingData.Id)
+			return &payment.CheckoutResult{
+				PaymentURL: checkoutUrl,
+			}, nil
+		}
 		return nil, fmt.Errorf("failed to create PayOS payment link: %w", err)
 	}
 
