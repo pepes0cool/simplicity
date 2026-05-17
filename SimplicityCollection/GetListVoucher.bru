@@ -1,0 +1,20 @@
+meta {
+  name: GetListVoucher
+  type: http
+  seq: 107
+}
+
+get {
+  url: https://api.simplicityfitness.site/api/admin/vouchers?page_id=1&page_size=20
+  body: none
+  auth: inherit
+}
+
+params:query {
+  page_id: 1
+  page_size: 20
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

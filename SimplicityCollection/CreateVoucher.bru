@@ -1,0 +1,28 @@
+meta {
+  name: CreateVoucher
+  type: http
+  seq: 108
+}
+
+post {
+  url: https://api.simplicityfitness.site/api/admin/vouchers
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "code": "AI100FREE",
+    "voucher_type": "ai_credits",
+    "active": true,
+    "per_user_limit": 1,
+    "duration_days": 30,
+    "feature_key": "ai_workout_gen",
+    "credit_amount": 100
+  }
+  
+}

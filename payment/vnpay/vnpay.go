@@ -50,10 +50,7 @@ func (g *Gateway) CreatePaymentURL(ctx context.Context, req payment.CheckoutRequ
 	vnpParams["vnp_IpAddr"] = ipAddr
 	vnpParams["vnp_ReturnUrl"] = g.config.VNPayReturnUrl
 
-	loc, err := time.LoadLocation("Asia/Ho_Chi_Minh")
-	if err != nil {
-		loc = time.Local
-	}
+	loc := time.FixedZone("Asia/Ho_Chi_Minh", 7*60*60)
 	now := time.Now().In(loc)
 	vnpParams["vnp_CreateDate"] = now.Format("20060102150405")
 	vnpParams["vnp_ExpireDate"] = now.Add(15 * time.Minute).Format("20060102150405")

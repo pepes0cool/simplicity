@@ -21,24 +21,41 @@ import (
 
 type mockChallengeStore struct {
 	db.Store
-	listActiveChallengesFn      func(ctx context.Context, arg db.ListActiveChallengesParams) ([]db.Challenge, error)
-	countActiveChallengesFn     func(ctx context.Context, nowTs time.Time) (int64, error)
-	countParticipantsFn         func(ctx context.Context, challengeID int32) (int64, error)
-	getParticipantFn            func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error)
-	getChallengeByIDFn          func(ctx context.Context, id int32) (db.Challenge, error)
-	createParticipantFn         func(ctx context.Context, arg db.CreateParticipantParams) (db.ChallengeParticipant, error)
-	upsertDailyCheckinFn        func(ctx context.Context, arg db.UpsertDailyCheckinParams) (db.ChallengeCheckin, error)
-	countUserCheckinsFn         func(ctx context.Context, arg db.CountUserCheckinsParams) (int64, error)
-	sumUserCheckinValueFn       func(ctx context.Context, arg db.SumUserCheckinValueParams) (int64, error)
-	listUserCheckinsFn          func(ctx context.Context, arg db.ListUserCheckinsParams) ([]db.ChallengeCheckin, error)
-	countLeaderboardEntriesFn   func(ctx context.Context, challengeID int32) (int64, error)
-	leaderboardByCheckinsFn     func(ctx context.Context, arg db.LeaderboardByCheckinsParams) ([]db.LeaderboardByCheckinsRow, error)
-	createChallengeFn           func(ctx context.Context, arg db.CreateChallengeParams) (db.Challenge, error)
-	createNotificationFn        func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error)
-	createChallengeBossFn       func(ctx context.Context, arg db.CreateChallengeBossParams) error
-	createChallengeSoundtrackFn func(ctx context.Context, arg db.CreateChallengeSoundtrackParams) error
+	execTxFn                        func(ctx context.Context, fn func(q db.Querier) error) error
+	listActiveChallengesFn          func(ctx context.Context, arg db.ListActiveChallengesParams) ([]db.Challenge, error)
+	countActiveChallengesFn         func(ctx context.Context, nowTs time.Time) (int64, error)
+	countParticipantsFn             func(ctx context.Context, challengeID int32) (int64, error)
+	getParticipantFn                func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error)
+	getChallengeByIDFn              func(ctx context.Context, id int32) (db.Challenge, error)
+	getForumByIdFn                  func(ctx context.Context, id int32) (db.Forum, error)
+	createParticipantFn             func(ctx context.Context, arg db.CreateParticipantParams) (db.ChallengeParticipant, error)
+	upsertDailyCheckinFn            func(ctx context.Context, arg db.UpsertDailyCheckinParams) (db.ChallengeCheckin, error)
+	countUserCheckinsFn             func(ctx context.Context, arg db.CountUserCheckinsParams) (int64, error)
+	sumUserCheckinValueFn           func(ctx context.Context, arg db.SumUserCheckinValueParams) (int64, error)
+	listUserCheckinsFn              func(ctx context.Context, arg db.ListUserCheckinsParams) ([]db.ChallengeCheckin, error)
+	countLeaderboardEntriesFn       func(ctx context.Context, challengeID int32) (int64, error)
+	leaderboardByCheckinsFn         func(ctx context.Context, arg db.LeaderboardByCheckinsParams) ([]db.LeaderboardByCheckinsRow, error)
+	createChallengeFn               func(ctx context.Context, arg db.CreateChallengeParams) (db.Challenge, error)
+	listSubscriptionFeaturesFn      func(ctx context.Context) ([]db.SubscriptionFeature, error)
+	listChallengeRewardsFn          func(ctx context.Context, challengeID int32) ([]db.ChallengeReward, error)
+	listChallengeRewardClaimsFn     func(ctx context.Context, arg db.ListChallengeRewardClaimsByChallengeAndUserParams) ([]db.ChallengeRewardClaim, error)
+	createChallengeRewardFn         func(ctx context.Context, arg db.CreateChallengeRewardParams) (db.ChallengeReward, error)
+	createChallengeRewardClaimFn    func(ctx context.Context, arg db.CreateChallengeRewardClaimParams) (db.ChallengeRewardClaim, error)
+	finalizeChallengeRewardClaimFn  func(ctx context.Context, arg db.FinalizeChallengeRewardClaimParams) (db.ChallengeRewardClaim, error)
+	createFeatureEntitlementGrantFn func(ctx context.Context, arg db.CreateFeatureEntitlementGrantParams) (db.FeatureEntitlementGrant, error)
+	createFeatureCreditGrantFn      func(ctx context.Context, arg db.CreateFeatureCreditGrantParams) (db.FeatureCreditGrant, error)
+	getSubscriptionFeatureFn        func(ctx context.Context, machineName string) (db.SubscriptionFeature, error)
+	createNotificationFn            func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error)
+	createChallengeBossFn           func(ctx context.Context, arg db.CreateChallengeBossParams) error
+	createChallengeSoundtrackFn     func(ctx context.Context, arg db.CreateChallengeSoundtrackParams) error
 }
 
+func (m *mockChallengeStore) ExecTx(ctx context.Context, fn func(q db.Querier) error) error {
+	if m.execTxFn != nil {
+		return m.execTxFn(ctx, fn)
+	}
+	return fn(m)
+}
 func (m *mockChallengeStore) ListActiveChallenges(ctx context.Context, arg db.ListActiveChallengesParams) ([]db.Challenge, error) {
 	return m.listActiveChallengesFn(ctx, arg)
 }
@@ -53,6 +70,12 @@ func (m *mockChallengeStore) GetParticipant(ctx context.Context, arg db.GetParti
 }
 func (m *mockChallengeStore) GetChallengeByID(ctx context.Context, id int32) (db.Challenge, error) {
 	return m.getChallengeByIDFn(ctx, id)
+}
+func (m *mockChallengeStore) GetForumById(ctx context.Context, id int32) (db.Forum, error) {
+	if m.getForumByIdFn != nil {
+		return m.getForumByIdFn(ctx, id)
+	}
+	return db.Forum{}, sql.ErrNoRows
 }
 func (m *mockChallengeStore) CreateParticipant(ctx context.Context, arg db.CreateParticipantParams) (db.ChallengeParticipant, error) {
 	return m.createParticipantFn(ctx, arg)
@@ -77,6 +100,60 @@ func (m *mockChallengeStore) LeaderboardByCheckins(ctx context.Context, arg db.L
 }
 func (m *mockChallengeStore) CreateChallenge(ctx context.Context, arg db.CreateChallengeParams) (db.Challenge, error) {
 	return m.createChallengeFn(ctx, arg)
+}
+func (m *mockChallengeStore) ListSubscriptionFeatures(ctx context.Context) ([]db.SubscriptionFeature, error) {
+	if m.listSubscriptionFeaturesFn != nil {
+		return m.listSubscriptionFeaturesFn(ctx)
+	}
+	return nil, nil
+}
+func (m *mockChallengeStore) ListChallengeRewardsByChallengeID(ctx context.Context, challengeID int32) ([]db.ChallengeReward, error) {
+	if m.listChallengeRewardsFn != nil {
+		return m.listChallengeRewardsFn(ctx, challengeID)
+	}
+	return nil, nil
+}
+func (m *mockChallengeStore) ListChallengeRewardClaimsByChallengeAndUser(ctx context.Context, arg db.ListChallengeRewardClaimsByChallengeAndUserParams) ([]db.ChallengeRewardClaim, error) {
+	if m.listChallengeRewardClaimsFn != nil {
+		return m.listChallengeRewardClaimsFn(ctx, arg)
+	}
+	return nil, nil
+}
+func (m *mockChallengeStore) CreateChallengeReward(ctx context.Context, arg db.CreateChallengeRewardParams) (db.ChallengeReward, error) {
+	if m.createChallengeRewardFn != nil {
+		return m.createChallengeRewardFn(ctx, arg)
+	}
+	return db.ChallengeReward{}, nil
+}
+func (m *mockChallengeStore) CreateChallengeRewardClaim(ctx context.Context, arg db.CreateChallengeRewardClaimParams) (db.ChallengeRewardClaim, error) {
+	if m.createChallengeRewardClaimFn != nil {
+		return m.createChallengeRewardClaimFn(ctx, arg)
+	}
+	return db.ChallengeRewardClaim{}, sql.ErrNoRows
+}
+func (m *mockChallengeStore) FinalizeChallengeRewardClaim(ctx context.Context, arg db.FinalizeChallengeRewardClaimParams) (db.ChallengeRewardClaim, error) {
+	if m.finalizeChallengeRewardClaimFn != nil {
+		return m.finalizeChallengeRewardClaimFn(ctx, arg)
+	}
+	return db.ChallengeRewardClaim{}, nil
+}
+func (m *mockChallengeStore) CreateFeatureEntitlementGrant(ctx context.Context, arg db.CreateFeatureEntitlementGrantParams) (db.FeatureEntitlementGrant, error) {
+	if m.createFeatureEntitlementGrantFn != nil {
+		return m.createFeatureEntitlementGrantFn(ctx, arg)
+	}
+	return db.FeatureEntitlementGrant{}, nil
+}
+func (m *mockChallengeStore) CreateFeatureCreditGrant(ctx context.Context, arg db.CreateFeatureCreditGrantParams) (db.FeatureCreditGrant, error) {
+	if m.createFeatureCreditGrantFn != nil {
+		return m.createFeatureCreditGrantFn(ctx, arg)
+	}
+	return db.FeatureCreditGrant{}, nil
+}
+func (m *mockChallengeStore) GetSubscriptionFeature(ctx context.Context, machineName string) (db.SubscriptionFeature, error) {
+	if m.getSubscriptionFeatureFn != nil {
+		return m.getSubscriptionFeatureFn(ctx, machineName)
+	}
+	return db.SubscriptionFeature{}, sql.ErrNoRows
 }
 func (m *mockChallengeStore) CreateNotification(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
 	if m.createNotificationFn != nil {
@@ -122,6 +199,7 @@ func newChallengeTestRouter(t *testing.T, store db.Store, user *db.User) (*gin.E
 
 	router.Use(authMiddleware)
 	router.GET("/api/challenges", server.ListChallenges)
+	router.GET("/api/challenges/:id", server.GetChallengeDetail)
 	router.POST("/api/challenges/:id/join", server.JoinChallenge)
 	router.POST("/api/challenges/:id/checkin", server.CheckinChallenge)
 	router.GET("/api/challenges/:id/progress", server.GetChallengeProgress)
@@ -140,14 +218,17 @@ func newChallengeTestRouter(t *testing.T, store db.Store, user *db.User) (*gin.E
 func TestServer_ListChallenges(t *testing.T) {
 	user := db.User{ID: 1, Role: db.UserRoleUSER}
 	challenge := db.Challenge{
-		ID:         1,
-		Title:      "Test Challenge",
-		Slug:       "test-challenge",
-		StartsAt:   time.Now().UTC().Add(-time.Hour),
-		EndsAt:     time.Now().UTC().Add(time.Hour),
-		IsActive:   true,
-		Visibility: "PUBLIC",
-		Kind:       "DAILY",
+		ID:                1,
+		Title:             "Test Challenge",
+		Slug:              "test-challenge",
+		StartsAt:          time.Now().UTC().Add(-time.Hour),
+		EndsAt:            time.Now().UTC().Add(time.Hour),
+		IsActive:          true,
+		Visibility:        "PUBLIC",
+		Kind:              "WORKOUT_STREAK",
+		Cadence:           "DAILY",
+		RewardTitle:       sql.NullString{String: "1 AI credit", Valid: true},
+		RewardDescription: sql.NullString{String: "Earn one AI plan credit.", Valid: true},
 	}
 
 	tests := []struct {
@@ -257,6 +338,91 @@ func TestServer_ListChallenges(t *testing.T) {
 			tt.checkResponse(t, recorder)
 		})
 	}
+}
+
+func TestServer_GetChallengeDetail(t *testing.T) {
+	user := db.User{ID: 1, Role: db.UserRoleUSER}
+	now := time.Now().UTC()
+	challenge := db.Challenge{
+		ID:                8,
+		Slug:              "spring-reset",
+		Title:             "Spring Reset",
+		Description:       sql.NullString{String: "Check in consistently this week.", Valid: true},
+		Kind:              "CONSISTENCY",
+		Cadence:           "WEEKLY",
+		Visibility:        "PUBLIC",
+		StartsAt:          now.Add(-24 * time.Hour),
+		EndsAt:            now.Add(6 * 24 * time.Hour),
+		IsActive:          true,
+		RewardTitle:       sql.NullString{String: "Temporary AI unlock", Valid: true},
+		RewardDescription: sql.NullString{String: "Unlock AI form check for 2 days.", Valid: true},
+		DiscussionForumID: sql.NullInt32{Int32: 22, Valid: true},
+	}
+
+	m := &mockChallengeStore{}
+	m.getChallengeByIDFn = func(ctx context.Context, id int32) (db.Challenge, error) {
+		require.Equal(t, challenge.ID, id)
+		return challenge, nil
+	}
+	m.countParticipantsFn = func(ctx context.Context, challengeID int32) (int64, error) {
+		return 42, nil
+	}
+	m.getParticipantFn = func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+		return db.ChallengeParticipant{Status: "JOINED"}, nil
+	}
+	m.countUserCheckinsFn = func(ctx context.Context, arg db.CountUserCheckinsParams) (int64, error) {
+		return 3, nil
+	}
+	m.sumUserCheckinValueFn = func(ctx context.Context, arg db.SumUserCheckinValueParams) (int64, error) {
+		return 7, nil
+	}
+	m.listUserCheckinsFn = func(ctx context.Context, arg db.ListUserCheckinsParams) ([]db.ChallengeCheckin, error) {
+		return []db.ChallengeCheckin{
+			{
+				ChallengeID: challenge.ID,
+				UserID:      user.ID,
+				CheckinDate: now,
+				Value:       2,
+				CreatedAt:   now,
+			},
+		}, nil
+	}
+	m.getForumByIdFn = func(ctx context.Context, id int32) (db.Forum, error) {
+		return db.Forum{ID: id, Name: "Weekly Reset Thread"}, nil
+	}
+	m.leaderboardByCheckinsFn = func(ctx context.Context, arg db.LeaderboardByCheckinsParams) ([]db.LeaderboardByCheckinsRow, error) {
+		return []db.LeaderboardByCheckinsRow{
+			{
+				UserID:          1,
+				FirstName:       "Derik",
+				LastName:        "Nguyen",
+				CheckinDays:     3,
+				TotalValue:      7,
+				LastCheckinDate: now,
+			},
+		}, nil
+	}
+
+	router, token := newChallengeTestRouter(t, m, &user)
+	recorder := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodGet, "/api/challenges/8", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	router.ServeHTTP(recorder, req)
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	var resp struct {
+		Success bool                    `json:"success"`
+		Data    challengeDetailResponse `json:"data"`
+	}
+	err := json.Unmarshal(recorder.Body.Bytes(), &resp)
+	require.NoError(t, err)
+	require.True(t, resp.Success)
+	require.Equal(t, "WEEKLY", resp.Data.Challenge.Cadence)
+	require.NotNil(t, resp.Data.Reward)
+	require.NotNil(t, resp.Data.Discussion)
+	require.Equal(t, int64(42), resp.Data.Progress.ParticipantCount)
+	require.True(t, resp.Data.Progress.Joined)
+	require.Len(t, resp.Data.LeaderboardPreview, 1)
 }
 
 func TestServer_JoinChallenge(t *testing.T) {
@@ -619,6 +785,204 @@ func TestServer_CheckinChallenge(t *testing.T) {
 			tt.checkResponse(t, recorder)
 		})
 	}
+}
+
+func TestServer_CheckinChallenge_GrantsChallengeRewards(t *testing.T) {
+	user := db.User{ID: 1, Role: db.UserRoleUSER}
+	challengeID := int32(1)
+	challenge := db.Challenge{
+		ID:       challengeID,
+		IsActive: true,
+		StartsAt: time.Now().UTC().Add(-24 * time.Hour),
+		EndsAt:   time.Now().UTC().Add(24 * time.Hour),
+	}
+
+	var entitlementGrantCalls int
+	var creditGrantCalls int
+
+	store := &mockChallengeStore{
+		getChallengeByIDFn: func(ctx context.Context, id int32) (db.Challenge, error) {
+			return challenge, nil
+		},
+		getParticipantFn: func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+			return db.ChallengeParticipant{Status: "JOINED"}, nil
+		},
+		listSubscriptionFeaturesFn: func(ctx context.Context) ([]db.SubscriptionFeature, error) {
+			return []db.SubscriptionFeature{
+				{MachineName: "ai_form_check", DisplayName: "AI Form Check"},
+				{MachineName: "ai_plan_generation", DisplayName: "AI Plan Generation"},
+			}, nil
+		},
+		upsertDailyCheckinFn: func(ctx context.Context, arg db.UpsertDailyCheckinParams) (db.ChallengeCheckin, error) {
+			return db.ChallengeCheckin{Value: arg.Value, CheckinDate: arg.CheckinDate}, nil
+		},
+		countUserCheckinsFn: func(ctx context.Context, arg db.CountUserCheckinsParams) (int64, error) {
+			return 3, nil
+		},
+		sumUserCheckinValueFn: func(ctx context.Context, arg db.SumUserCheckinValueParams) (int64, error) {
+			return 3, nil
+		},
+		listChallengeRewardsFn: func(ctx context.Context, challengeID int32) ([]db.ChallengeReward, error) {
+			return []db.ChallengeReward{
+				{
+					ID:                 10,
+					ChallengeID:        challengeID,
+					Title:              "Form unlock",
+					TriggerType:        db.ChallengeRewardTriggerTypeCHECKINDAYS,
+					TriggerThreshold:   sql.NullInt32{Int32: 3, Valid: true},
+					RewardType:         db.ChallengeRewardTypeFEATUREUNLOCK,
+					FeatureMachineName: "ai_form_check",
+					DurationDays:       sql.NullInt32{Int32: 2, Valid: true},
+				},
+				{
+					ID:                 11,
+					ChallengeID:        challengeID,
+					Title:              "Plan credit",
+					TriggerType:        db.ChallengeRewardTriggerTypeCHECKINDAYS,
+					TriggerThreshold:   sql.NullInt32{Int32: 3, Valid: true},
+					RewardType:         db.ChallengeRewardTypeAICREDITS,
+					FeatureMachineName: "ai_plan_generation",
+					CreditAmount:       sql.NullInt32{Int32: 1, Valid: true},
+				},
+			}, nil
+		},
+		listChallengeRewardClaimsFn: func(ctx context.Context, arg db.ListChallengeRewardClaimsByChallengeAndUserParams) ([]db.ChallengeRewardClaim, error) {
+			return []db.ChallengeRewardClaim{}, nil
+		},
+		createChallengeRewardClaimFn: func(ctx context.Context, arg db.CreateChallengeRewardClaimParams) (db.ChallengeRewardClaim, error) {
+			return db.ChallengeRewardClaim{
+				ID:                arg.ChallengeRewardID,
+				ChallengeRewardID: arg.ChallengeRewardID,
+				ChallengeID:       arg.ChallengeID,
+				UserID:            arg.UserID,
+				SourceReference:   arg.SourceReference,
+				ClaimedAt:         arg.ClaimedAt,
+			}, nil
+		},
+		createFeatureEntitlementGrantFn: func(ctx context.Context, arg db.CreateFeatureEntitlementGrantParams) (db.FeatureEntitlementGrant, error) {
+			entitlementGrantCalls++
+			require.Equal(t, db.EntitlementSourceTypeCHALLENGE, arg.SourceType)
+			require.Equal(t, "ai_form_check", arg.FeatureMachineName)
+			require.True(t, arg.ExpiresAt.Valid)
+			return db.FeatureEntitlementGrant{ID: 101, ExpiresAt: arg.ExpiresAt}, nil
+		},
+		createFeatureCreditGrantFn: func(ctx context.Context, arg db.CreateFeatureCreditGrantParams) (db.FeatureCreditGrant, error) {
+			creditGrantCalls++
+			require.Equal(t, db.EntitlementSourceTypeCHALLENGE, arg.SourceType)
+			require.Equal(t, "ai_plan_generation", arg.FeatureMachineName)
+			require.Equal(t, int32(1), arg.TotalCredits)
+			require.Equal(t, int32(1), arg.RemainingCredits)
+			return db.FeatureCreditGrant{ID: 202}, nil
+		},
+		finalizeChallengeRewardClaimFn: func(ctx context.Context, arg db.FinalizeChallengeRewardClaimParams) (db.ChallengeRewardClaim, error) {
+			return db.ChallengeRewardClaim{
+				ID:                        arg.ID,
+				FeatureEntitlementGrantID: arg.FeatureEntitlementGrantID,
+				FeatureCreditGrantID:      arg.FeatureCreditGrantID,
+				Metadata:                  arg.Metadata,
+			}, nil
+		},
+	}
+
+	router, token := newChallengeTestRouter(t, store, &user)
+	body, err := json.Marshal(challengeCheckinRequest{Value: int32Ptr(1)})
+	require.NoError(t, err)
+
+	recorder := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodPost, fmt.Sprintf("/api/challenges/%d/checkin", challengeID), bytes.NewBuffer(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(recorder, req)
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Equal(t, 1, entitlementGrantCalls)
+	require.Equal(t, 1, creditGrantCalls)
+
+	var resp ResponseAPI
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
+	data := resp.Data
+	granted, ok := data["granted_rewards"].([]interface{})
+	require.True(t, ok)
+	require.Len(t, granted, 2)
+}
+
+func TestServer_CheckinChallenge_DoesNotGrantDuplicateRewardClaims(t *testing.T) {
+	user := db.User{ID: 1, Role: db.UserRoleUSER}
+	challengeID := int32(1)
+	challenge := db.Challenge{
+		ID:       challengeID,
+		IsActive: true,
+		StartsAt: time.Now().UTC().Add(-24 * time.Hour),
+		EndsAt:   time.Now().UTC().Add(24 * time.Hour),
+	}
+
+	var entitlementGrantCalls int
+
+	store := &mockChallengeStore{
+		getChallengeByIDFn: func(ctx context.Context, id int32) (db.Challenge, error) {
+			return challenge, nil
+		},
+		getParticipantFn: func(ctx context.Context, arg db.GetParticipantParams) (db.ChallengeParticipant, error) {
+			return db.ChallengeParticipant{Status: "JOINED"}, nil
+		},
+		listSubscriptionFeaturesFn: func(ctx context.Context) ([]db.SubscriptionFeature, error) {
+			return []db.SubscriptionFeature{
+				{MachineName: "ai_form_check", DisplayName: "AI Form Check"},
+			}, nil
+		},
+		upsertDailyCheckinFn: func(ctx context.Context, arg db.UpsertDailyCheckinParams) (db.ChallengeCheckin, error) {
+			return db.ChallengeCheckin{Value: arg.Value, CheckinDate: arg.CheckinDate}, nil
+		},
+		countUserCheckinsFn: func(ctx context.Context, arg db.CountUserCheckinsParams) (int64, error) {
+			return 3, nil
+		},
+		sumUserCheckinValueFn: func(ctx context.Context, arg db.SumUserCheckinValueParams) (int64, error) {
+			return 3, nil
+		},
+		listChallengeRewardsFn: func(ctx context.Context, challengeID int32) ([]db.ChallengeReward, error) {
+			return []db.ChallengeReward{
+				{
+					ID:                 10,
+					ChallengeID:        challengeID,
+					Title:              "Form unlock",
+					TriggerType:        db.ChallengeRewardTriggerTypeCHECKINDAYS,
+					TriggerThreshold:   sql.NullInt32{Int32: 3, Valid: true},
+					RewardType:         db.ChallengeRewardTypeFEATUREUNLOCK,
+					FeatureMachineName: "ai_form_check",
+					DurationDays:       sql.NullInt32{Int32: 2, Valid: true},
+				},
+			}, nil
+		},
+		listChallengeRewardClaimsFn: func(ctx context.Context, arg db.ListChallengeRewardClaimsByChallengeAndUserParams) ([]db.ChallengeRewardClaim, error) {
+			return []db.ChallengeRewardClaim{
+				{ChallengeRewardID: 10, ChallengeID: arg.ChallengeID, UserID: arg.UserID},
+			}, nil
+		},
+		createFeatureEntitlementGrantFn: func(ctx context.Context, arg db.CreateFeatureEntitlementGrantParams) (db.FeatureEntitlementGrant, error) {
+			entitlementGrantCalls++
+			return db.FeatureEntitlementGrant{}, nil
+		},
+	}
+
+	router, token := newChallengeTestRouter(t, store, &user)
+	body, err := json.Marshal(challengeCheckinRequest{Value: int32Ptr(1)})
+	require.NoError(t, err)
+
+	recorder := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodPost, fmt.Sprintf("/api/challenges/%d/checkin", challengeID), bytes.NewBuffer(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(recorder, req)
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Zero(t, entitlementGrantCalls)
+
+	var resp ResponseAPI
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
+	data := resp.Data
+	granted, ok := data["granted_rewards"].([]interface{})
+	require.True(t, ok)
+	require.Len(t, granted, 0)
 }
 
 func TestServer_GetChallengeProgress(t *testing.T) {
@@ -1001,13 +1365,15 @@ func TestServer_AdminCreateChallenge(t *testing.T) {
 			body: AdminCreateChallengeRequest{
 				Slug:       "new-challenge",
 				Title:      "New Challenge",
-				Kind:       "DAILY",
+				Kind:       "WORKOUT_STREAK",
+				Cadence:    "DAILY",
 				Visibility: "PUBLIC",
 				StartsAt:   time.Now(),
 				EndsAt:     time.Now().Add(24 * time.Hour),
 			},
 			setupMock: func(m *mockChallengeStore) {
 				m.createChallengeFn = func(ctx context.Context, arg db.CreateChallengeParams) (db.Challenge, error) {
+					require.Equal(t, "DAILY", arg.Cadence)
 					return db.Challenge{ID: 1, Slug: arg.Slug}, nil
 				}
 			},
@@ -1028,7 +1394,8 @@ func TestServer_AdminCreateChallenge(t *testing.T) {
 			body: AdminCreateChallengeRequest{
 				Slug:       "new-challenge",
 				Title:      "New Challenge",
-				Kind:       "DAILY",
+				Kind:       "WORKOUT_STREAK",
+				Cadence:    "DAILY",
 				Visibility: "PUBLIC",
 				StartsAt:   time.Now(),
 				EndsAt:     time.Now().Add(24 * time.Hour),

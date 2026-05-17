@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log"
 	"strings"
@@ -17,6 +18,7 @@ func (server *Server) startCronJobs() {
 
 	go func() {
 		server.cleanPendingUploads()
+		server.runSubscriptionMaintenanceJobs()
 		server.runChallengeNotificationJobs()
 
 		// Run every hour
@@ -25,6 +27,7 @@ func (server *Server) startCronJobs() {
 		for {
 			<-ticker.C
 			server.cleanPendingUploads()
+			server.runSubscriptionMaintenanceJobs()
 			server.runChallengeNotificationJobs()
 		}
 	}()
@@ -102,6 +105,75 @@ func (server *Server) runChallengeNotificationJobs() {
 	server.sendChallengeEndingSoonNotifications(ctx, nowUTC)
 	server.sendChallengeCompletedNotifications(ctx, nowUTC)
 	server.sendChallengeMissedTodayNotifications(ctx, nowUTC)
+}
+
+func (server *Server) runSubscriptionMaintenanceJobs() {
+	if server == nil || server.store == nil {
+		return
+	}
+
+	ctx := context.Background()
+	nowUTC := time.Now().UTC()
+
+	server.sendSubscriptionRenewalNotifications(ctx, nowUTC)
+	server.expireSubscriptions(ctx, nowUTC)
+	server.expireStalePendingCheckouts(ctx, nowUTC)
+}
+
+func (server *Server) expireSubscriptions(ctx context.Context, nowUTC time.Time) {
+	expired, err := server.store.ExpireActiveSubscriptionsDueBefore(ctx, sql.NullTime{Time: nowUTC, Valid: true})
+	if err != nil {
+		log.Printf("expire subscriptions failed: %v", err)
+		return
+	}
+	if len(expired) > 0 {
+		log.Printf("Expired %d subscriptions", len(expired))
+		for _, subscription := range expired {
+			plan, planErr := server.store.GetPlan(ctx, subscription.PlanID)
+			if planErr != nil {
+				log.Printf("load plan for expired subscription %d failed: %v", subscription.ID, planErr)
+				continue
+			}
+			server.notifySubscriptionExpired(ctx, subscription.UserID, plan, subscription.ID)
+		}
+	}
+}
+
+func (server *Server) sendSubscriptionRenewalNotifications(ctx context.Context, nowUTC time.Time) {
+	subscriptions, err := server.store.ListSubscriptionsEndingBetween(ctx, db.ListSubscriptionsEndingBetweenParams{
+		StartTime: sql.NullTime{Time: nowUTC, Valid: true},
+		EndTime:   sql.NullTime{Time: nowUTC.Add(72 * time.Hour), Valid: true},
+	})
+	if err != nil {
+		log.Printf("list subscriptions ending soon failed: %v", err)
+		return
+	}
+
+	since := nowUTC.Add(-24 * time.Hour)
+	for _, subscription := range subscriptions {
+		if !subscription.AutoRenew {
+			continue
+		}
+		if server.hasRecentSubscriptionNotification(ctx, subscription.UserID, notificationTypeSubscriptionRenewalDue, subscription.ID, since) {
+			continue
+		}
+		server.notifySubscriptionRenewalDue(ctx, subscription)
+	}
+}
+
+func (server *Server) expireStalePendingCheckouts(ctx context.Context, nowUTC time.Time) {
+	cutoff := nowUTC.Add(-checkoutSessionTTL)
+	pending, err := server.store.ListExpiredPendingCheckouts(ctx, sql.NullTime{Time: cutoff, Valid: true})
+	if err != nil {
+		log.Printf("list stale pending checkouts failed: %v", err)
+		return
+	}
+
+	for _, checkout := range pending {
+		if err := server.cancelPendingCheckoutByIDs(ctx, checkout.SubscriptionID, checkout.PaymentID); err != nil {
+			log.Printf("cancel stale pending checkout payment=%d subscription=%d failed: %v", checkout.PaymentID, checkout.SubscriptionID, err)
+		}
+	}
 }
 
 func (server *Server) sendChallengeEndingSoonNotifications(ctx context.Context, nowUTC time.Time) {
@@ -237,6 +309,35 @@ func (server *Server) hasRecentChallengeNotification(ctx context.Context, userID
 			continue
 		}
 		if !item.EntityID.Valid || item.EntityID.Int32 != challengeID {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func (server *Server) hasRecentSubscriptionNotification(ctx context.Context, userID int32, notificationType string, subscriptionID int32, since time.Time) bool {
+	items, err := server.store.ListNotifications(ctx, db.ListNotificationsParams{
+		UserID:      userID,
+		UnreadOnly:  false,
+		LimitCount:  50,
+		OffsetCount: 0,
+	})
+	if err != nil {
+		return false
+	}
+
+	for _, item := range items {
+		if item.Type != notificationType {
+			continue
+		}
+		if !item.EntityType.Valid || item.EntityType.String != "subscription" {
+			continue
+		}
+		if !item.EntityID.Valid || item.EntityID.Int32 != subscriptionID {
+			continue
+		}
+		if item.CreatedAt.Before(since) {
 			continue
 		}
 		return true

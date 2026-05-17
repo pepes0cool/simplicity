@@ -111,6 +111,9 @@ func NewServer(config util.Config, store db.Store) (*Server, error) {
 	for i := 0; i < 3; i++ {
 		go server.emailWorker()
 	}
+	if err := server.runStartupSeedIfEnabled(config); err != nil {
+		return nil, err
+	}
 	server.startCronJobs()
 	server.SetUpRouter()
 	return server, nil
@@ -180,6 +183,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.DELETE("/api/user/:id", server.DeleteUser)
 	authGroup.GET("/api/forums", server.ListForums)
 	authGroup.GET("/api/challenges", server.ListChallenges)
+	authGroup.GET("/api/challenges/:id", server.GetChallengeDetail)
 	authGroup.POST("/api/challenges/:id/join", server.JoinChallenge)
 	authGroup.POST("/api/challenges/:id/checkin", server.CheckinChallenge)
 	authGroup.GET("/api/challenges/:id/progress", server.GetChallengeProgress)
@@ -201,11 +205,19 @@ func (server *Server) SetUpRouter() {
 	adminGroup.DELETE("/api/admin/features/:machine_name", server.DeleteFeature)
 	adminGroup.POST("/api/admin/plans", server.createPlan)
 	adminGroup.GET("/api/admin/plans", server.listPlans)
+	adminGroup.POST("/api/admin/vouchers", server.createVoucher)
+	adminGroup.GET("/api/admin/vouchers", server.listVouchers)
+	adminGroup.POST("/api/admin/vouchers/:id/disable", server.disableVoucher)
 	authGroup.GET("/api/subscriptions/plans", server.listUserSubscriptions)
+	authGroup.GET("/api/subscriptions/status", server.getSubscriptionStatus)
+	authGroup.GET("/api/me/entitlements", server.getMyEntitlements)
+	authGroup.POST("/api/vouchers/redeem", server.redeemVoucher)
 	adminGroup.POST("/api/admin/plans/:id", server.updatePlan)
 	adminGroup.DELETE("/api/admin/plans/:id", server.deletePlan)
 
 	authGroup.POST("/api/subscriptions/checkout", server.createCheckoutSession)
+	authGroup.POST("/api/subscriptions/:id/cancel", server.cancelSubscription)
+	authGroup.POST("/api/subscriptions/:id/renew", server.renewSubscription)
 	router.GET("/api/subscriptions/vnpay/ipn", server.handleVNPayIPN)
 	router.POST("/api/subscriptions/payos/webhook", server.handlePayOSWebhook)
 

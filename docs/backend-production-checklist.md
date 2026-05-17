@@ -77,4 +77,5 @@ This backend no longer requires a committed `app.env` file in the image or repos
 
 - Migrations run automatically by default.
 - Seed import is disabled by default and must remain disabled in production.
+- To apply the idempotent Community + Challenge demo seed intentionally, run a one-off command against the deployed environment: `go run main.go seed-community` or the built container binary with `seed-community`.
 - Do not log raw `DB_SOURCE`, API keys, SMTP passwords, OAuth secrets, or R2 credentials.

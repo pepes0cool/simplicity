@@ -3,6 +3,12 @@
 part of 'community_screen.dart';
 
 extension _CommunityScreenTabs on _CommunityScreenState {
+  static const List<String> _challengeCadenceOrder = <String>[
+    'DAILY',
+    'WEEKLY',
+    'MONTHLY',
+  ];
+
   Widget _buildForumTab() {
     if (_forumLoading && _forums.isEmpty) {
       return const Center(
@@ -505,13 +511,74 @@ extension _CommunityScreenTabs on _CommunityScreenState {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          for (var i = 0; i < _challenges.length; i++) ...[
-            _buildChallengeItemCard(_challenges[i]),
-            if (i != _challenges.length - 1)
-              const SizedBox(height: AppSpacing.sm),
-          ],
+          ..._buildChallengeCadenceSections(),
         ],
       ),
+    );
+  }
+
+  List<Widget> _buildChallengeCadenceSections() {
+    final widgets = <Widget>[];
+    for (final cadence in _challengeCadenceOrder) {
+      final items = _challenges
+          .where((challenge) => challenge.cadence.toUpperCase() == cadence)
+          .toList(growable: false);
+      if (items.isEmpty) continue;
+      if (widgets.isNotEmpty) {
+        widgets.add(const SizedBox(height: AppSpacing.md));
+      }
+      widgets.add(_buildChallengeCadenceHeader(cadence, items.length));
+      widgets.add(const SizedBox(height: AppSpacing.xs));
+      for (var i = 0; i < items.length; i++) {
+        widgets.add(_buildChallengeItemCard(items[i]));
+        if (i != items.length - 1) {
+          widgets.add(const SizedBox(height: AppSpacing.sm));
+        }
+      }
+    }
+    return widgets;
+  }
+
+  Widget _buildChallengeCadenceHeader(String cadence, int count) {
+    String title;
+    String subtitle;
+    switch (cadence) {
+      case 'DAILY':
+        title = 'Daily rhythm';
+        subtitle = 'Quick check-ins and repeat participation every day.';
+        break;
+      case 'MONTHLY':
+        title = 'Monthly focus';
+        subtitle = 'Longer challenge arcs for milestones, recaps, and rewards.';
+        break;
+      default:
+        title = 'Weekly momentum';
+        subtitle = 'Shared goals, check-ins, and coach tips through the week.';
+        break;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(title, style: AppTextStyles.bodyStrong.copyWith(fontSize: 15)),
+            const SizedBox(width: AppSpacing.xs),
+            Text(
+              '$count',
+              style: AppTextStyles.caption.copyWith(
+                color: Colors.white70,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          subtitle,
+          style: AppTextStyles.caption.copyWith(color: Colors.white60),
+        ),
+      ],
     );
   }
 
@@ -531,17 +598,40 @@ extension _CommunityScreenTabs on _CommunityScreenState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            challenge.title,
-            style: AppTextStyles.bodyStrong.copyWith(fontSize: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  challenge.title,
+                  style: AppTextStyles.bodyStrong.copyWith(fontSize: 14),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              _buildChallengeCadenceChip(challenge.cadenceLabel),
+            ],
           ),
           const SizedBox(height: AppSpacing.xxs),
           Text(
-            '${challenge.kind} • ${challenge.participantCount} participants',
+            '${challenge.kind.replaceAll('_', ' ')} • ${challenge.participantCount} participants',
             style: AppTextStyles.caption.copyWith(color: Colors.white70),
           ),
           if ((challenge.description ?? '').trim().isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xxs),
+            Text(
+              challenge.description!,
+              style: AppTextStyles.caption.copyWith(color: Colors.white60),
+            ),
+          ],
+          if (_challengeRewardPreviewLabel(challenge) != null) ...[
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              'Rewards: ${_challengeRewardPreviewLabel(challenge)!}',
+              style: AppTextStyles.caption.copyWith(
+                color: AppColors.primaryAccent,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ],
           const SizedBox(height: AppSpacing.xxs),
           Wrap(
@@ -574,7 +664,7 @@ extension _CommunityScreenTabs on _CommunityScreenState {
               OutlinedButton(
                 onPressed: loadingProgress
                     ? null
-                    : () => _showChallengeProgress(challenge),
+                    : () => _openChallengeDetail(challenge),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.white70,
                   side: BorderSide(
@@ -588,7 +678,7 @@ extension _CommunityScreenTabs on _CommunityScreenState {
                     vertical: AppSpacing.xxs,
                   ),
                 ),
-                child: Text(loadingProgress ? 'Loading...' : 'Progress'),
+                child: Text(loadingProgress ? 'Loading...' : 'Details'),
               ),
               OutlinedButton(
                 onPressed: loadingLeaderboard
@@ -617,6 +707,10 @@ extension _CommunityScreenTabs on _CommunityScreenState {
   }
 
   Widget _buildChallengeCard(ForumItem challengeForum) {
+    final linkedChallenge = _challenges.cast<ChallengeSummary?>().firstWhere(
+      (challenge) => challenge?.discussionForumId == challengeForum.id,
+      orElse: () => null,
+    );
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -657,14 +751,18 @@ extension _CommunityScreenTabs on _CommunityScreenState {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Weekly Challenge',
+                        linkedChallenge == null
+                            ? 'Challenge discussion'
+                            : '${linkedChallenge.cadenceLabel} challenge',
                         style: AppTextStyles.sectionTitle.copyWith(
                           fontSize: 15,
                         ),
                       ),
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
-                        'Join this week in ${challengeForum.name}.',
+                        linkedChallenge == null
+                            ? 'Open ${challengeForum.name} for challenge check-ins and tips.'
+                            : 'Open ${challengeForum.name} for ${linkedChallenge.title}.',
                         style: AppTextStyles.caption.copyWith(
                           color: Colors.white.withValues(alpha: 0.72),
                         ),
@@ -680,6 +778,46 @@ extension _CommunityScreenTabs on _CommunityScreenState {
         ),
       ),
     );
+  }
+
+  Widget _buildChallengeCadenceChip(String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: AppSpacing.xxs,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        label,
+        style: AppTextStyles.caption.copyWith(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  String? _challengeRewardPreviewLabel(ChallengeSummary challenge) {
+    if (challenge.rewards.isNotEmpty) {
+      final labels = challenge.rewards
+          .take(2)
+          .map((reward) => reward.rewardLabel)
+          .where((label) => label.trim().isNotEmpty)
+          .toList(growable: false);
+      if (labels.isEmpty) return null;
+      if (challenge.rewards.length > 2) {
+        return '${labels.join(' • ')} +${challenge.rewards.length - 2} more';
+      }
+      return labels.join(' • ');
+    }
+
+    final fallback = (challenge.rewardTitle ?? '').trim();
+    if (fallback.isEmpty) return null;
+    return fallback;
   }
 
   Widget _buildNearbyTab() {

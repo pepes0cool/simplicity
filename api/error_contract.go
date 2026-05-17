@@ -104,6 +104,51 @@ func resolveCatalogError(err error) catalogErrorSpec {
 			Code:    "RESOURCE_NOT_FOUND",
 			Message: "The requested resource was not found.",
 		}
+	case errors.Is(err, errAlreadySubscribed) || strings.Contains(strings.ToLower(err.Error()), "already have an active subscription"):
+		return catalogErrorSpec{
+			Code:    "ALREADY_SUBSCRIBED",
+			Message: "You already have an active subscription for this plan.",
+		}
+	case errors.Is(err, errVoucherInactive):
+		return catalogErrorSpec{
+			Code:    "VOUCHER_INACTIVE",
+			Message: "This voucher is currently inactive.",
+		}
+	case errors.Is(err, errVoucherNotStarted):
+		return catalogErrorSpec{
+			Code:    "VOUCHER_NOT_ACTIVE",
+			Message: "This voucher is not active yet.",
+		}
+	case errors.Is(err, errVoucherExpired):
+		return catalogErrorSpec{
+			Code:    "VOUCHER_EXPIRED",
+			Message: "This voucher has expired.",
+		}
+	case errors.Is(err, errVoucherMaxRedemptions):
+		return catalogErrorSpec{
+			Code:    "VOUCHER_MAX_REDEMPTIONS",
+			Message: "This voucher has reached its maximum usage limit.",
+		}
+	case errors.Is(err, errVoucherPerUserLimitReached):
+		return catalogErrorSpec{
+			Code:    "VOUCHER_USER_LIMIT_REACHED",
+			Message: "You have already redeemed this voucher.",
+		}
+	case errors.Is(err, errVoucherCheckoutOnly):
+		return catalogErrorSpec{
+			Code:    "VOUCHER_CHECKOUT_ONLY",
+			Message: "This voucher can only be used during subscription checkout.",
+		}
+	case errors.Is(err, errVoucherWrongType):
+		return catalogErrorSpec{
+			Code:    "VOUCHER_WRONG_TYPE",
+			Message: "This voucher type is not valid for this action.",
+		}
+	case errors.Is(err, errVoucherPlanMismatch):
+		return catalogErrorSpec{
+			Code:    "VOUCHER_PLAN_MISMATCH",
+			Message: "This voucher does not apply to this subscription plan.",
+		}
 	}
 
 	var validationErrs validator.ValidationErrors

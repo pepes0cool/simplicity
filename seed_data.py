@@ -313,7 +313,6 @@ def seed_foods():
 
                 conn.commit()
                 total_inserted += len(sql_batch)
-
         print(f"\n\n🎉 Success! Total foods seeded: {total_inserted}")
 
     except psycopg2.Error as e:
@@ -324,6 +323,48 @@ def seed_foods():
     finally:
         if conn: conn.close()
 
+def seed_dev_data():
+    """Connects to the database and runs the SQL commands from dev_seed.sql."""
+    conn = None
+    try:
+        # Find dev_seed.sql path
+        candidates = [
+            "db/seed/dev_seed.sql",
+            "/app/db/seed/dev_seed.sql"
+        ]
+        sql_path = None
+        for candidate in candidates:
+            if os.path.exists(candidate):
+                sql_path = candidate
+                break
+        
+        if not sql_path:
+            print("⚠️ Warning: dev_seed.sql not found in candidates. Skipping dev data seeding.")
+            return
+
+        print(f"📖 Reading SQL seed script from '{sql_path}'...")
+        with open(sql_path, "r", encoding="utf-8") as f:
+            sql_script = f.read()
+
+        print("🔌 Connecting to the database to seed dev data...")
+        conn = psycopg2.connect(**PG_CONFIG)
+        cur = conn.cursor()
+        
+        cur.execute(sql_script)
+        conn.commit()
+        print("✅ Dev seed data executed successfully.")
+
+    except psycopg2.Error as e:
+        print(f"❌ DATABASE ERROR during dev seeding: {e}", file=sys.stderr)
+        if conn:
+            conn.rollback()
+    except Exception as e:
+        print(f"❌ UNEXPECTED ERROR during dev seeding: {e}", file=sys.stderr)
+    finally:
+        if conn:
+            conn.close()
+
 if __name__ == "__main__":
     seed_exercises()
     seed_foods()
+    seed_dev_data()

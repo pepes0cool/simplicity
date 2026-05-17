@@ -26,10 +26,7 @@ class DefaultFirebaseOptions {
       case TargetPlatform.android:
         return android;
       case TargetPlatform.iOS:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for ios - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return ios;
       case TargetPlatform.macOS:
         throw UnsupportedError(
           'DefaultFirebaseOptions have not been configured for macos - '
@@ -59,4 +56,14 @@ class DefaultFirebaseOptions {
     projectId: 'simplicity-fitness-ai',
     storageBucket: 'simplicity-fitness-ai.firebasestorage.app',
   );
+
+  static const FirebaseOptions ios = FirebaseOptions(
+    apiKey: 'AIzaSyB9pZI0DivvOX3ERqDkcOMa_GSuXWkqmMQ',
+    appId: '1:766918307269:ios:d2d3a3742839f2b3692fac',
+    messagingSenderId: '766918307269',
+    projectId: 'simplicity-fitness-ai',
+    storageBucket: 'simplicity-fitness-ai.firebasestorage.app',
+    iosBundleId: 'com.fitness.simplicity',
+  );
+
 }

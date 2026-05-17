@@ -68,6 +68,26 @@ func TestRuleBasedAIPlannerGeneratePlan(t *testing.T) {
 	require.Equal(t, int(plan.SessionsPerWeek), workoutDays)
 }
 
+func stubAIPlanGenerationAccess(
+	store *mockdb.MockStore,
+	activeSubscriptions []db.ListActiveSubscriptionEntitlementsForUserRow,
+	featureGrants []db.FeatureEntitlementGrant,
+	featureCredits []db.FeatureCreditGrant,
+) {
+	store.EXPECT().
+		ListActiveSubscriptionEntitlementsForUser(gomock.Any(), gomock.Any()).
+		Return(activeSubscriptions, nil).
+		AnyTimes()
+	store.EXPECT().
+		ListActiveFeatureEntitlementGrantsForUser(gomock.Any(), gomock.Any()).
+		Return(featureGrants, nil).
+		AnyTimes()
+	store.EXPECT().
+		ListActiveFeatureCreditGrantsForUser(gomock.Any(), gomock.Any()).
+		Return(featureCredits, nil).
+		AnyTimes()
+}
+
 func TestRuleBasedAIPlannerAdjustPlan(t *testing.T) {
 	planner := NewRuleBasedAIPlanner(func() time.Time {
 		return time.Date(2026, time.May, 6, 9, 0, 0, 0, time.UTC)
@@ -575,7 +595,7 @@ func TestPersistAndLoadAIPlan(t *testing.T) {
 	store.EXPECT().ListAIPlanDaysForPlan(gomock.Any(), int32(1)).Return([]db.AiPlanDay{{ID: 10}}, nil)
 	store.EXPECT().ListAIPlanDayWorkoutsForPlan(gomock.Any(), int32(1)).Return([]db.ListAIPlanDayWorkoutsForPlanRow{}, nil)
 	store.EXPECT().ListAIPlanDayMealsForPlan(gomock.Any(), int32(1)).Return([]db.ListAIPlanDayMealsForPlanRow{}, nil)
-	resp, err := server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{})
+	resp, err := server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{})
 	require.NoError(t, err)
 	require.Equal(t, int32(1), resp.ID)
 
@@ -592,7 +612,7 @@ func TestPersistAndLoadAIPlan(t *testing.T) {
 	}
 	store.EXPECT().GetAIPlanWorkoutsByIDs(gomock.Any(), gomock.Any()).Times(2).Return([]db.GetAIPlanWorkoutsByIDsRow{{ID: 101}}, nil)
 	store.EXPECT().ExecTx(gomock.Any(), gomock.Any()).Return(sql.ErrTxDone)
-	_, err = server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{})
+	_, err = server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{})
 	require.ErrorIs(t, err, sql.ErrTxDone)
 
 	// Case 3: Success
@@ -623,7 +643,7 @@ func TestPersistAndLoadAIPlan(t *testing.T) {
 	store.EXPECT().ListAIPlanDayWorkoutsForPlan(gomock.Any(), int32(1)).Return([]db.ListAIPlanDayWorkoutsForPlanRow{}, nil)
 	store.EXPECT().ListAIPlanDayMealsForPlan(gomock.Any(), int32(1)).Return([]db.ListAIPlanDayMealsForPlanRow{}, nil)
 
-	resp, err = server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{})
+	resp, err = server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{})
 	require.NoError(t, err)
 	require.Equal(t, int32(1), resp.ID)
 
@@ -670,7 +690,7 @@ func TestPersistAndLoadAIPlanNotifiesWhenReplacingCurrentPlan(t *testing.T) {
 		},
 	)
 
-	resp, err := server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{})
+	resp, err := server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{})
 	require.NoError(t, err)
 	require.Equal(t, int32(77), resp.ID)
 }
@@ -767,9 +787,31 @@ func TestGenerateAIPlanAPI(t *testing.T) {
 			setupAuth: func(c *gin.Context) {
 				c.Set(authorizationPayloadKey, &token.Payload{User: token.NewUserPayload(user)})
 			},
-			buildStubs: func(store *mockdb.MockStore) {},
+			buildStubs: func(store *mockdb.MockStore) {
+				stubAIPlanGenerationAccess(
+					store,
+					[]db.ListActiveSubscriptionEntitlementsForUserRow{{
+						Features: []string{featureAIPlanGeneration},
+					}},
+					nil,
+					nil,
+				)
+			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusBadRequest, recorder.Code)
+			},
+		},
+		{
+			name: "Forbidden without entitlement",
+			body: `{}`,
+			setupAuth: func(c *gin.Context) {
+				c.Set(authorizationPayloadKey, &token.Payload{User: token.NewUserPayload(user)})
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				stubAIPlanGenerationAccess(store, nil, nil, nil)
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusForbidden, recorder.Code)
 			},
 		},
 		{
@@ -779,6 +821,14 @@ func TestGenerateAIPlanAPI(t *testing.T) {
 				c.Set(authorizationPayloadKey, &token.Payload{User: token.NewUserPayload(user)})
 			},
 			buildStubs: func(store *mockdb.MockStore) {
+				stubAIPlanGenerationAccess(
+					store,
+					[]db.ListActiveSubscriptionEntitlementsForUserRow{{
+						Features: []string{featureAIPlanGeneration},
+					}},
+					nil,
+					nil,
+				)
 				store.EXPECT().GetUserById(gomock.Any(), user.ID).Return(user, nil)
 				store.EXPECT().ListExercises(gomock.Any(), gomock.Any()).Return([]db.ListExercisesRow{}, nil)
 			},
@@ -793,6 +843,17 @@ func TestGenerateAIPlanAPI(t *testing.T) {
 				c.Set(authorizationPayloadKey, &token.Payload{User: token.NewUserPayload(user)})
 			},
 			buildStubs: func(store *mockdb.MockStore) {
+				stubAIPlanGenerationAccess(
+					store,
+					nil,
+					nil,
+					[]db.FeatureCreditGrant{{
+						ID:                 99,
+						UserID:             user.ID,
+						FeatureMachineName: featureAIPlanGeneration,
+						RemainingCredits:   1,
+					}},
+				)
 				store.EXPECT().GetUserById(gomock.Any(), user.ID).Return(user, nil)
 				store.EXPECT().ListExercises(gomock.Any(), gomock.Any()).Times(4).Return([]db.ListExercisesRow{{
 					ID:   "ex-1",
@@ -827,6 +888,21 @@ func TestGenerateAIPlanAPI(t *testing.T) {
 				store.EXPECT().ExecTx(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, fn func(db.Querier) error) error {
 					return fn(store)
 				})
+				store.EXPECT().GetFeatureCreditGrant(gomock.Any(), int64(99)).Return(db.FeatureCreditGrant{
+					ID:                 99,
+					UserID:             user.ID,
+					FeatureMachineName: featureAIPlanGeneration,
+					RemainingCredits:   1,
+				}, nil)
+				store.EXPECT().UpdateFeatureCreditGrantRemainingCredits(gomock.Any(), db.UpdateFeatureCreditGrantRemainingCreditsParams{
+					ID:               99,
+					RemainingCredits: 0,
+				}).Return(db.FeatureCreditGrant{
+					ID:                 99,
+					UserID:             user.ID,
+					FeatureMachineName: featureAIPlanGeneration,
+					RemainingCredits:   0,
+				}, nil)
 				store.EXPECT().GetCurrentAIPlan(gomock.Any(), user.ID).Return(db.AiPlan{}, sql.ErrNoRows)
 				store.EXPECT().DeactivateCurrentAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().ClearRecommendedAIPlans(gomock.Any(), user.ID).Return(nil)
@@ -1084,6 +1160,24 @@ func TestAdjustAIPlanAPI(t *testing.T) {
 			},
 		},
 		{
+			name: "Forbidden without entitlement",
+			id:   "123",
+			body: `{"adjustment": "harder"}`,
+			setupAuth: func(c *gin.Context) {
+				c.Set(authorizationPayloadKey, &token.Payload{User: token.NewUserPayload(user)})
+			},
+			buildStubs: func(store *mockdb.MockStore) {
+				store.EXPECT().GetAIPlanByIDForUser(
+					gomock.Any(),
+					db.GetAIPlanByIDForUserParams{ID: 123, UserID: user.ID},
+				).Return(db.AiPlan{ID: 123, UserID: user.ID}, nil)
+				stubAIPlanGenerationAccess(store, nil, nil, nil)
+			},
+			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusForbidden, recorder.Code)
+			},
+		},
+		{
 			name: "Success",
 			id:   "123",
 			body: `{"adjustment": "harder"}`,
@@ -1092,6 +1186,14 @@ func TestAdjustAIPlanAPI(t *testing.T) {
 			},
 			buildStubs: func(store *mockdb.MockStore) {
 				store.EXPECT().GetAIPlanByIDForUser(gomock.Any(), db.GetAIPlanByIDForUserParams{ID: 123, UserID: user.ID}).Return(db.AiPlan{ID: 123, SessionsPerWeek: 3}, nil)
+				stubAIPlanGenerationAccess(
+					store,
+					[]db.ListActiveSubscriptionEntitlementsForUserRow{{
+						Features: []string{featureAIPlanGeneration},
+					}},
+					nil,
+					nil,
+				)
 				store.EXPECT().ListAIPlanDayWorkoutsForPlan(gomock.Any(), int32(123)).Return([]db.ListAIPlanDayWorkoutsForPlanRow{}, nil)
 				store.EXPECT().GetUserById(gomock.Any(), user.ID).Return(user, nil)
 				store.EXPECT().ListAIPlanCandidateWorkouts(gomock.Any(), gomock.Any()).Return([]db.ListAIPlanCandidateWorkoutsRow{{ID: 10}}, nil)
@@ -1149,6 +1251,14 @@ func TestAdjustAIPlanAPI(t *testing.T) {
 						SessionsPerWeek: 3,
 						StartDate:       time.Date(2026, time.May, 15, 0, 0, 0, 0, time.UTC),
 					},
+					nil,
+				)
+				stubAIPlanGenerationAccess(
+					store,
+					[]db.ListActiveSubscriptionEntitlementsForUserRow{{
+						Features: []string{featureAIPlanGeneration},
+					}},
+					nil,
 					nil,
 				)
 				store.EXPECT().ListAIPlanDayWorkoutsForPlan(gomock.Any(), int32(123)).Return([]db.ListAIPlanDayWorkoutsForPlanRow{
