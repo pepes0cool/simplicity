@@ -98,12 +98,14 @@ class _WorkoutProgramDetailScreenState
     super.dispose();
   }
 
-  Future<void> _loadProgram({String query = ''}) async {
+  Future<void> _loadProgram({String? query}) async {
     if (_usesBackendWorkout) {
       await _fetchWorkoutDetail();
       return;
     }
-    await _fetchLegacyExercises(query: query);
+    await _fetchLegacyExercises(
+      query: query ?? _searchController.text.trim(),
+    );
   }
 
   Future<void> _loadViewerProfile() async {
@@ -484,16 +486,40 @@ class _WorkoutProgramDetailScreenState
     return widget.program.authorName;
   }
 
+  /// Estimates workout duration in minutes dynamically based on actual exercises in the workout.
+  static int _dynamicDurationMin(WorkoutDetail? detail) {
+    if (detail == null || detail.exercises.isEmpty) return 30;
+    // Each exercise ≈ sets × (45s work + restSeconds/warm-up)
+    var totalSeconds = 0;
+    for (final ex in detail.exercises) {
+      final rest = ex.restSeconds > 0 ? ex.restSeconds : 60;
+      totalSeconds += ex.sets * (45 + rest);
+    }
+    final estimated = (totalSeconds / 60).ceil() + 5;
+    return estimated.clamp(15, 120);
+  }
+
+  /// Estimates calorie burn dynamically based on actual exercises.
+  static int _dynamicCaloriesBurned(WorkoutDetail? detail) {
+    final durationHours = _dynamicDurationMin(detail) / 60.0;
+    const met = 3.5;
+    const weightKg = 70.0;
+    final kcal = (met * weightKg * durationHours).round();
+    return kcal.clamp(80, 900);
+  }
+
   String get _caloriesLabel {
     final workout = _workoutDetail;
     if (workout == null) return widget.program.caloriesLabel;
-    return '${workout.caloriesBurned} kcal';
+    final kcal = _dynamicCaloriesBurned(workout);
+    return '$kcal kcal';
   }
 
   String get _durationLabel {
     final workout = _workoutDetail;
     if (workout == null) return widget.program.durationLabel;
-    return '${workout.durationMin} min';
+    final mins = _dynamicDurationMin(workout);
+    return '$mins min';
   }
 
   String get _levelLabel {

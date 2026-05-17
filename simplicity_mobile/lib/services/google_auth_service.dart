@@ -133,18 +133,18 @@ class GoogleAuthService {
     }
 
     final payload = Uri.splitQueryString(fragment);
-    final error = payload['error'];
-    if (error != null && error.isNotEmpty) {
+    final error = _decodeQueryValue(payload['error']);
+    if (_hasValue(error)) {
       return GoogleAuthErrorResult(
-        error: error,
+        error: error!,
         message: 'Google sign-in failed: $error',
       );
     }
 
-    final token = payload['token'];
-    final refreshToken = payload['refresh_token'];
-    final signupToken = payload['signup_token'];
-    final email = payload['email'];
+    final token = _decodeQueryValue(payload['token']);
+    final refreshToken = _decodeQueryValue(payload['refresh_token']);
+    final signupToken = _decodeQueryValue(payload['signup_token']);
+    final email = _normalizeEmail(_decodeQueryValue(payload['email']));
 
     if (_hasValue(token) && _hasValue(refreshToken)) {
       return GoogleAuthExistingUserResult(
@@ -157,8 +157,8 @@ class GoogleAuthService {
       return GoogleAuthNewUserResult(
         signupToken: signupToken!,
         email: email!,
-        firstName: _emptyToNull(payload['first_name']),
-        lastName: _emptyToNull(payload['last_name']),
+        firstName: _normalizeDisplayName(payload['first_name']),
+        lastName: _normalizeDisplayName(payload['last_name']),
       );
     }
 
@@ -214,6 +214,30 @@ class GoogleAuthService {
 
   static bool _hasValue(String? value) => value != null && value.isNotEmpty;
 
-  static String? _emptyToNull(String? value) =>
-      _hasValue(value) ? value : null;
+  static String? _decodeQueryValue(String? value) {
+    if (value == null || value.isEmpty) return null;
+    try {
+      return Uri.decodeComponent(value);
+    } catch (_) {
+      return value;
+    }
+  }
+
+  static String? _normalizeEmail(String? value) {
+    final decoded = _decodeQueryValue(value)?.trim();
+    return _hasValue(decoded) ? decoded!.toLowerCase() : null;
+  }
+
+  static String? _normalizeDisplayName(String? value) {
+    final decoded = _decodeQueryValue(value);
+    if (!_hasValue(decoded)) return null;
+
+    final cleaned = decoded!
+        .replaceAll('\uFFFD', '')
+        .replaceAll(RegExp(r'[\u0000-\u001F\u007F]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+
+    return cleaned.isEmpty ? null : cleaned;
+  }
 }

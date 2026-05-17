@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/pepes0cool/simplicity/util"
 
@@ -150,6 +151,40 @@ type GoogleUser struct {
 	Picture       string `json:"picture"`
 }
 
+func sanitizeGoogleEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+func sanitizeGoogleName(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+
+	var builder strings.Builder
+	builder.Grow(len(name))
+	lastWasSpace := false
+	for _, r := range name {
+		if r == unicode.ReplacementChar || unicode.IsControl(r) {
+			if !lastWasSpace {
+				builder.WriteRune(' ')
+				lastWasSpace = true
+			}
+			continue
+		}
+		if unicode.IsSpace(r) {
+			if !lastWasSpace {
+				builder.WriteRune(' ')
+				lastWasSpace = true
+			}
+			continue
+		}
+		builder.WriteRune(r)
+		lastWasSpace = false
+	}
+	return strings.TrimSpace(builder.String())
+}
+
 // GoogleCallback GET /auth/google/callback
 func (server *Server) GoogleCallback(c *gin.Context) {
 	state := c.Query("state")
@@ -211,6 +246,10 @@ func (server *Server) GoogleCallback(c *gin.Context) {
 		}))
 		return
 	}
+
+	googleUser.Email = sanitizeGoogleEmail(googleUser.Email)
+	googleUser.GivenName = sanitizeGoogleName(googleUser.GivenName)
+	googleUser.FamilyName = sanitizeGoogleName(googleUser.FamilyName)
 
 	user, err := server.store.GetUserByMail(c, googleUser.Email)
 

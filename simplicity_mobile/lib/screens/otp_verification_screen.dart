@@ -90,26 +90,24 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     constraints: BoxConstraints(
                       minHeight: constraints.maxHeight,
                     ),
-                    child: IntrinsicHeight(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _buildTopRow(context),
-                          const SizedBox(height: AppSpacing.xxl),
-                          _buildHeader(
-                            context.read<SignupCubit>().state.data.email,
-                          ),
-                          const SizedBox(height: AppSpacing.s28),
-                          _buildOtpField(),
-                          const SizedBox(height: AppSpacing.s18),
-                          _buildStatusCard(),
-                          const Spacer(),
-                          _buildVerifyButton(),
-                          const SizedBox(height: AppSpacing.s14),
-                          _buildResendButton(),
-                          const SizedBox(height: AppSpacing.xxl),
-                        ],
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildTopRow(context),
+                        const SizedBox(height: AppSpacing.xxl),
+                        _buildHeader(
+                          context.read<SignupCubit>().state.data.email,
+                        ),
+                        const SizedBox(height: AppSpacing.s28),
+                        _buildOtpField(),
+                        const SizedBox(height: AppSpacing.s18),
+                        _buildStatusCard(),
+                        const SizedBox(height: AppSpacing.s40),
+                        _buildVerifyButton(),
+                        const SizedBox(height: AppSpacing.s14),
+                        _buildResendButton(),
+                        const SizedBox(height: AppSpacing.xxl),
+                      ],
                     ),
                   ),
                 );
@@ -529,8 +527,13 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   }
 
   String _maskEmail(String email) {
-    final parts = email.split('@');
-    if (parts.length != 2) return email;
+    String decodedEmail = email;
+    try {
+      decodedEmail = Uri.decodeComponent(email);
+    } catch (_) {}
+
+    final parts = decodedEmail.split('@');
+    if (parts.length != 2) return decodedEmail;
 
     final local = parts.first;
     final domain = parts.last;

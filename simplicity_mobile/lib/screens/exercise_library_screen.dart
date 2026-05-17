@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
@@ -26,6 +28,8 @@ class ExerciseLibraryScreen extends StatefulWidget {
 }
 
 class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
   List<ExerciseSummary> _allExercises = const [];
   bool _isLoading = true;
   String? _errorMessage;
@@ -36,7 +40,15 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   @override
   void initState() {
     super.initState();
+    _searchController.text = widget.initialQuery;
     _fetchExercises();
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _fetchExercises() async {
@@ -45,11 +57,12 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
       _errorMessage = null;
     });
     try {
+      final query = _searchController.text.trim();
       final exercises = await ApiService.searchExercises(
         category: _filters.categories.isNotEmpty
             ? _filters.categories.first
             : widget.categoryQuery.trim(),
-        query: widget.initialQuery.trim(),
+        query: query.isEmpty ? widget.initialQuery.trim() : query,
         equipment: _filters.equipment.isEmpty ? null : _filters.equipment.first,
         difficulty: _filters.difficulty,
         muscle: _filters.muscles.isEmpty ? null : _filters.muscles.first,
@@ -71,6 +84,13 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     }
   }
 
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      _fetchExercises();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final exercises = _filters.apply(_allExercises);
@@ -81,7 +101,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
               child: Row(
                 children: [
                   SizedBox(
@@ -123,6 +143,69 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                         Icons.tune_rounded,
                         color: Colors.white70,
                         size: 18,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: 44,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                        border: Border.all(color: const Color(0xFF31353A)),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.search, color: Colors.white70, size: 20),
+                          const SizedBox(width: AppSpacing.xs),
+                          Expanded(
+                            child: TextField(
+                              controller: _searchController,
+                              onChanged: _onSearchChanged,
+                              style: const TextStyle(
+                                fontFamily: 'Barlow',
+                                fontSize: 14,
+                                color: Colors.white,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: 'Search exercises...',
+                                hintStyle: const TextStyle(
+                                  fontFamily: 'Barlow',
+                                  fontSize: 14,
+                                  color: Color(0xFF8C9198),
+                                ),
+                                border: InputBorder.none,
+                                isCollapsed: true,
+                                suffixIcon: _searchController.text.isNotEmpty
+                                    ? GestureDetector(
+                                        onTap: () {
+                                          _searchController.clear();
+                                          _onSearchChanged('');
+                                        },
+                                        child: const Icon(
+                                          Icons.close,
+                                          color: Colors.white54,
+                                          size: 18,
+                                        ),
+                                      )
+                                    : null,
+                                suffixIconConstraints: const BoxConstraints(
+                                  maxHeight: 20,
+                                  maxWidth: 20,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
