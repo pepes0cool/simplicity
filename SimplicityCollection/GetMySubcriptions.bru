@@ -1,0 +1,15 @@
+meta {
+  name: GetMySubcriptions
+  type: http
+  seq: 106
+}
+
+get {
+  url: https://api.simplicityfitness.site/api/subscriptions/plans
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}

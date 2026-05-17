@@ -1,0 +1,22 @@
+meta {
+  name: GetPaymentCheckoutLink
+  type: http
+  seq: 105
+}
+
+post {
+  url: https://api.simplicityfitness.site/api/subscriptions/checkout
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{accessToken}}
+}
+
+body:json {
+  {
+    "plan_id": 1,
+    "payment_provider":"PAYOS"
+  }
+}
