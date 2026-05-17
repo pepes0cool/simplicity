@@ -35,6 +35,7 @@ docs/official-community-seeding.md
 
 # Flutter iOS generated files
 simplicity_mobile/.flutter-plugins-dependencies
+simplicity_mobile/ios/Flutter/Generated*.xcconfig
 simplicity_mobile/ios/Flutter/flutter_export_environment*.sh
 simplicity_mobile/.flutter-plugins-dependencies *
 
