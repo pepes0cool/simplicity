@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"net/http"
 	"strconv"
@@ -177,6 +178,7 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 		return
 	}
 	if err != sql.ErrNoRows {
+		log.Printf("[Checkout Error] GetActiveSubscriptionByUserAndPlan failed: %v", err)
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
@@ -188,6 +190,7 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, errorResponse(err))
 			return
 		}
+		log.Printf("[Checkout Error] GetPlan failed: %v", err)
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
@@ -200,6 +203,7 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 		if voucherCode == "" && isPendingCheckoutReusable(pendingCheckout, req.PaymentProvider, now) {
 			checkoutURL, err := server.buildCheckoutURL(ctx, authPayload, plan, pendingCheckout.PaymentID, pendingCheckout.Amount, pendingCheckout.PaymentMethod, ctx.ClientIP())
 			if err != nil {
+				log.Printf("[Checkout Error] Reusing pending checkout failed: %v", err)
 				ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 				return
 			}
@@ -218,10 +222,12 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 		}
 
 		if err := server.cancelPendingCheckoutByIDs(ctx, pendingCheckout.SubscriptionID, pendingCheckout.PaymentID); err != nil {
+			log.Printf("[Checkout Error] cancelPendingCheckoutByIDs failed: %v", err)
 			ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 			return
 		}
 	} else if !errors.Is(pendingErr, sql.ErrNoRows) {
+		log.Printf("[Checkout Error] GetLatestPendingCheckoutByUserAndPlan failed: %v", pendingErr)
 		ctx.JSON(http.StatusInternalServerError, errorResponse(pendingErr))
 		return
 	}
@@ -326,6 +332,7 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 			errors.Is(err, errVoucherPlanMismatch):
 			ctx.JSON(http.StatusConflict, errorResponse(err))
 		default:
+			log.Printf("[Checkout Error] Create checkout transaction failed: %v", err)
 			ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		}
 		return
@@ -348,6 +355,7 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 
 	checkoutURL, err := server.buildCheckoutURL(ctx, authPayload, plan, payment.ID, vndAmount, req.PaymentProvider, ctx.ClientIP())
 	if err != nil {
+		log.Printf("[Checkout Error] buildCheckoutURL failed: %v", err)
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
@@ -390,6 +398,7 @@ func (server *Server) renewSubscription(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, errorResponse(errors.New("subscription not found")))
 			return
 		}
+		log.Printf("[Checkout Error] GetSubscription failed: %v", err)
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
@@ -404,6 +413,7 @@ func (server *Server) renewSubscription(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, errorResponse(errors.New("plan not found")))
 			return
 		}
+		log.Printf("[Checkout Error] GetPlan failed: %v", err)
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
@@ -417,6 +427,7 @@ func (server *Server) renewSubscription(ctx *gin.Context) {
 	voucherCode := normalizeVoucherCode(req.VoucherCode)
 	payments, err := server.store.ListPaymentsBySubscription(ctx, subscription.ID)
 	if err != nil {
+		log.Printf("[Checkout Error] ListPaymentsBySubscription failed: %v", err)
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
@@ -425,6 +436,7 @@ func (server *Server) renewSubscription(ctx *gin.Context) {
 		if reusable := findReusablePendingRenewalPayment(payments, req.PaymentProvider, now); reusable != nil {
 			checkoutURL, urlErr := server.buildCheckoutURL(ctx, payload, plan, reusable.ID, reusable.Amount, reusable.PaymentMethod, ctx.ClientIP())
 			if urlErr != nil {
+				log.Printf("[Checkout Error] Reusing pending renewal checkout failed: %v", urlErr)
 				ctx.JSON(http.StatusInternalServerError, errorResponse(urlErr))
 				return
 			}
@@ -454,6 +466,7 @@ func (server *Server) renewSubscription(ctx *gin.Context) {
 				Valid:         true,
 			},
 		}); err != nil {
+			log.Printf("[Checkout Error] UpdatePayment status to FAILED failed: %v", err)
 			ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 			return
 		}
@@ -527,6 +540,7 @@ func (server *Server) renewSubscription(ctx *gin.Context) {
 				errors.Is(err, errVoucherPlanMismatch):
 				ctx.JSON(http.StatusConflict, errorResponse(err))
 			default:
+				log.Printf("[Checkout Error] ExecTx for voucher failed: %v", err)
 				ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 			}
 			return
@@ -553,12 +567,14 @@ func (server *Server) renewSubscription(ctx *gin.Context) {
 		Status:         db.PaymentStatusPENDING,
 	})
 	if err != nil {
+		log.Printf("[Checkout Error] CreatePayment failed: %v", err)
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
 
 	checkoutURL, err := server.buildCheckoutURL(ctx, payload, plan, paymentRow.ID, vndAmount, req.PaymentProvider, ctx.ClientIP())
 	if err != nil {
+		log.Printf("[Checkout Error] buildCheckoutURL failed: %v", err)
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
@@ -1078,6 +1094,7 @@ func (server *Server) buildCheckoutURL(ctx context.Context, authPayload *token.P
 	orderInfo := "Payment for Plan: " + plan.Name
 	gateway, ok := server.paymentService.Gateways[paymentProvider]
 	if !ok {
+		log.Printf("[Checkout Error] Unsupported payment provider requested: %s", paymentProvider)
 		return "", fmt.Errorf("unsupported payment provider: %s", paymentProvider)
 	}
 
@@ -1091,6 +1108,7 @@ func (server *Server) buildCheckoutURL(ctx context.Context, authPayload *token.P
 	}
 	checkoutResult, err := gateway.CreatePaymentURL(ctx, checkoutReq)
 	if err != nil {
+		log.Printf("[Checkout Error] Failed to create payment URL for provider %s: %v", paymentProvider, err)
 		return "", err
 	}
 	return checkoutResult.PaymentURL, nil
