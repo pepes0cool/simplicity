@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/ai_backend_plan.dart';
 import 'package:simplicity_mobile/models/nutrition.dart';
 import 'package:simplicity_mobile/models/subscription.dart';
+import 'package:simplicity_mobile/models/workout.dart';
 import 'package:simplicity_mobile/screens/ai_plan_screen.dart';
 import 'package:simplicity_mobile/screens/workout_detail_screen.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
@@ -32,15 +33,18 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
   bool _loading = false;
   bool _creating = false;
   AiBackendPlan? _plan;
-  NutritionMealPlan? _currentAiMealPlan;
+  NutritionMealPlan? _currentMealPlan;
+  WorkoutSummary? _manualWorkout;
   DailyNutritionSummary? _diary;
   EntitlementsSnapshot? _entitlements;
   _WorkoutStatus _workoutStatus = _WorkoutStatus.scheduled;
+  _WorkoutStatus _manualWorkoutStatus = _WorkoutStatus.scheduled;
 
   @override
   void initState() {
     super.initState();
     ApiService.nutritionChanges.addListener(_onNutritionChanged);
+    ApiService.workoutChanges.addListener(_onWorkoutChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _refreshCard();
@@ -50,6 +54,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
   @override
   void dispose() {
     ApiService.nutritionChanges.removeListener(_onNutritionChanged);
+    ApiService.workoutChanges.removeListener(_onWorkoutChanged);
     super.dispose();
   }
 
@@ -59,6 +64,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
       _loadCurrentMealPlan(forceRefresh: forceRefresh),
       _loadDiary(),
       _loadEntitlements(forceRefresh: forceRefresh),
+      _loadManualWorkout(forceRefresh: forceRefresh),
     ]);
   }
 
@@ -121,18 +127,70 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
 
   Future<void> _loadCurrentMealPlan({bool forceRefresh = false}) async {
     try {
-      final plan = await ApiService.getCurrentAiMealPlan(
+      final plans = await ApiService.listMealPlans(
+        pageSize: 20,
+        pageNumber: 1,
         forceRefresh: forceRefresh,
       );
+      NutritionMealPlan? current;
+      for (final plan in plans) {
+        if (plan.isCurrent) {
+          current = plan;
+          break;
+        }
+      }
+      current ??= plans.isNotEmpty ? plans.first : null;
       if (!mounted) return;
-      setState(() => _currentAiMealPlan = plan);
+      setState(() => _currentMealPlan = current);
     } catch (_) {
       if (!mounted) return;
-      setState(() => _currentAiMealPlan = null);
+      setState(() => _currentMealPlan = null);
     }
   }
 
-  void _onNutritionChanged() => _loadDiary();
+  Future<void> _loadManualWorkout({bool forceRefresh = false}) async {
+    try {
+      final profile = await ApiService.fetchUserProfile(
+        forceRefresh: forceRefresh,
+      );
+      final userId = profile?.id;
+      if (userId == null) {
+        if (!mounted) return;
+        setState(() => _manualWorkout = null);
+        return;
+      }
+      final workouts = await ApiService.getWorkouts(
+        page: 1,
+        pageSize: 24,
+        isPublished: false,
+        sortBy: 'newest',
+      );
+      WorkoutSummary? manual;
+      for (final workout in workouts) {
+        if (workout.createdBy == userId || workout.createdFor == userId) {
+          manual = workout;
+          break;
+        }
+      }
+      manual ??= workouts.isNotEmpty ? workouts.first : null;
+      if (!mounted) return;
+      setState(() => _manualWorkout = manual);
+      await _loadManualWorkoutStatus(manual);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _manualWorkout = null;
+        _manualWorkoutStatus = _WorkoutStatus.scheduled;
+      });
+    }
+  }
+
+  void _onNutritionChanged() {
+    _loadDiary();
+    _loadCurrentMealPlan(forceRefresh: true);
+  }
+
+  void _onWorkoutChanged() => _loadManualWorkout(forceRefresh: true);
 
   Future<void> _openPlan() async {
     final plan = _plan;
@@ -150,10 +208,13 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
 
   Future<void> _openTodayWorkout() async {
     final workouts = _todayDay?.workouts ?? const <AiPlanWorkout>[];
-    if (workouts.isEmpty || workouts.first.workoutId <= 0) return;
+    final workoutId = workouts.isNotEmpty && workouts.first.workoutId > 0
+        ? workouts.first.workoutId
+        : _manualWorkout?.id;
+    if (workoutId == null || workoutId <= 0) return;
     await Navigator.of(context).push(
       softFadeSlideRoute(
-        WorkoutDetailScreen(workoutId: workouts.first.workoutId),
+        WorkoutDetailScreen(workoutId: workoutId),
       ),
     );
     if (mounted) {
@@ -243,6 +304,37 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
     }
   }
 
+  Future<void> _loadManualWorkoutStatus(WorkoutSummary? workout) async {
+    if (workout == null || workout.id <= 0) {
+      if (!mounted) return;
+      setState(() => _manualWorkoutStatus = _WorkoutStatus.none);
+      return;
+    }
+
+    try {
+      final activeSession = await ApiService.getActiveWorkoutSession();
+      final history = await ApiService.getWorkoutHistory();
+      if (!mounted) return;
+      final now = DateTime.now();
+      final isInProgress =
+          activeSession.hasActiveSession &&
+          activeSession.session?.workoutId == workout.id;
+      final isCompleted = history.any(
+        (item) => item.workoutId == workout.id && _isSameDay(item.endTime, now),
+      );
+      setState(() {
+        _manualWorkoutStatus = isInProgress
+            ? _WorkoutStatus.inProgress
+            : isCompleted
+            ? _WorkoutStatus.completed
+            : _WorkoutStatus.scheduled;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _manualWorkoutStatus = _WorkoutStatus.scheduled);
+    }
+  }
+
   AiPlanDay? get _todayDay {
     return _resolveTodayDay(_plan);
   }
@@ -277,6 +369,22 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
     if (_loading) return _LoadingCard(color: widget.cardColor);
     final plan = _plan;
     if (plan == null) {
+      if (_manualWorkout != null || _currentMealPlan != null) {
+        return _ManualPlansCard(
+          cardColor: widget.cardColor,
+          workout: _manualWorkout,
+          mealPlan: _currentMealPlan,
+          diary: _diary,
+          workoutStatus: _manualWorkoutStatus,
+          ratio: _ratio,
+          onWorkoutTap: _manualWorkout == null ? widget.onOpenWorkouts : _openTodayWorkout,
+          onMealTap: widget.onOpenMeals,
+          onCreateAiTap: _createBootstrapPlan,
+          hasAiAccess:
+              _entitlements?.hasFeatureAccess(premiumFeatureAiPlanGeneration) ==
+              true,
+        );
+      }
       return _CtaCard(
         color: widget.cardColor,
         onTap: _createBootstrapPlan,
@@ -290,7 +398,7 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
     }
     return _SummaryCard(
       plan: plan,
-      currentMealPlan: _currentAiMealPlan,
+      currentMealPlan: _currentMealPlan,
       todayDay: _todayDay,
       diary: _diary,
       workoutStatus: _workoutStatus,
@@ -507,6 +615,220 @@ class _CtaCard extends StatelessWidget {
                     ),
                   ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Manual Plans ─────────────────────────────────────────────────────────────
+
+class _ManualPlansCard extends StatelessWidget {
+  final Color cardColor;
+  final WorkoutSummary? workout;
+  final NutritionMealPlan? mealPlan;
+  final DailyNutritionSummary? diary;
+  final _WorkoutStatus workoutStatus;
+  final double Function(double, double) ratio;
+  final VoidCallback? onWorkoutTap;
+  final VoidCallback? onMealTap;
+  final VoidCallback onCreateAiTap;
+  final bool hasAiAccess;
+
+  const _ManualPlansCard({
+    required this.cardColor,
+    required this.workout,
+    required this.mealPlan,
+    required this.diary,
+    required this.workoutStatus,
+    required this.ratio,
+    required this.onWorkoutTap,
+    required this.onMealTap,
+    required this.onCreateAiTap,
+    required this.hasAiAccess,
+  });
+
+  Color _workoutStatusColor() {
+    switch (workoutStatus) {
+      case _WorkoutStatus.completed:
+        return const Color(0xFF05C168);
+      case _WorkoutStatus.inProgress:
+        return const Color(0xFFFFC857);
+      case _WorkoutStatus.scheduled:
+        return Colors.white54;
+      case _WorkoutStatus.none:
+        return Colors.white38;
+    }
+  }
+
+  String _workoutStatusLabel() {
+    switch (workoutStatus) {
+      case _WorkoutStatus.completed:
+        return 'Completed';
+      case _WorkoutStatus.inProgress:
+        return 'In progress';
+      case _WorkoutStatus.scheduled:
+        return 'Scheduled';
+      case _WorkoutStatus.none:
+        return 'Workout';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activeWorkout = workout;
+    final activeMealPlan = mealPlan;
+
+    final calTarget = activeMealPlan?.totalCalories?.toDouble() ?? 0.0;
+    final consumed = diary?.caloriesConsumed ?? 0;
+    
+    // Estimate protein target if not provided by meal plan
+    final proTarget = calTarget > 0 ? (calTarget * 0.3) / 4.0 : 0.0;
+    final consumedPro = diary?.proteinConsumed ?? 0;
+
+    return _Card(
+      color: cardColor,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                ),
+                child: const Icon(
+                  Icons.assignment_turned_in_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Manual Plan Active',
+                      style: TextStyle(
+                        fontFamily: 'Barlow',
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      'Your daily structure',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Barlow',
+                        color: Colors.white54,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (activeWorkout != null) ...[
+            Row(
+              children: [
+                _StatusBadge(
+                  label: 'Workout',
+                  color: AppColors.primary,
+                ),
+                const SizedBox(width: AppSpacing.s10),
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onWorkoutTap,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            activeWorkout.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'Barlow',
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.xxs),
+                        const Icon(
+                          Icons.open_in_new_rounded,
+                          color: Colors.white38,
+                          size: 13,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                _StatusBadge(
+                  label: _workoutStatusLabel(),
+                  color: _workoutStatusColor(),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.s10),
+          ],
+          if (activeMealPlan != null) ...[
+            Text(
+              'Current Meal Plan: ${activeMealPlan.title}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                color: Colors.white70,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          if (calTarget > 0) ...[
+            _ProgressRow(
+              label: 'Calories',
+              value: '${consumed.round()} / ${calTarget.round()} kcal',
+              progress: ratio(consumed, calTarget),
+              color: AppColors.primary,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          if (proTarget > 0) ...[
+            _ProgressRow(
+              label: 'Protein (Est.)',
+              value: '${consumedPro.round()}g / ${proTarget.round()}g',
+              progress: ratio(consumedPro, proTarget),
+              color: const Color(0xFF05C168),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          _ActionRow(
+            showWorkoutAction: true,
+            canOpenWorkout: activeWorkout != null || onWorkoutTap != null,
+            onWorkoutTap: onWorkoutTap,
+            onMealTap: onMealTap,
+          ),
+          if (hasAiAccess) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: onCreateAiTap,
+                child: const Text('Unlock AI plan'),
+              ),
+            ),
+          ],
         ],
       ),
     );

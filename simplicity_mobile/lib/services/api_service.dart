@@ -138,6 +138,7 @@ class ApiService {
   static Future<SignupData?>? _profileRequest;
   static final ValueNotifier<int> _profileVersion = ValueNotifier<int>(0);
   static final ValueNotifier<int> _nutritionVersion = ValueNotifier<int>(0);
+  static final ValueNotifier<int> _workoutVersion = ValueNotifier<int>(0);
   static final Map<String, List<ExerciseSummary>> _exerciseSearchCache = {};
   static final Map<String, Future<List<ExerciseSummary>>>
   _exerciseSearchRequests = {};
@@ -336,10 +337,12 @@ class ApiService {
     _chatMessagesSWR.clear();
     _notifyProfileChanged();
     _notifyNutritionChanged();
+    _notifyWorkoutChanged();
   }
 
   static ValueListenable<int> get profileChanges => _profileVersion;
   static ValueListenable<int> get nutritionChanges => _nutritionVersion;
+  static ValueListenable<int> get workoutChanges => _workoutVersion;
   static SignupData? get cachedUserProfile => _cachedUserProfile;
 
   static void _invalidateSubscriptionCaches() {
@@ -370,6 +373,10 @@ class ApiService {
 
   static void _notifyNutritionChanged() {
     _nutritionVersion.value++;
+  }
+
+  static void _notifyWorkoutChanged() {
+    _workoutVersion.value++;
   }
 
   static Map<String, String> _authHeaders() {
@@ -1357,6 +1364,7 @@ class ApiService {
     _workoutListCache.clear();
     _mealPlanListCache.clear();
     _mealPlanDetailCache.clear();
+    _notifyWorkoutChanged();
     _notifyNutritionChanged();
     return StarterPlanResult.fromMap(data);
   }
@@ -2668,10 +2676,12 @@ class ApiService {
     if (workoutId == null) {
       _workoutDetailCache.clear();
       _workoutDetailRequests.clear();
+      _notifyWorkoutChanged();
       return;
     }
     _workoutDetailCache.remove(workoutId);
     _workoutDetailRequests.remove(workoutId);
+    _notifyWorkoutChanged();
   }
 
   static Future<http.Response> _sendAuthorized(

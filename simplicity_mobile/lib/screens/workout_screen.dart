@@ -46,8 +46,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       searchText: 'full body',
       description:
           'A balanced full-body program built to improve strength, stamina, and coordination across every major muscle group.',
-      caloriesLabel: '1200 kcal',
-      durationLabel: '06:00 min',
+      caloriesLabel: '245 kcal',
+      durationLabel: '45 min',
       levelLabel: 'Beginner',
       tags: ['Chest', 'Shoulder', 'Back', 'Legs', 'Core'],
     ),
@@ -56,8 +56,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       searchText: 'upper body',
       description:
           'Target your chest, shoulders, back, and arms with a focused split that keeps upper-body volume high and structured.',
-      caloriesLabel: '980 kcal',
-      durationLabel: '05:30 min',
+      caloriesLabel: '215 kcal',
+      durationLabel: '40 min',
       levelLabel: 'Intermediate',
       tags: ['Chest', 'Back', 'Arms', 'Shoulders'],
     ),
@@ -66,8 +66,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       searchText: 'lower body',
       description:
           'Build lower-body power with a leg-focused routine centered around quads, glutes, hamstrings, and balance work.',
-      caloriesLabel: '1100 kcal',
-      durationLabel: '05:45 min',
+      caloriesLabel: '230 kcal',
+      durationLabel: '42 min',
       levelLabel: 'Beginner',
       tags: ['Quads', 'Glutes', 'Hamstrings', 'Calves'],
     ),
@@ -76,8 +76,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       searchText: 'core abs',
       description:
           'A core-dominant session designed to improve trunk stability, abdominal control, and rotational strength.',
-      caloriesLabel: '760 kcal',
-      durationLabel: '04:40 min',
+      caloriesLabel: '170 kcal',
+      durationLabel: '32 min',
       levelLabel: 'Beginner',
       tags: ['Core', 'Abs', 'Obliques'],
     ),
@@ -86,8 +86,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       searchText: 'cardio hiit',
       description:
           'High-energy intervals to push conditioning, calorie burn, and athletic recovery through short explosive blocks.',
-      caloriesLabel: '1350 kcal',
-      durationLabel: '04:20 min',
+      caloriesLabel: '320 kcal',
+      durationLabel: '35 min',
       levelLabel: 'Advance',
       tags: ['Cardio', 'HIIT', 'Endurance'],
     ),
@@ -96,8 +96,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       searchText: 'strength training',
       description:
           'A progressive strength block emphasizing compound lifts, better tension control, and steady overload.',
-      caloriesLabel: '1240 kcal',
-      durationLabel: '06:10 min',
+      caloriesLabel: '260 kcal',
+      durationLabel: '48 min',
       levelLabel: 'Intermediate',
       tags: ['Power', 'Strength', 'Compound'],
     ),
@@ -106,8 +106,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       searchText: 'mobility stretching',
       description:
           'A recovery-driven session to open tight joints, improve movement quality, and restore range of motion.',
-      caloriesLabel: '420 kcal',
-      durationLabel: '03:40 min',
+      caloriesLabel: '110 kcal',
+      durationLabel: '25 min',
       levelLabel: 'Beginner',
       tags: ['Mobility', 'Stretch', 'Recovery'],
     ),
@@ -116,8 +116,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       searchText: 'glutes',
       description:
           'A glute-first program mixing activation and loaded work to shape strength, stability, and hip drive.',
-      caloriesLabel: '900 kcal',
-      durationLabel: '05:00 min',
+      caloriesLabel: '205 kcal',
+      durationLabel: '38 min',
       levelLabel: 'Intermediate',
       tags: ['Glutes', 'Legs', 'Hip drive'],
     ),
@@ -126,8 +126,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       searchText: 'arms shoulders',
       description:
           'A focused upper-session for delts, biceps, and triceps with clean volume and time-efficient supersets.',
-      caloriesLabel: '860 kcal',
-      durationLabel: '04:50 min',
+      caloriesLabel: '190 kcal',
+      durationLabel: '35 min',
       levelLabel: 'Intermediate',
       tags: ['Biceps', 'Triceps', 'Shoulders'],
     ),
@@ -136,8 +136,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       searchText: 'back chest',
       description:
           'A push-pull style program that balances chest pressing with back work for posture, size, and strength.',
-      caloriesLabel: '1080 kcal',
-      durationLabel: '05:55 min',
+      caloriesLabel: '235 kcal',
+      durationLabel: '43 min',
       levelLabel: 'Intermediate',
       tags: ['Back', 'Chest', 'Push', 'Pull'],
     ),
@@ -472,6 +472,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           return _WorkoutCard(
             title: tile.title,
             imageUrl: _tileImageUrl(tile, index),
+            metaLabel: '${tile.durationLabel} · ${tile.caloriesLabel}',
             onTap: () => _openLegacyCategory(tile, index),
           );
         }
@@ -480,6 +481,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         return _WorkoutCard(
           title: workout.title,
           imageUrl: ApiService.resolveWorkoutImageUrl(workout.imageUrl),
+          metaLabel: '${workout.durationMin} min · ${workout.caloriesBurned} kcal',
           onTap: () => _openWorkout(workout),
         );
       },
@@ -1635,11 +1637,39 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     await _createWorkoutFromDraft(resolved);
   }
 
+  /// Estimates workout duration in minutes based on sets × (reps + rest) per exercise.
+  /// Formula: each exercise ≈ sets × (45 s work + restSeconds warm-up padding).
+  static int _estimateDurationMin(List<WorkoutExerciseInput> inputs) {
+    if (inputs.isEmpty) return 30;
+    // Per-set estimate: ~45 s work + 60 s rest → 105 s → ≈1.75 min per set
+    const secondsPerSet = 105;
+    final totalSeconds = inputs.fold<int>(
+      0,
+      (sum, input) => sum + input.sets * secondsPerSet,
+    );
+    // Add 3 min warm-up + 2 min cool-down
+    final estimated = (totalSeconds / 60).ceil() + 5;
+    // Clamp to a sane range [15, 120]
+    return estimated.clamp(15, 120);
+  }
+
+  /// Estimates calorie burn using a rough MET value × avg body weight (70 kg).
+  /// Strength training MET ≈ 3.5. Formula: MET × weight × hours.
+  static int _estimateCaloriesBurned(List<WorkoutExerciseInput> inputs) {
+    final durationHours = _estimateDurationMin(inputs) / 60.0;
+    const met = 3.5;
+    const weightKg = 70.0;
+    final kcal = (met * weightKg * durationHours).round();
+    return kcal.clamp(80, 900);
+  }
+
   Future<void> _createWorkoutFromDraft(WorkoutDraft draft) async {
     setState(() => _creating = true);
     final exercises = draft.exercises.asMap().entries.map((entry) {
       return entry.value.toPayload(entry.key + 1);
     }).toList();
+    final computedDuration = _estimateDurationMin(draft.exercises);
+    final computedCalories = _estimateCaloriesBurned(draft.exercises);
     try {
       String? workoutImageUrl;
       final draftImageBytes = draft.imageBytes;
@@ -1664,8 +1694,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         description: 'Built from your library',
         difficulty: 'BEGINNER',
         category: 'STRENGTH',
-        durationMin: 40,
-        caloriesBurned: 300,
+        durationMin: computedDuration,
+        caloriesBurned: computedCalories,
         exercises: exercises,
         imageUrl: workoutImageUrl,
       );
@@ -1861,11 +1891,13 @@ enum _WorkoutCatalogScope { explore, mine }
 class _WorkoutCard extends StatelessWidget {
   final String title;
   final String? imageUrl;
+  final String metaLabel;
   final VoidCallback onTap;
 
   const _WorkoutCard({
     required this.title,
     required this.imageUrl,
+    required this.metaLabel,
     required this.onTap,
   });
 
@@ -1928,15 +1960,35 @@ class _WorkoutCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(
-                    child: Text(
-                      title,
-                      style: const TextStyle(
-                        fontFamily: 'Barlow',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                        height: 1.2,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'Barlow',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                            height: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          metaLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'Barlow',
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
