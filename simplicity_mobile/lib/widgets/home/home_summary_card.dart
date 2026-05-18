@@ -63,19 +63,19 @@ class _HomeSummaryCardState extends State<HomeSummaryCard> {
     final summary = _summary;
     final caloriesConsumed = summary?.caloriesConsumed ?? 0;
     final caloriesPlanned = summary?.caloriesPlanned ?? 0;
+    final caloriesBurned = summary?.caloriesBurned ?? 0;
+    final netCalories =
+        summary?.netCalories ?? (caloriesConsumed - caloriesBurned);
+    final caloriesRemaining =
+        summary?.caloriesRemaining ??
+        (caloriesPlanned > 0 ? caloriesPlanned - netCalories : 0);
     final caloriesHasPlan = caloriesPlanned > 0;
     final headlineCalories = caloriesHasPlan
-        ? math.max(caloriesPlanned - caloriesConsumed, 0)
-        : caloriesConsumed;
-    final headlineLabel = caloriesHasPlan ? 'left' : 'eaten';
-    final calorieBaseline = math.max(
-      math.max(caloriesPlanned, caloriesConsumed),
-      1,
-    );
-    final caloriesPercent = (caloriesConsumed / calorieBaseline).clamp(
-      0.0,
-      1.0,
-    );
+        ? math.max(caloriesRemaining, 0)
+        : netCalories;
+    final headlineLabel = caloriesHasPlan ? 'left' : 'net';
+    final calorieBaseline = math.max(math.max(caloriesPlanned, netCalories), 1);
+    final caloriesPercent = (netCalories / calorieBaseline).clamp(0.0, 1.0);
 
     final carbsConsumed = summary?.carbsConsumed ?? 0;
     final carbsPlanned = summary?.carbsPlanned ?? 0;
@@ -135,9 +135,12 @@ class _HomeSummaryCardState extends State<HomeSummaryCard> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.s2),
-                  const Text(
-                    '0 burned',
-                    style: TextStyle(fontSize: 12, color: homeSoftTextColor),
+                  Text(
+                    '${caloriesBurned.round()} burned',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: homeSoftTextColor,
+                    ),
                   ),
                 ],
               ),

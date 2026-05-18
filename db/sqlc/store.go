@@ -14,6 +14,10 @@ type Store interface {
 	ListChallengesEndingBetween(ctx context.Context, start time.Time, end time.Time) ([]Challenge, error)
 	ListChallengesEndedBetween(ctx context.Context, start time.Time, end time.Time) ([]Challenge, error)
 	ListJoinedParticipantUserIDsByChallenge(ctx context.Context, challengeID int32) ([]int32, error)
+	ListChallengeRecommendationUserIDs(ctx context.Context, challengeID int32, limit int32) ([]int32, error)
+	ListAIPlanRecommendationCandidates(ctx context.Context, limit int32) ([]AIPlanRecommendationCandidate, error)
+	ListMealPlanRecommendationCandidates(ctx context.Context, limit int32) ([]MealPlanRecommendationCandidate, error)
+	ListWorkoutRecommendationCandidates(ctx context.Context, limit int32) ([]WorkoutRecommendationCandidate, error)
 
 	// Forum Tx
 	CreatePostTx(ctx context.Context, arg CreatePostTxParams) (CreatePostTxResult, error)

@@ -29,6 +29,11 @@ type mockCronStore struct {
 	deletedSoundtracks        bool
 	expireCalledAt            *time.Time
 	expiredPendingAt          *time.Time
+	activeChallenges          []db.Challenge
+	recommendationUserIDs     []int32
+	aiPlanCandidates          []db.AIPlanRecommendationCandidate
+	mealPlanCandidates        []db.MealPlanRecommendationCandidate
+	workoutCandidates         []db.WorkoutRecommendationCandidate
 	listNotificationsFn       func(ctx context.Context, arg db.ListNotificationsParams) ([]db.ListNotificationsRow, error)
 	listUserCheckinsFn        func(ctx context.Context, arg db.ListUserCheckinsParams) ([]db.ChallengeCheckin, error)
 }
@@ -65,6 +70,29 @@ func (m *mockCronStore) ListUserCheckins(ctx context.Context, arg db.ListUserChe
 		return m.listUserCheckinsFn(ctx, arg)
 	}
 	return nil, nil
+}
+func (m *mockCronStore) ListActiveChallenges(ctx context.Context, arg db.ListActiveChallengesParams) ([]db.Challenge, error) {
+	start := int(arg.Offset)
+	if start >= len(m.activeChallenges) {
+		return nil, nil
+	}
+	end := start + int(arg.Limit)
+	if end > len(m.activeChallenges) {
+		end = len(m.activeChallenges)
+	}
+	return m.activeChallenges[start:end], nil
+}
+func (m *mockCronStore) ListChallengeRecommendationUserIDs(ctx context.Context, challengeID int32, limit int32) ([]int32, error) {
+	return m.recommendationUserIDs, nil
+}
+func (m *mockCronStore) ListAIPlanRecommendationCandidates(ctx context.Context, limit int32) ([]db.AIPlanRecommendationCandidate, error) {
+	return m.aiPlanCandidates, nil
+}
+func (m *mockCronStore) ListMealPlanRecommendationCandidates(ctx context.Context, limit int32) ([]db.MealPlanRecommendationCandidate, error) {
+	return m.mealPlanCandidates, nil
+}
+func (m *mockCronStore) ListWorkoutRecommendationCandidates(ctx context.Context, limit int32) ([]db.WorkoutRecommendationCandidate, error) {
+	return m.workoutCandidates, nil
 }
 func (m *mockCronStore) ListSubscriptionsEndingBetween(ctx context.Context, arg db.ListSubscriptionsEndingBetweenParams) ([]db.ListSubscriptionsEndingBetweenRow, error) {
 	return m.endingSoonSubs, nil
@@ -185,6 +213,58 @@ func TestServer_hasRecentChallengeNotification(t *testing.T) {
 	require.True(t, found)
 }
 
+func TestServer_sendChallengeRecommendationNotifications(t *testing.T) {
+	now := time.Date(2026, 5, 10, 13, 0, 0, 0, time.UTC)
+	challenge := db.Challenge{
+		ID:     42,
+		Title:  "7-Day Core Builder",
+		EndsAt: now.Add(72 * time.Hour),
+	}
+	store := &mockCronStore{
+		activeChallenges:      []db.Challenge{challenge},
+		recommendationUserIDs: []int32{7, 8},
+		listNotificationsFn: func(ctx context.Context, arg db.ListNotificationsParams) ([]db.ListNotificationsRow, error) {
+			if arg.UserID == 8 {
+				return []db.ListNotificationsRow{
+					{
+						Type:       notificationTypeChallengeRecommended,
+						EntityType: sql.NullString{String: "challenge", Valid: true},
+						EntityID:   sql.NullInt32{Int32: 42, Valid: true},
+						CreatedAt:  now.Add(-24 * time.Hour),
+					},
+				}, nil
+			}
+			return nil, nil
+		},
+	}
+	server := &Server{store: store}
+
+	server.sendChallengeRecommendationNotifications(context.Background(), now)
+
+	require.Len(t, store.createdNotifications, 1)
+	require.Equal(t, int32(7), store.createdNotifications[0].UserID)
+	require.Equal(t, notificationTypeChallengeRecommended, store.createdNotifications[0].Type)
+	require.True(t, store.createdNotifications[0].DeepLink.Valid)
+	require.Equal(t, "/challenges/42", store.createdNotifications[0].DeepLink.String)
+}
+
+func TestServer_sendChallengeRecommendationNotificationsSkipsWrongHourAndEndingSoon(t *testing.T) {
+	now := time.Date(2026, 5, 10, 12, 0, 0, 0, time.UTC)
+	store := &mockCronStore{
+		activeChallenges: []db.Challenge{
+			{ID: 42, Title: "Almost Done", EndsAt: now.Add(2 * time.Hour)},
+		},
+		recommendationUserIDs: []int32{7},
+	}
+	server := &Server{store: store}
+
+	server.sendChallengeRecommendationNotifications(context.Background(), now)
+	require.Empty(t, store.createdNotifications)
+
+	server.sendChallengeRecommendationNotifications(context.Background(), now.Add(time.Hour))
+	require.Empty(t, store.createdNotifications)
+}
+
 func TestServer_userHasChallengeCheckinOnDate(t *testing.T) {
 	checkinDate := time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC)
 	store := &mockCronStore{
@@ -205,6 +285,68 @@ func TestServer_userHasChallengeCheckinOnDate(t *testing.T) {
 		checkinDate,
 	)
 	require.True(t, hasCheckin)
+}
+
+func TestServer_sendPersonalRecommendationNotifications(t *testing.T) {
+	now := time.Date(2026, 5, 10, 13, 0, 0, 0, time.UTC)
+	store := &mockCronStore{
+		aiPlanCandidates: []db.AIPlanRecommendationCandidate{
+			{UserID: 7, Plan: db.AiPlan{ID: 101, UserID: 7, Title: "Lean Strength"}},
+		},
+		mealPlanCandidates: []db.MealPlanRecommendationCandidate{
+			{UserID: 8, MealPlan: db.MealPlan{ID: 202, Title: "High Protein Day"}},
+		},
+		workoutCandidates: []db.WorkoutRecommendationCandidate{
+			{UserID: 9, Workout: db.Workout{ID: 303, Title: "Upper Body Builder"}},
+		},
+	}
+	server := &Server{store: store}
+
+	server.sendPersonalRecommendationNotifications(context.Background(), now)
+
+	require.Len(t, store.createdNotifications, 3)
+	require.Equal(t, notificationTypeAIPlanRecommended, store.createdNotifications[0].Type)
+	require.Equal(t, int32(7), store.createdNotifications[0].UserID)
+	require.True(t, store.createdNotifications[0].DeepLink.Valid)
+	require.Equal(t, "/ai-plans/101", store.createdNotifications[0].DeepLink.String)
+	require.Equal(t, notificationTypeMealPlanRecommended, store.createdNotifications[1].Type)
+	require.Equal(t, int32(8), store.createdNotifications[1].UserID)
+	require.True(t, store.createdNotifications[1].DeepLink.Valid)
+	require.Equal(t, "/meal-plans/202", store.createdNotifications[1].DeepLink.String)
+	require.Equal(t, notificationTypeWorkoutRecommended, store.createdNotifications[2].Type)
+	require.Equal(t, int32(9), store.createdNotifications[2].UserID)
+	require.True(t, store.createdNotifications[2].DeepLink.Valid)
+	require.Equal(t, "/workouts/303", store.createdNotifications[2].DeepLink.String)
+}
+
+func TestServer_sendPersonalRecommendationNotificationsSkipsWrongHourAndDailyDuplicates(t *testing.T) {
+	now := time.Date(2026, 5, 10, 12, 0, 0, 0, time.UTC)
+	store := &mockCronStore{
+		aiPlanCandidates: []db.AIPlanRecommendationCandidate{
+			{UserID: 7, Plan: db.AiPlan{ID: 101, UserID: 7, Title: "Lean Strength"}},
+		},
+		mealPlanCandidates: []db.MealPlanRecommendationCandidate{
+			{UserID: 7, MealPlan: db.MealPlan{ID: 202, Title: "High Protein Day"}},
+		},
+		listNotificationsFn: func(ctx context.Context, arg db.ListNotificationsParams) ([]db.ListNotificationsRow, error) {
+			if arg.UserID == 7 {
+				return []db.ListNotificationsRow{
+					{
+						Type:      notificationTypeChallengeRecommended,
+						CreatedAt: now.Add(-time.Hour),
+					},
+				}, nil
+			}
+			return nil, nil
+		},
+	}
+	server := &Server{store: store}
+
+	server.sendPersonalRecommendationNotifications(context.Background(), now)
+	require.Empty(t, store.createdNotifications)
+
+	server.sendPersonalRecommendationNotifications(context.Background(), now.Add(time.Hour))
+	require.Empty(t, store.createdNotifications)
 }
 
 func TestServer_runSubscriptionMaintenanceJobs(t *testing.T) {

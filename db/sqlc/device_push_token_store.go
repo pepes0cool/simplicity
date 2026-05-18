@@ -3,11 +3,13 @@ package db
 import "context"
 
 const listActiveDevicePushTokensByUser = `
-SELECT id, user_id, platform, push_token, device_id, app_version, is_active, last_seen_at, created_at, updated_at
-FROM device_push_tokens
-WHERE user_id = $1
-  AND is_active = true
-ORDER BY last_seen_at DESC, id DESC
+SELECT dpt.id, dpt.user_id, dpt.platform, dpt.push_token, dpt.device_id, dpt.app_version, dpt.is_active, dpt.last_seen_at, dpt.created_at, dpt.updated_at
+FROM device_push_tokens AS dpt
+LEFT JOIN user_settings AS us ON us.user_id = dpt.user_id
+WHERE dpt.user_id = $1
+  AND dpt.is_active = true
+  AND COALESCE(us.push_notifications_enabled, true) = true
+ORDER BY dpt.last_seen_at DESC, dpt.id DESC
 `
 
 func (store *SQLStore) ListActiveDevicePushTokensByUser(ctx context.Context, userID int32) ([]DevicePushToken, error) {

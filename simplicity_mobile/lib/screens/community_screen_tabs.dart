@@ -118,6 +118,9 @@ extension _CommunityScreenTabs on _CommunityScreenState {
               ForumPostTile(
                 post: _posts[i],
                 onTap: () => _openComments(_posts[i]),
+                onAuthorTap: _posts[i].userId > 0
+                    ? () => _openUserProfile(_posts[i].userId)
+                    : null,
                 reactionBusy: _reactingPostIds.contains(_posts[i].id),
                 onLikeTap: () =>
                     _togglePostReaction(_posts[i], CommunityReaction.like),

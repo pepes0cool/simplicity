@@ -175,7 +175,44 @@ FROM (
 WHERE lower(users.email) = lower(s.email)
   AND (users.first_name IS DISTINCT FROM s.first_name OR users.last_name IS DISTINCT FROM s.last_name);
 
--- 3.1) Ensure clearly labeled official/editorial community accounts exist
+-- 3.1) Seed demo body metric history for dashboard weight chart testing
+WITH demo_metric_seed AS (
+    SELECT
+        u.id AS user_id,
+        s.height_cm,
+        s.weight_kg,
+        date_trunc('day', timezone('utc', now())) - s.age AS recorded_at
+    FROM users u
+    CROSS JOIN (
+        VALUES
+            (172.0::float, 72.4::float, interval '180 days'),
+            (172.0::float, 71.8::float, interval '150 days'),
+            (172.0::float, 70.6::float, interval '120 days'),
+            (172.0::float, 69.7::float, interval '90 days'),
+            (172.0::float, 69.1::float, interval '60 days'),
+            (172.0::float, 68.5::float, interval '30 days'),
+            (172.0::float, 68.0::float, interval '0 days')
+    ) AS s(height_cm, weight_kg, age)
+    WHERE lower(u.email) = lower('demo.member@simplicity.local')
+)
+INSERT INTO user_body_metrics (user_id, height_cm, weight_kg, source, recorded_at, created_at)
+SELECT
+    user_id,
+    height_cm,
+    weight_kg,
+    'seed',
+    recorded_at,
+    recorded_at
+FROM demo_metric_seed s
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM user_body_metrics m
+    WHERE m.user_id = s.user_id
+      AND m.source = 'seed'
+      AND m.recorded_at = s.recorded_at
+);
+
+-- 3.2) Ensure clearly labeled official/editorial community accounts exist
 INSERT INTO users (
     first_name,
     last_name,

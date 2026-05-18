@@ -97,6 +97,15 @@ func TestServer_VerifyOTP(t *testing.T) {
 		createUserFn: func(ctx context.Context, arg db.CreateUserParams) (db.User, error) {
 			return db.User{ID: 1, FirstName: "Verify", LastName: "User", Email: email}, nil
 		},
+		countUserBodyMetricsFn: func(ctx context.Context, userID int32) (int64, error) {
+			require.Equal(t, int32(1), userID)
+			return 0, nil
+		},
+		createUserBodyMetricFn: func(ctx context.Context, arg db.CreateUserBodyMetricParams) (db.UserBodyMetric, error) {
+			require.Equal(t, int32(1), arg.UserID)
+			require.Equal(t, "signup", arg.Source)
+			return db.UserBodyMetric{UserID: arg.UserID, HeightCm: arg.HeightCm, WeightKg: arg.WeightKg, Source: arg.Source}, nil
+		},
 		createNotificationFn: func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
 			require.Equal(t, int32(1), arg.UserID)
 			require.Equal(t, notificationTypeWelcome, arg.Type)

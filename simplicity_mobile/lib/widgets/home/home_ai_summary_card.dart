@@ -212,11 +212,9 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
         ? workouts.first.workoutId
         : _manualWorkout?.id;
     if (workoutId == null || workoutId <= 0) return;
-    await Navigator.of(context).push(
-      softFadeSlideRoute(
-        WorkoutDetailScreen(workoutId: workoutId),
-      ),
-    );
+    await Navigator.of(
+      context,
+    ).push(softFadeSlideRoute(WorkoutDetailScreen(workoutId: workoutId)));
     if (mounted) {
       await _refreshCard(forceRefresh: true);
     }
@@ -377,7 +375,9 @@ class _HomeAiSummaryCardState extends State<HomeAiSummaryCard> {
           diary: _diary,
           workoutStatus: _manualWorkoutStatus,
           ratio: _ratio,
-          onWorkoutTap: _manualWorkout == null ? widget.onOpenWorkouts : _openTodayWorkout,
+          onWorkoutTap: _manualWorkout == null
+              ? widget.onOpenWorkouts
+              : _openTodayWorkout,
           onMealTap: widget.onOpenMeals,
           onCreateAiTap: _createBootstrapPlan,
           hasAiAccess:
@@ -680,8 +680,8 @@ class _ManualPlansCard extends StatelessWidget {
     final activeMealPlan = mealPlan;
 
     final calTarget = activeMealPlan?.totalCalories?.toDouble() ?? 0.0;
-    final consumed = diary?.caloriesConsumed ?? 0;
-    
+    final consumed = diary?.netCalories ?? diary?.caloriesConsumed ?? 0;
+
     // Estimate protein target if not provided by meal plan
     final proTarget = calTarget > 0 ? (calTarget * 0.3) / 4.0 : 0.0;
     final consumedPro = diary?.proteinConsumed ?? 0;
@@ -739,10 +739,7 @@ class _ManualPlansCard extends StatelessWidget {
           if (activeWorkout != null) ...[
             Row(
               children: [
-                _StatusBadge(
-                  label: 'Workout',
-                  color: AppColors.primary,
-                ),
+                _StatusBadge(label: 'Workout', color: AppColors.primary),
                 const SizedBox(width: AppSpacing.s10),
                 Expanded(
                   child: GestureDetector(

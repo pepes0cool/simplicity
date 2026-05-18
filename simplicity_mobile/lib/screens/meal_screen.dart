@@ -22,7 +22,15 @@ import 'package:simplicity_mobile/widgets/app_network_image.dart';
 import 'package:simplicity_mobile/widgets/app_state_widgets.dart';
 
 class MealScreen extends StatefulWidget {
+  static final ValueNotifier<int?> _requestedMealPlanId = ValueNotifier<int?>(
+    null,
+  );
+
   const MealScreen({super.key});
+
+  static void requestMealPlanFromNotification({required int mealPlanId}) {
+    _requestedMealPlanId.value = mealPlanId;
+  }
 
   @override
   State<MealScreen> createState() => _MealScreenState();
@@ -46,8 +54,28 @@ class _MealScreenState extends State<MealScreen> {
   @override
   void initState() {
     super.initState();
+    MealScreen._requestedMealPlanId.addListener(_handleRequestedMealPlanChange);
     _loadViewerProfile();
     _loadMealArea();
+  }
+
+  @override
+  void dispose() {
+    MealScreen._requestedMealPlanId.removeListener(
+      _handleRequestedMealPlanChange,
+    );
+    super.dispose();
+  }
+
+  Future<void> _handleRequestedMealPlanChange() async {
+    final mealPlanId = MealScreen._requestedMealPlanId.value;
+    if (mealPlanId == null || !mounted) return;
+    MealScreen._requestedMealPlanId.value = null;
+    try {
+      final detail = await _ensureMealPlanDetail(mealPlanId);
+      if (!mounted || detail == null) return;
+      await _openMealPlanDetail(detail);
+    } catch (_) {}
   }
 
   Future<void> _loadViewerProfile() async {
@@ -824,18 +852,21 @@ class _MealScreenState extends State<MealScreen> {
 
   Widget _buildSummaryCard(DailyNutritionSummary? summary) {
     final caloriesConsumed = summary?.caloriesConsumed ?? 0;
+    final caloriesBurned = summary?.caloriesBurned ?? 0;
+    final netCalories =
+        summary?.netCalories ?? caloriesConsumed - caloriesBurned;
     final caloriesPlanned = summary?.caloriesPlanned ?? 0;
     final caloriesHasPlan = caloriesPlanned > 0;
     final headlineCalories = caloriesHasPlan
-        ? math.max(caloriesPlanned - caloriesConsumed, 0)
-        : caloriesConsumed;
-    final headlineLabel = caloriesHasPlan ? 'left' : 'eaten';
-    final barBaseline = math.max(
-      math.max(caloriesPlanned, caloriesConsumed),
-      1,
-    );
+        ? math.max(
+            summary?.caloriesRemaining ?? caloriesPlanned - netCalories,
+            0,
+          )
+        : netCalories;
+    final headlineLabel = caloriesHasPlan ? 'left' : 'net';
+    final barBaseline = math.max(math.max(caloriesPlanned, netCalories), 1);
     final plannedFactor = caloriesHasPlan ? caloriesPlanned / barBaseline : 1.0;
-    final consumedFactor = caloriesConsumed / barBaseline;
+    final consumedFactor = netCalories / barBaseline;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -902,6 +933,14 @@ class _MealScreenState extends State<MealScreen> {
                 children: [
                   Text(
                     '${caloriesConsumed.round()} eaten',
+                    style: const TextStyle(
+                      fontFamily: 'Barlow',
+                      fontSize: 12,
+                      color: Colors.white70,
+                    ),
+                  ),
+                  Text(
+                    '${caloriesBurned.round()} burned',
                     style: const TextStyle(
                       fontFamily: 'Barlow',
                       fontSize: 12,

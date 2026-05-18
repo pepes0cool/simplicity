@@ -199,6 +199,15 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
     );
   }
 
+  Future<void> _openMealDetail(AiPlanDay day, AiPlanMeal meal) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.sheetBackground,
+      builder: (context) => _AiMealDetailSheet(day: day, meal: meal),
+    );
+  }
+
   Future<void> _syncMeals(AiPlanDay day) async {
     try {
       final createdPlan = await AiPlanSyncService.createLinkedMealPlanForDay(
@@ -478,10 +487,479 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
                   onOpenWorkout: _openWorkout,
                   onReplaceWorkout: (workout) =>
                       _replaceWorkout(selectedDay, workout),
+                  onOpenMeal: (meal) => _openMealDetail(selectedDay, meal),
                   onReplaceMeal: (meal) => _replaceMeal(selectedDay, meal),
                 ),
             ],
             const SizedBox(height: AppSpacing.xxl),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AiMealDetailSheet extends StatefulWidget {
+  final AiPlanDay day;
+  final AiPlanMeal meal;
+
+  const _AiMealDetailSheet({required this.day, required this.meal});
+
+  @override
+  State<_AiMealDetailSheet> createState() => _AiMealDetailSheetState();
+}
+
+class _AiMealDetailSheetState extends State<_AiMealDetailSheet> {
+  DailyNutritionDiary? _diary;
+  bool _loading = true;
+  final Set<int> _consumingLogIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDiary();
+  }
+
+  Future<void> _loadDiary() async {
+    setState(() => _loading = true);
+    try {
+      final diary = await ApiService.getDailyNutritionDiary(
+        date: widget.day.date,
+      );
+      if (!mounted) return;
+      setState(() {
+        _diary = diary;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _diary = null;
+        _loading = false;
+      });
+    }
+  }
+
+  List<NutritionLogEntry> get _entries {
+    final mealTime = widget.meal.mealTime.toUpperCase();
+    return _diary?.meals
+            .where((group) => group.mealTime.toUpperCase() == mealTime)
+            .expand((group) => group.items)
+            .toList(growable: false) ??
+        const <NutritionLogEntry>[];
+  }
+
+  Future<void> _consume(NutritionLogEntry entry) async {
+    if (entry.status != 'PLANNED' || _consumingLogIds.contains(entry.id)) {
+      return;
+    }
+    setState(() => _consumingLogIds.add(entry.id));
+    try {
+      final logged = await ApiService.consumePlannedLog(entry.id);
+      await _loadDiary();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${logged.name} marked as eaten.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              error,
+              fallback: 'Unable to mark this meal as eaten. Please try again.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _consumingLogIds.remove(entry.id));
+      }
+    }
+  }
+
+  String get _mealLabel {
+    switch (widget.meal.mealTime.toUpperCase()) {
+      case 'BREAKFAST':
+        return 'Breakfast';
+      case 'LUNCH':
+        return 'Lunch';
+      case 'DINNER':
+        return 'Dinner';
+      case 'SNACK':
+        return 'Snack';
+      default:
+        return widget.meal.mealTime;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = _entries;
+    final calories = entries.fold<double>(
+      0,
+      (sum, item) => sum + item.calories,
+    );
+    final protein = entries.fold<double>(0, (sum, item) => sum + item.protein);
+    final carbs = entries.fold<double>(0, (sum, item) => sum + item.carbs);
+    final fat = entries.fold<double>(0, (sum, item) => sum + item.fat);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.s14,
+          AppSpacing.md,
+          AppSpacing.md + bottomInset,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _mealLabel,
+                        style: const TextStyle(
+                          fontFamily: 'Barlow',
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 20,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        'Day ${widget.day.dayNumber} • AI plan meal detail',
+                        style: const TextStyle(
+                          fontFamily: 'Barlow',
+                          color: Colors.white54,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _MealMacroSummary(
+              calories: entries.isEmpty
+                  ? widget.meal.targetCalories.toDouble()
+                  : calories,
+              protein: entries.isEmpty ? widget.meal.targetProteinG : protein,
+              carbs: entries.isEmpty ? widget.meal.targetCarbsG : carbs,
+              fat: entries.isEmpty ? widget.meal.targetFatG : fat,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                child: Center(
+                  child: CircularProgressIndicator(
+                    color: AppColors.primary,
+                    strokeWidth: 2,
+                  ),
+                ),
+              )
+            else if (entries.isEmpty)
+              _EmptyMealLogHint(mealName: widget.meal.foodName)
+            else
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: entries.length,
+                  separatorBuilder: (_, _) => Divider(
+                    color: Colors.white.withValues(alpha: 0.06),
+                    height: 1,
+                  ),
+                  itemBuilder: (context, index) {
+                    final entry = entries[index];
+                    return _FoodLogTile(
+                      entry: entry,
+                      consuming: _consumingLogIds.contains(entry.id),
+                      onOpen: () => _openFoodDetail(context, entry),
+                      onConsume: entry.status == 'PLANNED'
+                          ? () => _consume(entry)
+                          : null,
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openFoodDetail(
+    BuildContext context,
+    NutritionLogEntry entry,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.sheetBackground,
+      builder: (context) => _FoodDetailSheet(entry: entry),
+    );
+  }
+}
+
+class _MealMacroSummary extends StatelessWidget {
+  final double calories;
+  final double protein;
+  final double carbs;
+  final double fat;
+
+  const _MealMacroSummary({
+    required this.calories,
+    required this.protein,
+    required this.carbs,
+    required this.fat,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+      ),
+      child: Row(
+        children: [
+          _MacroStat(label: 'Calories', value: calories.round().toString()),
+          _MacroStat(label: 'Protein', value: '${protein.round()}g'),
+          _MacroStat(label: 'Carbs', value: '${carbs.round()}g'),
+          _MacroStat(label: 'Fat', value: '${fat.round()}g'),
+        ],
+      ),
+    );
+  }
+}
+
+class _MacroStat extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _MacroStat({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: 15,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            label,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              color: Colors.white38,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FoodLogTile extends StatelessWidget {
+  final NutritionLogEntry entry;
+  final bool consuming;
+  final VoidCallback onOpen;
+  final VoidCallback? onConsume;
+
+  const _FoodLogTile({
+    required this.entry,
+    required this.consuming,
+    required this.onOpen,
+    required this.onConsume,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final logged = entry.status == 'LOGGED';
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      onTap: onOpen,
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        child: entry.imageUrl == null || entry.imageUrl!.isEmpty
+            ? Container(
+                width: 44,
+                height: 44,
+                color: Colors.white.withValues(alpha: 0.06),
+                child: const Icon(
+                  Icons.restaurant_rounded,
+                  color: Colors.white38,
+                  size: 20,
+                ),
+              )
+            : Image.network(
+                entry.imageUrl!,
+                width: 44,
+                height: 44,
+                fit: BoxFit.cover,
+              ),
+      ),
+      title: Text(
+        entry.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontFamily: 'Barlow',
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+          fontSize: 14,
+        ),
+      ),
+      subtitle: Text(
+        '${entry.calories.round()} kcal • ${entry.protein.round()}g protein',
+        style: const TextStyle(
+          fontFamily: 'Barlow',
+          color: Colors.white54,
+          fontSize: 12,
+        ),
+      ),
+      trailing: onConsume == null
+          ? _StatusPill(label: logged ? 'Eaten' : entry.status)
+          : TextButton(
+              onPressed: consuming ? null : onConsume,
+              child: consuming
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        color: Colors.white70,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : const Text('Mark eaten'),
+            ),
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  final String label;
+
+  const _StatusPill({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: AppSpacing.s3,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.success.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontFamily: 'Barlow',
+          color: AppColors.success,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyMealLogHint extends StatelessWidget {
+  final String? mealName;
+
+  const _EmptyMealLogHint({required this.mealName});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Text(
+        mealName == null || mealName!.isEmpty
+            ? 'Sync meals for this AI day to create planned diary entries, then mark them eaten here or in Meal Plan.'
+            : '$mealName is the AI target for this slot. Sync meals to create the planned diary entry before marking it eaten.',
+        style: const TextStyle(
+          fontFamily: 'Barlow',
+          color: Colors.white60,
+          fontSize: 13,
+          height: 1.35,
+        ),
+      ),
+    );
+  }
+}
+
+class _FoodDetailSheet extends StatelessWidget {
+  final NutritionLogEntry entry;
+
+  const _FoodDetailSheet({required this.entry});
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              entry.name,
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 20,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              'Portion ${entry.portionConsumed.toStringAsFixed(1)}x • ${entry.status}',
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                color: Colors.white54,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _MealMacroSummary(
+              calories: entry.calories,
+              protein: entry.protein,
+              carbs: entry.carbs,
+              fat: entry.fat,
+            ),
           ],
         ),
       ),

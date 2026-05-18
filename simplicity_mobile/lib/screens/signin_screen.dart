@@ -6,6 +6,7 @@ import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/screens/dashboard_screen.dart';
+import 'package:simplicity_mobile/screens/onboarding2_screen.dart';
 import 'package:simplicity_mobile/screens/signup_screen.dart';
 import 'package:simplicity_mobile/screens/signup_2_screen.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
@@ -60,6 +61,20 @@ class _SigninScreenState extends State<SigninScreen> {
       _emailController.text.trim(),
       _passwordController.text.trim(),
       rememberSession: _rememberSession,
+    );
+  }
+
+  void _goBackToOnboarding() {
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
+
+    Navigator.of(context).pushReplacement(
+      softFadeSlideRoute(
+        const Onboarding2Screen(),
+        begin: const Offset(0, -0.05),
+      ),
     );
   }
 
@@ -321,7 +336,7 @@ class _SigninScreenState extends State<SigninScreen> {
       child: Align(
         alignment: Alignment.centerLeft,
         child: GestureDetector(
-          onTap: () => Navigator.pop(context),
+          onTap: _goBackToOnboarding,
           child: const Icon(Icons.arrow_back, color: Colors.white, size: 24),
         ),
       ),

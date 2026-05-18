@@ -8,6 +8,7 @@ import 'package:simplicity_mobile/widgets/home/home_summary_card.dart';
 import 'package:simplicity_mobile/widgets/home/home_ai_summary_card.dart';
 import 'package:simplicity_mobile/widgets/home/home_design.dart';
 import 'package:simplicity_mobile/widgets/home/home_weekly_activity_card.dart';
+import 'package:simplicity_mobile/widgets/home/home_weight_progress_card.dart';
 
 class HomeScreen extends StatefulWidget {
   final VoidCallback? onOpenMeals;
@@ -93,6 +94,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         cardColor: homeCardColor,
                         onLogFoodTap: widget.onOpenMeals,
                       ),
+                      const SizedBox(height: AppSpacing.sm),
+                      const HomeWeightProgressCard(cardColor: homeCardColor),
                       const SizedBox(height: AppSpacing.sm),
                     ],
                   ),
