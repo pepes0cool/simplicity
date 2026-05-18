@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import '../models/nutrition.dart';
 import '../screens/meal_plan_builder_screen.dart';
 import '../services/api_service.dart';
+import '../services/challenge_sync_service.dart';
 import '../utils/route_transitions.dart';
 import '../widgets/meal/meal_log_confirmation_sheet.dart';
 
@@ -164,6 +165,10 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
           portionConsumed: draft.portionConsumed,
         ),
       );
+      ChallengeSyncService.syncNutritionLog(
+        note: 'Logged ${entry.name} via photo analysis',
+      ).ignore();
+
       if (!mounted) return;
       final successMessage =
           '${entry.name} logged to ${_labelForMealTime(draft.mealTime).toLowerCase()}.';

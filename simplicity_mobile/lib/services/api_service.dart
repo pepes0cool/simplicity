@@ -14,6 +14,7 @@ import '../models/notification.dart';
 import '../models/nutrition.dart';
 import '../models/subscription.dart';
 import '../models/signup_data.dart';
+import '../models/user_settings.dart';
 import '../models/workout.dart';
 import '../models/workout_session.dart';
 import '../models/ai_backend_plan.dart';
@@ -136,6 +137,8 @@ class ApiService {
   static Future<bool>? _refreshRequest;
   static SignupData? _cachedUserProfile;
   static Future<SignupData?>? _profileRequest;
+  static UserSettings? _cachedUserSettings;
+  static Future<UserSettings>? _settingsRequest;
   static final ValueNotifier<int> _profileVersion = ValueNotifier<int>(0);
   static final ValueNotifier<int> _nutritionVersion = ValueNotifier<int>(0);
   static final ValueNotifier<int> _workoutVersion = ValueNotifier<int>(0);
@@ -204,6 +207,14 @@ class ApiService {
     'CHALLENGE_ENDED': 'Challenge has already ended.',
     'CHALLENGE_JOIN_REQUIRED': 'Join this challenge before checking in.',
   };
+
+  static String friendlyError(Object error) {
+    if (error is ApiException) return error.message;
+    final message = error.toString().trim();
+    return message.isEmpty
+        ? 'Something went wrong. Please try again.'
+        : message;
+  }
 
   static void setAuthToken(String token, {String? refreshToken}) {
     setAuthSession(
@@ -1606,6 +1617,51 @@ class ApiService {
         _profileRequest = null;
       }
     }
+  }
+
+  static Future<UserSettings> fetchUserSettings({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _cachedUserSettings != null) {
+      return _cachedUserSettings!;
+    }
+    if (!forceRefresh && _settingsRequest != null) {
+      return _settingsRequest!;
+    }
+
+    final request = _fetchUserSettingsInternal();
+    _settingsRequest = request;
+    try {
+      final settings = await request;
+      _cachedUserSettings = settings;
+      return settings;
+    } finally {
+      if (identical(_settingsRequest, request)) {
+        _settingsRequest = null;
+      }
+    }
+  }
+
+  static Future<UserSettings> _fetchUserSettingsInternal() async {
+    final uri = Uri.parse('$apiBaseUrl/users/me/settings');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = decoded['data'] as Map<String, dynamic>? ?? const {};
+    final settings = data['settings'] as Map<String, dynamic>? ?? const {};
+    return UserSettings.fromMap(settings);
+  }
+
+  static Future<UserSettings> updateUserSettings(UserSettings settings) async {
+    final uri = Uri.parse('$apiBaseUrl/users/me/settings');
+    final resp = await _putAuthorized(uri, body: jsonEncode(settings.toMap()));
+    _throwIfFailed(resp);
+    final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = decoded['data'] as Map<String, dynamic>? ?? const {};
+    final updatedMap = data['settings'] as Map<String, dynamic>? ?? const {};
+    final updated = UserSettings.fromMap(updatedMap);
+    _cachedUserSettings = updated;
+    return updated;
   }
 
   static Future<SignupData?> _fetchUserProfileInternal() async {

@@ -138,18 +138,21 @@ class _WorkoutExerciseDetailScreenState
                 Row(
                   children: [
                     _MetricCard(
+                      icon: Icons.speed_rounded,
                       value: detail.level ?? 'N/A',
                       unit: '',
                       label: 'Level',
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     _MetricCard(
+                      icon: Icons.fitness_center_rounded,
                       value: detail.category ?? 'N/A',
                       unit: '',
                       label: 'Category',
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     _MetricCard(
+                      icon: Icons.handyman_rounded,
                       value: detail.equipment ?? 'N/A',
                       unit: '',
                       label: 'Equipment',
@@ -299,11 +302,13 @@ class _WorkoutExerciseDetailScreenState
 }
 
 class _MetricCard extends StatelessWidget {
+  final IconData icon;
   final String value;
   final String unit;
   final String label;
 
   const _MetricCard({
+    required this.icon,
     required this.value,
     required this.unit,
     required this.label,
@@ -321,7 +326,18 @@ class _MetricCard extends StatelessWidget {
         ),
         child: Column(
           children: [
-            const CircleAvatar(radius: 18, backgroundColor: AppColors.border),
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.primary.withValues(alpha: 0.14),
+                border: Border.all(
+                  color: AppColors.primary.withValues(alpha: 0.32),
+                ),
+              ),
+              child: Icon(icon, color: AppColors.primaryAccent, size: 20),
+            ),
             const SizedBox(height: AppSpacing.sm),
             RichText(
               text: TextSpan(

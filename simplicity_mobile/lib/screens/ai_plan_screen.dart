@@ -9,6 +9,7 @@ import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/utils/friendly_error_message.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/ai_plan/ai_adjust_sheet.dart';
 import 'package:simplicity_mobile/widgets/ai_plan/ai_day_detail.dart';
@@ -157,7 +158,14 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
       if (!mounted) return;
       setState(() => _switchingPlan = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to switch AI plan. $error')),
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              error,
+              fallback: 'Unable to switch AI plan. Please try again.',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -171,9 +179,16 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
       ).push(softFadeSlideRoute(const WorkoutScreen()));
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              error,
+              fallback: 'Unable to sync workout. Please try again.',
+            ),
+          ),
+        ),
+      );
     }
   }
 
@@ -207,9 +222,16 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              error,
+              fallback: 'Unable to sync meals. Please try again.',
+            ),
+          ),
+        ),
+      );
     }
   }
 
@@ -661,38 +683,21 @@ class _OverviewCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _GoalPill(label: goalLabel),
-              if (plan.isRecommended) ...[
-                const SizedBox(width: AppSpacing.xs),
+              if (plan.isRecommended)
                 const _MetaPill(label: 'Recommended', color: Color(0xFF1D88FE)),
-              ],
-              if (plan.isCurrent) ...[
-                const SizedBox(width: AppSpacing.xs),
+              if (plan.isCurrent)
                 const _MetaPill(label: 'Current', color: AppColors.primary),
-              ],
-              const Spacer(),
               if (plan.sessionsPerWeek > 0)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.event_available_rounded,
-                      color: Colors.white54,
-                      size: 14,
-                    ),
-                    const SizedBox(width: AppSpacing.xxs),
-                    Text(
-                      '${plan.sessionsPerWeek}×/wk',
-                      style: const TextStyle(
-                        fontFamily: 'Barlow',
-                        color: Colors.white70,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
+                _MetaPill(
+                  label: '${plan.sessionsPerWeek}×/wk',
+                  color: Colors.white54,
+                  icon: Icons.event_available_rounded,
                 ),
             ],
           ),
@@ -772,8 +777,9 @@ class _GoalPill extends StatelessWidget {
 class _MetaPill extends StatelessWidget {
   final String label;
   final Color color;
+  final IconData? icon;
 
-  const _MetaPill({required this.label, required this.color});
+  const _MetaPill({required this.label, required this.color, this.icon});
 
   @override
   Widget build(BuildContext context) {
@@ -787,14 +793,23 @@ class _MetaPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadii.pill),
         border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontFamily: 'Barlow',
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, color: color, size: 13),
+            const SizedBox(width: AppSpacing.xxs),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              color: color,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }

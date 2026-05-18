@@ -66,7 +66,7 @@ func TestServer_SearchExercises(t *testing.T) {
 				require.True(t, arg.Category.Valid)
 				require.Equal(t, "body only", arg.Equipment.String)
 				require.True(t, arg.Equipment.Valid)
-				require.Equal(t, "BEGINNER", arg.Level.String)
+				require.Equal(t, "beginner", arg.Level.String)
 				require.True(t, arg.Level.Valid)
 				require.Equal(t, "chest", arg.Muscle.String)
 				require.True(t, arg.Muscle.Valid)

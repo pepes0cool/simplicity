@@ -5,6 +5,7 @@ import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_text_styles.dart';
+import 'package:simplicity_mobile/widgets/app_state_widgets.dart';
 
 class ChallengeDetailScreenResult {
   final int? openDiscussionForumId;
@@ -175,9 +176,7 @@ class _ChallengeDetailScreenState extends State<ChallengeDetailScreen> {
       ),
       body: SafeArea(
         child: _loading
-            ? const Center(
-                child: CircularProgressIndicator(color: AppColors.primary),
-              )
+            ? const AppLoadingState(label: 'Loading challenge...')
             : detail == null
             ? _buildErrorState()
             : RefreshIndicator(
@@ -220,21 +219,15 @@ class _ChallengeDetailScreenState extends State<ChallengeDetailScreen> {
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
+        child: AppStateCard(
+          icon: Icons.emoji_events_outlined,
+          title: 'Unable to load challenge',
+          message:
               _errorMessage ?? 'Challenge details are not available right now.',
-              textAlign: TextAlign.center,
-              style: AppTextStyles.body.copyWith(color: Colors.white70),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            FilledButton(
-              onPressed: _loadDetail,
-              style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
-              child: const Text('Try again'),
-            ),
-          ],
+          actionLabel: 'Try again',
+          onAction: _loadDetail,
+          isError: true,
+          crossAxisAlignment: CrossAxisAlignment.center,
         ),
       ),
     );

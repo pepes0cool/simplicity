@@ -7,6 +7,7 @@ import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/models/exercise.dart';
 import 'package:simplicity_mobile/screens/workout_exercise_detail_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/utils/friendly_error_message.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/workout/exercise_list_tile.dart';
 import 'package:simplicity_mobile/widgets/workout/sort_by_sheet.dart';
@@ -78,7 +79,10 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = error.toString();
+        _errorMessage = friendlyErrorMessage(
+          error,
+          fallback: 'Unable to load exercises. Please try again.',
+        );
         _isLoading = false;
       });
     }
@@ -105,12 +109,14 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
               child: Row(
                 children: [
                   SizedBox(
-                    width: 32,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: GestureDetector(
-                        onTap: () => Navigator.pop(context),
-                        child: const Icon(
+                    width: 36,
+                    height: 36,
+                    child: GestureDetector(
+                      onTap: () => Navigator.pop(context),
+                      behavior: HitTestBehavior.opaque,
+                      child: const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Icon(
                           Icons.arrow_back_ios_new,
                           color: Colors.white,
                           size: 18,
@@ -133,16 +139,55 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                   GestureDetector(
                     onTap: _openFilterSheet,
                     child: Container(
-                      width: 32,
-                      height: 32,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(AppRadii.md),
-                        color: Colors.white.withValues(alpha: 0.06),
+                        color: _filters.hasActiveFilters
+                            ? AppColors.primary.withValues(alpha: 0.18)
+                            : Colors.white.withValues(alpha: 0.06),
+                        border: Border.all(
+                          color: _filters.hasActiveFilters
+                              ? AppColors.primary.withValues(alpha: 0.45)
+                              : Colors.transparent,
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.tune_rounded,
-                        color: Colors.white70,
-                        size: 18,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Center(
+                            child: Icon(
+                              Icons.tune_rounded,
+                              color: _filters.hasActiveFilters
+                                  ? AppColors.primary
+                                  : Colors.white70,
+                              size: 18,
+                            ),
+                          ),
+                          if (_filters.hasActiveFilters)
+                            Positioned(
+                              right: -4,
+                              top: -4,
+                              child: Container(
+                                width: 18,
+                                height: 18,
+                                decoration: const BoxDecoration(
+                                  color: AppColors.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    _filters.activeCount.toString(),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
@@ -157,7 +202,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                     child: Container(
                       height: 44,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                        borderRadius: BorderRadius.circular(AppRadii.md),
                         border: Border.all(color: const Color(0xFF31353A)),
                       ),
                       padding: const EdgeInsets.symmetric(
@@ -165,42 +210,56 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.search, color: Colors.white70, size: 20),
+                          const Icon(
+                            Icons.search,
+                            color: Colors.white70,
+                            size: 20,
+                          ),
                           const SizedBox(width: AppSpacing.xs),
                           Expanded(
-                            child: TextField(
-                              controller: _searchController,
-                              onChanged: _onSearchChanged,
-                              style: const TextStyle(
-                                fontFamily: 'Barlow',
-                                fontSize: 14,
-                                color: Colors.white,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: 'Search exercises...',
-                                hintStyle: const TextStyle(
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 2),
+                              child: TextField(
+                                controller: _searchController,
+                                onChanged: _onSearchChanged,
+                                cursorHeight: 16,
+                                style: const TextStyle(
                                   fontFamily: 'Barlow',
                                   fontSize: 14,
-                                  color: Color(0xFF8C9198),
+                                  color: Colors.white,
                                 ),
-                                border: InputBorder.none,
-                                isCollapsed: true,
-                                suffixIcon: _searchController.text.isNotEmpty
-                                    ? GestureDetector(
-                                        onTap: () {
-                                          _searchController.clear();
-                                          _onSearchChanged('');
-                                        },
-                                        child: const Icon(
-                                          Icons.close,
-                                          color: Colors.white54,
-                                          size: 18,
-                                        ),
-                                      )
-                                    : null,
-                                suffixIconConstraints: const BoxConstraints(
-                                  maxHeight: 20,
-                                  maxWidth: 20,
+                                decoration: InputDecoration(
+                                  hintText: 'Search exercises...',
+                                  hintStyle: const TextStyle(
+                                    fontFamily: 'Barlow',
+                                    fontSize: 14,
+                                    color: Color(0xFF8C9198),
+                                  ),
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  disabledBorder: InputBorder.none,
+                                  errorBorder: InputBorder.none,
+                                  focusedErrorBorder: InputBorder.none,
+                                  contentPadding: EdgeInsets.zero,
+                                  isCollapsed: true,
+                                  suffixIcon: _searchController.text.isNotEmpty
+                                      ? GestureDetector(
+                                          onTap: () {
+                                            _searchController.clear();
+                                            _onSearchChanged('');
+                                          },
+                                          child: const Icon(
+                                            Icons.close,
+                                            color: Colors.white54,
+                                            size: 18,
+                                          ),
+                                        )
+                                      : null,
+                                  suffixIconConstraints: const BoxConstraints(
+                                    maxHeight: 20,
+                                    maxWidth: 20,
+                                  ),
                                 ),
                               ),
                             ),
@@ -212,9 +271,71 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                 ],
               ),
             ),
+            if (_filters.hasActiveFilters) _buildActiveFilterStrip(),
             Expanded(child: _buildBody(exercises)),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildActiveFilterStrip() {
+    final labels = _filters.selectedLabels;
+    if (labels.isEmpty) return const SizedBox.shrink();
+
+    return SizedBox(
+      height: 38,
+      child: ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: labels.length + 1,
+        separatorBuilder: (context, index) =>
+            const SizedBox(width: AppSpacing.xs),
+        itemBuilder: (context, index) {
+          if (index == labels.length) {
+            return Center(
+              child: GestureDetector(
+                onTap: () {
+                  setState(() => _filters = const WorkoutExerciseFilters());
+                  _fetchExercises();
+                },
+                child: const Text(
+                  'Clear all',
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            );
+          }
+          return Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+                border: Border.all(
+                  color: AppColors.primary.withValues(alpha: 0.28),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Text(
+                    labels[index],
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

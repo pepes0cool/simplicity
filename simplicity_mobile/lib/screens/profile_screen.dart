@@ -3,8 +3,15 @@ import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
+import 'package:simplicity_mobile/models/ai_backend_plan.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
 import 'package:simplicity_mobile/models/subscription.dart';
+import 'package:simplicity_mobile/models/user_settings.dart';
+import 'package:simplicity_mobile/screens/favorites_screen.dart';
+import 'package:simplicity_mobile/screens/general_settings_screen.dart';
+import 'package:simplicity_mobile/screens/language_settings_screen.dart';
+import 'package:simplicity_mobile/screens/privacy_security_screen.dart';
+import 'package:simplicity_mobile/screens/workout_settings_screen.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/services/location_permission_service.dart';
@@ -15,6 +22,7 @@ import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
+import 'package:simplicity_mobile/widgets/app_state_widgets.dart';
 import 'package:simplicity_mobile/screens/pro_application_screen.dart';
 import 'package:simplicity_mobile/screens/subscription_screen.dart';
 
@@ -36,6 +44,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isUpdatingLocation = false;
   SignupData? _profile;
   EntitlementsSnapshot? _entitlements;
+  AiBackendPlan? _currentPlan;
+  UserSettings? _settings;
   String? _error;
 
   @override
@@ -50,20 +60,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _error = null;
     });
     try {
-      final profile = await ApiService.fetchUserProfile();
-      final entitlements = await ApiService.getMyEntitlements(
-        forceRefresh: true,
-      );
+      final results = await Future.wait<Object?>([
+        ApiService.fetchUserProfile(),
+        ApiService.getMyEntitlements(forceRefresh: true),
+        ApiService.getCurrentAiPlan(),
+        ApiService.fetchUserSettings(),
+      ]);
+      final profile = results[0] as SignupData;
+      final entitlements = results[1] as EntitlementsSnapshot;
+      final currentPlan = results[2] as AiBackendPlan?;
+      final settings = results[3] as UserSettings;
       if (!mounted) return;
       setState(() {
         _profile = profile;
         _entitlements = entitlements;
+        _currentPlan = currentPlan;
+        _settings = settings;
         _loading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = _friendlyErrorMessage(
+          e,
+          fallback: 'Unable to load profile. Please try again.',
+        );
         _loading = false;
       });
     }
@@ -129,9 +150,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         );
                       },
                     ),
-                    const _ProfileItemData(
+                    _ProfileItemData(
                       icon: Icons.favorite_border,
                       label: 'My favorite',
+                      subtitle: 'Saved items and collections',
+                      onTap: () => Navigator.push(
+                        context,
+                        softFadeSlideRoute(const FavoritesScreen()),
+                      ),
                     ),
                   ],
                 ),
@@ -141,14 +167,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _ProfileItemData(
                       icon: Icons.fitness_center,
                       label: 'Workout setting',
+                      subtitle: _workoutSettingsSubtitle(),
+                      onTap: _openWorkoutSettings,
                     ),
                     _ProfileItemData(
                       icon: Icons.settings,
                       label: 'General setting',
+                      subtitle: _generalSettingsSubtitle(),
+                      onTap: _openGeneralSettings,
                     ),
                     _ProfileItemData(
                       icon: Icons.language,
                       label: 'Language option',
+                      subtitle: _languageSettingsSubtitle(),
+                      onTap: _openLanguageSettings,
                     ),
                     _ProfileItemData(
                       icon: Icons.credit_card,
@@ -160,6 +192,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _ProfileItemData(
                       icon: Icons.security,
                       label: 'Privacy & security',
+                      subtitle: _privacySettingsSubtitle(),
+                      onTap: _openPrivacySettings,
                     ),
                   ],
                 ),
@@ -238,6 +272,87 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ).push(softFadeSlideRoute(const SubscriptionScreen()));
     if (!mounted) return;
     await _loadProfile();
+  }
+
+  Future<void> _openWorkoutSettings() async {
+    final settings = _settings;
+    if (settings == null) return;
+    final updated = await Navigator.push<UserSettings>(
+      context,
+      softFadeSlideRoute(WorkoutSettingsScreen(initialSettings: settings)),
+    );
+    if (updated != null && mounted) setState(() => _settings = updated);
+  }
+
+  Future<void> _openGeneralSettings() async {
+    final settings = _settings;
+    if (settings == null) return;
+    final updated = await Navigator.push<UserSettings>(
+      context,
+      softFadeSlideRoute(GeneralSettingsScreen(initialSettings: settings)),
+    );
+    if (updated != null && mounted) setState(() => _settings = updated);
+  }
+
+  Future<void> _openLanguageSettings() async {
+    final settings = _settings;
+    if (settings == null) return;
+    final updated = await Navigator.push<UserSettings>(
+      context,
+      softFadeSlideRoute(LanguageSettingsScreen(initialSettings: settings)),
+    );
+    if (updated != null && mounted) setState(() => _settings = updated);
+  }
+
+  Future<void> _openPrivacySettings() async {
+    final settings = _settings;
+    if (settings == null) return;
+    final updated = await Navigator.push<UserSettings>(
+      context,
+      softFadeSlideRoute(PrivacySecurityScreen(initialSettings: settings)),
+    );
+    if (updated != null && mounted) setState(() => _settings = updated);
+  }
+
+  String? _workoutSettingsSubtitle() {
+    final settings = _settings;
+    if (settings == null) return null;
+    return '${settings.workoutSessionsPerWeek} sessions/week · ${settings.preferredWorkoutDurationMinutes} min';
+  }
+
+  String? _generalSettingsSubtitle() {
+    final settings = _settings;
+    if (settings == null) return null;
+    return '${_unitSystemLabel(settings.unitSystem)} · ${_themeLabel(settings.theme)} theme';
+  }
+
+  String? _languageSettingsSubtitle() {
+    final settings = _settings;
+    if (settings == null) return null;
+    return settings.language == 'vi' ? 'Tiếng Việt' : 'English';
+  }
+
+  String? _privacySettingsSubtitle() {
+    final settings = _settings;
+    if (settings == null) return null;
+    return settings.nearbyDiscoverable
+        ? 'Nearby discoverable'
+        : 'Nearby hidden';
+  }
+
+  String _themeLabel(String value) {
+    switch (value) {
+      case 'dark':
+        return 'Dark';
+      case 'light':
+        return 'Light';
+      default:
+        return 'System';
+    }
+  }
+
+  String _unitSystemLabel(String value) {
+    return value == 'imperial' ? 'Imperial' : 'Metric';
   }
 
   String? _subscriptionSubtitle() {
@@ -946,52 +1061,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     if (_error != null) {
-      return Column(
-        children: [
-          const Text(
-            'Unable to load profile.',
-            style: TextStyle(
-              fontFamily: ProfileScreen._fontFamily,
-              fontSize: 13,
-              color: Colors.white54,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.s6),
-          TextButton(
-            onPressed: _loadProfile,
-            child: const Text(
-              'Retry',
-              style: TextStyle(
-                fontFamily: ProfileScreen._fontFamily,
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
+      return AppStateCard(
+        icon: Icons.cloud_off_rounded,
+        isError: true,
+        title: 'Unable to load profile',
+        message: 'Please check your connection and try again.',
+        actionLabel: 'Retry',
+        onAction: _loadProfile,
       );
     }
 
     if (_profile == null) {
-      return const Text(
-        'Sign in to see your details.',
-        style: TextStyle(
-          fontFamily: ProfileScreen._fontFamily,
-          fontSize: 13,
-          color: Colors.white54,
-        ),
+      return const AppStateCard(
+        icon: Icons.person_outline_rounded,
+        title: 'Not signed in',
+        message: 'Sign in to see your details.',
       );
     }
 
     final items = _profileInfoItems(_profile!);
     if (items.isEmpty) {
-      return const Text(
-        'No profile data yet.',
-        style: TextStyle(
-          fontFamily: ProfileScreen._fontFamily,
-          fontSize: 13,
-          color: Colors.white54,
-        ),
+      return const AppStateCard(
+        icon: Icons.badge_outlined,
+        title: 'No profile data yet',
+        message: 'Complete your profile to see your details here.',
       );
     }
 
@@ -1169,9 +1262,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   String? _sessionCount() {
-    final plan = AiPersonalizationService.cachedPlan;
-    if (plan != null && plan.weeklyPlan.isNotEmpty) {
-      return plan.weeklyPlan.length.toString();
+    final currentPlan = _currentPlan;
+    if (currentPlan != null && currentPlan.sessionsPerWeek > 0) {
+      return currentPlan.sessionsPerWeek.toString();
     }
     final profile = AiPersonalizationService.cachedProfile;
     if (profile != null) {
@@ -1181,14 +1274,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   String? _calorieSummary() {
-    final meals = AiPersonalizationService.cachedMeals;
-    if (meals != null && meals.isNotEmpty) {
-      final total = meals.fold<int>(0, (sum, item) => sum + item.totalKcal);
-      return '$total kcal';
-    }
-    final plan = AiPersonalizationService.cachedPlan;
-    if (plan != null) {
-      return '${plan.targets.calories} kcal';
+    final currentPlan = _currentPlan;
+    if (currentPlan != null && currentPlan.dailyTargets.calories > 0) {
+      return '${currentPlan.dailyTargets.calories} kcal';
     }
     return null;
   }
@@ -1265,9 +1353,12 @@ class _ProfileInfoCard extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Expanded(
+                  SizedBox(
+                    width: 118,
                     child: Text(
                       items[i].label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontFamily: ProfileScreen._fontFamily,
                         fontSize: 13,
@@ -1276,17 +1367,20 @@ class _ProfileInfoCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  Flexible(
-                    child: Text(
-                      items[i].value,
-                      textAlign: TextAlign.right,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: ProfileScreen._fontFamily,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
+                  Expanded(
+                    child: Tooltip(
+                      message: items[i].value,
+                      child: Text(
+                        items[i].value,
+                        textAlign: TextAlign.right,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: ProfileScreen._fontFamily,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ),

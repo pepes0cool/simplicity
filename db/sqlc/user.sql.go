@@ -19,15 +19,17 @@ WITH search_origin AS (
 SELECT COUNT(*) as total
 FROM users
        CROSS JOIN search_origin
+       LEFT JOIN user_settings us ON us.user_id = users.id
 WHERE
     users.location IS NOT NULL
+  AND COALESCE(us.nearby_discoverable, true) = true
   AND ST_DWithin(
         users.location,
         search_origin.location,
         $1::float
       )
-  AND ($2::user_role IS NULL OR role = $2::user_role)
-  AND id != $3::int
+  AND ($2::user_role IS NULL OR users.role = $2::user_role)
+  AND users.id != $3::int
 `
 
 type CountNearbyUsersParams struct {
@@ -68,8 +70,10 @@ nearby AS (
         ST_Distance(users.location, search_origin.location) as distance_meters
     FROM users
     CROSS JOIN search_origin
+    LEFT JOIN user_settings us ON us.user_id = users.id
     WHERE
         users.location IS NOT NULL
+      AND COALESCE(us.nearby_discoverable, true) = true
       AND ST_DWithin(
             users.location,
             search_origin.location,
@@ -206,26 +210,28 @@ func (q *Queries) FindNearbyUsers(ctx context.Context, arg FindNearbyUsersParams
 
 const findNearbyUsersByGoals = `-- name: FindNearbyUsersByGoals :many
 SELECT
-    id,
-    first_name,
-    last_name,
-    profile_picture_url,
-    email,
-    gender,
-    role,
-    goals,
-    location,
-    ST_Distance(location, ST_SetSRID(ST_MakePoint($1::float, $2::float), 4326)::geography) as distance_meters
+    users.id,
+    users.first_name,
+    users.last_name,
+    users.profile_picture_url,
+    users.email,
+    users.gender,
+    users.role,
+    users.goals,
+    users.location,
+    ST_Distance(users.location, ST_SetSRID(ST_MakePoint($1::float, $2::float), 4326)::geography) as distance_meters
 FROM users
+LEFT JOIN user_settings us ON us.user_id = users.id
 WHERE
-    location IS NOT NULL
-  AND goals && $3::user_goal[]
+    users.location IS NOT NULL
+  AND COALESCE(us.nearby_discoverable, true) = true
+  AND users.goals && $3::user_goal[]
     AND ST_DWithin(
-        location,
+        users.location,
         ST_SetSRID(ST_MakePoint($1::float, $2::float), 4326)::geography,
         $4::float
     )
-    AND id != $5::int
+    AND users.id != $5::int
 ORDER BY distance_meters ASC
     LIMIT $6::int
 `

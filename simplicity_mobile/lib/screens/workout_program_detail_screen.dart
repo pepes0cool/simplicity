@@ -16,6 +16,7 @@ import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/utils/delete_confirmation_copy.dart';
+import 'package:simplicity_mobile/utils/friendly_error_message.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_bottom_nav.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
@@ -103,9 +104,7 @@ class _WorkoutProgramDetailScreenState
       await _fetchWorkoutDetail();
       return;
     }
-    await _fetchLegacyExercises(
-      query: query ?? _searchController.text.trim(),
-    );
+    await _fetchLegacyExercises(query: query ?? _searchController.text.trim());
   }
 
   Future<void> _loadViewerProfile() async {
@@ -154,7 +153,10 @@ class _WorkoutProgramDetailScreenState
     } catch (error) {
       if (!mounted || requestEpoch != _requestEpoch) return;
       setState(() {
-        _errorMessage = error.toString();
+        _errorMessage = friendlyErrorMessage(
+          error,
+          fallback: 'Unable to load workout. Please try again.',
+        );
         _isLoading = false;
       });
     }
@@ -168,9 +170,10 @@ class _WorkoutProgramDetailScreenState
     });
 
     try {
+      final normalizedQuery = query.trim();
       final exercises = await ApiService.searchExercises(
         category: widget.program.categoryQuery.trim(),
-        query: query.trim(),
+        query: _isProgramDefaultSearch(normalizedQuery) ? '' : normalizedQuery,
       );
       if (!mounted || requestEpoch != _requestEpoch) return;
       setState(() {
@@ -182,7 +185,10 @@ class _WorkoutProgramDetailScreenState
     } catch (error) {
       if (!mounted || requestEpoch != _requestEpoch) return;
       setState(() {
-        _errorMessage = error.toString();
+        _errorMessage = friendlyErrorMessage(
+          error,
+          fallback: 'Unable to load exercises. Please try again.',
+        );
         _isLoading = false;
       });
     }
@@ -443,6 +449,12 @@ class _WorkoutProgramDetailScreenState
 
   List<_ProgramExerciseEntry> get _visibleExercises {
     final query = _searchController.text.trim().toLowerCase();
+    final isDefaultProgramSearch = _isProgramDefaultSearch(query);
+    final programTags = widget.program.tags
+        .map((tag) => tag.trim().toLowerCase())
+        .where((tag) => tag.isNotEmpty)
+        .toList(growable: false);
+
     return _exerciseEntries.where((entry) {
       final haystack = [
         entry.summary.name,
@@ -450,9 +462,23 @@ class _WorkoutProgramDetailScreenState
         entry.summary.equipment ?? '',
         entry.summary.level ?? '',
       ].join(' ').toLowerCase();
-      final matchesQuery = query.isEmpty || haystack.contains(query);
+      final matchesQuery =
+          query.isEmpty ||
+          haystack.contains(query) ||
+          (isDefaultProgramSearch &&
+              (programTags.isEmpty || programTags.any(haystack.contains)));
       return matchesQuery && _matchesFilters(entry.summary);
     }).toList();
+  }
+
+  bool _isProgramDefaultSearch(String query) {
+    final normalizedQuery = query.trim().toLowerCase();
+    final normalizedInitialQuery = widget.program.initialQuery
+        .trim()
+        .toLowerCase();
+    return !_usesBackendWorkout &&
+        normalizedQuery.isNotEmpty &&
+        normalizedQuery == normalizedInitialQuery;
   }
 
   bool _matchesFilters(ExerciseSummary exercise) {
@@ -551,13 +577,17 @@ class _WorkoutProgramDetailScreenState
       children: [
         GestureDetector(
           onTap: () => Navigator.pop(context),
-          child: const Icon(
-            Icons.arrow_back_ios_new,
-            color: Colors.white,
-            size: 20,
+          behavior: HitTestBehavior.opaque,
+          child: const Padding(
+            padding: EdgeInsets.all(AppSpacing.xs),
+            child: Icon(
+              Icons.arrow_back_ios_new,
+              color: Colors.white,
+              size: 20,
+            ),
           ),
         ),
-        const SizedBox(width: AppSpacing.sm),
+        const SizedBox(width: AppSpacing.xs),
         Expanded(
           child: Text(
             _title.toUpperCase(),
@@ -694,7 +724,7 @@ class _WorkoutProgramDetailScreenState
           child: Container(
             height: 46,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadii.lg),
+              borderRadius: BorderRadius.circular(AppRadii.md),
               border: Border.all(color: const Color(0xFF31353A)),
             ),
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
@@ -703,23 +733,33 @@ class _WorkoutProgramDetailScreenState
                 const Icon(Icons.search, color: Colors.white70),
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: _onSearchChanged,
-                    style: const TextStyle(
-                      fontFamily: 'Barlow',
-                      fontSize: 14,
-                      color: Colors.white,
-                    ),
-                    decoration: const InputDecoration(
-                      hintText: 'Search...',
-                      hintStyle: TextStyle(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: TextField(
+                      controller: _searchController,
+                      onChanged: _onSearchChanged,
+                      cursorHeight: 16,
+                      style: const TextStyle(
                         fontFamily: 'Barlow',
                         fontSize: 14,
-                        color: Color(0xFF8C9198),
+                        color: Colors.white,
                       ),
-                      border: InputBorder.none,
-                      isCollapsed: true,
+                      decoration: const InputDecoration(
+                        hintText: 'Search...',
+                        hintStyle: TextStyle(
+                          fontFamily: 'Barlow',
+                          fontSize: 14,
+                          color: Color(0xFF8C9198),
+                        ),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                        errorBorder: InputBorder.none,
+                        focusedErrorBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.zero,
+                        isCollapsed: true,
+                      ),
                     ),
                   ),
                 ),
@@ -915,9 +955,11 @@ class _WorkoutProgramDetailScreenState
       await _fetchWorkoutDetail();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_friendlyErrorMessage(error, 'remove exercise')),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _removingExerciseIds.remove(exercise.workoutExerciseId));
@@ -1051,9 +1093,9 @@ class _WorkoutProgramDetailScreenState
       Navigator.of(context).pop();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_friendlyErrorMessage(error, 'delete workout'))),
+      );
     } finally {
       if (mounted) {
         setState(() => _isDeletingWorkout = false);
@@ -1103,6 +1145,13 @@ class _WorkoutProgramDetailScreenState
     return 'Unable to update workout image right now.';
   }
 
+  String _friendlyErrorMessage(Object error, String action) {
+    if (error is ApiException) {
+      return error.message;
+    }
+    return 'Unable to $action right now. Please try again.';
+  }
+
   Future<void> _startOrResumeSession() async {
     final workoutId = widget.program.workoutId ?? _workoutDetail?.id;
     if (workoutId == null) return;
@@ -1130,9 +1179,11 @@ class _WorkoutProgramDetailScreenState
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_friendlyErrorMessage(error, 'start workout session')),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _isStartingSession = false);

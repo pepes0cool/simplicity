@@ -16,7 +16,7 @@ func (server *Server) SearchExercises(ctx *gin.Context) {
 	query := strings.TrimSpace(ctx.Query("q"))
 	category := strings.ToLower(strings.TrimSpace(ctx.Query("category")))
 	equipment := strings.ToLower(strings.TrimSpace(ctx.Query("equipment")))
-	level := strings.ToUpper(strings.TrimSpace(ctx.Query("difficulty")))
+	level := strings.ToLower(strings.TrimSpace(ctx.Query("difficulty")))
 	muscle := normalizeMuscleFilter(ctx.Query("muscle"))
 	page := parsePositiveInt(ctx.Query("page"), 1)
 	limit := parsePositiveInt(ctx.Query("limit"), 20)

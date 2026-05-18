@@ -6,6 +6,7 @@ import '../../services/notification_center_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_radii.dart';
 import '../../widgets/app_network_image.dart';
+import '../../widgets/app_state_widgets.dart';
 
 class NotificationsInboxScreen extends StatefulWidget {
   final Future<void> Function(AppNotificationItem notification)?
@@ -230,27 +231,22 @@ class _NotificationsInboxScreenState extends State<NotificationsInboxScreen> {
 
   Widget _buildBody() {
     if (_loading && _items.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      );
+      return const AppLoadingState(label: 'Loading notifications...');
     }
 
     if (_errorMessage != null && _items.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 80),
         children: [
-          const SizedBox(height: 120),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Text(
-              _errorMessage!,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontFamily: 'Barlow',
-                fontSize: 14,
-                color: Colors.white70,
-              ),
-            ),
+          AppStateCard(
+            icon: Icons.cloud_off_rounded,
+            title: 'Unable to load notifications',
+            message: _errorMessage!,
+            isError: true,
+            actionLabel: 'Try again',
+            onAction: () => _loadInbox(showLoading: false),
+            crossAxisAlignment: CrossAxisAlignment.center,
           ),
         ],
       );
@@ -259,17 +255,14 @@ class _NotificationsInboxScreenState extends State<NotificationsInboxScreen> {
     if (_items.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 80),
         children: const [
-          SizedBox(height: 120),
-          Center(
-            child: Text(
-              'No notifications yet.',
-              style: TextStyle(
-                fontFamily: 'Barlow',
-                fontSize: 15,
-                color: Colors.white60,
-              ),
-            ),
+          AppStateCard(
+            icon: Icons.notifications_none_rounded,
+            title: 'No notifications yet',
+            message:
+                'When you receive workout reminders, meal plan updates, or community activity, they will appear here.',
+            crossAxisAlignment: CrossAxisAlignment.center,
           ),
         ],
       );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/workout_tracking.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
+import 'package:simplicity_mobile/utils/friendly_error_message.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
@@ -72,7 +73,10 @@ class _WorkoutAiHistoryScreenState extends State<WorkoutAiHistoryScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = error.toString();
+        _errorMessage = friendlyErrorMessage(
+          error,
+          fallback: 'Unable to load AI session history. Please try again.',
+        );
         _isLoading = false;
       });
     }
@@ -91,10 +95,14 @@ class _WorkoutAiHistoryScreenState extends State<WorkoutAiHistoryScreen> {
                 children: [
                   GestureDetector(
                     onTap: () => Navigator.pop(context),
-                    child: const Icon(
-                      Icons.arrow_back_ios_new,
-                      color: Colors.white,
-                      size: 18,
+                    behavior: HitTestBehavior.opaque,
+                    child: const Padding(
+                      padding: EdgeInsets.all(AppSpacing.xs),
+                      child: Icon(
+                        Icons.arrow_back_ios_new,
+                        color: Colors.white,
+                        size: 18,
+                      ),
                     ),
                   ),
                   const Expanded(
@@ -214,7 +222,8 @@ class _WorkoutAiHistoryScreenState extends State<WorkoutAiHistoryScreen> {
                       ),
                       const SizedBox(width: AppSpacing.xs),
                       _HistoryPill(
-                        label: '${session.summary.avgFps.toStringAsFixed(1)} fps',
+                        label:
+                            '${session.summary.avgFps.toStringAsFixed(1)} fps',
                         icon: Icons.speed_rounded,
                       ),
                     ],
@@ -229,9 +238,9 @@ class _WorkoutAiHistoryScreenState extends State<WorkoutAiHistoryScreen> {
   }
 
   void _openDetail(WorkoutTrackingSession session) {
-    Navigator.of(context).push(
-      softFadeSlideRoute(WorkoutAiSessionDetailScreen(session: session)),
-    );
+    Navigator.of(
+      context,
+    ).push(softFadeSlideRoute(WorkoutAiSessionDetailScreen(session: session)));
   }
 
   String _prettyExercise(String key) {
@@ -280,10 +289,14 @@ class WorkoutAiSessionDetailScreen extends StatelessWidget {
                 children: [
                   GestureDetector(
                     onTap: () => Navigator.pop(context),
-                    child: const Icon(
-                      Icons.arrow_back_ios_new,
-                      color: Colors.white,
-                      size: 18,
+                    behavior: HitTestBehavior.opaque,
+                    child: const Padding(
+                      padding: EdgeInsets.all(AppSpacing.xs),
+                      child: Icon(
+                        Icons.arrow_back_ios_new,
+                        color: Colors.white,
+                        size: 18,
+                      ),
                     ),
                   ),
                   const Expanded(
@@ -456,9 +469,8 @@ class _TimelineTile extends StatelessWidget {
     final rep = event['rep']?.toString() ?? '';
     final ms = (event['timestamp_ms'] as num?)?.toInt() ?? 0;
     final status = event['form_status']?.toString() ?? 'observing';
-    final violations = (event['violations'] as List?)
-            ?.map((e) => e.toString())
-            .toList() ??
+    final violations =
+        (event['violations'] as List?)?.map((e) => e.toString()).toList() ??
         const <String>[];
     final seconds = (ms / 1000).toStringAsFixed(1);
 

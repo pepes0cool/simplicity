@@ -102,6 +102,7 @@ class ForumPostItem {
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final String? authorName;
+  final String? authorProfilePictureUrl;
   final bool isOfficialAccount;
   final String? officialLabel;
   final String? officialBadgeStyle;
@@ -120,6 +121,7 @@ class ForumPostItem {
     required this.createdAt,
     required this.updatedAt,
     required this.authorName,
+    this.authorProfilePictureUrl,
     required this.isOfficialAccount,
     required this.officialLabel,
     required this.officialBadgeStyle,
@@ -166,6 +168,18 @@ class ForumPostItem {
         _buildName(authorMap),
         _buildName(userMap),
       ]),
+      authorProfilePictureUrl: _stringOrNullFromAny([
+        json['author_profile_picture_url'],
+        json['profile_picture_url'],
+        json['avatar_url'],
+        json['image_url'],
+        authorMap?['profile_picture_url'],
+        authorMap?['avatar_url'],
+        authorMap?['image_url'],
+        userMap?['profile_picture_url'],
+        userMap?['avatar_url'],
+        userMap?['image_url'],
+      ]),
       isOfficialAccount: _boolFromAny([
         json['is_official_account'],
       ], fallback: false),
@@ -180,6 +194,7 @@ class ForumPostItem {
     CommunityReaction? userReaction,
     bool clearUserReaction = false,
     int? commentCount,
+    String? authorProfilePictureUrl,
   }) {
     return ForumPostItem(
       id: id,
@@ -197,6 +212,8 @@ class ForumPostItem {
       createdAt: createdAt,
       updatedAt: updatedAt,
       authorName: authorName,
+      authorProfilePictureUrl:
+          authorProfilePictureUrl ?? this.authorProfilePictureUrl,
       isOfficialAccount: isOfficialAccount,
       officialLabel: officialLabel,
       officialBadgeStyle: officialBadgeStyle,
@@ -216,6 +233,7 @@ class ForumCommentItem {
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final String? authorName;
+  final String? authorProfilePictureUrl;
   final bool isOfficialAccount;
   final String? officialLabel;
   final String? officialBadgeStyle;
@@ -232,6 +250,7 @@ class ForumCommentItem {
     required this.createdAt,
     required this.updatedAt,
     required this.authorName,
+    this.authorProfilePictureUrl,
     required this.isOfficialAccount,
     required this.officialLabel,
     required this.officialBadgeStyle,
@@ -273,6 +292,18 @@ class ForumCommentItem {
         _buildName(authorMap),
         _buildName(userMap),
       ]),
+      authorProfilePictureUrl: _stringOrNullFromAny([
+        json['author_profile_picture_url'],
+        json['profile_picture_url'],
+        json['avatar_url'],
+        json['image_url'],
+        authorMap?['profile_picture_url'],
+        authorMap?['avatar_url'],
+        authorMap?['image_url'],
+        userMap?['profile_picture_url'],
+        userMap?['avatar_url'],
+        userMap?['image_url'],
+      ]),
       isOfficialAccount: _boolFromAny([
         json['is_official_account'],
       ], fallback: false),
@@ -286,6 +317,7 @@ class ForumCommentItem {
     int? dislikeCount,
     CommunityReaction? userReaction,
     bool clearUserReaction = false,
+    String? authorProfilePictureUrl,
   }) {
     return ForumCommentItem(
       id: id,
@@ -301,6 +333,8 @@ class ForumCommentItem {
       createdAt: createdAt,
       updatedAt: updatedAt,
       authorName: authorName,
+      authorProfilePictureUrl:
+          authorProfilePictureUrl ?? this.authorProfilePictureUrl,
       isOfficialAccount: isOfficialAccount,
       officialLabel: officialLabel,
       officialBadgeStyle: officialBadgeStyle,

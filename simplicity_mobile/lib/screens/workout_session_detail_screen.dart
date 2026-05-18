@@ -14,8 +14,10 @@ import 'package:simplicity_mobile/models/workout_session.dart';
 import 'package:simplicity_mobile/screens/ai_camera_screen.dart';
 import 'package:simplicity_mobile/screens/workout_summary_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/challenge_sync_service.dart';
 import 'package:simplicity_mobile/utils/ai_exercise_mapper.dart';
 import 'package:simplicity_mobile/utils/premium_access.dart';
+import 'package:simplicity_mobile/utils/friendly_error_message.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
 
@@ -141,7 +143,10 @@ class _WorkoutSessionDetailScreenState
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = error.toString();
+        _errorMessage = friendlyErrorMessage(
+          error,
+          fallback: 'Unable to load workout session. Please try again.',
+        );
         _isLoading = false;
       });
     }
@@ -529,10 +534,14 @@ class _WorkoutSessionDetailScreenState
         children: [
           GestureDetector(
             onTap: () => Navigator.pop(context),
-            child: const Icon(
-              Icons.arrow_back_ios_new,
-              color: Colors.white,
-              size: 20,
+            behavior: HitTestBehavior.opaque,
+            child: const Padding(
+              padding: EdgeInsets.all(AppSpacing.xs),
+              child: Icon(
+                Icons.arrow_back_ios_new,
+                color: Colors.white,
+                size: 20,
+              ),
             ),
           ),
           Expanded(
@@ -633,9 +642,16 @@ class _WorkoutSessionDetailScreenState
       }
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              error,
+              fallback: 'Unable to log set. Please try again.',
+            ),
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
@@ -650,14 +666,27 @@ class _WorkoutSessionDetailScreenState
     setState(() => _isSubmitting = true);
     try {
       await ApiService.finishWorkoutSession(sessionId);
+      ChallengeSyncService.syncWorkoutCompletion(
+        note: 'Completed workout session $sessionId',
+      ).ignore();
       if (!mounted) return;
       _openSummary(sessionId);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
-      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              error,
+              fallback: 'Unable to finish workout session. Please try again.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
@@ -709,9 +738,17 @@ class _WorkoutSessionDetailScreenState
       }
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              error,
+              fallback:
+                  'Unable to start AI form check right now. Please try again.',
+            ),
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
@@ -754,9 +791,17 @@ class _WorkoutSessionDetailScreenState
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not save AI session: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              e,
+              fallback:
+                  'Unable to save AI form check data right now. Please try again.',
+            ),
+          ),
+        ),
+      );
     }
   }
 

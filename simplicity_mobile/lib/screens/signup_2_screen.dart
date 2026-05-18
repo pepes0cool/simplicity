@@ -30,6 +30,11 @@ class _Signup2ScreenState extends State<Signup2Screen> {
   final TextEditingController _heightController = TextEditingController();
   final TextEditingController _genderController = TextEditingController();
   final TextEditingController _goalsController = TextEditingController();
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final FocusNode _firstNameFocusNode = FocusNode();
+  final FocusNode _lastNameFocusNode = FocusNode();
+  final FocusNode _weightFocusNode = FocusNode();
+  final FocusNode _heightFocusNode = FocusNode();
   String? _selectedGender;
   List<String> _selectedGoals = [];
   DateTime? _selectedBirthday;
@@ -90,6 +95,10 @@ class _Signup2ScreenState extends State<Signup2Screen> {
     _heightController.dispose();
     _genderController.dispose();
     _goalsController.dispose();
+    _firstNameFocusNode.dispose();
+    _lastNameFocusNode.dispose();
+    _weightFocusNode.dispose();
+    _heightFocusNode.dispose();
     StatusBarHelper.show();
     super.dispose();
   }
@@ -109,29 +118,35 @@ class _Signup2ScreenState extends State<Signup2Screen> {
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: constraints.maxHeight),
                   child: IntrinsicHeight(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _buildTopRow(context),
-                        const SizedBox(height: AppSpacing.s28),
-                        _buildHeaderSection(),
-                        const SizedBox(height: AppSpacing.lg),
-                        _buildNameFields(),
-                        const SizedBox(height: AppSpacing.sm),
-                        _buildGenderField(),
-                        const SizedBox(height: AppSpacing.sm),
-                        _buildBirthdayField(),
-                        const SizedBox(height: AppSpacing.sm),
-                        _buildWeightField(),
-                        const SizedBox(height: AppSpacing.sm),
-                        _buildHeightField(),
-                        const SizedBox(height: AppSpacing.sm),
-                        _buildGoalsField(),
-                        const SizedBox(height: AppSpacing.s28),
-                        _buildActionButtons(),
-                        const SizedBox(height: AppSpacing.lg),
-                      ],
+                    child: Form(
+                      key: _formKey,
+                      child: FocusTraversalGroup(
+                        policy: OrderedTraversalPolicy(),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            _buildTopRow(context),
+                            const SizedBox(height: AppSpacing.s28),
+                            _buildHeaderSection(),
+                            const SizedBox(height: AppSpacing.lg),
+                            _buildNameFields(),
+                            const SizedBox(height: AppSpacing.sm),
+                            _buildGenderField(),
+                            const SizedBox(height: AppSpacing.sm),
+                            _buildBirthdayField(),
+                            const SizedBox(height: AppSpacing.sm),
+                            _buildWeightField(),
+                            const SizedBox(height: AppSpacing.sm),
+                            _buildHeightField(),
+                            const SizedBox(height: AppSpacing.sm),
+                            _buildGoalsField(),
+                            const SizedBox(height: AppSpacing.s28),
+                            _buildActionButtons(),
+                            const SizedBox(height: AppSpacing.lg),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -186,38 +201,48 @@ class _Signup2ScreenState extends State<Signup2Screen> {
         return Row(
           children: [
             Expanded(
-              child: AnimatedInputField(
-                controller: _firstNameController,
-                label: 'First Name',
-                keyboardType: TextInputType.name,
-                textInputAction: TextInputAction.next,
-                errorText: state.firstNameError,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(_nameInputRegex),
-                ],
-                onChanged: (_) {
-                  if (state.firstNameError != null) {
-                    context.read<SignupCubit>().clearBodyErrors();
-                  }
-                },
+              child: FocusTraversalOrder(
+                order: const NumericFocusOrder(1),
+                child: AnimatedInputField(
+                  controller: _firstNameController,
+                  focusNode: _firstNameFocusNode,
+                  label: 'First Name',
+                  keyboardType: TextInputType.name,
+                  textInputAction: TextInputAction.next,
+                  onSubmitted: (_) => _lastNameFocusNode.requestFocus(),
+                  errorText: state.firstNameError,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(_nameInputRegex),
+                  ],
+                  onChanged: (_) {
+                    if (state.firstNameError != null) {
+                      context.read<SignupCubit>().clearBodyErrors();
+                    }
+                  },
+                ),
               ),
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
-              child: AnimatedInputField(
-                controller: _lastNameController,
-                label: 'Last Name',
-                keyboardType: TextInputType.name,
-                textInputAction: TextInputAction.next,
-                errorText: state.lastNameError,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(_nameInputRegex),
-                ],
-                onChanged: (_) {
-                  if (state.lastNameError != null) {
-                    context.read<SignupCubit>().clearBodyErrors();
-                  }
-                },
+              child: FocusTraversalOrder(
+                order: const NumericFocusOrder(2),
+                child: AnimatedInputField(
+                  controller: _lastNameController,
+                  focusNode: _lastNameFocusNode,
+                  label: 'Last Name',
+                  keyboardType: TextInputType.name,
+                  textInputAction: TextInputAction.next,
+                  onSubmitted: (_) => _weightFocusNode.requestFocus(),
+                  errorText: state.lastNameError,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(_nameInputRegex),
+                  ],
+                  onChanged: (_) {
+                    if (state.lastNameError != null) {
+                      context.read<SignupCubit>().clearBodyErrors();
+                    }
+                  },
+                ),
               ),
             ),
           ],
@@ -273,20 +298,26 @@ class _Signup2ScreenState extends State<Signup2Screen> {
       buildWhen: (previous, current) =>
           previous.weightError != current.weightError,
       builder: (context, state) {
-        return AnimatedInputField(
-          controller: _weightController,
-          label: 'Weight',
-          keyboardType: TextInputType.number,
-          errorText: state.weightError,
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-          ],
-          onChanged: (_) {
-            if (state.weightError != null) {
-              context.read<SignupCubit>().clearBodyErrors();
-            }
-          },
-          trailingText: 'Kg',
+        return FocusTraversalOrder(
+          order: const NumericFocusOrder(3),
+          child: AnimatedInputField(
+            controller: _weightController,
+            focusNode: _weightFocusNode,
+            label: 'Weight',
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.next,
+            onSubmitted: (_) => _heightFocusNode.requestFocus(),
+            errorText: state.weightError,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+            ],
+            onChanged: (_) {
+              if (state.weightError != null) {
+                context.read<SignupCubit>().clearBodyErrors();
+              }
+            },
+            trailingText: 'Kg',
+          ),
         );
       },
     );
@@ -297,20 +328,26 @@ class _Signup2ScreenState extends State<Signup2Screen> {
       buildWhen: (previous, current) =>
           previous.heightError != current.heightError,
       builder: (context, state) {
-        return AnimatedInputField(
-          controller: _heightController,
-          label: 'Height',
-          keyboardType: TextInputType.number,
-          errorText: state.heightError,
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-          ],
-          onChanged: (_) {
-            if (state.heightError != null) {
-              context.read<SignupCubit>().clearBodyErrors();
-            }
-          },
-          trailingText: 'Cm',
+        return FocusTraversalOrder(
+          order: const NumericFocusOrder(4),
+          child: AnimatedInputField(
+            controller: _heightController,
+            focusNode: _heightFocusNode,
+            label: 'Height',
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _handleNext(),
+            errorText: state.heightError,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+            ],
+            onChanged: (_) {
+              if (state.heightError != null) {
+                context.read<SignupCubit>().clearBodyErrors();
+              }
+            },
+            trailingText: 'Cm',
+          ),
         );
       },
     );

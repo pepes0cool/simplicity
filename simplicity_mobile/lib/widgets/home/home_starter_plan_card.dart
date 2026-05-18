@@ -4,6 +4,7 @@ import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
+import 'package:simplicity_mobile/utils/friendly_error_message.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/home/home_design.dart';
 
@@ -45,7 +46,10 @@ class _HomeStarterPlanCardState extends State<HomeStarterPlanCard> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Unable to generate a starter plan. ${error.toString()}',
+            friendlyErrorMessage(
+              error,
+              fallback: 'Unable to generate a starter plan. Please try again.',
+            ),
           ),
         ),
       );

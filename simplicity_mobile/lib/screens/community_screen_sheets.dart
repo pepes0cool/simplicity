@@ -717,21 +717,36 @@ class _PostCommentsSheetState extends State<_PostCommentsSheet> {
 
   Widget _buildCommentList() {
     if (_loading && _comments.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      );
+      return const AppLoadingState(label: 'Loading comments...');
     }
 
     if (_errorMessage != null && _comments.isEmpty) {
-      return _StateMessage(
-        message: _errorMessage!,
-        actionLabel: 'Retry',
-        onAction: () => _loadComments(reset: true, showLoading: true),
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+        child: AppStateCard(
+          icon: Icons.wifi_off_rounded,
+          title: 'Unable to load comments',
+          message: _errorMessage!,
+          actionLabel: 'Retry',
+          onAction: () => _loadComments(reset: true, showLoading: true),
+          isError: true,
+          crossAxisAlignment: CrossAxisAlignment.center,
+        ),
       );
     }
 
     if (_comments.isEmpty) {
-      return const _StateMessage(message: 'No comments yet.');
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+          child: AppStateCard(
+            icon: Icons.chat_bubble_outline_rounded,
+            title: 'No comments yet',
+            message: 'Be the first to share your thoughts on this post.',
+            crossAxisAlignment: CrossAxisAlignment.center,
+          ),
+        ),
+      );
     }
 
     return ListView.separated(

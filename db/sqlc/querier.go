@@ -64,6 +64,7 @@ type Querier interface {
 	//   NUTRITIONIST_CLIENT → both users share nutrition
 	//   FRIEND            → no sharing by default
 	CreateConnectionRequest(ctx context.Context, arg CreateConnectionRequestParams) (UserConnection, error)
+	CreateDefaultUserSettings(ctx context.Context, userID int32) (UserSetting, error)
 	CreateDirectMessage(ctx context.Context, arg CreateDirectMessageParams) (DirectMessage, error)
 	CreateExercise(ctx context.Context, arg CreateExerciseParams) (Exercise, error)
 	CreateFeatureCreditGrant(ctx context.Context, arg CreateFeatureCreditGrantParams) (FeatureCreditGrant, error)
@@ -199,6 +200,7 @@ type Querier interface {
 	GetUserHero(ctx context.Context, arg GetUserHeroParams) (UserHero, error)
 	// Get user's latitude and longitude from their location
 	GetUserLocation(ctx context.Context, userID int32) (GetUserLocationRow, error)
+	GetUserSettings(ctx context.Context, userID int32) (UserSetting, error)
 	GetVoucherCode(ctx context.Context, id int64) (VoucherCode, error)
 	GetVoucherCodeByCodeForUpdate(ctx context.Context, code string) (VoucherCode, error)
 	GetWorkoutDetail(ctx context.Context, arg GetWorkoutDetailParams) (GetWorkoutDetailRow, error)
@@ -288,6 +290,7 @@ type Querier interface {
 	UpdatePaymentCheckoutPricing(ctx context.Context, arg UpdatePaymentCheckoutPricingParams) (Payment, error)
 	UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStatusParams) (Payment, error)
 	UpdatePlan(ctx context.Context, arg UpdatePlanParams) (Plan, error)
+	UpdatePrivacySettings(ctx context.Context, arg UpdatePrivacySettingsParams) (UserSetting, error)
 	UpdateRedemptionStatus(ctx context.Context, arg UpdateRedemptionStatusParams) (UserRedemption, error)
 	UpdateSoundtrack(ctx context.Context, arg UpdateSoundtrackParams) (Soundtrack, error)
 	UpdateStoreItem(ctx context.Context, arg UpdateStoreItemParams) (StoreItem, error)
@@ -296,12 +299,14 @@ type Querier interface {
 	UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (User, error)
 	UpdateVoucherCodeActive(ctx context.Context, arg UpdateVoucherCodeActiveParams) (VoucherCode, error)
 	UpdateWorkoutImage(ctx context.Context, arg UpdateWorkoutImageParams) (UpdateWorkoutImageRow, error)
+	UpdateWorkoutSettings(ctx context.Context, arg UpdateWorkoutSettingsParams) (UserSetting, error)
 	UpgradeUserHero(ctx context.Context, arg UpgradeUserHeroParams) (UserHero, error)
 	UpsertCommentReaction(ctx context.Context, arg UpsertCommentReactionParams) (Reaction, error)
 	UpsertDailyCheckin(ctx context.Context, arg UpsertDailyCheckinParams) (ChallengeCheckin, error)
 	UpsertDirectConversation(ctx context.Context, arg UpsertDirectConversationParams) (DirectConversation, error)
 	UpsertDirectConversationParticipant(ctx context.Context, arg UpsertDirectConversationParticipantParams) error
 	UpsertPostReaction(ctx context.Context, arg UpsertPostReactionParams) (Reaction, error)
+	UpsertUserSettings(ctx context.Context, arg UpsertUserSettingsParams) (UserSetting, error)
 }
 
 var _ Querier = (*Queries)(nil)
