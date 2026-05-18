@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/subscription.dart';
+import 'package:simplicity_mobile/screens/ai_onboarding_screen.dart';
 import 'package:simplicity_mobile/screens/subscription_checkout_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
@@ -92,7 +93,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       _errorMessage = null;
     });
 
-    final unlocked = await Navigator.of(context).push<bool>(
+    final result = await Navigator.of(context).push<SubscriptionCheckoutResult>(
       softFadeSlideRoute(
         SubscriptionCheckoutScreen(
           overview: overview,
@@ -107,7 +108,13 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     if (!mounted) return;
     setState(() => _openingPlanId = null);
 
-    if (unlocked == true && widget.autoCloseOnSuccess) {
+    if (result == SubscriptionCheckoutResult.createAiPlan) {
+      await Navigator.of(context).push(
+        softFadeSlideRoute(const AiOnboardingScreen(archiveCurrentPlan: true)),
+      );
+      if (!mounted) return;
+    } else if (result == SubscriptionCheckoutResult.keepCurrent &&
+        widget.autoCloseOnSuccess) {
       Navigator.of(context).pop(true);
       return;
     }

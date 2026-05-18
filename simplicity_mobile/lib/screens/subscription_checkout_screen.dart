@@ -7,9 +7,9 @@ import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_text_styles.dart';
-import 'package:simplicity_mobile/screens/ai_onboarding_screen.dart';
-import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+enum SubscriptionCheckoutResult { keepCurrent, createAiPlan }
 
 class SubscriptionCheckoutScreen extends StatefulWidget {
   final MembershipOverview overview;
@@ -150,13 +150,10 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
     final action = await _showActivationSheet();
     if (!mounted) return;
     if (action == _ActivationAction.createAiPlan) {
-      Navigator.of(context).pop(true);
-      await Navigator.of(context).push(
-        softFadeSlideRoute(const AiOnboardingScreen(archiveCurrentPlan: true)),
-      );
+      Navigator.of(context).pop(SubscriptionCheckoutResult.createAiPlan);
       return;
     }
-    Navigator.of(context).pop(true);
+    Navigator.of(context).pop(SubscriptionCheckoutResult.keepCurrent);
   }
 
   Future<_ActivationAction?> _showActivationSheet() {

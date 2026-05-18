@@ -338,9 +338,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _privacySettingsSubtitle() {
     final settings = _settings;
     if (settings == null) return null;
-    return settings.nearbyDiscoverable
-        ? 'Nearby discoverable'
-        : 'Nearby hidden';
+    final nearby = settings.nearbyDiscoverable ? 'Nearby on' : 'Nearby off';
+    final profile = settings.publicProfile
+        ? 'Public profile'
+        : 'Private profile';
+    final stats = settings.publicProfile
+        ? [
+            if (settings.showWorkoutStats) 'workout',
+            if (settings.showNutritionStats) 'nutrition',
+          ].join('/')
+        : '';
+    if (stats.isEmpty) return '$nearby · $profile';
+    return '$nearby · $profile · $stats stats';
   }
 
   String _themeLabel(String value) {

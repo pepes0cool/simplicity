@@ -942,7 +942,7 @@ func (server *Server) persistAndLoadAIPlan(
 		return aiPlanResponse{}, err
 	}
 	if replacedCurrentPlan {
-		server.notifyAIPlanUpdated(ctx, userID, createdPlan)
+		server.notifyAIPlanUpdated(ctx, userID, createdPlan, archiveCurrentPlan)
 	}
 
 	return resp, nil
