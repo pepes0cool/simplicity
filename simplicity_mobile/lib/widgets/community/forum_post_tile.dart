@@ -9,6 +9,7 @@ import 'package:simplicity_mobile/widgets/app_network_image.dart';
 class ForumPostTile extends StatelessWidget {
   final ForumPostItem post;
   final VoidCallback onTap;
+  final VoidCallback? onAuthorTap;
   final VoidCallback? onLikeTap;
   final VoidCallback? onDislikeTap;
   final bool reactionBusy;
@@ -17,6 +18,7 @@ class ForumPostTile extends StatelessWidget {
     super.key,
     required this.post,
     required this.onTap,
+    this.onAuthorTap,
     this.onLikeTap,
     this.onDislikeTap,
     this.reactionBusy = false,
@@ -61,47 +63,62 @@ class ForumPostTile extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    _AuthorAvatar(
-                      author: author,
-                      imageUrl: post.authorProfilePictureUrl,
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+                      child: InkWell(
+                        onTap: onAuthorTap,
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
                             children: [
-                              Flexible(
-                                child: Text(
-                                  author,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTextStyles.bodyStrong.copyWith(
-                                    color: Colors.white.withValues(alpha: 0.92),
-                                    fontSize: 14,
-                                  ),
+                              _AuthorAvatar(
+                                author: author,
+                                imageUrl: post.authorProfilePictureUrl,
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            author,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTextStyles.bodyStrong
+                                                .copyWith(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.92),
+                                                  fontSize: 14,
+                                                ),
+                                          ),
+                                        ),
+                                        if (officialLabel != null) ...[
+                                          const SizedBox(width: AppSpacing.xxs),
+                                          _OfficialBadge(
+                                            label: officialLabel,
+                                            badgeStyle: post.officialBadgeStyle,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    if (timeText.isNotEmpty)
+                                      Text(
+                                        timeText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTextStyles.caption.copyWith(
+                                          color: AppColors.textMuted,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
-                              if (officialLabel != null) ...[
-                                const SizedBox(width: AppSpacing.xxs),
-                                _OfficialBadge(
-                                  label: officialLabel,
-                                  badgeStyle: post.officialBadgeStyle,
-                                ),
-                              ],
                             ],
                           ),
-                          if (timeText.isNotEmpty)
-                            Text(
-                              timeText,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.caption.copyWith(
-                                color: AppColors.textMuted,
-                              ),
-                            ),
-                        ],
+                        ),
                       ),
                     ),
                     if (hasImages) _PhotoCountPill(count: post.images.length),

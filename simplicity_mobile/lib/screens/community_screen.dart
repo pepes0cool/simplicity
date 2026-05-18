@@ -7,6 +7,7 @@ import 'package:simplicity_mobile/models/chat.dart';
 import 'package:simplicity_mobile/models/community.dart';
 import 'package:simplicity_mobile/screens/challenge_detail_screen.dart';
 import 'package:simplicity_mobile/screens/chat_screen.dart';
+import 'package:simplicity_mobile/screens/public_user_profile_screen.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';

@@ -295,6 +295,13 @@ FROM workout_sessions ws
 WHERE ws.id = sqlc.arg('session_id') AND ws.user_id = sqlc.arg('user_id')
 GROUP BY ws.id;
 
+-- name: GetDailyWorkoutCaloriesBurned :one
+SELECT COALESCE(SUM(total_calories_burned), 0)::float
+FROM workout_sessions
+WHERE user_id = sqlc.arg('user_id')
+  AND start_time >= sqlc.arg('start_time')
+  AND start_time < sqlc.arg('end_time');
+
 -- name: GetWorkoutHistory :many
 SELECT
     ws.id,

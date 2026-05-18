@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/chat.dart';
 import 'package:simplicity_mobile/models/notification.dart';
+import 'package:simplicity_mobile/screens/ai_plan_screen.dart';
 import 'package:simplicity_mobile/screens/chat_screen.dart';
 import 'package:simplicity_mobile/screens/community_screen.dart';
 import 'package:simplicity_mobile/screens/notifications/notifications_inbox_screen.dart';
@@ -582,7 +583,14 @@ class _DashboardScreenState extends State<DashboardScreen>
           return;
         }
 
-        if (root == 'meal_plans' || root == 'meals' || root == 'nutrition') {
+        if (root == 'meal_plans' ||
+            root == 'meals' ||
+            root == 'nutrition' ||
+            root == 'meal-plans') {
+          final id = segments.length > 1 ? int.tryParse(segments[1]) : null;
+          if (id != null) {
+            MealScreen.requestMealPlanFromNotification(mealPlanId: id);
+          }
           _switchToTab(_mealsTabIndex);
           return;
         }
@@ -622,12 +630,23 @@ class _DashboardScreenState extends State<DashboardScreen>
           return;
         }
 
-        if (root == 'profile' ||
-            root == 'account' ||
-            root == 'pro' ||
-            root == 'ai-plans' ||
-            root == 'ai_plan' ||
-            root == 'ai-plans') {
+        if (root == 'ai-plans' || root == 'ai_plan') {
+          final id = segments.length > 1 ? int.tryParse(segments[1]) : null;
+          if (id != null) {
+            try {
+              final plan = await ApiService.getAiPlanCalendar(id);
+              if (!mounted) return;
+              await Navigator.of(
+                context,
+              ).push(softFadeSlideRoute(AiPlanScreen(plan: plan)));
+              return;
+            } catch (_) {}
+          }
+          _switchToTab(_profileTabIndex);
+          return;
+        }
+
+        if (root == 'profile' || root == 'account' || root == 'pro') {
           _switchToTab(_profileTabIndex);
           return;
         }
@@ -644,6 +663,9 @@ class _DashboardScreenState extends State<DashboardScreen>
         return;
       }
       if (type == 'meal_plan' || type == 'meal') {
+        if (entity.id > 0) {
+          MealScreen.requestMealPlanFromNotification(mealPlanId: entity.id);
+        }
         _switchToTab(_mealsTabIndex);
         return;
       }
@@ -663,9 +685,21 @@ class _DashboardScreenState extends State<DashboardScreen>
         _switchToTab(_communityTabIndex);
         return;
       }
-      if (type == 'user' ||
-          type == 'professional_application' ||
-          type == 'ai_plan') {
+      if (type == 'ai_plan') {
+        if (entity.id > 0) {
+          try {
+            final plan = await ApiService.getAiPlanCalendar(entity.id);
+            if (!mounted) return;
+            await Navigator.of(
+              context,
+            ).push(softFadeSlideRoute(AiPlanScreen(plan: plan)));
+            return;
+          } catch (_) {}
+        }
+        _switchToTab(_profileTabIndex);
+        return;
+      }
+      if (type == 'user' || type == 'professional_application') {
         _switchToTab(_profileTabIndex);
         return;
       }

@@ -326,6 +326,27 @@ func (q *Queries) GetActiveSession(ctx context.Context, userID int32) (GetActive
 	return i, err
 }
 
+const getDailyWorkoutCaloriesBurned = `-- name: GetDailyWorkoutCaloriesBurned :one
+SELECT COALESCE(SUM(total_calories_burned), 0)::float
+FROM workout_sessions
+WHERE user_id = $1
+  AND start_time >= $2
+  AND start_time < $3
+`
+
+type GetDailyWorkoutCaloriesBurnedParams struct {
+	UserID    int32        `json:"user_id"`
+	StartTime sql.NullTime `json:"start_time"`
+	EndTime   sql.NullTime `json:"end_time"`
+}
+
+func (q *Queries) GetDailyWorkoutCaloriesBurned(ctx context.Context, arg GetDailyWorkoutCaloriesBurnedParams) (float64, error) {
+	row := q.db.QueryRowContext(ctx, getDailyWorkoutCaloriesBurned, arg.UserID, arg.StartTime, arg.EndTime)
+	var column_1 float64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getNextSessionStep = `-- name: GetNextSessionStep :one
 SELECT
     b.id AS blueprint_id,

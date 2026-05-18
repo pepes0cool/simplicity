@@ -202,6 +202,9 @@ class DailyNutritionSummary {
   final double proteinPlanned;
   final double carbsPlanned;
   final double fatPlanned;
+  final double caloriesBurned;
+  final double netCalories;
+  final double caloriesRemaining;
 
   const DailyNutritionSummary({
     required this.caloriesConsumed,
@@ -212,18 +215,33 @@ class DailyNutritionSummary {
     required this.proteinPlanned,
     required this.carbsPlanned,
     required this.fatPlanned,
+    required this.caloriesBurned,
+    required this.netCalories,
+    required this.caloriesRemaining,
   });
 
   factory DailyNutritionSummary.fromMap(Map<String, dynamic> json) {
+    final caloriesConsumed = _doubleValue(json['calories_consumed']);
+    final caloriesBurned = _doubleValue(json['calories_burned']);
+    final caloriesPlanned = _doubleValue(json['calories_planned']);
+    final netCalories = _doubleValue(
+      json['net_calories'] ?? caloriesConsumed - caloriesBurned,
+    );
     return DailyNutritionSummary(
-      caloriesConsumed: _doubleValue(json['calories_consumed']),
+      caloriesConsumed: caloriesConsumed,
       proteinConsumed: _doubleValue(json['protein_consumed']),
       carbsConsumed: _doubleValue(json['carbs_consumed']),
       fatConsumed: _doubleValue(json['fat_consumed']),
-      caloriesPlanned: _doubleValue(json['calories_planned']),
+      caloriesPlanned: caloriesPlanned,
       proteinPlanned: _doubleValue(json['protein_planned']),
       carbsPlanned: _doubleValue(json['carbs_planned']),
       fatPlanned: _doubleValue(json['fat_planned']),
+      caloriesBurned: caloriesBurned,
+      netCalories: netCalories,
+      caloriesRemaining: _doubleValue(
+        json['calories_remaining'] ??
+            (caloriesPlanned > 0 ? caloriesPlanned - netCalories : 0),
+      ),
     );
   }
 }

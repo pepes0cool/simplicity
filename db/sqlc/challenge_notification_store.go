@@ -121,3 +121,47 @@ func (store *SQLStore) ListJoinedParticipantUserIDsByChallenge(ctx context.Conte
 	}
 	return items, nil
 }
+
+const listChallengeRecommendationUserIDs = `
+SELECT u.id
+FROM users AS u
+LEFT JOIN user_settings AS us ON us.user_id = u.id
+WHERE COALESCE(us.push_notifications_enabled, true) = true
+  AND EXISTS (
+      SELECT 1
+      FROM device_push_tokens AS dpt
+      WHERE dpt.user_id = u.id
+        AND dpt.is_active = true
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM challenge_participants AS cp
+      WHERE cp.challenge_id = $1
+        AND cp.user_id = u.id
+        AND cp.status = 'JOINED'
+  )
+ORDER BY u.id ASC
+LIMIT $2
+`
+
+func (store *SQLStore) ListChallengeRecommendationUserIDs(ctx context.Context, challengeID int32, limit int32) ([]int32, error) {
+	rows, err := store.db.QueryContext(ctx, listChallengeRecommendationUserIDs, challengeID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := []int32{}
+	for rows.Next() {
+		var userID int32
+		if err := rows.Scan(&userID); err != nil {
+			return nil, err
+		}
+		items = append(items, userID)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -547,6 +547,13 @@ extension _CommunityScreenController on _CommunityScreenState {
     ).showSnackBar(const SnackBar(content: Text('Post created.')));
   }
 
+  void _openUserProfile(int userId) {
+    Navigator.push(
+      context,
+      softFadeSlideRoute(PublicUserProfileScreen(userId: userId)),
+    );
+  }
+
   Future<void> _openComments(ForumPostItem post) async {
     final didCreateComment = await showModalBottomSheet<bool>(
       context: context,

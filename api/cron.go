@@ -19,6 +19,7 @@ func (server *Server) startCronJobs() {
 	go func() {
 		server.cleanPendingUploads()
 		server.runSubscriptionMaintenanceJobs()
+		server.runPersonalRecommendationJobs()
 		server.runChallengeNotificationJobs()
 
 		// Run every hour
@@ -105,6 +106,7 @@ func (server *Server) runChallengeNotificationJobs() {
 	server.sendChallengeEndingSoonNotifications(ctx, nowUTC)
 	server.sendChallengeCompletedNotifications(ctx, nowUTC)
 	server.sendChallengeMissedTodayNotifications(ctx, nowUTC)
+	server.sendChallengeRecommendationNotifications(ctx, nowUTC)
 }
 
 func (server *Server) runSubscriptionMaintenanceJobs() {
@@ -252,6 +254,118 @@ func (server *Server) sendChallengeMissedTodayNotifications(ctx context.Context,
 	}
 }
 
+func (server *Server) sendChallengeRecommendationNotifications(ctx context.Context, nowUTC time.Time) {
+	const recommendationHourUTC = 13
+	const recommendationLimitPerChallenge = int32(50)
+
+	if nowUTC.Hour() != recommendationHourUTC {
+		return
+	}
+
+	challenges, err := server.listAllActiveChallenges(ctx, nowUTC)
+	if err != nil {
+		log.Printf("list active challenges for recommendations failed: %v", err)
+		return
+	}
+
+	since := nowUTC.Add(-7 * 24 * time.Hour)
+	dayStart := time.Date(nowUTC.Year(), nowUTC.Month(), nowUTC.Day(), 0, 0, 0, 0, time.UTC)
+	for _, challenge := range challenges {
+		if challenge.EndsAt.Before(nowUTC.Add(24 * time.Hour)) {
+			continue
+		}
+
+		userIDs, err := server.store.ListChallengeRecommendationUserIDs(ctx, challenge.ID, recommendationLimitPerChallenge)
+		if err != nil {
+			log.Printf("list recommendation users for challenge %d failed: %v", challenge.ID, err)
+			continue
+		}
+		for _, userID := range userIDs {
+			if server.hasRecentAnyRecommendationNotification(ctx, userID, dayStart) {
+				continue
+			}
+			if server.hasRecentChallengeNotification(ctx, userID, notificationTypeChallengeRecommended, challenge.ID, since) {
+				continue
+			}
+			server.notifyChallengeRecommended(ctx, userID, challenge)
+		}
+	}
+}
+
+func (server *Server) runPersonalRecommendationJobs() {
+	if server == nil || server.store == nil {
+		return
+	}
+
+	ctx := context.Background()
+	nowUTC := time.Now().UTC()
+	server.sendPersonalRecommendationNotifications(ctx, nowUTC)
+}
+
+func (server *Server) sendPersonalRecommendationNotifications(ctx context.Context, nowUTC time.Time) {
+	const recommendationHourUTC = 13
+	const recommendationBatchLimit = int32(100)
+
+	if nowUTC.Hour() != recommendationHourUTC {
+		return
+	}
+
+	notifiedToday := map[int32]bool{}
+	dayStart := time.Date(nowUTC.Year(), nowUTC.Month(), nowUTC.Day(), 0, 0, 0, 0, time.UTC)
+	sinceEntity := nowUTC.Add(-7 * 24 * time.Hour)
+
+	aiPlans, err := server.store.ListAIPlanRecommendationCandidates(ctx, recommendationBatchLimit)
+	if err != nil {
+		log.Printf("list AI plan recommendation candidates failed: %v", err)
+	} else {
+		for _, candidate := range aiPlans {
+			if notifiedToday[candidate.UserID] || server.hasRecentAnyRecommendationNotification(ctx, candidate.UserID, dayStart) {
+				notifiedToday[candidate.UserID] = true
+				continue
+			}
+			if server.hasRecentEntityNotification(ctx, candidate.UserID, notificationTypeAIPlanRecommended, "ai_plan", candidate.Plan.ID, sinceEntity) {
+				continue
+			}
+			server.notifyAIPlanRecommended(ctx, candidate.UserID, candidate.Plan)
+			notifiedToday[candidate.UserID] = true
+		}
+	}
+
+	mealPlans, err := server.store.ListMealPlanRecommendationCandidates(ctx, recommendationBatchLimit)
+	if err != nil {
+		log.Printf("list meal plan recommendation candidates failed: %v", err)
+	} else {
+		for _, candidate := range mealPlans {
+			if notifiedToday[candidate.UserID] || server.hasRecentAnyRecommendationNotification(ctx, candidate.UserID, dayStart) {
+				notifiedToday[candidate.UserID] = true
+				continue
+			}
+			if server.hasRecentEntityNotification(ctx, candidate.UserID, notificationTypeMealPlanRecommended, "meal_plan", candidate.MealPlan.ID, sinceEntity) {
+				continue
+			}
+			server.notifyMealPlanRecommended(ctx, candidate.UserID, candidate.MealPlan)
+			notifiedToday[candidate.UserID] = true
+		}
+	}
+
+	workouts, err := server.store.ListWorkoutRecommendationCandidates(ctx, recommendationBatchLimit)
+	if err != nil {
+		log.Printf("list workout recommendation candidates failed: %v", err)
+	} else {
+		for _, candidate := range workouts {
+			if notifiedToday[candidate.UserID] || server.hasRecentAnyRecommendationNotification(ctx, candidate.UserID, dayStart) {
+				notifiedToday[candidate.UserID] = true
+				continue
+			}
+			if server.hasRecentEntityNotification(ctx, candidate.UserID, notificationTypeWorkoutRecommended, "workout", candidate.Workout.ID, sinceEntity) {
+				continue
+			}
+			server.notifyWorkoutRecommended(ctx, candidate.UserID, candidate.Workout)
+			notifiedToday[candidate.UserID] = true
+		}
+	}
+}
+
 func (server *Server) listAllActiveChallenges(ctx context.Context, nowUTC time.Time) ([]db.Challenge, error) {
 	const pageSize = int32(200)
 	offset := int32(0)
@@ -341,6 +455,64 @@ func (server *Server) hasRecentSubscriptionNotification(ctx context.Context, use
 			continue
 		}
 		return true
+	}
+	return false
+}
+
+func (server *Server) hasRecentEntityNotification(ctx context.Context, userID int32, notificationType string, entityType string, entityID int32, since time.Time) bool {
+	items, err := server.store.ListNotifications(ctx, db.ListNotificationsParams{
+		UserID:      userID,
+		UnreadOnly:  false,
+		OffsetCount: 0,
+		LimitCount:  100,
+	})
+	if err != nil {
+		return false
+	}
+
+	for _, item := range items {
+		if item.CreatedAt.Before(since) {
+			break
+		}
+		if item.Type != notificationType {
+			continue
+		}
+		if !item.EntityType.Valid || !strings.EqualFold(item.EntityType.String, entityType) {
+			continue
+		}
+		if !item.EntityID.Valid || item.EntityID.Int32 != entityID {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func (server *Server) hasRecentAnyRecommendationNotification(ctx context.Context, userID int32, since time.Time) bool {
+	items, err := server.store.ListNotifications(ctx, db.ListNotificationsParams{
+		UserID:      userID,
+		UnreadOnly:  false,
+		OffsetCount: 0,
+		LimitCount:  50,
+	})
+	if err != nil {
+		return false
+	}
+
+	types := map[string]bool{
+		notificationTypeChallengeRecommended: true,
+		notificationTypeAIPlanRecommended:    true,
+		notificationTypeMealPlanRecommended:  true,
+		notificationTypeWorkoutRecommended:   true,
+	}
+
+	for _, item := range items {
+		if item.CreatedAt.Before(since) {
+			break
+		}
+		if types[item.Type] {
+			return true
+		}
 	}
 	return false
 }

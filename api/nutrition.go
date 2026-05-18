@@ -749,14 +749,17 @@ type NutritionLogResponse struct {
 }
 
 type DailyDiarySummary struct {
-	CaloriesConsumed float64 `json:"calories_consumed"`
-	ProteinConsumed  float64 `json:"protein_consumed"`
-	CarbsConsumed    float64 `json:"carbs_consumed"`
-	FatConsumed      float64 `json:"fat_consumed"`
-	CaloriesPlanned  float64 `json:"calories_planned"`
-	ProteinPlanned   float64 `json:"protein_planned"`
-	CarbsPlanned     float64 `json:"carbs_planned"`
-	FatPlanned       float64 `json:"fat_planned"`
+	CaloriesConsumed  float64 `json:"calories_consumed"`
+	ProteinConsumed   float64 `json:"protein_consumed"`
+	CarbsConsumed     float64 `json:"carbs_consumed"`
+	FatConsumed       float64 `json:"fat_consumed"`
+	CaloriesPlanned   float64 `json:"calories_planned"`
+	ProteinPlanned    float64 `json:"protein_planned"`
+	CarbsPlanned      float64 `json:"carbs_planned"`
+	FatPlanned        float64 `json:"fat_planned"`
+	CaloriesBurned    float64 `json:"calories_burned"`
+	NetCalories       float64 `json:"net_calories"`
+	CaloriesRemaining float64 `json:"calories_remaining"`
 }
 type MealGroup struct {
 	MealTime string                 `json:"meal_time"`
@@ -864,6 +867,22 @@ func (server *Server) GetDailyDiary(ctx *gin.Context) {
 			resp.Summary.CarbsPlanned += item.Carbs
 			resp.Summary.FatPlanned += item.Fat
 		}
+	}
+
+	dayEnd := targetDate.AddDate(0, 0, 1)
+	caloriesBurned, err := server.store.GetDailyWorkoutCaloriesBurned(ctx, db.GetDailyWorkoutCaloriesBurnedParams{
+		UserID:    payload.User.ID,
+		StartTime: sql.NullTime{Time: targetDate, Valid: true},
+		EndTime:   sql.NullTime{Time: dayEnd, Valid: true},
+	})
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+	resp.Summary.CaloriesBurned = caloriesBurned
+	resp.Summary.NetCalories = resp.Summary.CaloriesConsumed - caloriesBurned
+	if resp.Summary.CaloriesPlanned > 0 {
+		resp.Summary.CaloriesRemaining = resp.Summary.CaloriesPlanned - resp.Summary.NetCalories
 	}
 
 	ctx.JSON(http.StatusOK, resp)

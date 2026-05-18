@@ -2069,6 +2069,16 @@ type User struct {
 	OfficialBadgeStyle sql.NullString `json:"official_badge_style"`
 }
 
+type UserBodyMetric struct {
+	ID         int32     `json:"id"`
+	UserID     int32     `json:"user_id"`
+	HeightCm   float64   `json:"height_cm"`
+	WeightKg   float64   `json:"weight_kg"`
+	Source     string    `json:"source"`
+	RecordedAt time.Time `json:"recorded_at"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
 type UserConnection struct {
 	ID                   int32            `json:"id"`
 	UserAID              int32            `json:"user_a_id"`

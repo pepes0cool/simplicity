@@ -18,8 +18,10 @@ import '../models/user_settings.dart';
 import '../models/workout.dart';
 import '../models/workout_session.dart';
 import '../models/ai_backend_plan.dart';
+import '../models/body_metrics.dart';
 import '../models/workout_tracking.dart';
 import '../models/pro_application.dart';
+import '../models/public_user_profile.dart';
 import '../utils/api_config.dart';
 
 class ApiException implements Exception {
@@ -1664,6 +1666,16 @@ class ApiService {
     return updated;
   }
 
+  static Future<PublicUserProfile> fetchPublicUserProfile(int userId) async {
+    final uri = Uri.parse('$apiBaseUrl/users/$userId/profile');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+    final data = decoded['data'] as Map<String, dynamic>? ?? const {};
+    final profile = data['profile'] as Map<String, dynamic>? ?? const {};
+    return PublicUserProfile.fromMap(profile);
+  }
+
   static Future<SignupData?> _fetchUserProfileInternal() async {
     final uri = Uri.parse('$apiBaseUrl/user_info');
     final resp = await _getAuthorized(uri);
@@ -2131,6 +2143,25 @@ class ApiService {
       throw Exception('Invalid daily nutrition diary response');
     }
     return DailyNutritionDiary.fromMap(json);
+  }
+
+  static Future<BodyMetricsResponse> fetchBodyMetrics({
+    required DateTime startDate,
+    required DateTime endDate,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/users/me/body-metrics').replace(
+      queryParameters: {
+        'start_date': _formatDate(startDate),
+        'end_date': _formatDate(endDate),
+      },
+    );
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final json = jsonDecode(resp.body);
+    if (json is! Map<String, dynamic>) {
+      throw Exception('Invalid body metrics response');
+    }
+    return BodyMetricsResponse.fromMap(json);
   }
 
   static Future<NutritionLogEntry> consumePlannedLog(int logId) async {

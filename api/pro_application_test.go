@@ -82,6 +82,18 @@ func (m *mockProStore) ListChallengesEndedBetween(ctx context.Context, start tim
 func (m *mockProStore) ListJoinedParticipantUserIDsByChallenge(ctx context.Context, challengeID int32) ([]int32, error) {
 	return nil, nil
 }
+func (m *mockProStore) ListChallengeRecommendationUserIDs(ctx context.Context, challengeID int32, limit int32) ([]int32, error) {
+	return nil, nil
+}
+func (m *mockProStore) ListAIPlanRecommendationCandidates(ctx context.Context, limit int32) ([]db.AIPlanRecommendationCandidate, error) {
+	return nil, nil
+}
+func (m *mockProStore) ListMealPlanRecommendationCandidates(ctx context.Context, limit int32) ([]db.MealPlanRecommendationCandidate, error) {
+	return nil, nil
+}
+func (m *mockProStore) ListWorkoutRecommendationCandidates(ctx context.Context, limit int32) ([]db.WorkoutRecommendationCandidate, error) {
+	return nil, nil
+}
 func (m *mockProStore) FindFoodsByExactNames(ctx context.Context, names []string) ([]db.Food, error) {
 	return nil, nil
 }

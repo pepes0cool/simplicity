@@ -21,22 +21,23 @@ import (
 
 type mockNutritionStore struct {
 	db.Store
-	execTxFn                    func(ctx context.Context, fn func(q db.Querier) error) error
-	createMealPlanTxFn          func(ctx context.Context, arg db.CreateMealPlanTxParams) (db.CreateMealPlanTxResult, error)
-	listPublicMealPlansFn       func(ctx context.Context, arg db.ListPublicMealPlansParams) ([]db.ListPublicMealPlansRow, error)
-	listMyMealPlansFn           func(ctx context.Context, arg db.ListMyMealPlansParams) ([]db.ListMyMealPlansRow, error)
-	getMealPlanFn               func(ctx context.Context, id int32) (db.MealPlan, error)
-	getCurrentAIPlanFn          func(ctx context.Context, userID int32) (db.AiPlan, error)
-	createNotificationFn        func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error)
-	clearCurrentAIMealPlansFn   func(ctx context.Context, userID sql.NullInt32) error
-	markAIMealPlanCurrentFn     func(ctx context.Context, arg db.MarkAIMealPlanCurrentParams) (db.MealPlan, error)
-	deleteMealPlanFn            func(ctx context.Context, arg db.DeleteMealPlanParams) (db.DeleteMealPlanRow, error)
-	listMealPlanItemsWithFoodFn func(ctx context.Context, mealPlanID int32) ([]db.ListMealPlanItemsWithFoodRow, error)
-	checkActiveConnectionFn     func(ctx context.Context, arg db.CheckActiveConnectionParams) (bool, error)
-	applyMealPlanTxFn           func(ctx context.Context, arg db.ApplyMealPlanTxParams) error
-	getDailyNutritionDiaryFn    func(ctx context.Context, arg db.GetDailyNutritionDiaryParams) ([]db.UserNutritionLog, error)
-	consumePlannedLogFn         func(ctx context.Context, arg db.ConsumePlannedLogParams) (db.UserNutritionLog, error)
-	createManualNutritionLogFn  func(ctx context.Context, arg db.CreateManualNutritionLogParams) (db.UserNutritionLog, error)
+	execTxFn                        func(ctx context.Context, fn func(q db.Querier) error) error
+	createMealPlanTxFn              func(ctx context.Context, arg db.CreateMealPlanTxParams) (db.CreateMealPlanTxResult, error)
+	listPublicMealPlansFn           func(ctx context.Context, arg db.ListPublicMealPlansParams) ([]db.ListPublicMealPlansRow, error)
+	listMyMealPlansFn               func(ctx context.Context, arg db.ListMyMealPlansParams) ([]db.ListMyMealPlansRow, error)
+	getMealPlanFn                   func(ctx context.Context, id int32) (db.MealPlan, error)
+	getCurrentAIPlanFn              func(ctx context.Context, userID int32) (db.AiPlan, error)
+	createNotificationFn            func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error)
+	clearCurrentAIMealPlansFn       func(ctx context.Context, userID sql.NullInt32) error
+	markAIMealPlanCurrentFn         func(ctx context.Context, arg db.MarkAIMealPlanCurrentParams) (db.MealPlan, error)
+	deleteMealPlanFn                func(ctx context.Context, arg db.DeleteMealPlanParams) (db.DeleteMealPlanRow, error)
+	listMealPlanItemsWithFoodFn     func(ctx context.Context, mealPlanID int32) ([]db.ListMealPlanItemsWithFoodRow, error)
+	checkActiveConnectionFn         func(ctx context.Context, arg db.CheckActiveConnectionParams) (bool, error)
+	applyMealPlanTxFn               func(ctx context.Context, arg db.ApplyMealPlanTxParams) error
+	getDailyNutritionDiaryFn        func(ctx context.Context, arg db.GetDailyNutritionDiaryParams) ([]db.UserNutritionLog, error)
+	consumePlannedLogFn             func(ctx context.Context, arg db.ConsumePlannedLogParams) (db.UserNutritionLog, error)
+	createManualNutritionLogFn      func(ctx context.Context, arg db.CreateManualNutritionLogParams) (db.UserNutritionLog, error)
+	getDailyWorkoutCaloriesBurnedFn func(ctx context.Context, arg db.GetDailyWorkoutCaloriesBurnedParams) (float64, error)
 }
 
 func (m *mockNutritionStore) ExecTx(ctx context.Context, fn func(q db.Querier) error) error {
@@ -86,6 +87,9 @@ func (m *mockNutritionStore) ConsumePlannedLog(ctx context.Context, arg db.Consu
 }
 func (m *mockNutritionStore) CreateManualNutritionLog(ctx context.Context, arg db.CreateManualNutritionLogParams) (db.UserNutritionLog, error) {
 	return m.createManualNutritionLogFn(ctx, arg)
+}
+func (m *mockNutritionStore) GetDailyWorkoutCaloriesBurned(ctx context.Context, arg db.GetDailyWorkoutCaloriesBurnedParams) (float64, error) {
+	return m.getDailyWorkoutCaloriesBurnedFn(ctx, arg)
 }
 
 func newNutritionTestRouter(t *testing.T, store db.Store, role db.UserRole) (*gin.Engine, string, db.User) {
@@ -353,6 +357,7 @@ func TestGetMealPlanDetail(t *testing.T) {
 func TestGetDailyDiary(t *testing.T) {
 	store := &mockNutritionStore{}
 	store.getDailyNutritionDiaryFn = func(ctx context.Context, arg db.GetDailyNutritionDiaryParams) ([]db.UserNutritionLog, error) {
+		require.Equal(t, int32(1), arg.UserID)
 		return []db.UserNutritionLog{
 			{
 				ID:             1,
@@ -361,7 +366,20 @@ func TestGetDailyDiary(t *testing.T) {
 				CaloriesLogged: 250,
 				Status:         db.LogStatusLOGGED,
 			},
+			{
+				ID:             2,
+				MealTime:       db.MealTimeLUNCH,
+				NameSnapshot:   "Planned rice bowl",
+				CaloriesLogged: 600,
+				Status:         db.LogStatusPLANNED,
+			},
 		}, nil
+	}
+	store.getDailyWorkoutCaloriesBurnedFn = func(ctx context.Context, arg db.GetDailyWorkoutCaloriesBurnedParams) (float64, error) {
+		require.Equal(t, int32(1), arg.UserID)
+		require.True(t, arg.StartTime.Valid)
+		require.True(t, arg.EndTime.Valid)
+		return 120, nil
 	}
 
 	router, authToken, _ := newNutritionTestRouter(t, store, db.UserRoleUSER)
@@ -376,7 +394,11 @@ func TestGetDailyDiary(t *testing.T) {
 	var resp DailyDiaryResponse
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
 	require.Equal(t, 250.0, resp.Summary.CaloriesConsumed)
-	require.Len(t, resp.Meals, 1)
+	require.Equal(t, 600.0, resp.Summary.CaloriesPlanned)
+	require.Equal(t, 120.0, resp.Summary.CaloriesBurned)
+	require.Equal(t, 130.0, resp.Summary.NetCalories)
+	require.Equal(t, 470.0, resp.Summary.CaloriesRemaining)
+	require.Len(t, resp.Meals, 2)
 	require.Equal(t, "BREAKFAST", resp.Meals[0].MealTime)
 }
 

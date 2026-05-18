@@ -9,6 +9,7 @@ class AiDayDetail extends StatelessWidget {
   final AiPlanDay day;
   final Future<void> Function(AiPlanWorkout workout)? onOpenWorkout;
   final Future<void> Function(AiPlanWorkout workout)? onReplaceWorkout;
+  final Future<void> Function(AiPlanMeal meal)? onOpenMeal;
   final Future<void> Function(AiPlanMeal meal)? onReplaceMeal;
 
   const AiDayDetail({
@@ -16,6 +17,7 @@ class AiDayDetail extends StatelessWidget {
     required this.day,
     this.onOpenWorkout,
     this.onReplaceWorkout,
+    this.onOpenMeal,
     this.onReplaceMeal,
   });
 
@@ -126,6 +128,7 @@ class AiDayDetail extends StatelessWidget {
               icon:
                   _mealIcons[m.mealTime.toUpperCase()] ??
                   Icons.restaurant_rounded,
+              onOpen: onOpenMeal == null ? null : () => onOpenMeal!(m),
               onReplace: onReplaceMeal == null ? null : () => onReplaceMeal!(m),
             ),
           ),
@@ -336,9 +339,15 @@ class _WorkoutTile extends StatelessWidget {
 class _MealTile extends StatelessWidget {
   final AiPlanMeal meal;
   final IconData icon;
+  final VoidCallback? onOpen;
   final VoidCallback? onReplace;
 
-  const _MealTile({required this.meal, required this.icon, this.onReplace});
+  const _MealTile({
+    required this.meal,
+    required this.icon,
+    this.onOpen,
+    this.onReplace,
+  });
 
   String get _timeLabel {
     switch (meal.mealTime.toUpperCase()) {
@@ -360,7 +369,7 @@ class _MealTile extends StatelessWidget {
     final hasFood = meal.foodName != null && meal.foodName!.isNotEmpty;
     final primaryText = hasFood ? meal.foodName! : _timeLabel;
 
-    return Container(
+    final tile = Container(
       margin: const EdgeInsets.fromLTRB(
         AppSpacing.md,
         0,
@@ -455,8 +464,23 @@ class _MealTile extends StatelessWidget {
             const SizedBox(width: AppSpacing.xs),
             TextButton(onPressed: onReplace, child: const Text('Replace')),
           ],
+          if (onOpen != null) ...[
+            const SizedBox(width: AppSpacing.xs),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: Colors.white38,
+              size: 18,
+            ),
+          ],
         ],
       ),
+    );
+
+    if (onOpen == null) return tile;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onOpen,
+      child: tile,
     );
   }
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -189,6 +190,10 @@ func (server *Server) VerifyOTP(ctx *gin.Context) {
 	}
 
 	server.Cloud.redis.Del(ctx, redisKey)
+	if _, err := server.recordUserBodyMetricIfChanged(ctx, user.ID, user.HeightCm, user.WeightKg, "signup"); err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "SIGNUP_ACCOUNT_CREATION_FAILED", "Unable to create your account right now.", withRetryable(true))
+		return
+	}
 	server.notifyWelcomeUser(ctx, user)
 
 	ctx.JSON(http.StatusCreated, ResponseAPI{
@@ -527,10 +532,216 @@ func (server *Server) UpdateUser(ctx *gin.Context) {
 		writeCatalogError(ctx, http.StatusInternalServerError, "PROFILE_UPDATE_FAILED", "Unable to update your profile right now.", withRetryable(true))
 		return
 	}
+	if _, err := server.recordUserBodyMetricIfChanged(ctx, user.ID, user.HeightCm, user.WeightKg, "profile_update"); err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "PROFILE_UPDATE_FAILED", "Unable to update your profile right now.", withRetryable(true))
+		return
+	}
 
 	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "Update user successfully!", Data: map[string]interface{}{
 		"user": user,
 	}})
+}
+
+type updateBodyMetricsRequest struct {
+	HeightCm float64 `json:"height_cm" binding:"required,min=80,max=250"`
+	WeightKg float64 `json:"weight_kg" binding:"required,min=25,max=300"`
+}
+
+type listBodyMetricsRequest struct {
+	StartDate string `form:"start_date" binding:"required,datetime=2006-01-02"`
+	EndDate   string `form:"end_date" binding:"required,datetime=2006-01-02"`
+}
+
+type BodyMetricPointResponse struct {
+	ID         int32     `json:"id"`
+	HeightCm   float64   `json:"height_cm"`
+	WeightKg   float64   `json:"weight_kg"`
+	Source     string    `json:"source"`
+	RecordedAt time.Time `json:"recorded_at"`
+}
+
+type BodyMetricsSummaryResponse struct {
+	StartWeightKg float64 `json:"start_weight_kg"`
+	EndWeightKg   float64 `json:"end_weight_kg"`
+	DeltaKg       float64 `json:"delta_kg"`
+	Trend         string  `json:"trend"`
+	Suggestion    string  `json:"suggestion"`
+}
+
+type BodyMetricsResponse struct {
+	Points  []BodyMetricPointResponse  `json:"points"`
+	Summary BodyMetricsSummaryResponse `json:"summary"`
+}
+
+func (server *Server) UpdateMyBodyMetrics(ctx *gin.Context) {
+	var req updateBodyMetricsRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		writeResolvedError(ctx, http.StatusUnauthorized, err)
+		return
+	}
+	user, err := server.store.GetUserById(ctx, payload.User.ID)
+	if err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "PROFILE_UPDATE_FAILED", "Unable to update your profile right now.", withRetryable(true))
+		return
+	}
+	updated, err := server.store.UpdateUser(ctx, db.UpdateUserParams{
+		FirstName:   user.FirstName,
+		LastName:    user.LastName,
+		Gender:      user.Gender,
+		DateOfBirth: user.DateOfBirth,
+		HeightCm:    req.HeightCm,
+		WeightKg:    req.WeightKg,
+		Goals:       user.Goals,
+		Location:    sql.NullString{},
+		Column9:     user.ProfilePictureUrl,
+		ID:          user.ID,
+	})
+	if err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "PROFILE_UPDATE_FAILED", "Unable to update your profile right now.", withRetryable(true))
+		return
+	}
+	metric, err := server.recordUserBodyMetricIfChanged(ctx, updated.ID, updated.HeightCm, updated.WeightKg, "manual")
+	if err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "PROFILE_UPDATE_FAILED", "Unable to update your profile right now.", withRetryable(true))
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{
+		"user":   updated,
+		"metric": bodyMetricPointResponse(metric),
+	})
+}
+
+func (server *Server) ListMyBodyMetrics(ctx *gin.Context) {
+	var req listBodyMetricsRequest
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+	payload, err := server.GetPayload(ctx)
+	if err != nil {
+		writeResolvedError(ctx, http.StatusUnauthorized, err)
+		return
+	}
+	startDate, err := time.Parse("2006-01-02", req.StartDate)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid start_date format"})
+		return
+	}
+	endDate, err := time.Parse("2006-01-02", req.EndDate)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "Invalid end_date format"})
+		return
+	}
+	if !endDate.After(startDate) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "end_date must be after start_date"})
+		return
+	}
+	user, err := server.store.GetUserById(ctx, payload.User.ID)
+	if err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "BODY_METRICS_LOAD_FAILED", "Unable to load body metrics right now.", withRetryable(true))
+		return
+	}
+	if _, err := server.recordUserBodyMetricIfChanged(ctx, user.ID, user.HeightCm, user.WeightKg, "profile_snapshot"); err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "BODY_METRICS_LOAD_FAILED", "Unable to load body metrics right now.", withRetryable(true))
+		return
+	}
+	metrics, err := server.store.ListUserBodyMetricsBetween(ctx, db.ListUserBodyMetricsBetweenParams{
+		UserID:    payload.User.ID,
+		StartTime: startDate,
+		EndTime:   endDate.AddDate(0, 0, 1),
+	})
+	if err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "BODY_METRICS_LOAD_FAILED", "Unable to load body metrics right now.", withRetryable(true))
+		return
+	}
+	points := make([]BodyMetricPointResponse, 0, len(metrics))
+	for _, metric := range metrics {
+		points = append(points, bodyMetricPointResponse(metric))
+	}
+	ctx.JSON(http.StatusOK, BodyMetricsResponse{
+		Points:  points,
+		Summary: buildBodyMetricsSummary(points, user.Goals),
+	})
+}
+
+func (server *Server) recordUserBodyMetricIfChanged(ctx *gin.Context, userID int32, heightCm float64, weightKg float64, source string) (db.UserBodyMetric, error) {
+	latest, err := server.store.GetLatestUserBodyMetric(ctx, userID)
+	if err == nil && math.Abs(latest.HeightCm-heightCm) < 0.1 && math.Abs(latest.WeightKg-weightKg) < 0.1 {
+		return latest, nil
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return db.UserBodyMetric{}, err
+	}
+	return server.store.CreateUserBodyMetric(ctx, db.CreateUserBodyMetricParams{
+		UserID:     userID,
+		HeightCm:   heightCm,
+		WeightKg:   weightKg,
+		Source:     source,
+		RecordedAt: sql.NullTime{Time: time.Now(), Valid: true},
+	})
+}
+
+func bodyMetricPointResponse(metric db.UserBodyMetric) BodyMetricPointResponse {
+	return BodyMetricPointResponse{
+		ID:         metric.ID,
+		HeightCm:   metric.HeightCm,
+		WeightKg:   metric.WeightKg,
+		Source:     metric.Source,
+		RecordedAt: metric.RecordedAt,
+	}
+}
+
+func buildBodyMetricsSummary(points []BodyMetricPointResponse, goals []db.UserGoal) BodyMetricsSummaryResponse {
+	if len(points) == 0 {
+		return BodyMetricsSummaryResponse{
+			Trend:      "stable",
+			Suggestion: "Update your weight regularly to see whether your plan is moving in the right direction.",
+		}
+	}
+	startWeight := points[0].WeightKg
+	endWeight := points[len(points)-1].WeightKg
+	delta := endWeight - startWeight
+	trend := "stable"
+	if delta > 0.1 {
+		trend = "up"
+	} else if delta < -0.1 {
+		trend = "down"
+	}
+	return BodyMetricsSummaryResponse{
+		StartWeightKg: startWeight,
+		EndWeightKg:   endWeight,
+		DeltaKg:       delta,
+		Trend:         trend,
+		Suggestion:    buildBodyMetricSuggestion(delta, goals),
+	}
+}
+
+func buildBodyMetricSuggestion(delta float64, goals []db.UserGoal) string {
+	weightLoss := false
+	muscleGain := false
+	for _, goal := range goals {
+		switch goal {
+		case db.UserGoalWEIGHTLOSS:
+			weightLoss = true
+		case db.UserGoalMUSCLEGAIN:
+			muscleGain = true
+		}
+	}
+	if weightLoss && delta > 0.1 {
+		return "Your weight is trending up while your goal is weight loss. Review your meal plan, calorie target, and workout consistency."
+	}
+	if muscleGain && delta < -0.1 {
+		return "Your weight is trending down while your goal is muscle gain. Consider increasing calories, protein, or adjusting your plan."
+	}
+	if math.Abs(delta) <= 0.1 {
+		return "Your weight is stable. Keep logging consistently so the app can detect a clearer trend."
+	}
+	return "Your trend looks aligned enough for now. Keep checking progress and adjust your plan if it stalls."
 }
 
 // DeleteUser godoc

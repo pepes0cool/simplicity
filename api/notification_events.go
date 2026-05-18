@@ -31,10 +31,14 @@ const (
 	notificationTypeChallengeEndingSoon       = "CHALLENGE_ENDING_SOON"
 	notificationTypeChallengeMissedToday      = "CHALLENGE_MISSED_TODAY"
 	notificationTypeChallengeCompleted        = "CHALLENGE_COMPLETED"
+	notificationTypeChallengeRecommended      = "CHALLENGE_RECOMMENDED"
 	notificationTypeWelcome                   = "WELCOME"
 	notificationTypeAIPlanUpdated             = "AI_PLAN_UPDATED"
+	notificationTypeAIPlanRecommended         = "AI_PLAN_RECOMMENDED"
 	notificationTypeAIPlanWorkoutRemoved      = "AI_PLAN_WORKOUT_REMOVED"
 	notificationTypeAIPlanMealPlanRemoved     = "AI_PLAN_MEAL_PLAN_REMOVED"
+	notificationTypeMealPlanRecommended       = "MEAL_PLAN_RECOMMENDED"
+	notificationTypeWorkoutRecommended        = "WORKOUT_RECOMMENDED"
 	notificationTypeSubscriptionActivated     = "SUBSCRIPTION_ACTIVATED"
 	notificationTypeSubscriptionRenewed       = "SUBSCRIPTION_RENEWED"
 	notificationTypeSubscriptionRenewalDue    = "SUBSCRIPTION_RENEWAL_DUE"
@@ -329,6 +333,19 @@ func (server *Server) notifyChallengeEndingSoon(ctx context.Context, userID int3
 	})
 }
 
+func (server *Server) notifyChallengeRecommended(ctx context.Context, userID int32, challenge db.Challenge) {
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:     userID,
+		Type:       notificationTypeChallengeRecommended,
+		Title:      "Challenge picked for you",
+		Body:       "Try the " + strings.TrimSpace(challenge.Title) + " challenge and build healthy habits with the community!",
+		Priority:   notificationPriorityNormal,
+		EntityType: notificationStringPtr("challenge"),
+		EntityID:   &challenge.ID,
+		DeepLink:   notificationStringPtr("/challenges/" + notificationInt32ToString(challenge.ID)),
+	})
+}
+
 func (server *Server) notifyChallengeMissedToday(ctx context.Context, userID int32, challenge db.Challenge) {
 	server.createNotificationBestEffort(ctx, CreateNotificationParams{
 		UserID:     userID,
@@ -369,6 +386,72 @@ func (server *Server) notifyAIPlanUpdated(ctx context.Context, userID int32, pla
 		EntityType: notificationStringPtr("ai_plan"),
 		EntityID:   notificationValidInt32Ptr(plan.ID),
 		DeepLink:   notificationStringPtr("/ai-plans/" + notificationInt32ToString(plan.ID)),
+	})
+}
+
+func (server *Server) notifyAIPlanRecommended(ctx context.Context, userID int32, plan db.AiPlan) {
+	if userID == 0 || plan.ID == 0 {
+		return
+	}
+
+	title := strings.TrimSpace(plan.Title)
+	if title == "" {
+		title = "your AI Coach plan"
+	}
+
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:     userID,
+		Type:       notificationTypeAIPlanRecommended,
+		Title:      "AI Coach plan ready",
+		Body:       "Review " + title + " and follow your personalized schedule.",
+		Priority:   notificationPriorityNormal,
+		EntityType: notificationStringPtr("ai_plan"),
+		EntityID:   notificationValidInt32Ptr(plan.ID),
+		DeepLink:   notificationStringPtr("/ai-plans/" + notificationInt32ToString(plan.ID)),
+	})
+}
+
+func (server *Server) notifyMealPlanRecommended(ctx context.Context, userID int32, mealPlan db.MealPlan) {
+	if userID == 0 || mealPlan.ID == 0 {
+		return
+	}
+
+	title := strings.TrimSpace(mealPlan.Title)
+	if title == "" {
+		title = "this meal plan"
+	}
+
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:     userID,
+		Type:       notificationTypeMealPlanRecommended,
+		Title:      "Meal plan picked for you",
+		Body:       "Try " + title + " to stay on track with your nutrition goals.",
+		Priority:   notificationPriorityNormal,
+		EntityType: notificationStringPtr("meal_plan"),
+		EntityID:   notificationValidInt32Ptr(mealPlan.ID),
+		DeepLink:   notificationStringPtr("/meal-plans/" + notificationInt32ToString(mealPlan.ID)),
+	})
+}
+
+func (server *Server) notifyWorkoutRecommended(ctx context.Context, userID int32, workout db.Workout) {
+	if userID == 0 || workout.ID == 0 {
+		return
+	}
+
+	title := strings.TrimSpace(workout.Title)
+	if title == "" {
+		title = "this workout"
+	}
+
+	server.createNotificationBestEffort(ctx, CreateNotificationParams{
+		UserID:     userID,
+		Type:       notificationTypeWorkoutRecommended,
+		Title:      "Workout picked for you",
+		Body:       "Start " + title + " when you are ready for your next session.",
+		Priority:   notificationPriorityNormal,
+		EntityType: notificationStringPtr("workout"),
+		EntityID:   notificationValidInt32Ptr(workout.ID),
+		DeepLink:   notificationStringPtr("/workouts/" + notificationInt32ToString(workout.ID)),
 	})
 }
 

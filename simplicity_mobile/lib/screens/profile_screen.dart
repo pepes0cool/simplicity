@@ -42,6 +42,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isUploadingAvatar = false;
   bool _isDeletingAccount = false;
   bool _isUpdatingLocation = false;
+  bool _isSavingBodyMetrics = false;
   SignupData? _profile;
   EntitlementsSnapshot? _entitlements;
   AiBackendPlan? _currentPlan;
@@ -1088,7 +1089,161 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     }
 
-    return _ProfileInfoCard(items: items);
+    return _ProfileInfoCard(
+      items: items,
+      onEditBodyMetrics: _showBodyMetricsEditor,
+    );
+  }
+
+  Future<void> _showBodyMetricsEditor() async {
+    final profile = _profile;
+    if (profile == null || _isSavingBodyMetrics) return;
+    final heightController = TextEditingController(
+      text: profile.heightCm?.toStringAsFixed(0) ?? '',
+    );
+    final weightController = TextEditingController(
+      text: profile.weightKg?.toStringAsFixed(0) ?? '',
+    );
+    String? errorText;
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.r16)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            Future<void> saveMetrics() async {
+              final height = double.tryParse(heightController.text.trim());
+              final weight = double.tryParse(weightController.text.trim());
+              if (height == null || height < 80 || height > 250) {
+                setSheetState(
+                  () => errorText = 'Height must be between 80 and 250 cm.',
+                );
+                return;
+              }
+              if (weight == null || weight < 25 || weight > 300) {
+                setSheetState(
+                  () => errorText = 'Weight must be between 25 and 300 kg.',
+                );
+                return;
+              }
+              setSheetState(() => errorText = null);
+              setState(() => _isSavingBodyMetrics = true);
+              final navigator = Navigator.of(sheetContext);
+              try {
+                await ApiService.updateUserProfile(
+                  profile: profile.copyWith(heightCm: height, weightKg: weight),
+                  latitude: profile.latitude,
+                  longitude: profile.longitude,
+                  profilePictureUrl: profile.profilePictureUrl,
+                );
+                final refreshed = await ApiService.fetchUserProfile(
+                  forceRefresh: true,
+                );
+                AiPersonalizationService.clearCache();
+                if (!mounted) return;
+                setState(() => _profile = refreshed);
+                navigator.pop(true);
+              } catch (error) {
+                if (!mounted) return;
+                setSheetState(() => errorText = _friendlyErrorMessage(error));
+              } finally {
+                if (mounted) {
+                  setState(() => _isSavingBodyMetrics = false);
+                }
+              }
+            }
+
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  18,
+                  20,
+                  20 + MediaQuery.of(context).viewInsets.bottom,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Edit body metrics',
+                      style: TextStyle(
+                        fontFamily: ProfileScreen._fontFamily,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: heightController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      style: const TextStyle(color: Colors.white),
+                      decoration: const InputDecoration(
+                        labelText: 'Height (cm)',
+                        labelStyle: TextStyle(color: Colors.white54),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    TextField(
+                      controller: weightController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      style: const TextStyle(color: Colors.white),
+                      decoration: const InputDecoration(
+                        labelText: 'Weight (kg)',
+                        labelStyle: TextStyle(color: Colors.white54),
+                      ),
+                    ),
+                    if (errorText != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        errorText!,
+                        style: const TextStyle(
+                          fontFamily: ProfileScreen._fontFamily,
+                          color: AppColors.danger,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.lg),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: _isSavingBodyMetrics ? null : saveMetrics,
+                        child: _isSavingBodyMetrics
+                            ? const SizedBox(
+                                height: 18,
+                                width: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text('Save changes'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    heightController.dispose();
+    weightController.dispose();
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Body metrics updated.')));
+    }
   }
 
   Widget _buildLocationActionCard() {
@@ -1331,8 +1486,9 @@ class _ProfileInfoItem {
 
 class _ProfileInfoCard extends StatelessWidget {
   final List<_ProfileInfoItem> items;
+  final VoidCallback? onEditBodyMetrics;
 
-  const _ProfileInfoCard({required this.items});
+  const _ProfileInfoCard({required this.items, this.onEditBodyMetrics});
 
   @override
   Widget build(BuildContext context) {
@@ -1345,6 +1501,36 @@ class _ProfileInfoCard extends StatelessWidget {
       ),
       child: Column(
         children: [
+          if (onEditBodyMetrics != null) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.sm,
+                AppSpacing.md,
+                AppSpacing.xs,
+              ),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Profile details',
+                      style: TextStyle(
+                        fontFamily: ProfileScreen._fontFamily,
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: onEditBodyMetrics,
+                    icon: const Icon(Icons.monitor_weight_outlined, size: 17),
+                    label: const Text('Edit metrics'),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(color: Colors.white12, height: 1),
+          ],
           for (int i = 0; i < items.length; i++) ...[
             Padding(
               padding: const EdgeInsets.symmetric(
