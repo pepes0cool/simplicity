@@ -35,6 +35,10 @@ type mockAdminStore struct {
 	countActiveUsersFn                 func(ctx context.Context) (int64, error)
 	getUserByMailFn                    func(ctx context.Context, email string) (db.User, error)
 	createUserFn                       func(ctx context.Context, arg db.CreateUserParams) (db.User, error)
+	createUserBodyMetricFn             func(ctx context.Context, arg db.CreateUserBodyMetricParams) (db.UserBodyMetric, error)
+	countUserBodyMetricsFn             func(ctx context.Context, userID int32) (int64, error)
+	getLatestUserBodyMetricFn          func(ctx context.Context, userID int32) (db.UserBodyMetric, error)
+	listUserBodyMetricsBetweenFn       func(ctx context.Context, arg db.ListUserBodyMetricsBetweenParams) ([]db.UserBodyMetric, error)
 	countNewUsersLastDaysFn            func(ctx context.Context, days string) (int64, error)
 	getDAUFn                           func(ctx context.Context) (int64, error)
 	getMAUFn                           func(ctx context.Context) (int64, error)
@@ -359,6 +363,30 @@ func (m *mockAdminStore) CreateUser(ctx context.Context, arg db.CreateUserParams
 		return m.createUserFn(ctx, arg)
 	}
 	return db.User{}, nil
+}
+func (m *mockAdminStore) CreateUserBodyMetric(ctx context.Context, arg db.CreateUserBodyMetricParams) (db.UserBodyMetric, error) {
+	if m.createUserBodyMetricFn != nil {
+		return m.createUserBodyMetricFn(ctx, arg)
+	}
+	return db.UserBodyMetric{}, nil
+}
+func (m *mockAdminStore) CountUserBodyMetrics(ctx context.Context, userID int32) (int64, error) {
+	if m.countUserBodyMetricsFn != nil {
+		return m.countUserBodyMetricsFn(ctx, userID)
+	}
+	return 0, nil
+}
+func (m *mockAdminStore) GetLatestUserBodyMetric(ctx context.Context, userID int32) (db.UserBodyMetric, error) {
+	if m.getLatestUserBodyMetricFn != nil {
+		return m.getLatestUserBodyMetricFn(ctx, userID)
+	}
+	return db.UserBodyMetric{}, sql.ErrNoRows
+}
+func (m *mockAdminStore) ListUserBodyMetricsBetween(ctx context.Context, arg db.ListUserBodyMetricsBetweenParams) ([]db.UserBodyMetric, error) {
+	if m.listUserBodyMetricsBetweenFn != nil {
+		return m.listUserBodyMetricsBetweenFn(ctx, arg)
+	}
+	return nil, nil
 }
 func (m *mockAdminStore) CountNewUsersLastDays(ctx context.Context, days string) (int64, error) {
 	if m.countNewUsersLastDaysFn != nil {
