@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/user_settings.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/user_settings_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 
@@ -30,7 +31,7 @@ class _GeneralSettingsScreenState extends State<GeneralSettingsScreen> {
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      final updated = await ApiService.updateUserSettings(
+      final updated = await UserSettingsService.instance.update(
         widget.initialSettings.copyWith(
           theme: _theme,
           unitSystem: _unitSystem,

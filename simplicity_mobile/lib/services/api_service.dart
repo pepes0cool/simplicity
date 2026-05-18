@@ -3243,10 +3243,12 @@ class ApiService {
   /// Clears the current plan cache after a successful response.
   static Future<AiBackendPlan> generateAiPlan({
     AiPlanPreferences? preferences,
+    bool archiveCurrentPlan = false,
   }) async {
     final uri = Uri.parse('$apiBaseUrl/ai/plans/generate');
     final payload = <String, dynamic>{
       'start_date': _formatDate(DateTime.now()),
+      if (archiveCurrentPlan) 'archive_current_plan': true,
       ...?preferences?.toMap(),
     };
     final body = jsonEncode(payload);

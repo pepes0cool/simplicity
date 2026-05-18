@@ -10,7 +10,9 @@ import 'package:simplicity_mobile/utils/premium_access.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class AiOnboardingScreen extends StatefulWidget {
-  const AiOnboardingScreen({super.key});
+  final bool archiveCurrentPlan;
+
+  const AiOnboardingScreen({super.key, this.archiveCurrentPlan = false});
 
   @override
   State<AiOnboardingScreen> createState() => _AiOnboardingScreenState();
@@ -376,9 +378,14 @@ class _AiOnboardingScreenState extends State<AiOnboardingScreen> {
     await AiPersonalizationService.saveProfile(profile);
     if (!mounted) return;
     setState(() => _submitting = false);
-    Navigator.of(
-      context,
-    ).pushReplacement(softFadeSlideRoute(AiAnalysisScreen(profile: profile)));
+    Navigator.of(context).pushReplacement(
+      softFadeSlideRoute(
+        AiAnalysisScreen(
+          profile: profile,
+          archiveCurrentPlan: widget.archiveCurrentPlan,
+        ),
+      ),
+    );
   }
 
   String _formatMetric(double value) {

@@ -13,8 +13,13 @@ import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class AiAnalysisScreen extends StatefulWidget {
   final AiProfile profile;
+  final bool archiveCurrentPlan;
 
-  const AiAnalysisScreen({super.key, required this.profile});
+  const AiAnalysisScreen({
+    super.key,
+    required this.profile,
+    this.archiveCurrentPlan = false,
+  });
 
   @override
   State<AiAnalysisScreen> createState() => _AiAnalysisScreenState();
@@ -66,6 +71,7 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
           experience: widget.profile.experience,
           location: widget.profile.trainingLocation,
         ),
+        archiveCurrentPlan: widget.archiveCurrentPlan,
       );
       if (!mounted) return;
       _timer?.cancel();

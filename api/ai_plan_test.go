@@ -595,7 +595,7 @@ func TestPersistAndLoadAIPlan(t *testing.T) {
 	store.EXPECT().ListAIPlanDaysForPlan(gomock.Any(), int32(1)).Return([]db.AiPlanDay{{ID: 10}}, nil)
 	store.EXPECT().ListAIPlanDayWorkoutsForPlan(gomock.Any(), int32(1)).Return([]db.ListAIPlanDayWorkoutsForPlanRow{}, nil)
 	store.EXPECT().ListAIPlanDayMealsForPlan(gomock.Any(), int32(1)).Return([]db.ListAIPlanDayMealsForPlanRow{}, nil)
-	resp, err := server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{})
+	resp, err := server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{}, false)
 	require.NoError(t, err)
 	require.Equal(t, int32(1), resp.ID)
 
@@ -612,7 +612,7 @@ func TestPersistAndLoadAIPlan(t *testing.T) {
 	}
 	store.EXPECT().GetAIPlanWorkoutsByIDs(gomock.Any(), gomock.Any()).Times(2).Return([]db.GetAIPlanWorkoutsByIDsRow{{ID: 101}}, nil)
 	store.EXPECT().ExecTx(gomock.Any(), gomock.Any()).Return(sql.ErrTxDone)
-	_, err = server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{})
+	_, err = server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{}, false)
 	require.ErrorIs(t, err, sql.ErrTxDone)
 
 	// Case 3: Success
@@ -643,7 +643,7 @@ func TestPersistAndLoadAIPlan(t *testing.T) {
 	store.EXPECT().ListAIPlanDayWorkoutsForPlan(gomock.Any(), int32(1)).Return([]db.ListAIPlanDayWorkoutsForPlanRow{}, nil)
 	store.EXPECT().ListAIPlanDayMealsForPlan(gomock.Any(), int32(1)).Return([]db.ListAIPlanDayMealsForPlanRow{}, nil)
 
-	resp, err = server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{})
+	resp, err = server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{}, false)
 	require.NoError(t, err)
 	require.Equal(t, int32(1), resp.ID)
 
@@ -690,7 +690,7 @@ func TestPersistAndLoadAIPlanNotifiesWhenReplacingCurrentPlan(t *testing.T) {
 		},
 	)
 
-	resp, err := server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{})
+	resp, err := server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{}, false)
 	require.NoError(t, err)
 	require.Equal(t, int32(77), resp.ID)
 }

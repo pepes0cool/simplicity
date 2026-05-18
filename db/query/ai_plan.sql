@@ -91,6 +91,31 @@ SET is_current = false,
 WHERE user_id = sqlc.arg('user_id')
   AND is_current = true;
 
+-- name: ArchiveCurrentAIPlans :exec
+UPDATE ai_plans
+SET is_current = false,
+    status = 'ARCHIVED'::ai_plan_status,
+    archived_at = NOW(),
+    archive_expires_at = NOW() + INTERVAL '30 days',
+    updated_at = NOW()
+WHERE user_id = sqlc.arg('user_id')
+  AND is_current = true;
+
+-- name: LinkArchivedAIPlansToReplacement :exec
+UPDATE ai_plans
+SET replaced_by_plan_id = sqlc.arg('replacement_plan_id'),
+    updated_at = NOW()
+WHERE user_id = sqlc.arg('user_id')
+  AND status = 'ARCHIVED'::ai_plan_status
+  AND replaced_by_plan_id IS NULL
+  AND archived_at IS NOT NULL;
+
+-- name: DeleteExpiredArchivedAIPlans :execrows
+DELETE FROM ai_plans
+WHERE status = 'ARCHIVED'::ai_plan_status
+  AND archive_expires_at IS NOT NULL
+  AND archive_expires_at < NOW();
+
 -- name: ClearRecommendedAIPlans :exec
 UPDATE ai_plans
 SET is_recommended = false,
@@ -224,6 +249,9 @@ ORDER BY is_current DESC, is_recommended DESC, created_at DESC, id DESC;
 UPDATE ai_plans
 SET is_current = true,
     status = 'ACTIVE'::ai_plan_status,
+    archived_at = NULL,
+    archive_expires_at = NULL,
+    replaced_by_plan_id = NULL,
     updated_at = NOW()
 WHERE id = sqlc.arg('id')
   AND user_id = sqlc.arg('user_id')

@@ -372,16 +372,23 @@ func (server *Server) notifyChallengeCompleted(ctx context.Context, userID int32
 	})
 }
 
-func (server *Server) notifyAIPlanUpdated(ctx context.Context, userID int32, plan db.AiPlan) {
+func (server *Server) notifyAIPlanUpdated(ctx context.Context, userID int32, plan db.AiPlan, archivedPreviousPlan bool) {
 	if userID == 0 || plan.ID == 0 {
 		return
+	}
+
+	title := "AI Coach plan updated"
+	body := "Your AI Coach plan was updated successfully. Review the latest schedule."
+	if archivedPreviousPlan {
+		title = "New AI plan is ready"
+		body = "Your new AI Coach plan is ready. Your previous plan was saved in Plan History for 30 days, so you can restore it anytime."
 	}
 
 	server.createNotificationBestEffort(ctx, CreateNotificationParams{
 		UserID:     userID,
 		Type:       notificationTypeAIPlanUpdated,
-		Title:      "AI Coach plan updated",
-		Body:       "Your AI Coach plan was updated successfully. Review the latest schedule.",
+		Title:      title,
+		Body:       body,
 		Priority:   notificationPriorityNormal,
 		EntityType: notificationStringPtr("ai_plan"),
 		EntityID:   notificationValidInt32Ptr(plan.ID),

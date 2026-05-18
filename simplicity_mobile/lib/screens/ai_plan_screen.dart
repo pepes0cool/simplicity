@@ -32,7 +32,9 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
   bool _calendarFailed = false;
   bool _loadingPlanSummaries = false;
   bool _switchingPlan = false;
+  bool _loadingDiary = false;
   int _selectedIdx = 0;
+  DailyNutritionDiary? _selectedDayDiary;
   final Map<int, AiPlanWorkout> _workoutOverrides = {};
   final Map<int, AiPlanMeal> _mealOverrides = {};
 
@@ -57,7 +59,11 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
     _plan = widget.plan;
     _selectedIdx = _todayIndex;
     _loadPlanSummaries();
-    if (_plan.days.isEmpty) _loadCalendar();
+    if (_plan.days.isEmpty) {
+      _loadCalendar();
+    } else {
+      _loadSelectedDayDiary();
+    }
   }
 
   int get _todayIndex {
@@ -85,8 +91,10 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
       setState(() {
         _plan = full;
         _selectedIdx = _todayIndex;
+        _selectedDayDiary = null;
         _loadingCalendar = false;
       });
+      await _loadSelectedDayDiary();
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -112,15 +120,45 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
     }
   }
 
+  Future<void> _loadSelectedDayDiary() async {
+    if (_plan.days.isEmpty || _selectedIdx >= _plan.days.length) return;
+    final day = _plan.days[_selectedIdx];
+    setState(() => _loadingDiary = true);
+    try {
+      final diary = await ApiService.getDailyNutritionDiary(date: day.date);
+      if (!mounted) return;
+      final stillSelected =
+          _plan.days.isNotEmpty &&
+          _selectedIdx < _plan.days.length &&
+          _plan.days[_selectedIdx].date == day.date;
+      if (!stillSelected) return;
+      setState(() {
+        _selectedDayDiary = diary;
+        _loadingDiary = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _selectedDayDiary = null;
+        _loadingDiary = false;
+      });
+    }
+  }
+
   Future<void> _openAdjust() async {
     final updated = await showAiAdjustSheet(context, _plan);
     if (!mounted || updated == null) return;
     setState(() {
       _plan = updated;
       _selectedIdx = 0;
+      _selectedDayDiary = null;
     });
     await _loadPlanSummaries(forceRefresh: true);
-    if (_plan.days.isEmpty) _loadCalendar();
+    if (_plan.days.isEmpty) {
+      _loadCalendar();
+    } else {
+      await _loadSelectedDayDiary();
+    }
   }
 
   Future<void> _openPlanPicker() async {
@@ -148,11 +186,14 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
         _calendarFailed = false;
         _workoutOverrides.clear();
         _mealOverrides.clear();
+        _selectedDayDiary = null;
         _switchingPlan = false;
       });
       await _loadPlanSummaries(forceRefresh: true);
       if (_plan.days.isEmpty) {
         await _loadCalendar();
+      } else {
+        await _loadSelectedDayDiary();
       }
     } catch (error) {
       if (!mounted) return;
@@ -204,8 +245,13 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.sheetBackground,
-      builder: (context) => _AiMealDetailSheet(day: day, meal: meal),
+      builder: (context) => _AiMealDetailSheet(
+        day: day,
+        meal: meal,
+        onChanged: _loadSelectedDayDiary,
+      ),
     );
+    await _loadSelectedDayDiary();
   }
 
   Future<void> _syncMeals(AiPlanDay day) async {
@@ -221,6 +267,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
         mealPlanId: createdPlan.id,
         startDate: day.date,
       );
+      await _loadSelectedDayDiary();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -242,6 +289,20 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _openMealPlans(AiPlanDay day) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.sheetBackground,
+      builder: (context) => _AiDayMealPlansSheet(
+        aiPlanId: _plan.id,
+        day: day,
+        onChanged: _loadSelectedDayDiary,
+      ),
+    );
+    await _loadSelectedDayDiary();
   }
 
   Future<void> _replaceWorkout(AiPlanDay day, AiPlanWorkout workout) async {
@@ -329,6 +390,82 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
           .map((meal) => _mealOverrides[meal.id] ?? meal)
           .toList(growable: false),
     );
+  }
+
+  List<AiResolvedMealSlot> _resolvedMealSlots(AiPlanDay day) {
+    return day.meals
+        .map((meal) {
+          final mealTime = meal.mealTime.toUpperCase();
+          final entries =
+              _selectedDayDiary?.meals
+                  .where((group) => group.mealTime.toUpperCase() == mealTime)
+                  .expand((group) => group.items)
+                  .toList(growable: false) ??
+              const <NutritionLogEntry>[];
+          if (entries.isNotEmpty) {
+            final calories = entries.fold<double>(
+              0,
+              (sum, item) => sum + item.calories,
+            );
+            final protein = entries.fold<double>(
+              0,
+              (sum, item) => sum + item.protein,
+            );
+            final carbs = entries.fold<double>(
+              0,
+              (sum, item) => sum + item.carbs,
+            );
+            final fat = entries.fold<double>(0, (sum, item) => sum + item.fat);
+            final hasLogged = entries.any((entry) => entry.status == 'LOGGED');
+            final hasPlanned = entries.any(
+              (entry) => entry.status == 'PLANNED',
+            );
+            return AiResolvedMealSlot(
+              meal: meal,
+              title: entries.length == 1
+                  ? entries.first.name
+                  : '${entries.first.name} + ${entries.length - 1} more',
+              sourceLabel: hasLogged ? 'Logged' : 'Planned',
+              calories: calories,
+              protein: protein,
+              carbs: carbs,
+              fat: fat,
+              hasDiaryEntries: true,
+              hasLoggedEntries: hasLogged,
+              hasPlannedEntries: hasPlanned,
+            );
+          }
+          return AiResolvedMealSlot(
+            meal: meal,
+            title: meal.foodName?.isNotEmpty == true
+                ? meal.foodName!
+                : _mealTimeLabel(meal.mealTime),
+            sourceLabel: _loadingDiary ? 'Checking diary' : 'AI target',
+            calories: meal.targetCalories.toDouble(),
+            protein: meal.targetProteinG,
+            carbs: meal.targetCarbsG,
+            fat: meal.targetFatG,
+            hasDiaryEntries: false,
+            hasLoggedEntries: false,
+            hasPlannedEntries: false,
+          );
+        })
+        .toList(growable: false);
+  }
+
+  String _mealTimeLabel(String mealTime) {
+    switch (mealTime.toUpperCase()) {
+      case 'BREAKFAST':
+        return 'Breakfast';
+      case 'LUNCH':
+        return 'Lunch';
+      case 'DINNER':
+        return 'Dinner';
+      case 'SNACK':
+        return 'Snack';
+      default:
+        return mealTime;
+    }
   }
 
   String _goalLabel(String goal) {
@@ -463,7 +600,13 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
               AiDayStrip(
                 days: _plan.days,
                 selectedIndex: _selectedIdx,
-                onDaySelected: (i) => setState(() => _selectedIdx = i),
+                onDaySelected: (i) {
+                  setState(() {
+                    _selectedIdx = i;
+                    _selectedDayDiary = null;
+                  });
+                  _loadSelectedDayDiary();
+                },
               ),
               const SizedBox(height: AppSpacing.md),
               if (selectedDay != null)
@@ -478,12 +621,16 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
                     onSyncMeals: selectedDay.meals.isEmpty
                         ? null
                         : () => _syncMeals(selectedDay),
+                    onManageMeals: selectedDay.meals.isEmpty
+                        ? null
+                        : () => _openMealPlans(selectedDay),
                   ),
                 ),
               if (selectedDay != null) const SizedBox(height: AppSpacing.md),
               if (selectedDay != null)
                 AiDayDetail(
                   day: selectedDay,
+                  resolvedMeals: _resolvedMealSlots(selectedDay),
                   onOpenWorkout: _openWorkout,
                   onReplaceWorkout: (workout) =>
                       _replaceWorkout(selectedDay, workout),
@@ -502,8 +649,13 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
 class _AiMealDetailSheet extends StatefulWidget {
   final AiPlanDay day;
   final AiPlanMeal meal;
+  final VoidCallback onChanged;
 
-  const _AiMealDetailSheet({required this.day, required this.meal});
+  const _AiMealDetailSheet({
+    required this.day,
+    required this.meal,
+    required this.onChanged,
+  });
 
   @override
   State<_AiMealDetailSheet> createState() => _AiMealDetailSheetState();
@@ -557,6 +709,7 @@ class _AiMealDetailSheetState extends State<_AiMealDetailSheet> {
     try {
       final logged = await ApiService.consumePlannedLog(entry.id);
       await _loadDiary();
+      widget.onChanged();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${logged.name} marked as eaten.')),
@@ -967,6 +1120,262 @@ class _FoodDetailSheet extends StatelessWidget {
   }
 }
 
+class _AiDayMealPlansSheet extends StatefulWidget {
+  final int aiPlanId;
+  final AiPlanDay day;
+  final VoidCallback onChanged;
+
+  const _AiDayMealPlansSheet({
+    required this.aiPlanId,
+    required this.day,
+    required this.onChanged,
+  });
+
+  @override
+  State<_AiDayMealPlansSheet> createState() => _AiDayMealPlansSheetState();
+}
+
+class _AiDayMealPlansSheetState extends State<_AiDayMealPlansSheet> {
+  bool _loading = true;
+  List<NutritionMealPlan> _plans = const [];
+  final Set<int> _busyPlanIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPlans();
+  }
+
+  Future<void> _loadPlans() async {
+    setState(() => _loading = true);
+    try {
+      final plans = await ApiService.listMealPlans(
+        pageSize: 100,
+        forceRefresh: true,
+      );
+      if (!mounted) return;
+      setState(() {
+        _plans = plans
+            .where(
+              (plan) =>
+                  plan.sourceAiPlanId == widget.aiPlanId &&
+                  plan.sourceAiPlanDayNumber == widget.day.dayNumber,
+            )
+            .toList(growable: false);
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _plans = const [];
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _apply(NutritionMealPlan plan) async {
+    if (_busyPlanIds.contains(plan.id)) return;
+    setState(() => _busyPlanIds.add(plan.id));
+    try {
+      await ApiService.applyMealPlan(
+        mealPlanId: plan.id,
+        startDate: widget.day.date,
+      );
+      widget.onChanged();
+      await _loadPlans();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${plan.title} applied to this AI day.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              error,
+              fallback: 'Unable to apply this meal plan. Please try again.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busyPlanIds.remove(plan.id));
+    }
+  }
+
+  Future<void> _delete(NutritionMealPlan plan) async {
+    if (_busyPlanIds.contains(plan.id)) return;
+    setState(() => _busyPlanIds.add(plan.id));
+    try {
+      await ApiService.deleteMealPlan(plan.id);
+      widget.onChanged();
+      await _loadPlans();
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('${plan.title} deleted.')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              error,
+              fallback: 'Unable to delete this meal plan. Please try again.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busyPlanIds.remove(plan.id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.s14,
+          AppSpacing.md,
+          AppSpacing.md + bottomInset,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Meal plans for this AI day',
+                    style: TextStyle(
+                      fontFamily: 'Barlow',
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              'Day ${widget.day.dayNumber} • apply a linked variant or remove unused ones.',
+              style: const TextStyle(
+                fontFamily: 'Barlow',
+                color: Colors.white54,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                child: Center(
+                  child: CircularProgressIndicator(
+                    color: AppColors.primary,
+                    strokeWidth: 2,
+                  ),
+                ),
+              )
+            else if (_plans.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(AppRadii.lg),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.08),
+                  ),
+                ),
+                child: const Text(
+                  'No linked meal plans yet. Tap Meals to generate one from this AI day first.',
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    color: Colors.white60,
+                    fontSize: 13,
+                    height: 1.35,
+                  ),
+                ),
+              )
+            else
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: _plans.length,
+                  separatorBuilder: (_, _) => Divider(
+                    color: Colors.white.withValues(alpha: 0.06),
+                    height: 1,
+                  ),
+                  itemBuilder: (context, index) {
+                    final plan = _plans[index];
+                    final busy = _busyPlanIds.contains(plan.id);
+                    final slots = plan.items
+                        .map((item) => item.mealTime)
+                        .toSet()
+                        .length;
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        plan.title,
+                        style: const TextStyle(
+                          fontFamily: 'Barlow',
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: Text(
+                        '${plan.items.length} foods • $slots slots${plan.isCurrent ? ' • current' : ''}',
+                        style: const TextStyle(
+                          fontFamily: 'Barlow',
+                          color: Colors.white54,
+                        ),
+                      ),
+                      trailing: busy
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                color: Colors.white70,
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                TextButton(
+                                  onPressed: () => _apply(plan),
+                                  child: const Text('Apply'),
+                                ),
+                                IconButton(
+                                  onPressed: () => _delete(plan),
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: Colors.white38,
+                                  ),
+                                ),
+                              ],
+                            ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ReplacementSheet<T> extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -1034,8 +1443,13 @@ class _ReplacementSheet<T> extends StatelessWidget {
 class _QuickSyncBar extends StatelessWidget {
   final VoidCallback? onSyncWorkout;
   final VoidCallback? onSyncMeals;
+  final VoidCallback? onManageMeals;
 
-  const _QuickSyncBar({required this.onSyncWorkout, required this.onSyncMeals});
+  const _QuickSyncBar({
+    required this.onSyncWorkout,
+    required this.onSyncMeals,
+    required this.onManageMeals,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1070,6 +1484,12 @@ class _QuickSyncBar extends StatelessWidget {
             label: 'Meals',
             icon: Icons.restaurant_rounded,
             onTap: onSyncMeals,
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          _SyncPill(
+            label: 'Plans',
+            icon: Icons.layers_rounded,
+            onTap: onManageMeals,
           ),
         ],
       ),
@@ -1312,8 +1732,83 @@ class _PlanPickerSheet extends StatelessWidget {
     }
   }
 
+  String _dateLabel(DateTime value) {
+    final month = value.month.toString().padLeft(2, '0');
+    final day = value.day.toString().padLeft(2, '0');
+    return '$month/$day/${value.year}';
+  }
+
+  Widget _sectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xs),
+      child: Text(
+        title,
+        style: const TextStyle(
+          fontFamily: 'Barlow',
+          color: Colors.white70,
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.4,
+        ),
+      ),
+    );
+  }
+
+  Widget _planTile(BuildContext context, AiPlanSummary plan) {
+    final archived = plan.status == 'ARCHIVED';
+    final subtitleParts = [
+      if (plan.primaryGoal.isNotEmpty) _goalLabel(plan.primaryGoal),
+      if (plan.sessionsPerWeek > 0) '${plan.sessionsPerWeek} sessions/wk',
+      if (archived && plan.archiveExpiresAt != null)
+        'Saved until ${_dateLabel(plan.archiveExpiresAt!)}',
+    ];
+
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(
+        plan.title,
+        style: const TextStyle(
+          fontFamily: 'Barlow',
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      subtitle: Text(
+        subtitleParts.join(' • '),
+        style: const TextStyle(fontFamily: 'Barlow', color: Colors.white54),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (archived)
+            const _MetaPill(label: 'History', color: Color(0xFF9B8AFB))
+          else if (plan.isRecommended)
+            const _MetaPill(label: 'Recommended', color: Color(0xFF1D88FE)),
+          if (plan.isCurrent) ...[
+            const SizedBox(width: AppSpacing.xs),
+            const _MetaPill(label: 'Current', color: AppColors.primary),
+          ],
+          if (!plan.isCurrent && plan.id != currentPlanId)
+            const Padding(
+              padding: EdgeInsets.only(left: AppSpacing.xs),
+              child: Icon(Icons.chevron_right, color: Colors.white38),
+            ),
+        ],
+      ),
+      onTap: () => Navigator.of(context).pop(plan),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final activePlans = plans
+        .where((plan) => plan.status != 'ARCHIVED')
+        .toList(growable: false);
+    final archivedPlans = plans
+        .where((plan) => plan.status == 'ARCHIVED')
+        .toList(growable: false);
+    final visiblePlans = [...activePlans, ...archivedPlans];
+
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -1337,7 +1832,7 @@ class _PlanPickerSheet extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xxs),
             const Text(
-              'Keep old plans, compare them, and pick which one is current.',
+              'Active plans stay current until you switch. Archived plans are saved in Plan History for 30 days.',
               style: TextStyle(
                 fontFamily: 'Barlow',
                 color: Colors.white54,
@@ -1348,62 +1843,22 @@ class _PlanPickerSheet extends StatelessWidget {
             Flexible(
               child: ListView.separated(
                 shrinkWrap: true,
-                itemCount: plans.length,
+                itemCount:
+                    visiblePlans.length + (archivedPlans.isEmpty ? 1 : 2),
                 separatorBuilder: (_, _) => Divider(
                   color: Colors.white.withValues(alpha: 0.06),
                   height: 1,
                 ),
                 itemBuilder: (context, index) {
-                  final plan = plans[index];
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      plan.title,
-                      style: const TextStyle(
-                        fontFamily: 'Barlow',
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    subtitle: Text(
-                      [
-                        if (plan.primaryGoal.isNotEmpty)
-                          _goalLabel(plan.primaryGoal),
-                        if (plan.sessionsPerWeek > 0)
-                          '${plan.sessionsPerWeek} sessions/wk',
-                      ].join(' • '),
-                      style: const TextStyle(
-                        fontFamily: 'Barlow',
-                        color: Colors.white54,
-                      ),
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (plan.isRecommended)
-                          const _MetaPill(
-                            label: 'Recommended',
-                            color: Color(0xFF1D88FE),
-                          ),
-                        if (plan.isCurrent) ...[
-                          const SizedBox(width: AppSpacing.xs),
-                          const _MetaPill(
-                            label: 'Current',
-                            color: AppColors.primary,
-                          ),
-                        ],
-                        if (!plan.isCurrent && plan.id != currentPlanId)
-                          const Padding(
-                            padding: EdgeInsets.only(left: AppSpacing.xs),
-                            child: Icon(
-                              Icons.chevron_right,
-                              color: Colors.white38,
-                            ),
-                          ),
-                      ],
-                    ),
-                    onTap: () => Navigator.of(context).pop(plan),
-                  );
+                  if (index == 0) return _sectionTitle('Active plans');
+                  final historyHeaderIndex = activePlans.length + 1;
+                  if (index == historyHeaderIndex) {
+                    return _sectionTitle('Plan History');
+                  }
+                  final planIndex = index > historyHeaderIndex
+                      ? index - 2
+                      : index - 1;
+                  return _planTile(context, visiblePlans[planIndex]);
                 },
               ),
             ),

@@ -13,6 +13,22 @@ import (
 	"github.com/lib/pq"
 )
 
+const archiveCurrentAIPlans = `-- name: ArchiveCurrentAIPlans :exec
+UPDATE ai_plans
+SET is_current = false,
+    status = 'ARCHIVED'::ai_plan_status,
+    archived_at = NOW(),
+    archive_expires_at = NOW() + INTERVAL '30 days',
+    updated_at = NOW()
+WHERE user_id = $1
+  AND is_current = true
+`
+
+func (q *Queries) ArchiveCurrentAIPlans(ctx context.Context, userID int32) error {
+	_, err := q.db.ExecContext(ctx, archiveCurrentAIPlans, userID)
+	return err
+}
+
 const clearRecommendedAIPlans = `-- name: ClearRecommendedAIPlans :exec
 UPDATE ai_plans
 SET is_recommended = false,
@@ -63,7 +79,7 @@ INSERT INTO ai_plans (
     $15,
     $16,
     $17
-) RETURNING id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended
+) RETURNING id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended, archived_at, archive_expires_at, replaced_by_plan_id
 `
 
 type CreateAIPlanParams struct {
@@ -128,6 +144,9 @@ func (q *Queries) CreateAIPlan(ctx context.Context, arg CreateAIPlanParams) (AiP
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsRecommended,
+		&i.ArchivedAt,
+		&i.ArchiveExpiresAt,
+		&i.ReplacedByPlanID,
 	)
 	return i, err
 }
@@ -341,8 +360,23 @@ func (q *Queries) DeactivateCurrentAIPlans(ctx context.Context, userID int32) er
 	return err
 }
 
+const deleteExpiredArchivedAIPlans = `-- name: DeleteExpiredArchivedAIPlans :execrows
+DELETE FROM ai_plans
+WHERE status = 'ARCHIVED'::ai_plan_status
+  AND archive_expires_at IS NOT NULL
+  AND archive_expires_at < NOW()
+`
+
+func (q *Queries) DeleteExpiredArchivedAIPlans(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteExpiredArchivedAIPlans)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getAIPlanByIDForUser = `-- name: GetAIPlanByIDForUser :one
-SELECT id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended
+SELECT id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended, archived_at, archive_expires_at, replaced_by_plan_id
 FROM ai_plans
 WHERE id = $1
   AND user_id = $2
@@ -378,6 +412,9 @@ func (q *Queries) GetAIPlanByIDForUser(ctx context.Context, arg GetAIPlanByIDFor
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsRecommended,
+		&i.ArchivedAt,
+		&i.ArchiveExpiresAt,
+		&i.ReplacedByPlanID,
 	)
 	return i, err
 }
@@ -480,7 +517,7 @@ func (q *Queries) GetAIPlanWorkoutsByIDs(ctx context.Context, arg GetAIPlanWorko
 }
 
 const getCurrentAIPlan = `-- name: GetCurrentAIPlan :one
-SELECT id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended
+SELECT id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended, archived_at, archive_expires_at, replaced_by_plan_id
 FROM ai_plans
 WHERE user_id = $1
   AND is_current = true
@@ -512,8 +549,31 @@ func (q *Queries) GetCurrentAIPlan(ctx context.Context, userID int32) (AiPlan, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsRecommended,
+		&i.ArchivedAt,
+		&i.ArchiveExpiresAt,
+		&i.ReplacedByPlanID,
 	)
 	return i, err
+}
+
+const linkArchivedAIPlansToReplacement = `-- name: LinkArchivedAIPlansToReplacement :exec
+UPDATE ai_plans
+SET replaced_by_plan_id = $1,
+    updated_at = NOW()
+WHERE user_id = $2
+  AND status = 'ARCHIVED'::ai_plan_status
+  AND replaced_by_plan_id IS NULL
+  AND archived_at IS NOT NULL
+`
+
+type LinkArchivedAIPlansToReplacementParams struct {
+	ReplacementPlanID sql.NullInt32 `json:"replacement_plan_id"`
+	UserID            int32         `json:"user_id"`
+}
+
+func (q *Queries) LinkArchivedAIPlansToReplacement(ctx context.Context, arg LinkArchivedAIPlansToReplacementParams) error {
+	_, err := q.db.ExecContext(ctx, linkArchivedAIPlansToReplacement, arg.ReplacementPlanID, arg.UserID)
+	return err
 }
 
 const listAIPlanCandidateWorkouts = `-- name: ListAIPlanCandidateWorkouts :many
@@ -782,7 +842,7 @@ func (q *Queries) ListAIPlanDaysForPlan(ctx context.Context, planID int32) ([]Ai
 }
 
 const listAIPlansForUser = `-- name: ListAIPlansForUser :many
-SELECT id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended
+SELECT id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended, archived_at, archive_expires_at, replaced_by_plan_id
 FROM ai_plans
 WHERE user_id = $1
 ORDER BY is_current DESC, is_recommended DESC, created_at DESC, id DESC
@@ -818,6 +878,9 @@ func (q *Queries) ListAIPlansForUser(ctx context.Context, userID int32) ([]AiPla
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.IsRecommended,
+			&i.ArchivedAt,
+			&i.ArchiveExpiresAt,
+			&i.ReplacedByPlanID,
 		); err != nil {
 			return nil, err
 		}
@@ -878,10 +941,13 @@ const markAIPlanCurrent = `-- name: MarkAIPlanCurrent :one
 UPDATE ai_plans
 SET is_current = true,
     status = 'ACTIVE'::ai_plan_status,
+    archived_at = NULL,
+    archive_expires_at = NULL,
+    replaced_by_plan_id = NULL,
     updated_at = NOW()
 WHERE id = $1
   AND user_id = $2
-RETURNING id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended
+RETURNING id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended, archived_at, archive_expires_at, replaced_by_plan_id
 `
 
 type MarkAIPlanCurrentParams struct {
@@ -913,6 +979,9 @@ func (q *Queries) MarkAIPlanCurrent(ctx context.Context, arg MarkAIPlanCurrentPa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsRecommended,
+		&i.ArchivedAt,
+		&i.ArchiveExpiresAt,
+		&i.ReplacedByPlanID,
 	)
 	return i, err
 }
@@ -923,7 +992,7 @@ SET is_recommended = true,
     updated_at = NOW()
 WHERE id = $1
   AND user_id = $2
-RETURNING id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended
+RETURNING id, user_id, title, summary, status, source, is_current, adjusted_from_plan_id, adjustment_type, primary_goal, sessions_per_week, daily_target_calories, daily_target_protein_g, daily_target_carbs_g, daily_target_fat_g, start_date, end_date, created_at, updated_at, is_recommended, archived_at, archive_expires_at, replaced_by_plan_id
 `
 
 type MarkAIPlanRecommendedParams struct {
@@ -955,6 +1024,9 @@ func (q *Queries) MarkAIPlanRecommended(ctx context.Context, arg MarkAIPlanRecom
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsRecommended,
+		&i.ArchivedAt,
+		&i.ArchiveExpiresAt,
+		&i.ReplacedByPlanID,
 	)
 	return i, err
 }

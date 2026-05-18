@@ -30,6 +30,7 @@ class NotificationCenterService {
 
   NotificationDeviceTokenProvider? _deviceTokenProvider;
   String? _activePushToken;
+  bool _pushNotificationsEnabled = true;
   final Set<int> _foregroundPopupShownIds = <int>{};
 
   void configureDeviceTokenProvider(NotificationDeviceTokenProvider provider) {
@@ -39,6 +40,15 @@ class NotificationCenterService {
   Future<void> bootstrapForAuthenticatedUser() async {
     await refreshUnreadCount();
     await registerPushTokenIfAvailable();
+  }
+
+  Future<void> applyPushPreference(bool enabled) async {
+    _pushNotificationsEnabled = enabled;
+    if (enabled) {
+      await registerPushTokenIfAvailable();
+      return;
+    }
+    await deactivateCurrentPushToken();
   }
 
   Future<void> refreshUnreadCount() async {
@@ -99,6 +109,7 @@ class NotificationCenterService {
   }
 
   Future<void> registerPushTokenIfAvailable() async {
+    if (!_pushNotificationsEnabled) return;
     final provider = _deviceTokenProvider;
     if (provider == null) return;
 
@@ -120,7 +131,7 @@ class NotificationCenterService {
     }
   }
 
-  Future<void> deactivatePushTokenOnLogout() async {
+  Future<void> deactivateCurrentPushToken() async {
     String tokenToDeactivate = _activePushToken ?? '';
     final provider = _deviceTokenProvider;
 
@@ -134,7 +145,7 @@ class NotificationCenterService {
     }
 
     if (tokenToDeactivate.isEmpty) {
-      resetSessionState();
+      _activePushToken = null;
       return;
     }
 
@@ -143,10 +154,15 @@ class NotificationCenterService {
         pushToken: tokenToDeactivate,
       );
     } on ApiException {
-      // Ignore revoke failures so logout is never blocked.
+      // Keep the app usable when push setup is unavailable.
     } finally {
-      resetSessionState();
+      _activePushToken = null;
     }
+  }
+
+  Future<void> deactivatePushTokenOnLogout() async {
+    await deactivateCurrentPushToken();
+    resetSessionState();
   }
 
   void resetSessionState() {

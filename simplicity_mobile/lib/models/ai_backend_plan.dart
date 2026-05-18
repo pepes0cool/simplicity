@@ -57,6 +57,9 @@ class AiPlanSummary {
   final DateTime endDate;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final DateTime? archivedAt;
+  final DateTime? archiveExpiresAt;
+  final int? replacedByPlanId;
 
   const AiPlanSummary({
     required this.id,
@@ -72,6 +75,9 @@ class AiPlanSummary {
     required this.endDate,
     required this.createdAt,
     required this.updatedAt,
+    this.archivedAt,
+    this.archiveExpiresAt,
+    this.replacedByPlanId,
   });
 
   factory AiPlanSummary.fromMap(Map<String, dynamic> map) {
@@ -91,6 +97,9 @@ class AiPlanSummary {
           DateTime.now().add(const Duration(days: 7)),
       createdAt: _parseDateTime(map['created_at']) ?? DateTime.now(),
       updatedAt: _parseDateTime(map['updated_at']) ?? DateTime.now(),
+      archivedAt: _parseDateTime(map['archived_at']),
+      archiveExpiresAt: _parseDateTime(map['archive_expires_at']),
+      replacedByPlanId: _parseInt(map['replaced_by_plan_id']),
     );
   }
 }
@@ -385,6 +394,9 @@ class AiBackendPlan {
   final List<AiPlanDay> days;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final DateTime? archivedAt;
+  final DateTime? archiveExpiresAt;
+  final int? replacedByPlanId;
 
   const AiBackendPlan({
     required this.id,
@@ -403,6 +415,9 @@ class AiBackendPlan {
     required this.days,
     required this.createdAt,
     required this.updatedAt,
+    this.archivedAt,
+    this.archiveExpiresAt,
+    this.replacedByPlanId,
   });
 
   /// Constructs a plan from the raw JSON map.
@@ -451,6 +466,9 @@ class AiBackendPlan {
       days: days,
       createdAt: _parseDateTime(map['created_at']) ?? DateTime.now(),
       updatedAt: _parseDateTime(map['updated_at']) ?? DateTime.now(),
+      archivedAt: _parseDateTime(map['archived_at']),
+      archiveExpiresAt: _parseDateTime(map['archive_expires_at']),
+      replacedByPlanId: _parseInt(map['replaced_by_plan_id']),
     );
   }
 
@@ -471,6 +489,10 @@ class AiBackendPlan {
     'days': days.map((d) => d.toMap()).toList(),
     'created_at': createdAt.toIso8601String(),
     'updated_at': updatedAt.toIso8601String(),
+    if (archivedAt != null) 'archived_at': archivedAt!.toIso8601String(),
+    if (archiveExpiresAt != null)
+      'archive_expires_at': archiveExpiresAt!.toIso8601String(),
+    if (replacedByPlanId != null) 'replaced_by_plan_id': replacedByPlanId,
   };
 }
 

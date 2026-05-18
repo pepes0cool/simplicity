@@ -280,11 +280,12 @@ func (p *RuleBasedAIPlanner) buildPlan(
 }
 
 type generateAIPlanRequest struct {
-	StartDate       string `json:"start_date"`
-	Goal            string `json:"goal"`
-	SessionsPerWeek *int32 `json:"sessions_per_week" binding:"omitempty,min=2,max=6"`
-	Experience      string `json:"experience"`
-	Location        string `json:"location"`
+	StartDate          string `json:"start_date"`
+	Goal               string `json:"goal"`
+	SessionsPerWeek    *int32 `json:"sessions_per_week" binding:"omitempty,min=2,max=6"`
+	Experience         string `json:"experience"`
+	Location           string `json:"location"`
+	ArchiveCurrentPlan bool   `json:"archive_current_plan"`
 }
 
 type adjustAIPlanRequest struct {
@@ -351,22 +352,28 @@ type aiPlanResponse struct {
 	Days               []aiPlanDayResponse   `json:"days"`
 	CreatedAt          time.Time             `json:"created_at"`
 	UpdatedAt          time.Time             `json:"updated_at"`
+	ArchivedAt         *time.Time            `json:"archived_at,omitempty"`
+	ArchiveExpiresAt   *time.Time            `json:"archive_expires_at,omitempty"`
+	ReplacedByPlanID   *int32                `json:"replaced_by_plan_id,omitempty"`
 }
 
 type aiPlanSummaryResponse struct {
-	ID              int32     `json:"id"`
-	Title           string    `json:"title"`
-	Summary         string    `json:"summary"`
-	Status          string    `json:"status"`
-	Source          string    `json:"source"`
-	IsCurrent       bool      `json:"is_current"`
-	IsRecommended   bool      `json:"is_recommended"`
-	PrimaryGoal     *string   `json:"primary_goal,omitempty"`
-	SessionsPerWeek int32     `json:"sessions_per_week"`
-	StartDate       string    `json:"start_date"`
-	EndDate         string    `json:"end_date"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	ID               int32      `json:"id"`
+	Title            string     `json:"title"`
+	Summary          string     `json:"summary"`
+	Status           string     `json:"status"`
+	Source           string     `json:"source"`
+	IsCurrent        bool       `json:"is_current"`
+	IsRecommended    bool       `json:"is_recommended"`
+	PrimaryGoal      *string    `json:"primary_goal,omitempty"`
+	SessionsPerWeek  int32      `json:"sessions_per_week"`
+	StartDate        string     `json:"start_date"`
+	EndDate          string     `json:"end_date"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+	ArchivedAt       *time.Time `json:"archived_at,omitempty"`
+	ArchiveExpiresAt *time.Time `json:"archive_expires_at,omitempty"`
+	ReplacedByPlanID *int32     `json:"replaced_by_plan_id,omitempty"`
 }
 
 type aiPlanPlannerContext struct {
@@ -418,6 +425,7 @@ func (server *Server) GenerateAIPlan(ctx *gin.Context) {
 		sql.NullInt32{},
 		db.NullAiPlanAdjustmentType{},
 		featureAccess,
+		req.ArchiveCurrentPlan,
 	)
 	if err != nil {
 		server.writeAIPlanError(ctx, err)
@@ -469,19 +477,22 @@ func (server *Server) ListAIPlans(ctx *gin.Context) {
 	resp := make([]aiPlanSummaryResponse, 0, len(plans))
 	for _, plan := range plans {
 		resp = append(resp, aiPlanSummaryResponse{
-			ID:              plan.ID,
-			Title:           plan.Title,
-			Summary:         plan.Summary,
-			Status:          string(plan.Status),
-			Source:          string(plan.Source),
-			IsCurrent:       plan.IsCurrent,
-			IsRecommended:   plan.IsRecommended,
-			PrimaryGoal:     nullUserGoalPtr(plan.PrimaryGoal),
-			SessionsPerWeek: plan.SessionsPerWeek,
-			StartDate:       formatDate(plan.StartDate),
-			EndDate:         formatDate(plan.EndDate),
-			CreatedAt:       plan.CreatedAt,
-			UpdatedAt:       plan.UpdatedAt,
+			ID:               plan.ID,
+			Title:            plan.Title,
+			Summary:          plan.Summary,
+			Status:           string(plan.Status),
+			Source:           string(plan.Source),
+			IsCurrent:        plan.IsCurrent,
+			IsRecommended:    plan.IsRecommended,
+			PrimaryGoal:      nullUserGoalPtr(plan.PrimaryGoal),
+			SessionsPerWeek:  plan.SessionsPerWeek,
+			StartDate:        formatDate(plan.StartDate),
+			EndDate:          formatDate(plan.EndDate),
+			CreatedAt:        plan.CreatedAt,
+			UpdatedAt:        plan.UpdatedAt,
+			ArchivedAt:       aiPlanNullTimePtr(plan.ArchivedAt),
+			ArchiveExpiresAt: aiPlanNullTimePtr(plan.ArchiveExpiresAt),
+			ReplacedByPlanID: nullInt32Ptr(plan.ReplacedByPlanID),
 		})
 	}
 
@@ -645,6 +656,7 @@ func (server *Server) AdjustAIPlan(ctx *gin.Context) {
 			sql.NullInt32{Int32: currentPlan.ID, Valid: true},
 			db.NullAiPlanAdjustmentType{AiPlanAdjustmentType: adjustment, Valid: true},
 			featureAccess,
+			false,
 		)
 		if err != nil {
 			server.writeAIPlanError(ctx, err)
@@ -684,6 +696,7 @@ func (server *Server) AdjustAIPlan(ctx *gin.Context) {
 		sql.NullInt32{Int32: currentPlan.ID, Valid: true},
 		db.NullAiPlanAdjustmentType{AiPlanAdjustmentType: adjustment, Valid: true},
 		featureAccess,
+		false,
 	)
 	if err != nil {
 		server.writeAIPlanError(ctx, err)
@@ -775,6 +788,7 @@ func (server *Server) persistAndLoadAIPlan(
 	adjustedFrom sql.NullInt32,
 	adjustmentType db.NullAiPlanAdjustmentType,
 	featureAccess featureAccessDecision,
+	archiveCurrentPlan bool,
 ) (aiPlanResponse, error) {
 	materializedPlan, err := server.materializeGeneratedPlanWorkouts(ctx, userID, plan)
 	if err != nil {
@@ -807,7 +821,11 @@ func (server *Server) persistAndLoadAIPlan(
 			replacedCurrentPlan = true
 		}
 
-		if err := q.DeactivateCurrentAIPlans(ctx, userID); err != nil {
+		if archiveCurrentPlan {
+			if err := q.ArchiveCurrentAIPlans(ctx, userID); err != nil {
+				return err
+			}
+		} else if err := q.DeactivateCurrentAIPlans(ctx, userID); err != nil {
 			return err
 		}
 		if err := q.ClearRecommendedAIPlans(ctx, userID); err != nil {
@@ -837,6 +855,15 @@ func (server *Server) persistAndLoadAIPlan(
 			return err
 		}
 		createdPlan = created
+
+		if archiveCurrentPlan {
+			if err := q.LinkArchivedAIPlansToReplacement(ctx, db.LinkArchivedAIPlansToReplacementParams{
+				ReplacementPlanID: sql.NullInt32{Int32: created.ID, Valid: true},
+				UserID:            userID,
+			}); err != nil {
+				return err
+			}
+		}
 
 		for _, day := range plan.Days {
 			createdDay, err := q.CreateAIPlanDay(ctx, db.CreateAIPlanDayParams{
@@ -915,7 +942,7 @@ func (server *Server) persistAndLoadAIPlan(
 		return aiPlanResponse{}, err
 	}
 	if replacedCurrentPlan {
-		server.notifyAIPlanUpdated(ctx, userID, createdPlan)
+		server.notifyAIPlanUpdated(ctx, userID, createdPlan, archiveCurrentPlan)
 	}
 
 	return resp, nil
@@ -1083,9 +1110,12 @@ func (server *Server) loadAIPlanResponse(ctx context.Context, plan db.AiPlan) (a
 			CarbsG:   round1(plan.DailyTargetCarbsG),
 			FatG:     round1(plan.DailyTargetFatG),
 		},
-		Days:      respDays,
-		CreatedAt: plan.CreatedAt,
-		UpdatedAt: plan.UpdatedAt,
+		Days:             respDays,
+		CreatedAt:        plan.CreatedAt,
+		UpdatedAt:        plan.UpdatedAt,
+		ArchivedAt:       aiPlanNullTimePtr(plan.ArchivedAt),
+		ArchiveExpiresAt: aiPlanNullTimePtr(plan.ArchiveExpiresAt),
+		ReplacedByPlanID: nullInt32Ptr(plan.ReplacedByPlanID),
 	}, nil
 }
 
@@ -2655,6 +2685,14 @@ func calculateAge(dateOfBirth, now time.Time) int {
 		return 18
 	}
 	return age
+}
+
+func aiPlanNullTimePtr(value sql.NullTime) *time.Time {
+	if !value.Valid {
+		return nil
+	}
+	t := value.Time
+	return &t
 }
 
 func nullAdjustmentPtr(value db.NullAiPlanAdjustmentType) *string {

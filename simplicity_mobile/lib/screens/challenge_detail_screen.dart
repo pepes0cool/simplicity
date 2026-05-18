@@ -317,31 +317,45 @@ class _ChallengeDetailScreenState extends State<ChallengeDetailScreen> {
           Row(
             children: [
               Expanded(
-                child: FilledButton(
-                  onPressed: joined || _joining ? null : _joinChallenge,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    disabledBackgroundColor: Colors.white10,
-                  ),
-                  child: Text(_joining ? 'Joining...' : 'Join challenge'),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: checkInDisabled || _checkingIn ? null : _checkIn,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: BorderSide(
-                      color: AppColors.border.withValues(alpha: 0.7),
+                child: SizedBox(
+                  height: 48,
+                  child: FilledButton(
+                    onPressed: joined || _joining ? null : _joinChallenge,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      disabledBackgroundColor: Colors.white10,
+                      textStyle: AppTextStyles.bodyStrong,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(_joining ? 'Joining...' : 'Join'),
                     ),
                   ),
-                  child: Text(
-                    _checkingIn
-                        ? 'Checking in...'
-                        : detail.progress.hasCheckedInToday
-                        ? 'Checked in today'
-                        : 'Check in',
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: SizedBox(
+                  height: 48,
+                  child: OutlinedButton(
+                    onPressed: checkInDisabled || _checkingIn ? null : _checkIn,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      textStyle: AppTextStyles.bodyStrong,
+                      side: BorderSide(
+                        color: AppColors.border.withValues(alpha: 0.7),
+                      ),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        _checkingIn
+                            ? 'Checking in...'
+                            : detail.progress.hasCheckedInToday
+                            ? 'Checked in'
+                            : 'Check in',
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -369,19 +383,33 @@ class _ChallengeDetailScreenState extends State<ChallengeDetailScreen> {
             style: AppTextStyles.sectionTitle.copyWith(fontSize: 16),
           ),
           const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [
-              _buildMetricTile('Check-in days', '${progress.checkinDays}'),
-              _buildMetricTile('Total value', '${progress.totalValue}'),
-              _buildMetricTile(
-                'Last check-in',
-                progress.lastCheckinDate == null
-                    ? 'Not yet'
-                    : _formatDate(progress.lastCheckinDate!),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final tileWidth = (constraints.maxWidth - AppSpacing.sm) / 2;
+              return Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  _buildMetricTile(
+                    'Check-in days',
+                    '${progress.checkinDays}',
+                    width: tileWidth,
+                  ),
+                  _buildMetricTile(
+                    'Total value',
+                    '${progress.totalValue}',
+                    width: tileWidth,
+                  ),
+                  _buildMetricTile(
+                    'Last check-in',
+                    progress.lastCheckinDate == null
+                        ? 'Not yet'
+                        : _formatDate(progress.lastCheckinDate!),
+                    width: tileWidth,
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
@@ -705,9 +733,10 @@ class _ChallengeDetailScreenState extends State<ChallengeDetailScreen> {
     );
   }
 
-  Widget _buildMetricTile(String label, String value) {
+  Widget _buildMetricTile(String label, String value, {double? width}) {
     return Container(
-      width: 108,
+      width: width,
+      constraints: const BoxConstraints(minHeight: 112),
       padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
         color: AppColors.panel,
@@ -716,13 +745,21 @@ class _ChallengeDetailScreenState extends State<ChallengeDetailScreen> {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
             label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: AppTextStyles.caption.copyWith(color: Colors.white60),
           ),
-          const SizedBox(height: AppSpacing.xxs),
-          Text(value, style: AppTextStyles.bodyStrong),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.bodyStrong,
+          ),
         ],
       ),
     );

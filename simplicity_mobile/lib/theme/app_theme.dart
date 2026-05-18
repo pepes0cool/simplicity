@@ -5,14 +5,17 @@ import 'app_colors.dart';
 class AppTheme {
   AppTheme._();
 
-  static ThemeData build() {
-    final baseTextTheme = ThemeData().textTheme.apply(fontFamily: 'Barlow');
+  static ThemeData build({Brightness brightness = Brightness.dark}) {
+    final baseTextTheme = ThemeData(
+      brightness: brightness,
+    ).textTheme.apply(fontFamily: 'Barlow');
     const titleWeight = FontWeight.w700;
+    final isDark = brightness == Brightness.dark;
 
     final colorScheme =
         ColorScheme.fromSeed(
           seedColor: AppColors.primary,
-          brightness: Brightness.dark,
+          brightness: brightness,
         ).copyWith(
           primary: AppColors.primary,
           secondary: AppColors.primaryAccent,
@@ -26,7 +29,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: AppColors.scaffold,
+      scaffoldBackgroundColor: isDark ? AppColors.scaffold : const Color(0xFFF7F7F8),
       fontFamily: 'Barlow',
       textTheme: baseTextTheme.copyWith(
         headlineLarge: baseTextTheme.headlineLarge?.copyWith(

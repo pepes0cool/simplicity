@@ -8,7 +8,9 @@ import 'package:simplicity_mobile/screens/dashboard_screen.dart';
 import 'firebase_options.dart';
 import 'screens/onboarding_screen.dart';
 import 'services/api_service.dart';
+import 'models/user_settings.dart';
 import 'services/push_notification_service.dart';
+import 'services/user_settings_service.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -47,17 +49,24 @@ class MyApp extends StatelessWidget {
       designSize: const Size(390, 844),
       minTextAdapt: true,
       builder: (context, child) {
-        return MaterialApp(
-          title: 'Simplicity',
-          theme: AppTheme.build(),
-          debugShowCheckedModeBanner: false,
-          home:
-              child ??
-              _AppBootstrapScreen(
-                initializeSession: initializeSession,
-                authenticatedHomeBuilder: authenticatedHomeBuilder,
-                unauthenticatedHomeBuilder: unauthenticatedHomeBuilder,
-              ),
+        return ValueListenableBuilder<UserSettings?>(
+          valueListenable: UserSettingsService.instance.settings,
+          builder: (context, settings, _) {
+            return MaterialApp(
+              title: 'Simplicity',
+              theme: AppTheme.build(brightness: Brightness.light),
+              darkTheme: AppTheme.build(brightness: Brightness.dark),
+              themeMode: _themeModeFor(settings?.theme),
+              debugShowCheckedModeBanner: false,
+              home:
+                  child ??
+                  _AppBootstrapScreen(
+                    initializeSession: initializeSession,
+                    authenticatedHomeBuilder: authenticatedHomeBuilder,
+                    unauthenticatedHomeBuilder: unauthenticatedHomeBuilder,
+                  ),
+            );
+          },
         );
       },
       child: _AppBootstrapScreen(
@@ -66,6 +75,17 @@ class MyApp extends StatelessWidget {
         unauthenticatedHomeBuilder: unauthenticatedHomeBuilder,
       ),
     );
+  }
+}
+
+ThemeMode _themeModeFor(String? value) {
+  switch (value) {
+    case 'light':
+      return ThemeMode.light;
+    case 'dark':
+      return ThemeMode.dark;
+    default:
+      return ThemeMode.system;
   }
 }
 
@@ -104,6 +124,7 @@ class _AppBootstrapScreenState extends State<_AppBootstrapScreen> {
         }
 
         if (snapshot.data == true) {
+          UserSettingsService.instance.load();
           return widget.authenticatedHomeBuilder?.call(context) ??
               const DashboardScreen(initialIndex: 0);
         }

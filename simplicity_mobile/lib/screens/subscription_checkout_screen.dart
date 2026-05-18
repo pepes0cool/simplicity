@@ -9,6 +9,8 @@ import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_text_styles.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+enum SubscriptionCheckoutResult { keepCurrent, createAiPlan }
+
 class SubscriptionCheckoutScreen extends StatefulWidget {
   final MembershipOverview overview;
   final SubscriptionPlan plan;
@@ -55,6 +57,7 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
   bool _buying = false;
   bool _renewing = false;
   bool _cancelling = false;
+  bool _showingActivationFlow = false;
   String? _errorMessage;
   _CheckoutFeedback? _feedback;
 
@@ -114,8 +117,7 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
         _feedback = _buildCheckoutFeedback(status);
       });
       if (_hasConfirmedAccess(status)) {
-        if (!mounted) return;
-        Navigator.of(context).pop(true);
+        await _handleConfirmedAccess();
       }
     } on ApiException catch (error) {
       if (!mounted) return;
@@ -140,6 +142,30 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
     }
     final feature = widget.overview.entitlements.feature(requiredFeatureKey);
     return feature?.enabled == true || (feature?.remainingCredits ?? 0) > 0;
+  }
+
+  Future<void> _handleConfirmedAccess() async {
+    if (_showingActivationFlow || !mounted) return;
+    _showingActivationFlow = true;
+    final action = await _showActivationSheet();
+    if (!mounted) return;
+    if (action == _ActivationAction.createAiPlan) {
+      Navigator.of(context).pop(SubscriptionCheckoutResult.createAiPlan);
+      return;
+    }
+    Navigator.of(context).pop(SubscriptionCheckoutResult.keepCurrent);
+  }
+
+  Future<_ActivationAction?> _showActivationSheet() {
+    return showModalBottomSheet<_ActivationAction>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
+      ),
+      builder: (context) => const _ActivationSheet(),
+    );
   }
 
   _CheckoutFeedback _buildCheckoutFeedback(SubscriptionStatus status) {
@@ -1045,4 +1071,202 @@ class _CheckoutFeedback {
     required this.title,
     required this.message,
   });
+}
+
+enum _ActivationAction { createAiPlan, keepCurrent }
+
+class _ActivationSheet extends StatefulWidget {
+  const _ActivationSheet();
+
+  @override
+  State<_ActivationSheet> createState() => _ActivationSheetState();
+}
+
+class _ActivationSheetState extends State<_ActivationSheet> {
+  int _step = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        24,
+        20,
+        24,
+        24 + MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 48,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.white24,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          if (_step == 1) _buildSuccessStep() else _buildAiPlanStep(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSuccessStep() {
+    return Column(
+      children: [
+        Container(
+          width: 72,
+          height: 72,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: AppColors.success.withValues(alpha: 0.15),
+            border: Border.all(color: AppColors.success.withValues(alpha: 0.3)),
+          ),
+          child: const Center(
+            child: Icon(
+              Icons.stars_rounded,
+              color: AppColors.success,
+              size: 36,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        const Text(
+          'PRO ACTIVATED',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: 'Barlow',
+            fontWeight: FontWeight.w900,
+            fontSize: 24,
+            color: Colors.white,
+            letterSpacing: 0.5,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        const Text(
+          '🎉 Pro activated! You’ve unlocked AI meal planning, smart workout recommendations, premium tools, and advanced progress insights.',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: 15,
+            color: Colors.white70,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xl),
+        FilledButton(
+          onPressed: () => setState(() => _step = 2),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+            ),
+          ),
+          child: const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'Let\'s Start',
+                style: TextStyle(
+                  fontFamily: 'Barlow',
+                  fontWeight: FontWeight.w700,
+                  fontSize: 16,
+                ),
+              ),
+              SizedBox(width: AppSpacing.xs),
+              Icon(Icons.arrow_forward_rounded, size: 18),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAiPlanStep() {
+    return Column(
+      children: [
+        Container(
+          width: 72,
+          height: 72,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: AppColors.primary.withValues(alpha: 0.15),
+            border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+          ),
+          child: const Center(
+            child: Icon(
+              Icons.psychology_rounded,
+              color: AppColors.primary,
+              size: 36,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        const Text(
+          'CUSTOM AI PLAN',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: 'Barlow',
+            fontWeight: FontWeight.w900,
+            fontSize: 22,
+            color: Colors.white,
+            letterSpacing: 0.5,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        const Text(
+          '🤖 Want AI to build a personalized meal and workout plan for you?\n\nYour current plan will be saved in Plan History for 30 days, so you can restore it anytime.',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: 15,
+            color: Colors.white70,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xl),
+        FilledButton(
+          onPressed: () =>
+              Navigator.of(context).pop(_ActivationAction.createAiPlan),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+            ),
+          ),
+          child: const Text(
+            'Create AI Plan',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontWeight: FontWeight.w700,
+              fontSize: 16,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        TextButton(
+          onPressed: () =>
+              Navigator.of(context).pop(_ActivationAction.keepCurrent),
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+          ),
+          child: const Text(
+            'Keep Current Plan',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontWeight: FontWeight.w600,
+              fontSize: 15,
+              color: Colors.white54,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
