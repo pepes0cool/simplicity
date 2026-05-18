@@ -20,6 +20,7 @@ type Querier interface {
 	AddUserChallengePoints(ctx context.Context, arg AddUserChallengePointsParams) (int32, error)
 	AddUserCoins(ctx context.Context, arg AddUserCoinsParams) (int32, error)
 	AddWorkoutExercise(ctx context.Context, arg AddWorkoutExerciseParams) error
+	ArchiveCurrentAIPlans(ctx context.Context, userID int32) error
 	CancelVoucherRedemptionsByPaymentID(ctx context.Context, paymentID sql.NullInt32) ([]VoucherRedemption, error)
 	CheckActiveConnection(ctx context.Context, arg CheckActiveConnectionParams) (bool, error)
 	CheckSubscriptionFeaturesExist(ctx context.Context, dollar_1 []string) (bool, error)
@@ -108,6 +109,7 @@ type Querier interface {
 	DeleteChallengeSoundtrack(ctx context.Context, arg DeleteChallengeSoundtrackParams) error
 	DeleteCommentReaction(ctx context.Context, arg DeleteCommentReactionParams) error
 	DeleteExercise(ctx context.Context, id string) error
+	DeleteExpiredArchivedAIPlans(ctx context.Context) (int64, error)
 	DeleteFood(ctx context.Context, id int32) error
 	DeleteForum(ctx context.Context, id int32) error
 	DeleteFuturePlannedLogs(ctx context.Context, arg DeleteFuturePlannedLogsParams) error
@@ -218,6 +220,7 @@ type Querier interface {
 	InitializeSoundtrack(ctx context.Context, argUuid uuid.UUID) (Soundtrack, error)
 	InitializeStoreItem(ctx context.Context, argUuid uuid.UUID) (StoreItem, error)
 	LeaderboardByCheckins(ctx context.Context, arg LeaderboardByCheckinsParams) ([]LeaderboardByCheckinsRow, error)
+	LinkArchivedAIPlansToReplacement(ctx context.Context, arg LinkArchivedAIPlansToReplacementParams) error
 	ListAIMealPlansForUser(ctx context.Context, userID sql.NullInt32) ([]ListAIMealPlansForUserRow, error)
 	ListAIPlanCandidateWorkouts(ctx context.Context, userID sql.NullInt32) ([]ListAIPlanCandidateWorkoutsRow, error)
 	ListAIPlanDayMealsForPlan(ctx context.Context, planID int32) ([]ListAIPlanDayMealsForPlanRow, error)

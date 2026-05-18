@@ -162,6 +162,20 @@ func (mr *MockStoreMockRecorder) ApplyMealPlanTx(ctx, arg any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ApplyMealPlanTx", reflect.TypeOf((*MockStore)(nil).ApplyMealPlanTx), ctx, arg)
 }
 
+// ArchiveCurrentAIPlans mocks base method.
+func (m *MockStore) ArchiveCurrentAIPlans(ctx context.Context, userID int32) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ArchiveCurrentAIPlans", ctx, userID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ArchiveCurrentAIPlans indicates an expected call of ArchiveCurrentAIPlans.
+func (mr *MockStoreMockRecorder) ArchiveCurrentAIPlans(ctx, userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ArchiveCurrentAIPlans", reflect.TypeOf((*MockStore)(nil).ArchiveCurrentAIPlans), ctx, userID)
+}
+
 // CancelVoucherRedemptionsByPaymentID mocks base method.
 func (m *MockStore) CancelVoucherRedemptionsByPaymentID(ctx context.Context, paymentID sql.NullInt32) ([]db.VoucherRedemption, error) {
 	m.ctrl.T.Helper()
@@ -1484,6 +1498,21 @@ func (m *MockStore) DeleteExercise(ctx context.Context, id string) error {
 func (mr *MockStoreMockRecorder) DeleteExercise(ctx, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExercise", reflect.TypeOf((*MockStore)(nil).DeleteExercise), ctx, id)
+}
+
+// DeleteExpiredArchivedAIPlans mocks base method.
+func (m *MockStore) DeleteExpiredArchivedAIPlans(ctx context.Context) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteExpiredArchivedAIPlans", ctx)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeleteExpiredArchivedAIPlans indicates an expected call of DeleteExpiredArchivedAIPlans.
+func (mr *MockStoreMockRecorder) DeleteExpiredArchivedAIPlans(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExpiredArchivedAIPlans", reflect.TypeOf((*MockStore)(nil).DeleteExpiredArchivedAIPlans), ctx)
 }
 
 // DeleteFood mocks base method.
@@ -3073,6 +3102,20 @@ func (m *MockStore) LeaderboardByCheckins(ctx context.Context, arg db.Leaderboar
 func (mr *MockStoreMockRecorder) LeaderboardByCheckins(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LeaderboardByCheckins", reflect.TypeOf((*MockStore)(nil).LeaderboardByCheckins), ctx, arg)
+}
+
+// LinkArchivedAIPlansToReplacement mocks base method.
+func (m *MockStore) LinkArchivedAIPlansToReplacement(ctx context.Context, arg db.LinkArchivedAIPlansToReplacementParams) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LinkArchivedAIPlansToReplacement", ctx, arg)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// LinkArchivedAIPlansToReplacement indicates an expected call of LinkArchivedAIPlansToReplacement.
+func (mr *MockStoreMockRecorder) LinkArchivedAIPlansToReplacement(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LinkArchivedAIPlansToReplacement", reflect.TypeOf((*MockStore)(nil).LinkArchivedAIPlansToReplacement), ctx, arg)
 }
 
 // ListAIMealPlansForUser mocks base method.

@@ -1513,6 +1513,9 @@ type AiPlan struct {
 	CreatedAt           time.Time                `json:"created_at"`
 	UpdatedAt           time.Time                `json:"updated_at"`
 	IsRecommended       bool                     `json:"is_recommended"`
+	ArchivedAt          sql.NullTime             `json:"archived_at"`
+	ArchiveExpiresAt    sql.NullTime             `json:"archive_expires_at"`
+	ReplacedByPlanID    sql.NullInt32            `json:"replaced_by_plan_id"`
 }
 
 type AiPlanDay struct {

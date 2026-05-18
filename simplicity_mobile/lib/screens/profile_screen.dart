@@ -16,6 +16,7 @@ import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/services/location_permission_service.dart';
 import 'package:simplicity_mobile/services/notification_center_service.dart';
+import 'package:simplicity_mobile/services/user_settings_service.dart';
 import 'package:simplicity_mobile/screens/signin_screen.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
@@ -65,7 +66,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ApiService.fetchUserProfile(),
         ApiService.getMyEntitlements(forceRefresh: true),
         ApiService.getCurrentAiPlan(),
-        ApiService.fetchUserSettings(),
+        UserSettingsService.instance.load(forceRefresh: true),
       ]);
       final profile = results[0] as SignupData;
       final entitlements = results[1] as EntitlementsSnapshot;
@@ -259,6 +260,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     AiPersonalizationService.clearCache();
+    UserSettingsService.instance.clear();
 
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(

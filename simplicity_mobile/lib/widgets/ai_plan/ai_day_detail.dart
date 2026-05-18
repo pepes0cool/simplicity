@@ -5,8 +5,35 @@ import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/widgets/ai_plan/ai_macro_row.dart';
 
+class AiResolvedMealSlot {
+  final AiPlanMeal meal;
+  final String title;
+  final String sourceLabel;
+  final double calories;
+  final double protein;
+  final double carbs;
+  final double fat;
+  final bool hasDiaryEntries;
+  final bool hasLoggedEntries;
+  final bool hasPlannedEntries;
+
+  const AiResolvedMealSlot({
+    required this.meal,
+    required this.title,
+    required this.sourceLabel,
+    required this.calories,
+    required this.protein,
+    required this.carbs,
+    required this.fat,
+    required this.hasDiaryEntries,
+    required this.hasLoggedEntries,
+    required this.hasPlannedEntries,
+  });
+}
+
 class AiDayDetail extends StatelessWidget {
   final AiPlanDay day;
+  final List<AiResolvedMealSlot>? resolvedMeals;
   final Future<void> Function(AiPlanWorkout workout)? onOpenWorkout;
   final Future<void> Function(AiPlanWorkout workout)? onReplaceWorkout;
   final Future<void> Function(AiPlanMeal meal)? onOpenMeal;
@@ -15,6 +42,7 @@ class AiDayDetail extends StatelessWidget {
   const AiDayDetail({
     super.key,
     required this.day,
+    this.resolvedMeals,
     this.onOpenWorkout,
     this.onReplaceWorkout,
     this.onOpenMeal,
@@ -47,6 +75,21 @@ class AiDayDetail extends StatelessWidget {
         return 'Recovery';
       default:
         return 'Rest';
+    }
+  }
+
+  String _mealTimeLabel(String mealTime) {
+    switch (mealTime.toUpperCase()) {
+      case 'BREAKFAST':
+        return 'Breakfast';
+      case 'LUNCH':
+        return 'Lunch';
+      case 'DINNER':
+        return 'Dinner';
+      case 'SNACK':
+        return 'Snack';
+      default:
+        return mealTime;
     }
   }
 
@@ -122,16 +165,37 @@ class AiDayDetail extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           _SectionLabel('Meals'),
           const SizedBox(height: AppSpacing.xs),
-          ...day.meals.map(
-            (m) => _MealTile(
-              meal: m,
-              icon:
-                  _mealIcons[m.mealTime.toUpperCase()] ??
-                  Icons.restaurant_rounded,
-              onOpen: onOpenMeal == null ? null : () => onOpenMeal!(m),
-              onReplace: onReplaceMeal == null ? null : () => onReplaceMeal!(m),
-            ),
-          ),
+          ...(resolvedMeals ??
+                  day.meals.map(
+                    (meal) => AiResolvedMealSlot(
+                      meal: meal,
+                      title: meal.foodName?.isNotEmpty == true
+                          ? meal.foodName!
+                          : _mealTimeLabel(meal.mealTime),
+                      sourceLabel: 'AI target',
+                      calories: meal.targetCalories.toDouble(),
+                      protein: meal.targetProteinG,
+                      carbs: meal.targetCarbsG,
+                      fat: meal.targetFatG,
+                      hasDiaryEntries: false,
+                      hasLoggedEntries: false,
+                      hasPlannedEntries: false,
+                    ),
+                  ))
+              .map(
+                (slot) => _MealTile(
+                  slot: slot,
+                  icon:
+                      _mealIcons[slot.meal.mealTime.toUpperCase()] ??
+                      Icons.restaurant_rounded,
+                  onOpen: onOpenMeal == null
+                      ? null
+                      : () => onOpenMeal!(slot.meal),
+                  onReplace: onReplaceMeal == null
+                      ? null
+                      : () => onReplaceMeal!(slot.meal),
+                ),
+              ),
         ],
         if (day.workouts.isEmpty && day.meals.isEmpty) ...[
           const SizedBox(height: AppSpacing.md),
@@ -337,20 +401,20 @@ class _WorkoutTile extends StatelessWidget {
 }
 
 class _MealTile extends StatelessWidget {
-  final AiPlanMeal meal;
+  final AiResolvedMealSlot slot;
   final IconData icon;
   final VoidCallback? onOpen;
   final VoidCallback? onReplace;
 
   const _MealTile({
-    required this.meal,
+    required this.slot,
     required this.icon,
     this.onOpen,
     this.onReplace,
   });
 
   String get _timeLabel {
-    switch (meal.mealTime.toUpperCase()) {
+    switch (slot.meal.mealTime.toUpperCase()) {
       case 'BREAKFAST':
         return 'Breakfast';
       case 'LUNCH':
@@ -360,14 +424,13 @@ class _MealTile extends StatelessWidget {
       case 'SNACK':
         return 'Snack';
       default:
-        return meal.mealTime;
+        return slot.meal.mealTime;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final hasFood = meal.foodName != null && meal.foodName!.isNotEmpty;
-    final primaryText = hasFood ? meal.foodName! : _timeLabel;
+    final primaryText = slot.title.isNotEmpty ? slot.title : _timeLabel;
 
     final tile = Container(
       margin: const EdgeInsets.fromLTRB(
@@ -418,36 +481,34 @@ class _MealTile extends StatelessWidget {
                   runSpacing: 2.0,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if (hasFood) ...[
-                      Text(
-                        _timeLabel,
-                        style: const TextStyle(
-                          fontFamily: 'Barlow',
-                          color: Colors.white38,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const Text(
-                        '·',
-                        style: TextStyle(color: Colors.white38, fontSize: 12),
-                      ),
-                    ],
                     Text(
-                      '${meal.targetCalories} kcal',
+                      _timeLabel,
+                      style: const TextStyle(
+                        fontFamily: 'Barlow',
+                        color: Colors.white38,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Text(
+                      '·',
+                      style: TextStyle(color: Colors.white38, fontSize: 12),
+                    ),
+                    Text(
+                      '${slot.calories.round()} kcal',
                       style: const TextStyle(
                         fontFamily: 'Barlow',
                         color: Colors.white54,
                         fontSize: 12,
                       ),
                     ),
-                    if (meal.targetProteinG > 0) ...[
+                    if (slot.protein > 0) ...[
                       const Text(
                         '·',
                         style: TextStyle(color: Colors.white38, fontSize: 12),
                       ),
                       Text(
-                        '${meal.targetProteinG.round()}g protein',
+                        '${slot.protein.round()}g protein',
                         style: const TextStyle(
                           fontFamily: 'Barlow',
                           color: Colors.white54,
@@ -455,6 +516,23 @@ class _MealTile extends StatelessWidget {
                         ),
                       ),
                     ],
+                    const Text(
+                      '·',
+                      style: TextStyle(color: Colors.white38, fontSize: 12),
+                    ),
+                    Text(
+                      slot.sourceLabel,
+                      style: TextStyle(
+                        fontFamily: 'Barlow',
+                        color: slot.hasLoggedEntries
+                            ? AppColors.success
+                            : slot.hasPlannedEntries
+                            ? AppColors.primary
+                            : Colors.white38,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ],
                 ),
               ],

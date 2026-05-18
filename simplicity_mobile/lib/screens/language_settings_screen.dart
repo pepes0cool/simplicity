@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:simplicity_mobile/models/user_settings.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
+import 'package:simplicity_mobile/services/user_settings_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 
 class LanguageSettingsScreen extends StatefulWidget {
@@ -25,7 +26,7 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      final updated = await ApiService.updateUserSettings(
+      final updated = await UserSettingsService.instance.update(
         widget.initialSettings.copyWith(language: _language),
       );
       if (!mounted) return;
