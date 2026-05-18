@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"log"
+	"net/http"
 	"time"
 
 	"github.com/gin-contrib/cors"
@@ -173,8 +174,8 @@ func (server *Server) SetUpRouter() {
 	router.POST("/api/login", publicLimiter, server.LoginUser)
 	router.POST("/api/refresh", publicLimiter, server.RefreshToken)
 	router.POST("/internal/push/fcm", server.DeliverFCMWebhook)
-	router.GET("/api/health", func(ctx *gin.Context) {
-		ctx.JSON(200, gin.H{"status": "ok"})
+	router.HEAD("/api/health", func(ctx *gin.Context) {
+		ctx.Status(http.StatusOK)
 	})
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
