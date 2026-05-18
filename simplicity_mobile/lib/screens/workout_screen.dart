@@ -20,6 +20,7 @@ import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
+import 'package:simplicity_mobile/widgets/app_state_widgets.dart';
 import 'package:simplicity_mobile/widgets/workout/workout_builder.dart';
 
 class WorkoutScreen extends StatefulWidget {
@@ -349,14 +350,18 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Barlow',
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: selected ? Colors.white : Colors.white70,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Barlow',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? Colors.white : Colors.white70,
+                ),
               ),
             ),
             if (badgeCount != null)
@@ -408,44 +413,11 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           ctaHeight + 28,
         ),
         child: Center(
-          child: Container(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.04),
-              borderRadius: BorderRadius.circular(AppRadii.xxl),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-            ),
-            child: const Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.playlist_add_check_circle_outlined,
-                  color: Colors.white54,
-                  size: 28,
-                ),
-                SizedBox(height: AppSpacing.sm),
-                Text(
-                  'No workouts created yet',
-                  style: TextStyle(
-                    fontFamily: 'Barlow',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-                SizedBox(height: AppSpacing.s6),
-                Text(
-                  'Create a workout and it will appear here. From this list you can open it and start a session.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'Barlow',
-                    fontSize: 13,
-                    color: Colors.white60,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
+          child: AppStateCard(
+            icon: Icons.playlist_add_check_circle_rounded,
+            title: 'No workouts created yet',
+            message:
+                'Create a workout and it will appear here. From this list you can open it and start a session.',
           ),
         ),
       );
@@ -481,7 +453,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         return _WorkoutCard(
           title: workout.title,
           imageUrl: ApiService.resolveWorkoutImageUrl(workout.imageUrl),
-          metaLabel: '${workout.durationMin} min · ${workout.caloriesBurned} kcal',
+          metaLabel:
+              '${workout.durationMin} min · ${workout.caloriesBurned} kcal',
           onTap: () => _openWorkout(workout),
         );
       },
@@ -898,6 +871,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     var isSearchingExercises = false;
     var searchEpoch = 0;
     var modalActive = true;
+    var submitted = false;
     Timer? searchDebounce;
 
     List<ExerciseSummary> filterLoadedExercises(String query) {
@@ -938,7 +912,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
             }
 
             void submit() {
-              if (selected.isEmpty) return;
+              if (selected.isEmpty || submitted) return;
+              submitted = true;
               searchDebounce?.cancel();
               final title = titleController.text.trim().isEmpty
                   ? 'Custom workout'

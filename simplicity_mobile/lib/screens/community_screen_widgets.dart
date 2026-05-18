@@ -312,30 +312,29 @@ class _StateMessage extends StatelessWidget {
   final String message;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final IconData icon;
+  final bool isError;
 
-  const _StateMessage({required this.message, this.actionLabel, this.onAction});
+  const _StateMessage({
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+    this.icon = Icons.forum_rounded,
+    this.isError = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.body.copyWith(
-                color: AppColors.textSecondary,
-                height: 1.35,
-              ),
-            ),
-            if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              TextButton(onPressed: onAction, child: Text(actionLabel!)),
-            ],
-          ],
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        child: AppStateCard(
+          icon: isError ? Icons.cloud_off_rounded : icon,
+          title: isError ? 'Something went wrong' : 'Nothing here yet',
+          message: message,
+          actionLabel: actionLabel,
+          onAction: onAction,
+          isError: isError,
         ),
       ),
     );

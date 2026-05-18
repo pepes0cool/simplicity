@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:simplicity_mobile/models/chat.dart';
 import 'package:simplicity_mobile/models/notification.dart';
+import 'package:simplicity_mobile/screens/chat_screen.dart';
 import 'package:simplicity_mobile/screens/community_screen.dart';
 import 'package:simplicity_mobile/screens/notifications/notifications_inbox_screen.dart';
 import 'package:simplicity_mobile/screens/subscription_screen.dart';
@@ -57,6 +59,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   final InAppNotificationPopupPresenter _popupPresenter =
       InAppNotificationPopupPresenter();
   Timer? _notificationPollingTimer;
+  StreamSubscription<PushOpenRequest>? _foregroundPushSubscription;
   bool _isForeground = true;
   bool _isPollingNotifications = false;
   bool _appIntroChecked = false;
@@ -117,6 +120,10 @@ class _DashboardScreenState extends State<DashboardScreen>
     PushNotificationService.instance.pendingOpenRequest.addListener(
       _handlePendingPushOpenRequest,
     );
+    _foregroundPushSubscription = PushNotificationService
+        .instance
+        .foregroundOpenRequests
+        .listen(_handleForegroundPushRequest);
     unawaited(_bootstrapNotifications());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_maybeShowAppIntro());
@@ -133,6 +140,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     PushNotificationService.instance.pendingOpenRequest.removeListener(
       _handlePendingPushOpenRequest,
     );
+    _foregroundPushSubscription?.cancel();
     _notificationPollingTimer?.cancel();
     _popupPresenter.dispose();
     super.dispose();
@@ -186,6 +194,11 @@ class _DashboardScreenState extends State<DashboardScreen>
         entity: request.entity,
       ),
     );
+  }
+
+  void _handleForegroundPushRequest(PushOpenRequest request) {
+    unawaited(NotificationCenterService.instance.refreshUnreadCount());
+    unawaited(_pollForegroundNotificationPopup());
   }
 
   Future<void> _bootstrapNotifications() async {
@@ -454,6 +467,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       final candidate = await NotificationCenterService.instance
           .pickForegroundPopupCandidate();
       if (!mounted || candidate == null) return;
+      if (_shouldSuppressForegroundPopup(candidate)) return;
       _popupPresenter.show(
         context,
         candidate,
@@ -466,6 +480,12 @@ class _DashboardScreenState extends State<DashboardScreen>
     } finally {
       _isPollingNotifications = false;
     }
+  }
+
+  bool _shouldSuppressForegroundPopup(AppNotificationItem notification) {
+    final entity = notification.entity;
+    if (entity == null || !_isChatNotificationEntity(entity)) return false;
+    return entity.id == ChatScreen.activeConversationId.value;
   }
 
   Future<void> _openNotificationTarget(AppNotificationItem notification) async {
@@ -483,6 +503,49 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
+  bool _isChatNotificationEntity(AppNotificationEntity entity) {
+    final type = entity.type.toLowerCase();
+    return type == 'chat_conversation' ||
+        type == 'conversation' ||
+        type == 'chat' ||
+        type == 'message';
+  }
+
+  Future<bool> _openChatNotification(AppNotificationEntity entity) async {
+    try {
+      final conversations = await ApiService.listChatConversations();
+      ChatConversation? target;
+      for (final conversation in conversations) {
+        if (conversation.id == entity.id) {
+          target = conversation;
+          break;
+        }
+      }
+
+      if (!mounted) return true;
+      if (target == null) {
+        _switchToTab(_communityTabIndex);
+        return true;
+      }
+
+      await Navigator.of(context).push(
+        softFadeSlideRoute(
+          ChatScreen(
+            otherUserId: target.otherUserId,
+            otherUserName: target.otherUserName,
+            otherUserProfilePicture: target.otherUserProfilePicture,
+            otherUserRole: target.otherUserRole,
+            conversationId: target.id,
+          ),
+        ),
+      );
+      return true;
+    } on ApiException {
+      if (mounted) _switchToTab(_communityTabIndex);
+      return true;
+    }
+  }
+
   Future<void> _openNotificationRoute({
     String? deepLink,
     AppNotificationEntity? entity,
@@ -491,6 +554,11 @@ class _DashboardScreenState extends State<DashboardScreen>
     final path = normalizedDeepLink == null || normalizedDeepLink.isEmpty
         ? null
         : (Uri.tryParse(normalizedDeepLink)?.path ?? normalizedDeepLink);
+
+    if (entity != null && _isChatNotificationEntity(entity)) {
+      final handled = await _openChatNotification(entity);
+      if (handled) return;
+    }
 
     if (path != null && path.isNotEmpty) {
       final segments = path
@@ -554,7 +622,12 @@ class _DashboardScreenState extends State<DashboardScreen>
           return;
         }
 
-        if (root == 'profile' || root == 'account' || root == 'pro') {
+        if (root == 'profile' ||
+            root == 'account' ||
+            root == 'pro' ||
+            root == 'ai-plans' ||
+            root == 'ai_plan' ||
+            root == 'ai-plans') {
           _switchToTab(_profileTabIndex);
           return;
         }
@@ -581,8 +654,20 @@ class _DashboardScreenState extends State<DashboardScreen>
         ).push(softFadeSlideRoute(const SubscriptionScreen()));
         return;
       }
-      if (type == 'forum' || type == 'post' || type == 'comment') {
+      if (type == 'connection_request' ||
+          type == 'connection' ||
+          type == 'forum' ||
+          type == 'post' ||
+          type == 'comment' ||
+          type == 'challenge') {
         _switchToTab(_communityTabIndex);
+        return;
+      }
+      if (type == 'user' ||
+          type == 'professional_application' ||
+          type == 'ai_plan') {
+        _switchToTab(_profileTabIndex);
+        return;
       }
     }
   }

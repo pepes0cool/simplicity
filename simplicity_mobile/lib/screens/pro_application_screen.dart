@@ -5,6 +5,7 @@ import 'package:simplicity_mobile/models/pro_application.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/utils/friendly_error_message.dart';
 
 class ProApplicationScreen extends StatefulWidget {
   const ProApplicationScreen({super.key});
@@ -19,10 +20,29 @@ class _ProApplicationScreenState extends State<ProApplicationScreen> {
   final _formKey = GlobalKey<FormState>();
   final _licenseController = TextEditingController();
   final _authorityController = TextEditingController();
-  final _specialtyController = TextEditingController();
   final ImagePicker _imagePicker = ImagePicker();
 
+  static const Map<String, List<String>> _specialtiesByRole = {
+    'TRAINER': [
+      'Weight Loss Coaching',
+      'Strength Training',
+      'Functional Fitness',
+      'Mobility & Recovery',
+      'HIIT Conditioning',
+      'Beginner Fitness Coaching',
+    ],
+    'NUTRITIONIST': [
+      'Weight Loss Nutrition',
+      'Sports Nutrition',
+      'Meal Planning',
+      'Healthy Lifestyle Coaching',
+      'Muscle Gain Nutrition',
+      'General Wellness Nutrition',
+    ],
+  };
+
   String _selectedRole = 'TRAINER';
+  String _selectedSpecialty = 'Weight Loss Coaching';
   String? _documentUrl;
   bool _isLoading = true;
   bool _isSubmitting = false;
@@ -39,7 +59,6 @@ class _ProApplicationScreenState extends State<ProApplicationScreen> {
   void dispose() {
     _licenseController.dispose();
     _authorityController.dispose();
-    _specialtyController.dispose();
     super.dispose();
   }
 
@@ -58,7 +77,10 @@ class _ProApplicationScreenState extends State<ProApplicationScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = friendlyErrorMessage(
+          e,
+          fallback: 'Unable to load application status. Please try again.',
+        );
         _isLoading = false;
       });
     }
@@ -72,14 +94,15 @@ class _ProApplicationScreenState extends State<ProApplicationScreen> {
         imageQuality: 80,
       );
       if (picked == null) return;
+      if (!mounted) return;
 
       setState(() => _isSubmitting = true);
       final bytes = await picked.readAsBytes();
-      
+
       final upload = await ApiService.requestUploadUrl(
         filename: picked.name,
         fileType: 'image/jpeg',
-        uploadType: 'license',
+        uploadType: 'professional_license',
       );
 
       await ApiService.uploadBinary(
@@ -96,7 +119,14 @@ class _ProApplicationScreenState extends State<ProApplicationScreen> {
       );
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Upload failed: $e')),
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              e,
+              fallback: 'Unable to upload document. Please try again.',
+            ),
+          ),
+        ),
       );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -119,19 +149,26 @@ class _ProApplicationScreenState extends State<ProApplicationScreen> {
         licenseNumber: _licenseController.text.trim(),
         issuingAuthority: _authorityController.text.trim(),
         licenseDocumentUrl: _documentUrl!,
-        specialty: _specialtyController.text.trim(),
+        specialty: _selectedSpecialty,
       );
       if (!mounted) return;
       setState(() {
         _application = app;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Application submitted!')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Application submitted!')));
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e is ApiException ? e.message : e.toString())),
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              e,
+              fallback: 'Unable to submit application. Please try again.',
+            ),
+          ),
+        ),
       );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -221,14 +258,14 @@ class _ProApplicationScreenState extends State<ProApplicationScreen> {
             isApproved
                 ? Icons.check_circle_outline
                 : isRejected
-                    ? Icons.cancel_outlined
-                    : Icons.hourglass_empty,
+                ? Icons.cancel_outlined
+                : Icons.hourglass_empty,
             size: 64,
             color: isApproved
                 ? Colors.green
                 : isRejected
-                    ? Colors.red
-                    : Colors.orange,
+                ? Colors.red
+                : Colors.orange,
           ),
           const SizedBox(height: 24),
           Text(
@@ -331,6 +368,8 @@ class _ProApplicationScreenState extends State<ProApplicationScreen> {
             const SizedBox(height: 32),
             _buildDropdown(),
             const SizedBox(height: 16),
+            _buildSpecialtyDropdown(),
+            const SizedBox(height: 16),
             _buildTextField(
               controller: _licenseController,
               label: 'License Number',
@@ -341,12 +380,6 @@ class _ProApplicationScreenState extends State<ProApplicationScreen> {
               controller: _authorityController,
               label: 'Issuing Authority',
               hint: 'e.g., ACE, NASM, State Board',
-            ),
-            const SizedBox(height: 16),
-            _buildTextField(
-              controller: _specialtyController,
-              label: 'Specialty',
-              hint: 'e.g., Weight Loss, Sports Nutrition',
             ),
             const SizedBox(height: 24),
             _buildDocumentUpload(),
@@ -409,7 +442,49 @@ class _ProApplicationScreenState extends State<ProApplicationScreen> {
         DropdownMenuItem(value: 'NUTRITIONIST', child: Text('Nutritionist')),
       ],
       onChanged: (val) {
-        if (val != null) setState(() => _selectedRole = val);
+        if (val == null) return;
+        final specialties = _specialtiesByRole[val]!;
+        setState(() {
+          _selectedRole = val;
+          _selectedSpecialty = specialties.first;
+        });
+      },
+    );
+  }
+
+  Widget _buildSpecialtyDropdown() {
+    final specialties = _specialtiesByRole[_selectedRole]!;
+
+    return DropdownButtonFormField<String>(
+      initialValue: _selectedSpecialty,
+      dropdownColor: AppColors.surface,
+      style: const TextStyle(
+        fontFamily: _fontFamily,
+        fontSize: 16,
+        color: Colors.white,
+      ),
+      decoration: InputDecoration(
+        labelText: 'Specialty',
+        helperText: _selectedRole == 'TRAINER'
+            ? 'Choose the fitness coaching area you want to offer.'
+            : 'Choose the nutrition support area you want to offer.',
+        helperStyle: const TextStyle(color: Colors.white54),
+        labelStyle: const TextStyle(color: Colors.white70),
+        filled: true,
+        fillColor: AppColors.inputBackground,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          borderSide: BorderSide.none,
+        ),
+      ),
+      items: specialties
+          .map(
+            (specialty) =>
+                DropdownMenuItem(value: specialty, child: Text(specialty)),
+          )
+          .toList(),
+      onChanged: (val) {
+        if (val != null) setState(() => _selectedSpecialty = val);
       },
     );
   }
@@ -421,10 +496,7 @@ class _ProApplicationScreenState extends State<ProApplicationScreen> {
   }) {
     return TextFormField(
       controller: controller,
-      style: const TextStyle(
-        fontFamily: _fontFamily,
-        color: Colors.white,
-      ),
+      style: const TextStyle(fontFamily: _fontFamily, color: Colors.white),
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
@@ -464,7 +536,9 @@ class _ProApplicationScreenState extends State<ProApplicationScreen> {
             const SizedBox(width: 16),
             Expanded(
               child: Text(
-                _documentUrl == null ? 'Upload Proof Document' : 'Document Uploaded',
+                _documentUrl == null
+                    ? 'Upload Proof Document'
+                    : 'Document Uploaded',
                 style: const TextStyle(
                   fontFamily: _fontFamily,
                   color: Colors.white,

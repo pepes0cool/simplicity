@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:simplicity_mobile/bloc/signup/signup_cubit.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 import 'package:simplicity_mobile/models/signup_data.dart';
+import 'package:simplicity_mobile/screens/dashboard_screen.dart';
 import 'package:simplicity_mobile/screens/otp_verification_screen.dart';
 import 'package:simplicity_mobile/utils/error_popup.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
@@ -70,11 +71,13 @@ class _Signup3ScreenState extends State<Signup3Screen> {
   Widget build(BuildContext context) {
     return BlocListener<SignupCubit, SignupState>(
       listenWhen: (previous, current) =>
-          previous.requestOtpStatus != current.requestOtpStatus,
+          previous.requestOtpStatus != current.requestOtpStatus ||
+          previous.googleSignupStatus != current.googleSignupStatus,
       listener: (context, state) async {
         if (!mounted) return;
 
-        if (state.requestOtpStatus == SignupRequestOtpStatus.success) {
+        if (!state.isGoogleFlow &&
+            state.requestOtpStatus == SignupRequestOtpStatus.success) {
           Navigator.of(context).push(
             softFadeSlideRoute(
               BlocProvider.value(
@@ -86,11 +89,32 @@ class _Signup3ScreenState extends State<Signup3Screen> {
           return;
         }
 
-        if (state.requestOtpStatus == SignupRequestOtpStatus.failure &&
+        if (!state.isGoogleFlow &&
+            state.requestOtpStatus == SignupRequestOtpStatus.failure &&
             state.message != null) {
           await showErrorPopup(
             context,
             title: 'Could not send code',
+            message: state.message!,
+          );
+          return;
+        }
+
+        if (state.isGoogleFlow &&
+            state.googleSignupStatus == SignupGoogleStatus.success) {
+          Navigator.of(context).pushAndRemoveUntil(
+            softFadeSlideRoute(const DashboardScreen(initialIndex: 0)),
+            (route) => false,
+          );
+          return;
+        }
+
+        if (state.isGoogleFlow &&
+            state.googleSignupStatus == SignupGoogleStatus.failure &&
+            state.message != null) {
+          await showErrorPopup(
+            context,
+            title: 'Google sign-up failed',
             message: state.message!,
           );
           return;
@@ -246,9 +270,13 @@ class _Signup3ScreenState extends State<Signup3Screen> {
   Widget _buildActionButtons() {
     return BlocBuilder<SignupCubit, SignupState>(
       buildWhen: (previous, current) =>
-          previous.requestOtpStatus != current.requestOtpStatus,
+          previous.requestOtpStatus != current.requestOtpStatus ||
+          previous.googleSignupStatus != current.googleSignupStatus ||
+          previous.mode != current.mode,
       builder: (context, state) {
-        final isLoading = state.isRequestingOtp;
+        final isLoading = state.isGoogleFlow
+            ? state.isCompletingGoogleSignup
+            : state.isRequestingOtp;
 
         return GestureDetector(
           onTap: isLoading ? null : _handleNext,
@@ -276,7 +304,9 @@ class _Signup3ScreenState extends State<Signup3Screen> {
                       ),
                     )
                   : Text(
-                      'Send verification code',
+                      state.isGoogleFlow
+                          ? 'Complete sign up'
+                          : 'Send verification code',
                       style: AppTextStyles.buttonLabel,
                     ),
             ),
@@ -289,6 +319,10 @@ class _Signup3ScreenState extends State<Signup3Screen> {
   void _handleNext() {
     final cubit = context.read<SignupCubit>();
     cubit.setActiveType(activeTypeFromIndex(_selectedIndex));
+    if (cubit.state.isGoogleFlow) {
+      cubit.completeGoogleSignup();
+      return;
+    }
     cubit.requestSignupOtp();
   }
 

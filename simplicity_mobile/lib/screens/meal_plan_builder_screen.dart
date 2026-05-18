@@ -752,85 +752,91 @@ class _MealPlanItemSheetState extends State<_MealPlanItemSheet> {
   @override
   Widget build(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return SafeArea(
       top: false,
-      child: Container(
-        height: mediaQuery.size.height * 0.86,
-        decoration: const BoxDecoration(
-          color: AppColors.screenBackground,
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadii.xxxl),
+      child: AnimatedPadding(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: Container(
+          height: mediaQuery.size.height * 0.86,
+          decoration: const BoxDecoration(
+            color: AppColors.screenBackground,
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(AppRadii.xxxl),
+            ),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: AppSpacing.sm),
-            Center(
-              child: Container(
-                width: 46,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: Colors.white24,
-                  borderRadius: BorderRadius.circular(AppRadii.pill),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: AppSpacing.sm),
+              Center(
+                child: Container(
+                  width: 46,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                  ),
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'ADD MEAL ITEM',
-                      style: TextStyle(
-                        fontFamily: 'Barlow',
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'ADD MEAL ITEM',
+                        style: TextStyle(
+                          fontFamily: 'Barlow',
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close, color: Colors.white70),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: TextField(
-                controller: _searchController,
-                onChanged: _onSearchChanged,
-                style: const TextStyle(
-                  fontFamily: 'Barlow',
-                  color: Colors.white,
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close, color: Colors.white70),
+                    ),
+                  ],
                 ),
-                decoration: InputDecoration(
-                  hintText: 'Search foods',
-                  hintStyle: const TextStyle(
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: _onSearchChanged,
+                  style: const TextStyle(
                     fontFamily: 'Barlow',
-                    color: Color(0xFF8C9198),
+                    color: Colors.white,
                   ),
-                  prefixIcon: const Icon(Icons.search, color: Colors.white70),
-                  filled: true,
-                  fillColor: AppColors.surface,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppRadii.xl),
-                    borderSide: BorderSide.none,
+                  decoration: InputDecoration(
+                    hintText: 'Search foods',
+                    hintStyle: const TextStyle(
+                      fontFamily: 'Barlow',
+                      color: Color(0xFF8C9198),
+                    ),
+                    prefixIcon: const Icon(Icons.search, color: Colors.white70),
+                    filled: true,
+                    fillColor: AppColors.surface,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.xl),
+                      borderSide: BorderSide.none,
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Expanded(
-              child: _selectedFood == null
-                  ? _buildSearchState()
-                  : _buildSelectedFoodState(),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.md),
+              Expanded(
+                child: _selectedFood == null
+                    ? _buildSearchState()
+                    : _buildSelectedFoodState(),
+              ),
+            ],
+          ),
         ),
       ),
     );

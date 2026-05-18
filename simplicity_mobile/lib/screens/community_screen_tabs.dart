@@ -11,9 +11,7 @@ extension _CommunityScreenTabs on _CommunityScreenState {
 
   Widget _buildForumTab() {
     if (_forumLoading && _forums.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      );
+      return const AppLoadingState(label: 'Loading community...');
     }
 
     if (_forumError != null && _forums.isEmpty) {
@@ -21,11 +19,15 @@ extension _CommunityScreenTabs on _CommunityScreenState {
         message: _forumError!,
         actionLabel: 'Retry',
         onAction: () => _loadForums(showLoading: true),
+        isError: true,
       );
     }
 
     if (_forums.isEmpty) {
-      return const _StateMessage(message: 'No forums available yet.');
+      return const _StateMessage(
+        icon: Icons.groups_rounded,
+        message: 'No forums available yet.',
+      );
     }
 
     return RefreshIndicator(
@@ -87,9 +89,13 @@ extension _CommunityScreenTabs on _CommunityScreenState {
                   );
                 }
               },
+              isError: true,
             )
           else if (_posts.isEmpty)
-            const _StateMessage(message: 'No posts yet. Create the first post.')
+            const _StateMessage(
+              icon: Icons.chat_bubble_outline_rounded,
+              message: 'No posts yet. Create the first post.',
+            )
           else ...[
             if (_postsError != null) ...[
               Container(
@@ -398,61 +404,28 @@ extension _CommunityScreenTabs on _CommunityScreenState {
           borderRadius: BorderRadius.circular(AppRadii.xl),
           border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
         ),
-        child: const Center(
-          child: SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: AppColors.primary,
-            ),
-          ),
-        ),
+        child: const AppLoadingState(label: 'Loading challenges...'),
       );
     }
 
     if (_challengeError != null && _challenges.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(AppRadii.xl),
-          border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Challenges',
-              style: AppTextStyles.sectionTitle.copyWith(fontSize: 16),
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              _challengeError!,
-              style: AppTextStyles.caption.copyWith(color: Colors.white70),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            TextButton(
-              onPressed: () => _loadChallenges(showLoading: true),
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
+      return AppStateCard(
+        icon: Icons.emoji_events_outlined,
+        title: 'Unable to load challenges',
+        message: _challengeError!,
+        actionLabel: 'Retry',
+        onAction: () => _loadChallenges(showLoading: true),
+        isError: true,
+        crossAxisAlignment: CrossAxisAlignment.center,
       );
     }
 
     if (_challenges.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(AppRadii.xl),
-          border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
-        ),
-        child: Text(
-          'No active challenges right now.',
-          style: AppTextStyles.caption.copyWith(color: Colors.white70),
-        ),
+      return const AppStateCard(
+        icon: Icons.emoji_events_outlined,
+        title: 'No active challenges',
+        message: 'Check back later for new group challenges!',
+        crossAxisAlignment: CrossAxisAlignment.center,
       );
     }
 
@@ -587,13 +560,35 @@ extension _CommunityScreenTabs on _CommunityScreenState {
     final checkingIn = _checkinChallengeIds.contains(challenge.id);
     final loadingProgress = _progressChallengeIds.contains(challenge.id);
     final loadingLeaderboard = _leaderboardChallengeIds.contains(challenge.id);
+    final cachedProgress = _challengeProgressById[challenge.id];
+    final isLoadingProgress = _loadingChallengeProgressIds.contains(
+      challenge.id,
+    );
+
+    // Dynamic goal target from rewards features if available
+    int targetValue = 7; // sensible default
+    if (challenge.rewards.isNotEmpty) {
+      final firstReward = challenge.rewards.first;
+      if (firstReward.progressTarget > 0) {
+        targetValue = firstReward.progressTarget;
+      } else if (firstReward.triggerThreshold != null) {
+        targetValue = firstReward.triggerThreshold!;
+      }
+    }
 
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: AppColors.scaffold.withValues(alpha: 0.42),
-        borderRadius: BorderRadius.circular(AppRadii.lg),
-        border: Border.all(color: AppColors.border.withValues(alpha: 0.55)),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.65)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 8,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -604,7 +599,10 @@ extension _CommunityScreenTabs on _CommunityScreenState {
               Expanded(
                 child: Text(
                   challenge.title,
-                  style: AppTextStyles.bodyStrong.copyWith(fontSize: 14),
+                  style: AppTextStyles.bodyStrong.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               const SizedBox(width: AppSpacing.xs),
@@ -617,23 +615,51 @@ extension _CommunityScreenTabs on _CommunityScreenState {
             style: AppTextStyles.caption.copyWith(color: Colors.white70),
           ),
           if ((challenge.description ?? '').trim().isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.xxs),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               challenge.description!,
-              style: AppTextStyles.caption.copyWith(color: Colors.white60),
-            ),
-          ],
-          if (_challengeRewardPreviewLabel(challenge) != null) ...[
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              'Rewards: ${_challengeRewardPreviewLabel(challenge)!}',
               style: AppTextStyles.caption.copyWith(
-                color: AppColors.primaryAccent,
-                fontWeight: FontWeight.w700,
+                color: Colors.white60,
+                height: 1.3,
               ),
             ),
           ],
-          const SizedBox(height: AppSpacing.xxs),
+          if (challenge.joined && cachedProgress != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _buildChallengeProgressVisualizer(cachedProgress, targetValue),
+          ] else if (challenge.joined && isLoadingProgress) ...[
+            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(
+              height: 4,
+              child: LinearProgressIndicator(
+                backgroundColor: Colors.white10,
+                color: AppColors.primary,
+              ),
+            ),
+          ],
+          if (_challengeRewardPreviewLabel(challenge) != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                const Icon(
+                  Icons.stars_rounded,
+                  size: 14,
+                  color: AppColors.primaryAccent,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    'Rewards: ${_challengeRewardPreviewLabel(challenge)!}',
+                    style: AppTextStyles.caption.copyWith(
+                      color: AppColors.primaryAccent,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
           Wrap(
             spacing: AppSpacing.xs,
             runSpacing: AppSpacing.xxs,
@@ -645,10 +671,23 @@ extension _CommunityScreenTabs on _CommunityScreenState {
                           ? _checkinChallenge(challenge)
                           : _joinChallenge(challenge),
                 style: TextButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
+                  backgroundColor:
+                      challenge.joined &&
+                          cachedProgress?.hasCheckedInToday == true
+                      ? Colors.green.withValues(alpha: 0.16)
+                      : AppColors.primary,
+                  foregroundColor:
+                      challenge.joined &&
+                          cachedProgress?.hasCheckedInToday == true
+                      ? Colors.green
+                      : Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppRadii.lg),
+                    side:
+                        challenge.joined &&
+                            cachedProgress?.hasCheckedInToday == true
+                        ? const BorderSide(color: Colors.green, width: 1)
+                        : BorderSide.none,
                   ),
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.sm,
@@ -657,7 +696,11 @@ extension _CommunityScreenTabs on _CommunityScreenState {
                 ),
                 child: Text(
                   challenge.joined
-                      ? (checkingIn ? 'Checking in...' : 'Check in')
+                      ? (checkingIn
+                            ? 'Checking in...'
+                            : (cachedProgress?.hasCheckedInToday == true
+                                  ? '✓ Done today'
+                                  : 'Check in'))
                       : (joining ? 'Joining...' : 'Join'),
                 ),
               ),
@@ -703,6 +746,131 @@ extension _CommunityScreenTabs on _CommunityScreenState {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildChallengeProgressVisualizer(
+    ChallengeProgress progress,
+    int targetValue,
+  ) {
+    final double percent = targetValue > 0
+        ? (progress.checkinDays / targetValue).clamp(0.0, 1.0)
+        : 0.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'My Progress: ${progress.checkinDays} / $targetValue days (${progress.totalValue} pts)',
+                style: AppTextStyles.caption.copyWith(
+                  color: Colors.white70,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (progress.hasCheckedInToday)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xs,
+                  vertical: 1,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.green.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                  border: Border.all(
+                    color: Colors.green.withValues(alpha: 0.5),
+                  ),
+                ),
+                child: Text(
+                  'Streak: ${progress.checkinDays}d',
+                  style: AppTextStyles.caption.copyWith(
+                    color: Colors.green,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadii.pill),
+          child: SizedBox(
+            height: 6,
+            child: LinearProgressIndicator(
+              value: percent,
+              backgroundColor: AppColors.inputBackground,
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                AppColors.primary,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        _buildContributionStreak(progress.recentCheckins),
+      ],
+    );
+  }
+
+  Widget _buildContributionStreak(List<ChallengeRecentCheckin> checkins) {
+    final recentCount = 7;
+    final displayDots = List<bool>.filled(recentCount, false);
+
+    // Map recent 7 days (today back to 6 days ago) to bool flags
+    final today = DateTime.now();
+    final todayDate = DateTime(today.year, today.month, today.day);
+
+    for (final checkin in checkins) {
+      if (checkin.checkinDate != null) {
+        final cDate = checkin.checkinDate!.toLocal();
+        final diffDays = todayDate
+            .difference(DateTime(cDate.year, cDate.month, cDate.day))
+            .inDays;
+        if (diffDays >= 0 && diffDays < recentCount) {
+          displayDots[recentCount - 1 - diffDays] = true;
+        }
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Last 7 days rhythm',
+          style: AppTextStyles.caption.copyWith(
+            color: AppColors.textMuted,
+            fontSize: 10,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: List.generate(recentCount, (index) {
+            final isDone = displayDots[index];
+            return Container(
+              margin: const EdgeInsets.only(right: 6),
+              width: 14,
+              height: 14,
+              decoration: BoxDecoration(
+                color: isDone ? Colors.green : AppColors.inputBackground,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isDone
+                      ? Colors.green
+                      : AppColors.border.withValues(alpha: 0.5),
+                  width: 1,
+                ),
+              ),
+              child: isDone
+                  ? const Center(
+                      child: Icon(Icons.check, size: 8, color: Colors.white),
+                    )
+                  : null,
+            );
+          }),
+        ),
+      ],
     );
   }
 
@@ -918,9 +1086,7 @@ extension _CommunityScreenTabs on _CommunityScreenState {
 
   Widget _buildNearbyBody() {
     if (_nearbyLoading && _nearbyUsers.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      );
+      return const AppLoadingState(label: 'Finding nearby users...');
     }
 
     if (_nearbyError != null && _nearbyUsers.isEmpty) {
@@ -928,6 +1094,7 @@ extension _CommunityScreenTabs on _CommunityScreenState {
         message: _nearbyError!,
         actionLabel: 'Retry',
         onAction: () => _loadNearby(reset: true, showLoading: true),
+        isError: true,
       );
     }
 
@@ -943,6 +1110,7 @@ extension _CommunityScreenTabs on _CommunityScreenState {
           children: const [
             SizedBox(height: 120),
             _StateMessage(
+              icon: Icons.location_off_rounded,
               message: 'No nearby users found with current filters.',
             ),
           ],
@@ -1016,9 +1184,7 @@ extension _CommunityScreenTabs on _CommunityScreenState {
 
   Widget _buildRequestsTab() {
     if (_requestsLoading && _pendingRequests.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      );
+      return const AppLoadingState(label: 'Loading requests...');
     }
 
     if (_requestsError != null && _pendingRequests.isEmpty) {
@@ -1026,6 +1192,7 @@ extension _CommunityScreenTabs on _CommunityScreenState {
         message: _requestsError!,
         actionLabel: 'Retry',
         onAction: () => _loadPendingRequests(showLoading: true),
+        isError: true,
       );
     }
 
@@ -1040,7 +1207,10 @@ extension _CommunityScreenTabs on _CommunityScreenState {
           ),
           children: const [
             SizedBox(height: 120),
-            _StateMessage(message: 'No pending connection requests.'),
+            _StateMessage(
+              icon: Icons.person_add_disabled_rounded,
+              message: 'No pending connection requests.',
+            ),
           ],
         ),
       );
@@ -1080,9 +1250,7 @@ extension _CommunityScreenTabs on _CommunityScreenState {
 
   Widget _buildChatsTab() {
     if (_chatsLoading && _connections.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      );
+      return const AppLoadingState(label: 'Loading chats...');
     }
 
     if (_chatsError != null && _connections.isEmpty) {
@@ -1090,6 +1258,7 @@ extension _CommunityScreenTabs on _CommunityScreenState {
         message: _chatsError!,
         actionLabel: 'Retry',
         onAction: () => _loadConnections(showLoading: true),
+        isError: true,
       );
     }
 
@@ -1105,6 +1274,7 @@ extension _CommunityScreenTabs on _CommunityScreenState {
           children: const [
             SizedBox(height: 120),
             _StateMessage(
+              icon: Icons.forum_outlined,
               message:
                   'No connections yet.\nConnect with nearby users to start chatting.',
             ),

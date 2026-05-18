@@ -9,6 +9,7 @@ import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
+import 'package:simplicity_mobile/widgets/app_state_widgets.dart';
 import 'package:simplicity_mobile/gen/assets.gen.dart';
 
 class RecipeScreen extends StatefulWidget {
@@ -183,9 +184,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
 
   Widget _buildBody(List<FoodSearchItem> foods) {
     if (_loading && _foods.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: Colors.white),
-      );
+      return const AppLoadingState(label: 'Loading recipes...');
     }
 
     if (_errorMessage != null && _foods.isEmpty) {
@@ -193,9 +192,13 @@ class _RecipeScreenState extends State<RecipeScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AppSpacing.md),
         children: [
-          _RecipeMessageCard(
+          AppStateCard(
+            icon: Icons.cloud_off_rounded,
             title: 'Unable to load recipes',
             message: _errorMessage!,
+            isError: true,
+            actionLabel: 'Try again',
+            onAction: () => _loadFoods(reset: true),
           ),
         ],
       );
@@ -206,11 +209,16 @@ class _RecipeScreenState extends State<RecipeScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AppSpacing.md),
         children: [
-          _RecipeMessageCard(
+          AppStateCard(
+            icon: Icons.ramen_dining_rounded,
             title: 'No foods found',
             message: _searchQuery.isEmpty
                 ? 'The food dataset is empty for this account right now.'
                 : 'Try a broader search term or switch back to All.',
+            actionLabel: _searchQuery.isEmpty ? 'Refresh' : null,
+            onAction: _searchQuery.isEmpty
+                ? () => _loadFoods(reset: true)
+                : null,
           ),
         ],
       );
@@ -475,8 +483,9 @@ class _RecipeCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xxs,
                   children: [
                     _RecipeStat(
                       icon: Assets.images.meal.caloriesRed,
@@ -514,15 +523,20 @@ class _RecipeStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         icon.svg(width: 16, height: 16),
         const SizedBox(width: AppSpacing.xxs),
-        Text(
-          label,
-          style: const TextStyle(
-            fontFamily: 'Barlow',
-            fontSize: 12,
-            color: Colors.white,
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 12,
+              color: Colors.white,
+            ),
           ),
         ),
       ],
@@ -545,48 +559,6 @@ class _FoodImageFallback extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadii.lg),
       ),
       child: const Icon(Icons.restaurant_menu, color: Colors.white70, size: 28),
-    );
-  }
-}
-
-class _RecipeMessageCard extends StatelessWidget {
-  final String title;
-  final String message;
-
-  const _RecipeMessageCard({required this.title, required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            message,
-            style: const TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 13,
-              height: 1.5,
-              color: Colors.white70,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

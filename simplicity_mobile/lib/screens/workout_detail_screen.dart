@@ -10,6 +10,7 @@ import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
+import 'package:simplicity_mobile/utils/friendly_error_message.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/utils/status_bar_helper.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
@@ -102,7 +103,10 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = error.toString();
+        _errorMessage = friendlyErrorMessage(
+          error,
+          fallback: 'Unable to load workout. Please try again.',
+        );
         _isLoading = false;
       });
     }
@@ -127,7 +131,10 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = error.toString();
+        _errorMessage = friendlyErrorMessage(
+          error,
+          fallback: 'Unable to load exercises. Please try again.',
+        );
         _isLoading = false;
       });
     }
@@ -495,9 +502,16 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              error,
+              fallback: 'Unable to start workout session. Please try again.',
+            ),
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _isStartingSession = false);

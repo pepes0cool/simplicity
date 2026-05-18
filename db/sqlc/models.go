@@ -2125,6 +2125,22 @@ type UserRedemption struct {
 	UpdatedAt       time.Time `json:"updated_at"`
 }
 
+type UserSetting struct {
+	UserID                          int32        `json:"user_id"`
+	Language                        string       `json:"language"`
+	Theme                           string       `json:"theme"`
+	UnitSystem                      string       `json:"unit_system"`
+	PushNotificationsEnabled        bool         `json:"push_notifications_enabled"`
+	NearbyDiscoverable              bool         `json:"nearby_discoverable"`
+	PublicProfile                   bool         `json:"public_profile"`
+	ShowWorkoutStats                bool         `json:"show_workout_stats"`
+	ShowNutritionStats              bool         `json:"show_nutrition_stats"`
+	WorkoutSessionsPerWeek          int32        `json:"workout_sessions_per_week"`
+	PreferredWorkoutDurationMinutes int32        `json:"preferred_workout_duration_minutes"`
+	CreatedAt                       sql.NullTime `json:"created_at"`
+	UpdatedAt                       sql.NullTime `json:"updated_at"`
+}
+
 type VoucherCode struct {
 	ID                int64          `json:"id"`
 	Code              string         `json:"code"`

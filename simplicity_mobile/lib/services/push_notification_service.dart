@@ -34,6 +34,11 @@ class PushNotificationService {
 
   final ValueNotifier<PushOpenRequest?> pendingOpenRequest =
       ValueNotifier<PushOpenRequest?>(null);
+  final StreamController<PushOpenRequest> _foregroundOpenRequestsController =
+      StreamController<PushOpenRequest>.broadcast();
+
+  Stream<PushOpenRequest> get foregroundOpenRequests =>
+      _foregroundOpenRequestsController.stream;
 
   bool _initialized = false;
   bool _firebaseReady = false;
@@ -70,6 +75,10 @@ class PushNotificationService {
 
     FirebaseMessaging.onMessage.listen((message) {
       unawaited(NotificationCenterService.instance.refreshUnreadCount());
+      final request = _requestFromMessage(message);
+      if (request != null) {
+        _foregroundOpenRequestsController.add(request);
+      }
       _publishOpenRequest(message, markAsPending: false);
     });
 

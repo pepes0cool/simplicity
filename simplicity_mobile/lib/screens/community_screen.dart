@@ -14,6 +14,7 @@ import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_text_styles.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
+import 'package:simplicity_mobile/widgets/app_state_widgets.dart';
 import 'package:simplicity_mobile/widgets/community/forum_post_tile.dart';
 import 'package:simplicity_mobile/widgets/community/nearby_user_tile.dart';
 import 'package:simplicity_mobile/widgets/community/pending_request_tile.dart';
@@ -83,6 +84,9 @@ class _CommunityScreenState extends State<CommunityScreen>
   final Set<int> _checkinChallengeIds = <int>{};
   final Set<int> _progressChallengeIds = <int>{};
   final Set<int> _leaderboardChallengeIds = <int>{};
+  final Map<int, ChallengeProgress> _challengeProgressById =
+      <int, ChallengeProgress>{};
+  final Set<int> _loadingChallengeProgressIds = <int>{};
   List<ForumPostItem> _posts = const [];
   bool _postsLoading = false;
   bool _postsLoadingMore = false;
@@ -126,9 +130,11 @@ class _CommunityScreenState extends State<CommunityScreen>
     CommunityScreen._challengeNotificationRequest.addListener(
       _handleChallengeNotificationRequest,
     );
+    ChatScreen.conversationChangeTick.addListener(_handleConversationChange);
     _loadForums();
     _loadChallenges();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       unawaited(_consumeChallengeNotificationRequest());
     });
   }
@@ -139,6 +145,7 @@ class _CommunityScreenState extends State<CommunityScreen>
     CommunityScreen._challengeNotificationRequest.removeListener(
       _handleChallengeNotificationRequest,
     );
+    ChatScreen.conversationChangeTick.removeListener(_handleConversationChange);
     _nearbyCooldownTimer?.cancel();
     _requestsPollingTimer?.cancel();
     _chatsPollingTimer?.cancel();
@@ -153,6 +160,12 @@ class _CommunityScreenState extends State<CommunityScreen>
       } else if (_activeTab == _CommunityTab.chats && _chatsInitialized) {
         _loadConnections(showLoading: false);
       }
+    }
+  }
+
+  void _handleConversationChange() {
+    if (mounted && _chatsInitialized) {
+      _loadConnections(showLoading: false);
     }
   }
 

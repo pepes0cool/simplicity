@@ -75,6 +75,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         }
       },
       child: Scaffold(
+        resizeToAvoidBottomInset: true,
         body: Container(
           width: double.infinity,
           height: double.infinity,
@@ -82,32 +83,40 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           child: SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
+                final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+                return AutofillGroup(
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      0,
+                      AppSpacing.md,
+                      keyboardInset + AppSpacing.xxl,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildTopRow(context),
-                        const SizedBox(height: AppSpacing.xxl),
-                        _buildHeader(
-                          context.read<SignupCubit>().state.data.email,
-                        ),
-                        const SizedBox(height: AppSpacing.s28),
-                        _buildOtpField(),
-                        const SizedBox(height: AppSpacing.s18),
-                        _buildStatusCard(),
-                        const SizedBox(height: AppSpacing.s40),
-                        _buildVerifyButton(),
-                        const SizedBox(height: AppSpacing.s14),
-                        _buildResendButton(),
-                        const SizedBox(height: AppSpacing.xxl),
-                      ],
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildTopRow(context),
+                          const SizedBox(height: AppSpacing.xxl),
+                          _buildHeader(
+                            context.read<SignupCubit>().state.data.email,
+                          ),
+                          const SizedBox(height: AppSpacing.s28),
+                          _buildOtpField(),
+                          const SizedBox(height: AppSpacing.s18),
+                          _buildStatusCard(),
+                          const SizedBox(height: AppSpacing.s40),
+                          _buildVerifyButton(),
+                          const SizedBox(height: AppSpacing.s14),
+                          _buildResendButton(),
+                          const SizedBox(height: AppSpacing.xxl),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -197,7 +206,12 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             const SizedBox(height: AppSpacing.s10),
             GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: isBusy ? null : _otpFocusNode.requestFocus,
+              onTap: isBusy
+                  ? null
+                  : () {
+                      _otpFocusNode.requestFocus();
+                      SystemChannels.textInput.invokeMethod('TextInput.show');
+                    },
               child: SizedBox(
                 height: 58,
                 child: Stack(
@@ -218,37 +232,43 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                       }),
                     ),
                     Positioned.fill(
-                      child: TextField(
-                        controller: _otpController,
-                        focusNode: _otpFocusNode,
-                        enabled: !isBusy,
-                        autofocus: true,
-                        keyboardType: TextInputType.number,
-                        textAlign: TextAlign.center,
-                        showCursor: false,
-                        enableInteractiveSelection: false,
-                        style: const TextStyle(
-                          color: Colors.transparent,
-                          fontSize: 1,
-                        ),
-                        cursorColor: Colors.transparent,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(6),
-                        ],
-                        onChanged: (_) {
-                          if (state.otpError != null) {
-                            context.read<SignupCubit>().clearOtpError();
-                          }
-                          setState(() {});
-                        },
-                        decoration: const InputDecoration(
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          disabledBorder: InputBorder.none,
-                          contentPadding: EdgeInsets.zero,
-                          counterText: '',
+                      child: Opacity(
+                        opacity: 0.01,
+                        child: TextField(
+                          controller: _otpController,
+                          focusNode: _otpFocusNode,
+                          enabled: !isBusy,
+                          autofocus: true,
+                          keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.done,
+                          autofillHints: const [AutofillHints.oneTimeCode],
+                          textAlign: TextAlign.center,
+                          showCursor: false,
+                          enableInteractiveSelection: false,
+                          style: const TextStyle(
+                            color: Colors.transparent,
+                            fontSize: 1,
+                          ),
+                          cursorColor: Colors.transparent,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(6),
+                          ],
+                          onChanged: (_) {
+                            if (state.otpError != null) {
+                              context.read<SignupCubit>().clearOtpError();
+                            }
+                            setState(() {});
+                          },
+                          decoration: const InputDecoration(
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            contentPadding: EdgeInsets.zero,
+                            counterText: '',
+                            isCollapsed: true,
+                          ),
                         ),
                       ),
                     ),

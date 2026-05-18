@@ -8,8 +8,18 @@ import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_text_styles.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
+import 'package:simplicity_mobile/widgets/app_state_widgets.dart';
+import 'package:simplicity_mobile/services/push_notification_service.dart';
+import 'package:simplicity_mobile/services/notification_center_service.dart';
 
 class ChatScreen extends StatefulWidget {
+  static final ValueNotifier<int?> activeConversationId = ValueNotifier<int?>(
+    null,
+  );
+  static final ValueNotifier<int> conversationChangeTick = ValueNotifier<int>(
+    0,
+  );
+
   final int otherUserId;
   final String otherUserName;
   final String? otherUserProfilePicture;
@@ -32,11 +42,12 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   static const _pageSize = 30;
-  static const _pollInterval = Duration(seconds: 5);
+  static const _pollInterval = Duration(seconds: 2);
 
   final _textController = TextEditingController();
   final _scrollController = ScrollController();
   Timer? _pollTimer;
+  StreamSubscription<PushOpenRequest>? _foregroundPushSubscription;
 
   int? _conversationId;
   int? _currentUserId;
@@ -49,11 +60,19 @@ class _ChatScreenState extends State<ChatScreen> {
   int _page = 1;
 
   bool _sending = false;
+  bool _showNewMessagesPill = false;
 
   @override
   void initState() {
     super.initState();
     _conversationId = widget.conversationId;
+    if (_conversationId != null) {
+      ChatScreen.activeConversationId.value = _conversationId;
+    }
+    _foregroundPushSubscription = PushNotificationService
+        .instance
+        .foregroundOpenRequests
+        .listen(_handleForegroundPushRequest);
     _initialize();
     _scrollController.addListener(_onScroll);
   }
@@ -61,6 +80,10 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _foregroundPushSubscription?.cancel();
+    if (ChatScreen.activeConversationId.value == _conversationId) {
+      ChatScreen.activeConversationId.value = null;
+    }
     _textController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -86,6 +109,7 @@ class _ChatScreenState extends State<ChatScreen> {
         if (!mounted) return;
         _conversationId = conv.id;
       }
+      ChatScreen.activeConversationId.value = _conversationId;
 
       await _loadMessages(reset: true);
       if (!mounted) return;
@@ -93,7 +117,11 @@ class _ChatScreenState extends State<ChatScreen> {
       // Mark read on open, best-effort.
       final convId = _conversationId;
       if (convId != null) {
-        ApiService.markConversationRead(convId);
+        unawaited(
+          ApiService.markConversationRead(convId).then(
+            (_) => NotificationCenterService.instance.refreshUnreadCount(),
+          ),
+        );
       }
 
       _startPolling();
@@ -117,6 +145,22 @@ class _ChatScreenState extends State<ChatScreen> {
     _pollTimer = Timer.periodic(_pollInterval, (_) => _pollNewMessages());
   }
 
+  void _handleForegroundPushRequest(PushOpenRequest request) {
+    final convId = _conversationId;
+    final entity = request.entity;
+    if (convId == null || entity == null) return;
+
+    final type = entity.type.toLowerCase();
+    final isChatEntity =
+        type == 'chat_conversation' ||
+        type == 'conversation' ||
+        type == 'chat' ||
+        type == 'message';
+    if (isChatEntity && entity.id == convId) {
+      unawaited(_pollNewMessages());
+    }
+  }
+
   Future<void> _pollNewMessages() async {
     final convId = _conversationId;
     if (convId == null || !mounted) return;
@@ -133,19 +177,31 @@ class _ChatScreenState extends State<ChatScreen> {
           .where((m) => !existingIds.contains(m.id))
           .toList();
       if (incoming.isNotEmpty) {
+        final isNearBottom =
+            !_scrollController.hasClients || _scrollController.offset < 120;
+        final hasOtherUserMessages = incoming.any(
+          (message) => message.senderId != _currentUserId,
+        );
+
         setState(() {
           _messages = [...incoming, ..._messages];
+          if (!isNearBottom && hasOtherUserMessages) {
+            _showNewMessagesPill = true;
+          }
         });
-        // Auto-scroll to bottom only if already near it.
-        if (_scrollController.hasClients &&
-            _scrollController.offset < 120) {
+        if (isNearBottom && _scrollController.hasClients) {
           _scrollController.animateTo(
             0,
             duration: const Duration(milliseconds: 250),
             curve: Curves.easeOut,
           );
         }
-        ApiService.markConversationRead(convId);
+        ChatScreen.conversationChangeTick.value++;
+        unawaited(
+          ApiService.markConversationRead(convId).then(
+            (_) => NotificationCenterService.instance.refreshUnreadCount(),
+          ),
+        );
       }
     } catch (_) {
       // Polling errors are silent.
@@ -224,6 +280,12 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _onScroll() {
+    if (_scrollController.hasClients && _scrollController.offset < 80) {
+      if (_showNewMessagesPill) {
+        setState(() => _showNewMessagesPill = false);
+      }
+    }
+
     // Load more when reaching the top (old messages in reversed list).
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 200) {
@@ -270,10 +332,12 @@ class _ChatScreenState extends State<ChatScreen> {
       // Replace optimistic with real message.
       setState(() {
         _sending = false;
+        _showNewMessagesPill = false;
         _messages = _messages
             .map((m) => m.id == optimistic.id ? sent : m)
             .toList(growable: false);
       });
+      ChatScreen.conversationChangeTick.value++;
     } on ApiException catch (e) {
       if (!mounted) return;
       // Remove optimistic on failure.
@@ -294,9 +358,9 @@ class _ChatScreenState extends State<ChatScreen> {
             .where((m) => m.id != optimistic.id)
             .toList(growable: false);
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to send message.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Failed to send message.')));
     }
   }
 
@@ -307,7 +371,22 @@ class _ChatScreenState extends State<ChatScreen> {
       appBar: _buildAppBar(),
       body: Column(
         children: [
-          Expanded(child: _buildBody()),
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(child: _buildBody()),
+                if (_showNewMessagesPill)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: AppSpacing.sm,
+                    child: Center(
+                      child: _NewMessagesPill(onTap: _scrollToBottom),
+                    ),
+                  ),
+              ],
+            ),
+          ),
           _buildInputBar(),
         ],
       ),
@@ -372,47 +451,36 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _buildBody() {
     if (_initializing) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      );
+      return const AppLoadingState(label: 'Opening chat...');
     }
 
     if (_initError != null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                _initError!,
-                textAlign: TextAlign.center,
-                style: AppTextStyles.body.copyWith(color: AppColors.textMuted),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              OutlinedButton(
-                onPressed: _initialize,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.primary,
-                  side: const BorderSide(color: AppColors.primary),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadii.pill),
-                  ),
-                ),
-                child: const Text('Retry'),
-              ),
-            ],
+          child: AppStateCard(
+            icon: Icons.wifi_off_rounded,
+            title: 'Unable to open chat',
+            message: _initError!,
+            actionLabel: 'Retry',
+            onAction: _initialize,
+            isError: true,
+            crossAxisAlignment: CrossAxisAlignment.center,
           ),
         ),
       );
     }
 
     if (_messages.isEmpty) {
-      return Center(
-        child: Text(
-          'No messages yet.\nSay hello!',
-          textAlign: TextAlign.center,
-          style: AppTextStyles.body.copyWith(color: AppColors.textMuted),
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(AppSpacing.xl),
+          child: AppStateCard(
+            icon: Icons.chat_bubble_outline_rounded,
+            title: 'No messages yet',
+            message: 'Start the conversation with a quick hello.',
+            crossAxisAlignment: CrossAxisAlignment.center,
+          ),
         ),
       );
     }
@@ -442,7 +510,8 @@ class _ChatScreenState extends State<ChatScreen> {
           );
         }
         final msg = _messages[index];
-        final isMine = msg.senderId == _currentUserId ||
+        final isMine =
+            msg.senderId == _currentUserId ||
             (msg.id < 0); // optimistic messages
         final prevMsg = index + 1 < _messages.length
             ? _messages[index + 1]
@@ -455,6 +524,16 @@ class _ChatScreenState extends State<ChatScreen> {
           ],
         );
       },
+    );
+  }
+
+  void _scrollToBottom() {
+    setState(() => _showNewMessagesPill = false);
+    if (!_scrollController.hasClients) return;
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
     );
   }
 
@@ -530,6 +609,47 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 }
 
+class _NewMessagesPill extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _NewMessagesPill({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.xs,
+          ),
+          decoration: BoxDecoration(
+            color: AppColors.primary,
+            borderRadius: BorderRadius.circular(AppRadii.pill),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.28),
+                blurRadius: 16,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Text(
+            'New messages ↓',
+            style: AppTextStyles.caption.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _MessageBubble extends StatelessWidget {
   final ChatMessage message;
   final bool isMine;
@@ -542,8 +662,9 @@ class _MessageBubble extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
       child: Row(
-        mainAxisAlignment:
-            isMine ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: isMine
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Flexible(
@@ -592,9 +713,7 @@ class _MessageBubble extends StatelessWidget {
                         _formatTime(message.createdAt),
                         style: AppTextStyles.caption.copyWith(
                           fontSize: 10,
-                          color: isMine
-                              ? Colors.white60
-                              : AppColors.textMuted,
+                          color: isMine ? Colors.white60 : AppColors.textMuted,
                         ),
                       ),
                       if (isMine) ...[
@@ -620,8 +739,9 @@ class _MessageBubble extends StatelessWidget {
 
   String _formatTime(DateTime? dt) {
     if (dt == null) return '';
-    final h = dt.hour.toString().padLeft(2, '0');
-    final m = dt.minute.toString().padLeft(2, '0');
+    final local = dt.toLocal();
+    final h = local.hour.toString().padLeft(2, '0');
+    final m = local.minute.toString().padLeft(2, '0');
     return '$h:$m';
   }
 }
@@ -661,20 +781,33 @@ class _DateSeparator extends StatelessWidget {
 
   String _formatDate(DateTime d) {
     final now = DateTime.now();
-    if (d.year == now.year && d.month == now.month && d.day == now.day) {
+    final local = d.toLocal();
+    if (local.year == now.year &&
+        local.month == now.month &&
+        local.day == now.day) {
       return 'Today';
     }
     final yesterday = now.subtract(const Duration(days: 1));
-    if (d.year == yesterday.year &&
-        d.month == yesterday.month &&
-        d.day == yesterday.day) {
+    if (local.year == yesterday.year &&
+        local.month == yesterday.month &&
+        local.day == yesterday.day) {
       return 'Yesterday';
     }
     final months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
-    return '${months[d.month - 1]} ${d.day}${d.year != now.year ? ', ${d.year}' : ''}';
+    return '${months[local.month - 1]} ${local.day}${local.year != now.year ? ', ${local.year}' : ''}';
   }
 }
 
@@ -713,11 +846,7 @@ class _SendButton extends StatelessWidget {
                     ),
                   ),
                 )
-              : const Icon(
-                  Icons.send_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
+              : const Icon(Icons.send_rounded, color: Colors.white, size: 20),
         ),
       ),
     );

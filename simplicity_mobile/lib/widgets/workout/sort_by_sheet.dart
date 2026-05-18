@@ -23,6 +23,27 @@ class WorkoutExerciseFilters {
     this.muscles = const <String>{},
   });
 
+  bool get hasActiveFilters =>
+      difficulty != null ||
+      categories.isNotEmpty ||
+      equipment.isNotEmpty ||
+      muscles.isNotEmpty;
+
+  int get activeCount =>
+      (difficulty == null ? 0 : 1) +
+      categories.length +
+      equipment.length +
+      muscles.length;
+
+  List<String> get selectedLabels {
+    return [
+      if (difficulty != null) _exerciseFilterLabel(difficulty!),
+      ...categories.map(_exerciseFilterLabel),
+      ...equipment.map(_exerciseFilterLabel),
+      ...muscles.map(_exerciseFilterLabel),
+    ];
+  }
+
   WorkoutExerciseFilters copyWith({
     WorkoutPublication? publication,
     RangeValues? caloriesRange,
@@ -44,28 +65,23 @@ class WorkoutExerciseFilters {
 
   List<ExerciseSummary> apply(List<ExerciseSummary> exercises) {
     return exercises.where((exercise) {
+      final exerciseLevel = _normalizeExerciseFilterValue(exercise.level);
+      final exerciseCategory = _normalizeExerciseFilterValue(exercise.category);
+      final exerciseEquipment = _normalizeExerciseFilterValue(
+        exercise.equipment,
+      );
+      final exerciseName = _normalizeExerciseFilterValue(exercise.name);
       final matchesDifficulty =
-          difficulty == null ||
-          (exercise.level ?? '').toLowerCase() == difficulty!.toLowerCase();
+          difficulty == null || exerciseLevel == difficulty;
       final matchesCategory =
-          categories.isEmpty ||
-          categories.any(
-            (category) =>
-                (exercise.category ?? '').toLowerCase() ==
-                category.toLowerCase(),
-          );
+          categories.isEmpty || categories.contains(exerciseCategory);
       final matchesEquipment =
-          equipment.isEmpty ||
-          equipment.any(
-            (item) =>
-                (exercise.equipment ?? '').toLowerCase() == item.toLowerCase(),
-          );
+          equipment.isEmpty || equipment.contains(exerciseEquipment);
       final matchesMuscle =
           muscles.isEmpty ||
           muscles.any((item) {
-            final normalized = item.toLowerCase();
-            return exercise.name.toLowerCase().contains(normalized) ||
-                (exercise.category ?? '').toLowerCase().contains(normalized);
+            return exerciseName.contains(item) ||
+                exerciseCategory.contains(item);
           });
 
       return matchesDifficulty &&
@@ -74,6 +90,18 @@ class WorkoutExerciseFilters {
           matchesMuscle;
     }).toList();
   }
+}
+
+String _normalizeExerciseFilterValue(String? value) {
+  return value?.trim().toLowerCase() ?? '';
+}
+
+String _exerciseFilterLabel(String value) {
+  final parts = value.split(' ');
+  return parts
+      .where((part) => part.isNotEmpty)
+      .map((part) => '${part[0].toUpperCase()}${part.substring(1)}')
+      .join(' ');
 }
 
 Future<WorkoutExerciseFilters?> showWorkoutSortBySheet(
@@ -98,42 +126,51 @@ class _SortBySheet extends StatefulWidget {
 }
 
 class _SortBySheetState extends State<_SortBySheet> {
-  static const _categories = [
-    'Cardio',
-    'Strength',
-    'Powerlifting',
-    'Bodybuilding',
-    'Stretching',
-    'Plyometrics',
+  static const _categories = <String>[
+    'strength',
+    'stretching',
+    'plyometrics',
+    'strongman',
+    'powerlifting',
+    'cardio',
+    'olympic weightlifting',
   ];
 
-  static const _difficulties = <(String, String)>[
-    ('Beginner', 'Beginner'),
-    ('Intermediate', 'Intermediate'),
-    ('Advanced', 'Advanced'),
+  static const _difficulties = <String>['beginner', 'intermediate', 'expert'];
+
+  static const _equipment = <String>[
+    'body only',
+    'dumbbell',
+    'barbell',
+    'machine',
+    'cable',
+    'kettlebells',
+    'bands',
+    'exercise ball',
+    'medicine ball',
+    'e-z curl bar',
+    'foam roll',
+    'other',
   ];
 
-  static const _equipment = [
-    'Body only',
-    'Dumbbell',
-    'Barbell',
-    'Machine',
-    'Cable',
-    'Kettlebells',
-    'Bands',
-    'Exercise ball',
-  ];
-
-  static const _muscles = [
-    'Chest',
-    'Shoulders',
-    'Back',
-    'Quadriceps',
-    'Hamstrings',
-    'Glutes',
-    'Biceps',
-    'Triceps',
-    'Abdominals',
+  static const _muscles = <String>[
+    'abdominals',
+    'abductors',
+    'adductors',
+    'biceps',
+    'calves',
+    'chest',
+    'forearms',
+    'glutes',
+    'hamstrings',
+    'lats',
+    'lower back',
+    'middle back',
+    'neck',
+    'quadriceps',
+    'shoulders',
+    'traps',
+    'triceps',
   ];
 
   late WorkoutExerciseFilters _draft;
@@ -185,6 +222,8 @@ class _SortBySheetState extends State<_SortBySheet> {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.sm),
+                _buildSelectedFilterSummary(),
+                const SizedBox(height: AppSpacing.s18),
                 _buildSectionTitle('Published'),
                 const SizedBox(height: AppSpacing.s10),
                 _buildRadioCard<WorkoutPublication>(
@@ -238,15 +277,13 @@ class _SortBySheetState extends State<_SortBySheet> {
                               right: difficulty == _difficulties.last ? 0 : 10,
                             ),
                             child: _FilterPill(
-                              label: difficulty.$2,
-                              selected: _draft.difficulty == difficulty.$1,
+                              label: _exerciseFilterLabel(difficulty),
+                              selected: _draft.difficulty == difficulty,
                               onTap: () {
                                 setState(() {
-                                  _draft = _draft.difficulty == difficulty.$1
+                                  _draft = _draft.difficulty == difficulty
                                       ? _draft.copyWith(clearDifficulty: true)
-                                      : _draft.copyWith(
-                                          difficulty: difficulty.$1,
-                                        );
+                                      : _draft.copyWith(difficulty: difficulty);
                                 });
                               },
                               compact: false,
@@ -265,7 +302,7 @@ class _SortBySheetState extends State<_SortBySheet> {
                   children: _categories
                       .map(
                         (category) => _FilterPill(
-                          label: category,
+                          label: _exerciseFilterLabel(category),
                           selected: _draft.categories.contains(category),
                           onTap: () {
                             final next = Set<String>.from(_draft.categories);
@@ -290,7 +327,7 @@ class _SortBySheetState extends State<_SortBySheet> {
                   children: _equipment
                       .map(
                         (item) => _FilterPill(
-                          label: item,
+                          label: _exerciseFilterLabel(item),
                           selected: _draft.equipment.contains(item),
                           onTap: () {
                             final next = Set<String>.from(_draft.equipment);
@@ -315,7 +352,7 @@ class _SortBySheetState extends State<_SortBySheet> {
                   children: _muscles
                       .map(
                         (item) => _FilterPill(
-                          label: item,
+                          label: _exerciseFilterLabel(item),
                           selected: _draft.muscles.contains(item),
                           onTap: () {
                             final next = Set<String>.from(_draft.muscles);
@@ -391,6 +428,85 @@ class _SortBySheetState extends State<_SortBySheet> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildSelectedFilterSummary() {
+    final labels = _draft.selectedLabels;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: _draft.hasActiveFilters
+            ? AppColors.primary.withValues(alpha: 0.10)
+            : Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(
+          color: _draft.hasActiveFilters
+              ? AppColors.primary.withValues(alpha: 0.28)
+              : Colors.white.withValues(alpha: 0.08),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.filter_alt_rounded,
+                size: 16,
+                color: _draft.hasActiveFilters
+                    ? AppColors.primary
+                    : Colors.white54,
+              ),
+              const SizedBox(width: AppSpacing.xxs),
+              Text(
+                _draft.hasActiveFilters
+                    ? '${_draft.activeCount} filters selected'
+                    : 'No filters selected',
+                style: TextStyle(
+                  fontFamily: 'Barlow',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: _draft.hasActiveFilters
+                      ? AppColors.primary
+                      : Colors.white54,
+                ),
+              ),
+            ],
+          ),
+          if (labels.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: labels
+                  .map(
+                    (label) => Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.s10,
+                        vertical: AppSpacing.s3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
+                      ),
+                      child: Text(
+                        label,
+                        style: const TextStyle(
+                          fontFamily: 'Barlow',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -485,7 +601,7 @@ class _FilterPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? const Color(0xFF4A4A4D) : const Color(0xFF3A3A3D),
+      color: selected ? AppColors.primary : const Color(0xFF2B2E33),
       borderRadius: BorderRadius.circular(AppRadii.xl),
       child: InkWell(
         onTap: onTap,
@@ -501,10 +617,11 @@ class _FilterPill extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             softWrap: false,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Barlow',
               fontSize: 13,
-              color: Colors.white,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? Colors.white : Colors.white70,
             ),
           ),
         ),

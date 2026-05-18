@@ -146,6 +146,7 @@ extension _CommunityScreenController on _CommunityScreenState {
           challenges: page.items,
         );
       });
+      unawaited(_loadJoinedChallengeProgress(page.items));
       unawaited(_consumeChallengeNotificationRequest());
     } on ApiException catch (error) {
       if (!mounted) return;
@@ -213,6 +214,34 @@ extension _CommunityScreenController on _CommunityScreenState {
         .toList(growable: false);
   }
 
+  Future<void> _loadJoinedChallengeProgress(
+    List<ChallengeSummary> challenges,
+  ) async {
+    for (final challenge in challenges) {
+      if (challenge.joined) {
+        unawaited(_loadChallengeProgress(challenge.id));
+      }
+    }
+  }
+
+  Future<void> _loadChallengeProgress(int challengeId) async {
+    if (_loadingChallengeProgressIds.contains(challengeId)) return;
+    setState(() => _loadingChallengeProgressIds.add(challengeId));
+    try {
+      final progress = await ApiService.getChallengeProgress(challengeId);
+      if (!mounted) return;
+      setState(() {
+        _challengeProgressById[challengeId] = progress;
+      });
+    } catch (_) {
+      // Progress cards are secondary; keep the main challenge list usable.
+    } finally {
+      if (mounted) {
+        setState(() => _loadingChallengeProgressIds.remove(challengeId));
+      }
+    }
+  }
+
   Future<void> _joinChallenge(ChallengeSummary challenge) async {
     if (_joiningChallengeIds.contains(challenge.id)) return;
     setState(() => _joiningChallengeIds.add(challenge.id));
@@ -228,6 +257,9 @@ extension _CommunityScreenController on _CommunityScreenState {
           ),
         );
       });
+      if (result.joined) {
+        unawaited(_loadChallengeProgress(challenge.id));
+      }
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Challenge joined.')));
@@ -267,6 +299,7 @@ extension _CommunityScreenController on _CommunityScreenState {
           ),
         ),
       );
+      await _loadChallengeProgress(challenge.id);
       await _loadChallenges(showLoading: false);
     } on ApiException catch (error) {
       if (!mounted) return;

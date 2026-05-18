@@ -19,6 +19,7 @@ import 'package:simplicity_mobile/utils/delete_confirmation_copy.dart';
 import 'package:simplicity_mobile/utils/premium_access.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
+import 'package:simplicity_mobile/widgets/app_state_widgets.dart';
 
 class MealScreen extends StatefulWidget {
   const MealScreen({super.key});
@@ -591,13 +592,20 @@ class _MealScreenState extends State<MealScreen> {
                 borderRadius: BorderRadius.circular(AppRadii.sm),
               ),
               child: Center(
-                child: Text(
-                  _loading ? 'Refreshing...' : 'Refresh diary',
-                  style: const TextStyle(
-                    fontFamily: 'Barlow',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xs,
+                  ),
+                  child: Text(
+                    _loading ? 'Refreshing...' : 'Refresh diary',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Barlow',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),
@@ -630,13 +638,17 @@ class _MealScreenState extends State<MealScreen> {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.xs),
-                  const Text(
-                    'View recipe',
-                    style: TextStyle(
-                      fontFamily: 'Barlow',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
+                  const Flexible(
+                    child: Text(
+                      'View recipe',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Barlow',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ],
@@ -739,37 +751,14 @@ class _MealScreenState extends State<MealScreen> {
   }
 
   Widget _buildMealPlanEmptyState() {
-    return Container(
-      width: double.infinity,
+    return AppStateCard(
+      icon: Icons.auto_awesome_rounded,
+      title: 'No meal plans available',
+      message:
+          'When a meal plan is assigned to you or created for your account, it will appear here and can be scheduled into your diary.',
+      actionLabel: 'Create plan',
+      onAction: _openMealPlanBuilder,
       padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-      ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'No meal plans available',
-            style: TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-            ),
-          ),
-          SizedBox(height: AppSpacing.xs),
-          Text(
-            'When a meal plan is assigned to you or created for your account, it will appear here and can be scheduled into your diary.',
-            style: TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 13,
-              height: 1.45,
-              color: Color(0xFFB1B6BC),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -810,72 +799,26 @@ class _MealScreenState extends State<MealScreen> {
     required String title,
     required String message,
   }) {
-    return Container(
-      width: double.infinity,
+    return AppStateCard(
+      icon: Icons.wifi_off_rounded,
+      title: title,
+      message: message,
+      isError: true,
+      actionLabel: 'Try again',
+      onAction: () => _loadMealArea(showLoading: false),
       padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: const Color(0xFF2A1619),
-        borderRadius: BorderRadius.circular(AppRadii.r16),
-        border: Border.all(color: const Color(0xFF63343B)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontFamily: 'Barlow',
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            message,
-            style: const TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 13,
-              height: 1.4,
-              color: Color(0xFFE7C0C7),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
   Widget _buildEmptyState() {
-    return Container(
-      width: double.infinity,
+    return AppStateCard(
+      icon: Icons.restaurant_menu_rounded,
+      title: 'No meals logged yet',
+      message:
+          'Apply a meal plan, scan a meal photo, or log food from the nutrition flow to populate today\'s diary.',
+      actionLabel: 'Refresh diary',
+      onAction: () => _loadMealArea(showLoading: false),
       padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-      ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'No meals logged yet',
-            style: TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-            ),
-          ),
-          SizedBox(height: AppSpacing.xs),
-          Text(
-            'Apply a meal plan, scan a meal photo, or log food from the nutrition flow to populate today\'s diary.',
-            style: TextStyle(
-              fontFamily: 'Barlow',
-              fontSize: 13,
-              height: 1.45,
-              color: Color(0xFFB1B6BC),
-            ),
-          ),
-        ],
-      ),
     );
   }
 

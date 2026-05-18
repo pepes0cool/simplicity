@@ -51,11 +51,18 @@ class _SignupScreenState extends State<SignupScreen> {
     final result = await GoogleAuthService.authenticate();
     if (!mounted) return;
 
+    void stopGoogleLoading() {
+      if (mounted && _isGoogleLoading) {
+        setState(() => _isGoogleLoading = false);
+      }
+    }
+
     switch (result) {
       case GoogleAuthExistingUserResult():
         ApiService.setAuthSession(
           accessToken: result.token,
           refreshToken: result.refreshToken,
+          rememberSession: true,
         );
         SignupData? profile;
         try {
@@ -67,14 +74,15 @@ class _SignupScreenState extends State<SignupScreen> {
         if (profile != null) {
           AiPersonalizationService.hydrateFromSignup(profile);
         }
-        setState(() => _isGoogleLoading = false);
+        stopGoogleLoading();
         if (!mounted) return;
         Navigator.of(context).pushAndRemoveUntil(
           softFadeSlideRoute(const DashboardScreen(initialIndex: 0)),
           (route) => false,
         );
       case GoogleAuthNewUserResult():
-        setState(() => _isGoogleLoading = false);
+        stopGoogleLoading();
+        if (!mounted) return;
         Navigator.of(context).push(
           softFadeSlideRoute(
             BlocProvider(
@@ -89,7 +97,7 @@ class _SignupScreenState extends State<SignupScreen> {
           ),
         );
       case GoogleAuthErrorResult():
-        setState(() => _isGoogleLoading = false);
+        stopGoogleLoading();
         await showErrorPopup(
           context,
           title: 'Google authentication failed',
@@ -108,6 +116,11 @@ class _SignupScreenState extends State<SignupScreen> {
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
+              final responsiveTopGap = (constraints.maxHeight * 0.16).clamp(
+                AppSpacing.s40,
+                AppSpacing.s142,
+              );
+
               return SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
                 child: ConstrainedBox(
@@ -126,7 +139,7 @@ class _SignupScreenState extends State<SignupScreen> {
                           children: [
                             const SizedBox(height: AppSpacing.sm),
                             _buildHeader(context),
-                            const SizedBox(height: AppSpacing.s142),
+                            SizedBox(height: responsiveTopGap.toDouble()),
                             _buildBody(context),
                             const SizedBox(height: AppSpacing.xl),
                           ],

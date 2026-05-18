@@ -83,6 +83,14 @@ type aiPlannerTargets struct {
 	FatG     float64
 }
 
+type aiPlannerProfileContext struct {
+	Goal       db.UserGoal
+	Gender     string
+	Age        int
+	ActiveType string
+	Targets    aiPlannerTargets
+}
+
 type aiPlannerMeal struct {
 	MealTime       db.MealTime
 	OrderNo        int32
@@ -201,6 +209,7 @@ func (p *RuleBasedAIPlanner) buildPlan(
 
 	baseDifficulty := shiftDifficulty(decideBaseDifficulty(profile.ActiveType, primaryGoal), difficultyBias)
 	dailyTargets := calculateDailyTargets(profile, primaryGoal)
+	plannerContext := buildAIPlannerProfileContext(profile, primaryGoal, dailyTargets)
 	workoutDays := sessionDayNumbers(sessionCount)
 	workoutDaySet := make(map[int32]struct{}, len(workoutDays))
 	for _, dayNumber := range workoutDays {
@@ -224,7 +233,7 @@ func (p *RuleBasedAIPlanner) buildPlan(
 			DayNumber: dayNumber,
 			Date:      currentDate,
 			Targets:   dailyTargets,
-			Meals:     buildMealsForTargets(dailyTargets),
+			Meals:     buildMealsForTargets(dailyTargets, plannerContext),
 		}
 
 		if _, ok := workoutDaySet[dayNumber]; ok {
@@ -747,7 +756,9 @@ func (server *Server) loadAIPlannerContext(ctx context.Context, userID int32, st
 		})
 	}
 
-	foodCandidates := server.loadAIPlanFoodCandidates(ctx)
+	primaryGoal := resolvePrimaryGoal(profile.Goals)
+	dailyTargets := calculateDailyTargets(profile, primaryGoal)
+	foodCandidates := server.loadAIPlanFoodCandidates(ctx, buildAIPlannerProfileContext(profile, primaryGoal, dailyTargets))
 
 	return aiPlanPlannerContext{
 		profile:        profile,
@@ -1112,7 +1123,8 @@ func (server *Server) buildAdjustedBootstrapAIPlan(
 	}
 
 	dailyTargets := calculateDailyTargets(profile, goal)
-	foodCandidates := server.loadAIPlanFoodCandidates(ctx)
+	plannerContext := buildAIPlannerProfileContext(profile, goal, dailyTargets)
+	foodCandidates := server.loadAIPlanFoodCandidates(ctx, plannerContext)
 	workoutSeeds, err := server.buildBootstrapWorkoutSeeds(
 		ctx,
 		goal,
@@ -1120,6 +1132,7 @@ func (server *Server) buildAdjustedBootstrapAIPlan(
 		"",
 		sessionCount,
 		dailyTargets,
+		plannerContext,
 	)
 	if err != nil {
 		return aiPlannerPlan{}, err
@@ -1137,7 +1150,7 @@ func (server *Server) buildAdjustedBootstrapAIPlan(
 			Focus:     template.Focus,
 			Notes:     template.Notes,
 			Targets:   dailyTargets,
-			Meals:     assignFoodsToMeals(buildMealsForTargets(dailyTargets), foodCandidates, usageByFoodID),
+			Meals:     assignFoodsToMeals(buildMealsForTargets(dailyTargets, plannerContext), foodCandidates, usageByFoodID),
 			Workouts:  []aiPlannerDayWorkout{},
 		}
 
@@ -1250,7 +1263,8 @@ func (server *Server) generateBootstrapAIPlan(
 	sessionCount := resolveBootstrapSessionCount(activeType, req.SessionsPerWeek)
 	difficulty := resolveBootstrapDifficulty(activeType, goal, req.Experience)
 	dailyTargets := calculateDailyTargets(profile, goal)
-	foodCandidates := server.loadAIPlanFoodCandidates(ctx)
+	plannerContext := buildAIPlannerProfileContext(profile, goal, dailyTargets)
+	foodCandidates := server.loadAIPlanFoodCandidates(ctx, plannerContext)
 
 	workoutSeeds, err := server.buildBootstrapWorkoutSeeds(
 		ctx,
@@ -1259,6 +1273,7 @@ func (server *Server) generateBootstrapAIPlan(
 		req.Location,
 		sessionCount,
 		dailyTargets,
+		plannerContext,
 	)
 	if err != nil {
 		return aiPlannerPlan{}, err
@@ -1277,7 +1292,7 @@ func (server *Server) generateBootstrapAIPlan(
 			Focus:     template.Focus,
 			Notes:     template.Notes,
 			Targets:   dailyTargets,
-			Meals:     assignFoodsToMeals(buildMealsForTargets(dailyTargets), foodCandidates, usageByFoodID),
+			Meals:     assignFoodsToMeals(buildMealsForTargets(dailyTargets, plannerContext), foodCandidates, usageByFoodID),
 			Workouts:  []aiPlannerDayWorkout{},
 		}
 
@@ -1326,6 +1341,7 @@ func (server *Server) buildBootstrapWorkoutSeeds(
 	location string,
 	sessionCount int32,
 	targets aiPlannerTargets,
+	plannerContext aiPlannerProfileContext,
 ) ([]aiPlannerDayWorkout, error) {
 	categories := goalCategoryCycle(goal)
 	seeds := make([]aiPlannerDayWorkout, 0, sessionCount)
@@ -1333,7 +1349,7 @@ func (server *Server) buildBootstrapWorkoutSeeds(
 
 	for i := int32(0); i < sessionCount; i++ {
 		category := categories[int(i)%len(categories)]
-		exercises, err := server.searchBootstrapExercisesForCategory(ctx, category, string(difficulty), sessionCount)
+		exercises, err := server.searchBootstrapExercisesForCategory(ctx, category, string(difficulty), sessionCount, plannerContext)
 		if err != nil {
 			return nil, err
 		}
@@ -1475,18 +1491,27 @@ func calculateDailyTargets(profile db.User, goal db.UserGoal) aiPlannerTargets {
 	}
 }
 
-func buildMealsForTargets(targets aiPlannerTargets) []aiPlannerMeal {
+func buildAIPlannerProfileContext(profile db.User, goal db.UserGoal, targets aiPlannerTargets) aiPlannerProfileContext {
+	age := calculateAge(profile.DateOfBirth, time.Now())
+	if age <= 0 {
+		age = 28
+	}
+	return aiPlannerProfileContext{
+		Goal:       goal,
+		Gender:     strings.ToLower(strings.TrimSpace(profile.Gender)),
+		Age:        age,
+		ActiveType: strings.ToLower(strings.TrimSpace(string(profile.ActiveType))),
+		Targets:    targets,
+	}
+}
+
+func buildMealsForTargets(targets aiPlannerTargets, plannerContext aiPlannerProfileContext) []aiPlannerMeal {
 	type mealShare struct {
 		mealTime db.MealTime
 		share    float64
 	}
 
-	shares := []mealShare{
-		{mealTime: db.MealTimeBREAKFAST, share: 0.25},
-		{mealTime: db.MealTimeLUNCH, share: 0.30},
-		{mealTime: db.MealTimeDINNER, share: 0.30},
-		{mealTime: db.MealTimeSNACK, share: 0.15},
-	}
+	shares := mealSharesForPlannerContext(plannerContext)
 
 	meals := make([]aiPlannerMeal, 0, len(shares))
 	for i, share := range shares {
@@ -1501,6 +1526,53 @@ func buildMealsForTargets(targets aiPlannerTargets) []aiPlannerMeal {
 	}
 
 	return meals
+}
+
+func mealSharesForPlannerContext(plannerContext aiPlannerProfileContext) []struct {
+	mealTime db.MealTime
+	share    float64
+} {
+	breakfastShare := 0.25
+	lunchShare := 0.30
+	dinnerShare := 0.30
+	snackShare := 0.15
+
+	switch plannerContext.Goal {
+	case db.UserGoalWEIGHTLOSS:
+		breakfastShare = 0.28
+		lunchShare = 0.31
+		dinnerShare = 0.28
+		snackShare = 0.13
+	case db.UserGoalMUSCLEGAIN, db.UserGoalINCREASESTRENGTH:
+		breakfastShare = 0.24
+		lunchShare = 0.31
+		dinnerShare = 0.31
+		snackShare = 0.14
+	case db.UserGoalIMPROVEENDURANCE, db.UserGoalSPORTSPERFORMANCE:
+		breakfastShare = 0.26
+		lunchShare = 0.30
+		dinnerShare = 0.29
+		snackShare = 0.15
+	}
+	if strings.Contains(plannerContext.ActiveType, "very") || strings.Contains(plannerContext.ActiveType, "extra") {
+		snackShare += 0.03
+		dinnerShare -= 0.01
+		lunchShare -= 0.02
+	}
+	if plannerContext.Age >= 50 {
+		breakfastShare += 0.02
+		dinnerShare -= 0.02
+	}
+
+	return []struct {
+		mealTime db.MealTime
+		share    float64
+	}{
+		{mealTime: db.MealTimeBREAKFAST, share: breakfastShare},
+		{mealTime: db.MealTimeLUNCH, share: lunchShare},
+		{mealTime: db.MealTimeDINNER, share: dinnerShare},
+		{mealTime: db.MealTimeSNACK, share: snackShare},
+	}
 }
 
 var aiPlanMealLookupLabels = map[db.MealTime][]string{
@@ -1538,7 +1610,50 @@ var aiPlanMealLookupLabels = map[db.MealTime][]string{
 	},
 }
 
-func (server *Server) loadAIPlanFoodCandidates(ctx context.Context) map[db.MealTime][]aiPlannerFood {
+func aiPlanMealLookupLabelsForContext(mealTime db.MealTime, plannerContext aiPlannerProfileContext) []string {
+	labels := append([]string{}, aiPlanMealLookupLabels[mealTime]...)
+
+	switch plannerContext.Goal {
+	case db.UserGoalWEIGHTLOSS:
+		labels = append(labels, "lean protein", "high protein low calorie", "vegetable bowl", "low calorie meal")
+	case db.UserGoalMUSCLEGAIN, db.UserGoalINCREASESTRENGTH:
+		labels = append(labels, "high protein", "chicken rice", "beef rice", "protein meal")
+	case db.UserGoalIMPROVEENDURANCE, db.UserGoalSPORTSPERFORMANCE:
+		labels = append(labels, "rice bowl", "pasta", "potato", "banana")
+	}
+	if plannerContext.Age >= 45 {
+		labels = append(labels, "fish", "yogurt", "oats", "vegetables")
+	}
+	if strings.Contains(plannerContext.ActiveType, "very") || strings.Contains(plannerContext.ActiveType, "extra") || strings.Contains(plannerContext.ActiveType, "active") {
+		labels = append(labels, "recovery meal", "complex carbs", "protein smoothie")
+	}
+	if plannerContext.Gender == "female" {
+		labels = append(labels, "greek yogurt", "salmon", "spinach", "tofu")
+	}
+	if plannerContext.Targets.ProteinG >= 140 {
+		labels = append(labels, "chicken breast", "tuna", "egg", "cottage cheese")
+	}
+	return uniqueStrings(labels)
+}
+
+func uniqueStrings(values []string) []string {
+	seen := make(map[string]struct{}, len(values))
+	unique := make([]string, 0, len(values))
+	for _, value := range values {
+		cleaned := strings.ToLower(strings.TrimSpace(value))
+		if cleaned == "" {
+			continue
+		}
+		if _, exists := seen[cleaned]; exists {
+			continue
+		}
+		seen[cleaned] = struct{}{}
+		unique = append(unique, cleaned)
+	}
+	return unique
+}
+
+func (server *Server) loadAIPlanFoodCandidates(ctx context.Context, plannerContext aiPlannerProfileContext) map[db.MealTime][]aiPlannerFood {
 	candidatesByMeal := make(map[db.MealTime][]aiPlannerFood, len(aiPlanMealLookupLabels))
 
 	mealTimes := []db.MealTime{
@@ -1549,9 +1664,10 @@ func (server *Server) loadAIPlanFoodCandidates(ctx context.Context) map[db.MealT
 	}
 
 	for _, mealTime := range mealTimes {
-		candidates := server.lookupAIPlanMealFoodsWithMeili(ctx, mealTime, 18)
+		labels := aiPlanMealLookupLabelsForContext(mealTime, plannerContext)
+		candidates := server.lookupAIPlanMealFoodsWithMeili(ctx, mealTime, labels, 24)
 		if len(candidates) < 4 && server.foodLookup != nil {
-			results, err := server.foodLookup.LookupFoods(ctx, aiPlanMealLookupLabels[mealTime], 18)
+			results, err := server.foodLookup.LookupFoods(ctx, labels, 24)
 			if err != nil {
 				log.Printf("ai plan food lookup skipped for %s: %v", mealTime, err)
 			} else {
@@ -1567,6 +1683,7 @@ func (server *Server) loadAIPlanFoodCandidates(ctx context.Context) map[db.MealT
 func (server *Server) lookupAIPlanMealFoodsWithMeili(
 	ctx context.Context,
 	mealTime db.MealTime,
+	labels []string,
 	limit int,
 ) []aiPlannerFood {
 	if server.meili == nil || strings.TrimSpace(server.meili.apiKey) == "" {
@@ -1575,7 +1692,7 @@ func (server *Server) lookupAIPlanMealFoodsWithMeili(
 
 	items := make([]aiPlannerFood, 0, limit)
 	seen := make(map[int32]struct{}, limit)
-	for _, label := range aiPlanMealLookupLabels[mealTime] {
+	for _, label := range labels {
 		if len(items) >= limit {
 			break
 		}
@@ -2234,6 +2351,7 @@ func (server *Server) searchBootstrapExercisesForCategory(
 	category db.WorkoutCategory,
 	difficulty string,
 	sessionCount int32,
+	plannerContext aiPlannerProfileContext,
 ) ([]exerciseCandidate, error) {
 	limit := 24
 	if sessionCount >= 5 {
@@ -2277,14 +2395,79 @@ func (server *Server) searchBootstrapExercisesForCategory(
 		}
 	}
 
-	candidates = uniqueExerciseCandidates(candidates)
+	candidates = orderBootstrapExercisesForProfile(uniqueExerciseCandidates(candidates), plannerContext)
 	if len(candidates) == 0 && category != db.WorkoutCategorySTRENGTH {
-		return server.searchBootstrapExercisesForCategory(ctx, db.WorkoutCategorySTRENGTH, difficulty, sessionCount)
+		return server.searchBootstrapExercisesForCategory(ctx, db.WorkoutCategorySTRENGTH, difficulty, sessionCount, plannerContext)
 	}
 	if len(candidates) == 0 {
 		return nil, errAIPlanNoCandidateWorkouts
 	}
 	return candidates, nil
+}
+
+func orderBootstrapExercisesForProfile(candidates []exerciseCandidate, plannerContext aiPlannerProfileContext) []exerciseCandidate {
+	ordered := make([]exerciseCandidate, len(candidates))
+	copy(ordered, candidates)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		left := bootstrapExerciseProfileScore(ordered[i], plannerContext)
+		right := bootstrapExerciseProfileScore(ordered[j], plannerContext)
+		if left == right {
+			return ordered[i].ID < ordered[j].ID
+		}
+		return left > right
+	})
+	return ordered
+}
+
+func bootstrapExerciseProfileScore(candidate exerciseCandidate, plannerContext aiPlannerProfileContext) float64 {
+	score := 0.0
+	level := strings.ToUpper(strings.TrimSpace(candidate.Level))
+	equipment := strings.ToLower(strings.TrimSpace(candidate.Equipment))
+	name := strings.ToLower(strings.TrimSpace(candidate.Name))
+
+	if plannerContext.Age >= 50 {
+		if strings.Contains(name, "mobility") || strings.Contains(name, "walk") || strings.Contains(name, "cycle") {
+			score += 12
+		}
+		if equipment == "barbell" || equipment == "kettlebell" {
+			score -= 6
+		}
+	}
+
+	if strings.Contains(plannerContext.ActiveType, "sedentary") || strings.Contains(plannerContext.ActiveType, "light") {
+		if level == "BEGINNER" {
+			score += 10
+		}
+		if strings.Contains(name, "jump") || strings.Contains(name, "burpee") {
+			score -= 8
+		}
+	}
+
+	if strings.Contains(plannerContext.ActiveType, "very") || strings.Contains(plannerContext.ActiveType, "extra") || strings.Contains(plannerContext.ActiveType, "active") {
+		if level == "INTERMEDIATE" || level == "ADVANCED" {
+			score += 8
+		}
+		if equipment == "bodyweight" {
+			score -= 2
+		}
+	}
+
+	switch plannerContext.Goal {
+	case db.UserGoalWEIGHTLOSS:
+		if strings.Contains(name, "circuit") || strings.Contains(name, "interval") {
+			score += 6
+		}
+	case db.UserGoalMUSCLEGAIN, db.UserGoalINCREASESTRENGTH:
+		if equipment == "barbell" || equipment == "dumbbell" || strings.Contains(name, "press") || strings.Contains(name, "squat") {
+			score += 7
+		}
+	case db.UserGoalIMPROVEENDURANCE, db.UserGoalSPORTSPERFORMANCE:
+		if strings.Contains(name, "run") || strings.Contains(name, "row") || strings.Contains(name, "bike") {
+			score += 7
+		}
+	}
+
+	return score
 }
 
 func selectBootstrapExerciseWindow(

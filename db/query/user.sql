@@ -15,8 +15,10 @@ nearby AS (
         ST_Distance(users.location, search_origin.location) as distance_meters
     FROM users
     CROSS JOIN search_origin
+    LEFT JOIN user_settings us ON us.user_id = users.id
     WHERE
         users.location IS NOT NULL
+      AND COALESCE(us.nearby_discoverable, true) = true
       AND ST_DWithin(
             users.location,
             search_origin.location,
@@ -79,26 +81,28 @@ ORDER BY nearby.distance_meters ASC;
 -- name: FindNearbyUsersByGoals :many
 -- Find users with similar goals within a certain distance
 SELECT
-    id,
-    first_name,
-    last_name,
-    profile_picture_url,
-    email,
-    gender,
-    role,
-    goals,
-    location,
-    ST_Distance(location, ST_SetSRID(ST_MakePoint(sqlc.arg(longitude)::float, sqlc.arg(latitude)::float), 4326)::geography) as distance_meters
+    users.id,
+    users.first_name,
+    users.last_name,
+    users.profile_picture_url,
+    users.email,
+    users.gender,
+    users.role,
+    users.goals,
+    users.location,
+    ST_Distance(users.location, ST_SetSRID(ST_MakePoint(sqlc.arg(longitude)::float, sqlc.arg(latitude)::float), 4326)::geography) as distance_meters
 FROM users
+LEFT JOIN user_settings us ON us.user_id = users.id
 WHERE
-    location IS NOT NULL
-  AND goals && sqlc.arg(target_goals)::user_goal[]
+    users.location IS NOT NULL
+  AND COALESCE(us.nearby_discoverable, true) = true
+  AND users.goals && sqlc.arg(target_goals)::user_goal[]
     AND ST_DWithin(
-        location,
+        users.location,
         ST_SetSRID(ST_MakePoint(sqlc.arg(longitude)::float, sqlc.arg(latitude)::float), 4326)::geography,
         sqlc.arg(radius_meters)::float
     )
-    AND id != sqlc.arg(exclude_user_id)::int
+    AND users.id != sqlc.arg(exclude_user_id)::int
 ORDER BY distance_meters ASC
     LIMIT sqlc.arg(limit_count)::int;
 -- name: CountNearbyUsers :one
@@ -108,15 +112,17 @@ WITH search_origin AS (
 SELECT COUNT(*) as total
 FROM users
        CROSS JOIN search_origin
+       LEFT JOIN user_settings us ON us.user_id = users.id
 WHERE
     users.location IS NOT NULL
+  AND COALESCE(us.nearby_discoverable, true) = true
   AND ST_DWithin(
         users.location,
         search_origin.location,
         sqlc.arg(radius_meters)::float
       )
-  AND (sqlc.narg(role)::user_role IS NULL OR role = sqlc.narg(role)::user_role)
-  AND id != sqlc.arg(exclude_user_id)::int;
+  AND (sqlc.narg(role)::user_role IS NULL OR users.role = sqlc.narg(role)::user_role)
+  AND users.id != sqlc.arg(exclude_user_id)::int;
 -- name: GetUserDistance :one
 -- Get distance between two users
 SELECT
