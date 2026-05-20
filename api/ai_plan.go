@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -381,6 +382,61 @@ type aiPlanPlannerContext struct {
 	candidates     []aiPlannerWorkout
 	foodCandidates map[db.MealTime][]aiPlannerFood
 	startDate      time.Time
+}
+
+type PersonalizationInputContext struct {
+	WeightKg                float64 `json:"weight_kg"`
+	WeightTrend14dPct       float64 `json:"weight_trend_14d_pct"`
+	AdherenceScoreNutrition float64 `json:"adherence_score_nutrition"`
+	AdherenceScoreWorkouts  float64 `json:"adherence_score_workouts"`
+	CurrentTDEE             float64 `json:"current_tdee"`
+	WeighInCount14d         int     `json:"weigh_in_count_14d"`
+}
+
+type PersonalizationRuleEval struct {
+	RuleName       string `json:"rule_name"`
+	Status         string `json:"status"`
+	Evidence       string `json:"evidence"`
+	Recommendation string `json:"recommendation"`
+}
+
+type PersonalizationLogData struct {
+	InputContext      PersonalizationInputContext `json:"input_context"`
+	RuleEvaluations   []PersonalizationRuleEval   `json:"rule_evaluations"`
+	OutputSuggestions []interface{}               `json:"output_suggestions"`
+}
+
+type aiPlanOutputSuggestion struct {
+	Type              string  `json:"type"`
+	Title             string  `json:"title"`
+	Summary           string  `json:"summary"`
+	DailyCalories     int32   `json:"daily_calories"`
+	DailyProteinG     float64 `json:"daily_protein_g"`
+	DailyCarbsG       float64 `json:"daily_carbs_g"`
+	DailyFatG         float64 `json:"daily_fat_g"`
+	SessionsPerWeek   int32   `json:"sessions_per_week"`
+	PlannedDayCount   int     `json:"planned_day_count"`
+	AdjustmentApplied string  `json:"adjustment_applied,omitempty"`
+}
+
+func (server *Server) logDecision(ctx context.Context, userID int32, planID *int32, trigger string, data PersonalizationLogData) error {
+	jsonData, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+
+	var planIDVal sql.NullInt32
+	if planID != nil {
+		planIDVal = sql.NullInt32{Int32: *planID, Valid: true}
+	}
+
+	_, err = server.store.CreatePersonalizationLog(ctx, db.CreatePersonalizationLogParams{
+		UserID:       userID,
+		PlanID:       planIDVal,
+		TriggerType:  trigger,
+		DecisionData: jsonData,
+	})
+	return err
 }
 
 func (server *Server) GenerateAIPlan(ctx *gin.Context) {
@@ -855,6 +911,40 @@ func (server *Server) persistAndLoadAIPlan(
 			return err
 		}
 		createdPlan = created
+
+		outputSuggestion := aiPlanOutputSuggestion{
+			Type:            "ai_plan",
+			Title:           plan.Title,
+			Summary:         plan.Summary,
+			DailyCalories:   plan.DailyTargets.Calories,
+			DailyProteinG:   plan.DailyTargets.ProteinG,
+			DailyCarbsG:     plan.DailyTargets.CarbsG,
+			DailyFatG:       plan.DailyTargets.FatG,
+			SessionsPerWeek: plan.SessionsPerWeek,
+			PlannedDayCount: len(plan.Days),
+		}
+		if adjustmentType.Valid {
+			outputSuggestion.AdjustmentApplied = string(adjustmentType.AiPlanAdjustmentType)
+		}
+		decisionData := PersonalizationLogData{
+			InputContext:    PersonalizationInputContext{},
+			RuleEvaluations: []PersonalizationRuleEval{},
+			OutputSuggestions: []interface{}{
+				outputSuggestion,
+			},
+		}
+		jsonData, err := json.Marshal(decisionData)
+		if err != nil {
+			return err
+		}
+		if _, err := q.CreatePersonalizationLog(ctx, db.CreatePersonalizationLogParams{
+			UserID:       userID,
+			PlanID:       sql.NullInt32{Int32: created.ID, Valid: true},
+			TriggerType:  "initial_plan",
+			DecisionData: jsonData,
+		}); err != nil {
+			return err
+		}
 
 		if archiveCurrentPlan {
 			if err := q.LinkArchivedAIPlansToReplacement(ctx, db.LinkArchivedAIPlansToReplacementParams{
