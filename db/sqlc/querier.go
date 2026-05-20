@@ -305,6 +305,7 @@ type Querier interface {
 	UpdateStoreItem(ctx context.Context, arg UpdateStoreItemParams) (StoreItem, error)
 	UpdateSubscription(ctx context.Context, arg UpdateSubscriptionParams) (Subscription, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error)
+	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 	UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (User, error)
 	UpdateVoucherCodeActive(ctx context.Context, arg UpdateVoucherCodeActiveParams) (VoucherCode, error)
 	UpdateWorkoutImage(ctx context.Context, arg UpdateWorkoutImageParams) (UpdateWorkoutImageRow, error)

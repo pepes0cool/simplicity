@@ -165,6 +165,8 @@ func (server *Server) SetUpRouter() {
 	otpVerifyLimiter := RateLimitMiddleware(server, "otp_verify", 10, time.Minute)
 	router.POST("/api/signup/otp", otpRequestLimiter, server.RequestOTP)
 	router.POST("/api/signup/verify", otpVerifyLimiter, server.VerifyOTP)
+	router.POST("/api/password/forgot", otpRequestLimiter, server.RequestPasswordResetOTP)
+	router.POST("/api/password/reset", otpVerifyLimiter, server.ResetPassword)
 	router.GET("/auth/google/login", server.GoogleLogin)
 	router.GET("/auth/google/callback", server.GoogleCallback)
 	router.POST("/auth/google/signup/otp", otpRequestLimiter, server.RequestGoogleSignupOTP)

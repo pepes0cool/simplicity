@@ -475,6 +475,38 @@ class ApiService {
     return _runRequest(request.url, () => http.Response.fromStream(streamed));
   }
 
+  static Future<String?> requestPasswordResetOtp({
+    required String email,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/password/forgot');
+    final resp = await _post(
+      uri,
+      headers: _jsonHeaders,
+      body: jsonEncode({'email': email.trim()}),
+    );
+    _throwIfFailed(resp);
+    return _readResponseMessage(resp);
+  }
+
+  static Future<String?> resetPassword({
+    required String email,
+    required String otp,
+    required String newPassword,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/password/reset');
+    final resp = await _post(
+      uri,
+      headers: _jsonHeaders,
+      body: jsonEncode({
+        'email': email.trim(),
+        'otp': otp.trim(),
+        'new_password': newPassword,
+      }),
+    );
+    _throwIfFailed(resp);
+    return _readResponseMessage(resp);
+  }
+
   static Future<String> login({
     required String email,
     required String password,
