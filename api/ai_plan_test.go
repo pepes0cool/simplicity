@@ -68,6 +68,53 @@ func TestRuleBasedAIPlannerGeneratePlan(t *testing.T) {
 	require.Equal(t, int(plan.SessionsPerWeek), workoutDays)
 }
 
+func expectCreateInitialPlanPersonalizationLog(t *testing.T, store *mockdb.MockStore, userID, planID int32) {
+	expectCreatePersonalizationLog(t, store, userID, planID, "initial_plan")
+}
+
+func expectCreateManualRefreshPersonalizationLog(t *testing.T, store *mockdb.MockStore, userID, planID int32) {
+	expectCreatePersonalizationLog(t, store, userID, planID, "manual_refresh")
+}
+
+func expectCreatePersonalizationLog(t *testing.T, store *mockdb.MockStore, userID, planID int32, triggerType string) {
+	store.EXPECT().CreatePersonalizationLog(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(ctx context.Context, arg db.CreatePersonalizationLogParams) (db.PersonalizationLog, error) {
+			require.Equal(t, userID, arg.UserID)
+			require.True(t, arg.PlanID.Valid)
+			require.Equal(t, planID, arg.PlanID.Int32)
+			require.Equal(t, triggerType, arg.TriggerType)
+			require.True(t, json.Valid(arg.DecisionData))
+
+			// Decode the stored payload and assert concrete shape so empty
+			// input context, missing rules, or dropped suggestions would fail.
+			var decoded PersonalizationLogData
+			require.NoError(t, json.Unmarshal(arg.DecisionData, &decoded))
+
+			// input_context must always be present as an object.
+			require.Contains(t, string(arg.DecisionData), "\"input_context\"")
+
+			// A baseline rule evaluation must be recorded.
+			require.NotEmpty(t, decoded.RuleEvaluations)
+			require.Equal(t, "goal_based_target_generation", decoded.RuleEvaluations[0].RuleName)
+			require.Equal(t, "applied", decoded.RuleEvaluations[0].Status)
+			require.NotEmpty(t, decoded.RuleEvaluations[0].Evidence)
+			require.NotEmpty(t, decoded.RuleEvaluations[0].Recommendation)
+
+			// Exactly one typed AI-plan output suggestion must be present.
+			require.Len(t, decoded.OutputSuggestions, 1)
+			require.Equal(t, "ai_plan", decoded.OutputSuggestions[0].Type)
+			require.GreaterOrEqual(t, decoded.OutputSuggestions[0].PlannedDayCount, 1)
+			if triggerType == "manual_refresh" {
+				require.NotEmpty(t, decoded.OutputSuggestions[0].AdjustmentApplied)
+			} else {
+				require.Empty(t, decoded.OutputSuggestions[0].AdjustmentApplied)
+			}
+
+			return db.PersonalizationLog{ID: 1, UserID: arg.UserID, PlanID: arg.PlanID, TriggerType: arg.TriggerType, DecisionData: arg.DecisionData}, nil
+		},
+	)
+}
+
 func stubAIPlanGenerationAccess(
 	store *mockdb.MockStore,
 	activeSubscriptions []db.ListActiveSubscriptionEntitlementsForUserRow,
@@ -295,7 +342,7 @@ func TestCalculateDailyTargets(t *testing.T) {
 				ActiveType:  db.ActiveTypeLIGHTLYACTIVE,
 			},
 			goal:     db.UserGoalWEIGHTLOSS,
-			expected: 1537,
+			expected: 1631, // TDEE * 0.85 with percentage-based scaling
 		},
 	}
 
@@ -308,6 +355,60 @@ func TestCalculateDailyTargets(t *testing.T) {
 			require.Positive(t, targets.FatG)
 		})
 	}
+}
+
+func TestCalculateDailyTargets_PercentageScaling(t *testing.T) {
+	profile := db.User{WeightKg: 80, HeightCm: 180, Gender: "male", DateOfBirth: time.Now().AddDate(-30, 0, 0), ActiveType: db.ActiveTypeLIGHTLYACTIVE}
+
+	// Muscle Gain should be +5-10% (e.g. TDEE * 1.07)
+	targetsBulk := calculateDailyTargets(profile, db.UserGoalMUSCLEGAIN)
+
+	// Weight Loss should be -10-20% (e.g. TDEE * 0.85)
+	targetsCut := calculateDailyTargets(profile, db.UserGoalWEIGHTLOSS)
+
+	// Fat should be 20-25% for muscle gain, 25-30% for weight loss
+	require.Greater(t, targetsBulk.Calories, targetsCut.Calories)
+	require.InDelta(t, float64(targetsBulk.Calories)*0.25/9.0, float64(targetsBulk.FatG), 1.0)
+	require.InDelta(t, float64(targetsCut.Calories)*0.28/9.0, float64(targetsCut.FatG), 1.0)
+}
+
+func TestCalculateDailyTargets_SafetyFloors(t *testing.T) {
+	// Profiles are intentionally small/old so that the pre-clamp cut
+	// calories (TDEE * 0.85) land BELOW the safety floor. This exercises
+	// the floor enforcement branch rather than vacuously passing because
+	// the natural calorie target was already above the floor.
+	//
+	// calculateDailyTargets clamps weight<45 -> 68 and height<140 -> 170,
+	// so we stay just above those thresholds and lean on age + low
+	// activity to drop TDEE.
+	//
+	// Female (45kg, 145cm, age 60, NOTVERYACTIVE -> 1.2x):
+	//   BMR  = 10*45 + 6.25*145 - 5*60 - 161 = 895.25
+	//   TDEE = 895.25 * 1.2     = 1074.3
+	//   Cut  = 1074.3 * 0.85    = 913.155  -> < 1200 floor
+	profileF := db.User{
+		WeightKg:    45,
+		HeightCm:    145,
+		Gender:      "female",
+		DateOfBirth: time.Now().AddDate(-60, 0, 0),
+		ActiveType:  db.ActiveTypeNOTVERYACTIVE,
+	}
+	targetsF := calculateDailyTargets(profileF, db.UserGoalWEIGHTLOSS)
+	require.Equal(t, int32(1200), targetsF.Calories, "female cut calories should be clamped up to the 1200 floor")
+
+	// Male (50kg, 155cm, age 60, NOTVERYACTIVE -> 1.2x):
+	//   BMR  = 10*50 + 6.25*155 - 5*60 + 5 = 1173.75
+	//   TDEE = 1173.75 * 1.2    = 1408.5
+	//   Cut  = 1408.5 * 0.85    = 1197.225 -> < 1500 floor
+	profileM := db.User{
+		WeightKg:    50,
+		HeightCm:    155,
+		Gender:      "male",
+		DateOfBirth: time.Now().AddDate(-60, 0, 0),
+		ActiveType:  db.ActiveTypeNOTVERYACTIVE,
+	}
+	targetsM := calculateDailyTargets(profileM, db.UserGoalWEIGHTLOSS)
+	require.Equal(t, int32(1500), targetsM.Calories, "male cut calories should be clamped up to the 1500 floor")
 }
 
 func TestValidatePlanWorkoutIDs(t *testing.T) {
@@ -564,6 +665,7 @@ func TestPersistAndLoadAIPlan(t *testing.T) {
 	store := mockdb.NewMockStore(ctrl)
 	server := &Server{store: store}
 	userID := int32(1)
+	profile := db.User{ID: userID, Gender: "male", HeightCm: 180, WeightKg: 80, ActiveType: db.ActiveTypeMODERATELYACTIVE, DateOfBirth: time.Now().AddDate(-30, 0, 0)}
 	plan := aiPlannerPlan{
 		Title: "Test Plan",
 		Days: []aiPlannerDay{
@@ -584,6 +686,7 @@ func TestPersistAndLoadAIPlan(t *testing.T) {
 	store.EXPECT().DeactivateCurrentAIPlans(gomock.Any(), userID).Return(nil)
 	store.EXPECT().ClearRecommendedAIPlans(gomock.Any(), userID).Return(nil)
 	store.EXPECT().CreateAIPlan(gomock.Any(), gomock.Any()).Return(db.AiPlan{ID: 1, UserID: userID}, nil)
+	expectCreateInitialPlanPersonalizationLog(t, store, userID, 1)
 	store.EXPECT().CreateAIPlanDay(gomock.Any(), gomock.Any()).Return(db.AiPlanDay{ID: 10}, nil)
 	store.EXPECT().CreateAIPlanDayWorkout(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, arg db.CreateAIPlanDayWorkoutParams) (db.AiPlanDayWorkout, error) {
@@ -595,7 +698,7 @@ func TestPersistAndLoadAIPlan(t *testing.T) {
 	store.EXPECT().ListAIPlanDaysForPlan(gomock.Any(), int32(1)).Return([]db.AiPlanDay{{ID: 10}}, nil)
 	store.EXPECT().ListAIPlanDayWorkoutsForPlan(gomock.Any(), int32(1)).Return([]db.ListAIPlanDayWorkoutsForPlanRow{}, nil)
 	store.EXPECT().ListAIPlanDayMealsForPlan(gomock.Any(), int32(1)).Return([]db.ListAIPlanDayMealsForPlanRow{}, nil)
-	resp, err := server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{}, false)
+	resp, err := server.persistAndLoadAIPlan(context.Background(), userID, profile, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{}, false)
 	require.NoError(t, err)
 	require.Equal(t, int32(1), resp.ID)
 
@@ -612,7 +715,7 @@ func TestPersistAndLoadAIPlan(t *testing.T) {
 	}
 	store.EXPECT().GetAIPlanWorkoutsByIDs(gomock.Any(), gomock.Any()).Times(2).Return([]db.GetAIPlanWorkoutsByIDsRow{{ID: 101}}, nil)
 	store.EXPECT().ExecTx(gomock.Any(), gomock.Any()).Return(sql.ErrTxDone)
-	_, err = server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{}, false)
+	_, err = server.persistAndLoadAIPlan(context.Background(), userID, profile, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{}, false)
 	require.ErrorIs(t, err, sql.ErrTxDone)
 
 	// Case 3: Success
@@ -634,6 +737,7 @@ func TestPersistAndLoadAIPlan(t *testing.T) {
 	store.EXPECT().DeactivateCurrentAIPlans(gomock.Any(), userID).Return(nil)
 	store.EXPECT().ClearRecommendedAIPlans(gomock.Any(), userID).Return(nil)
 	store.EXPECT().CreateAIPlan(gomock.Any(), gomock.Any()).Return(db.AiPlan{ID: 1, UserID: userID}, nil)
+	expectCreateInitialPlanPersonalizationLog(t, store, userID, 1)
 	store.EXPECT().CreateAIPlanDay(gomock.Any(), gomock.Any()).Return(db.AiPlanDay{ID: 10}, nil)
 	store.EXPECT().CreateAIPlanDayWorkout(gomock.Any(), gomock.Any()).Return(db.AiPlanDayWorkout{}, nil)
 	store.EXPECT().CreateAIPlanDayMeal(gomock.Any(), gomock.Any()).Return(db.AiPlanDayMeal{}, nil)
@@ -643,7 +747,7 @@ func TestPersistAndLoadAIPlan(t *testing.T) {
 	store.EXPECT().ListAIPlanDayWorkoutsForPlan(gomock.Any(), int32(1)).Return([]db.ListAIPlanDayWorkoutsForPlanRow{}, nil)
 	store.EXPECT().ListAIPlanDayMealsForPlan(gomock.Any(), int32(1)).Return([]db.ListAIPlanDayMealsForPlanRow{}, nil)
 
-	resp, err = server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{}, false)
+	resp, err = server.persistAndLoadAIPlan(context.Background(), userID, profile, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{}, false)
 	require.NoError(t, err)
 	require.Equal(t, int32(1), resp.ID)
 
@@ -656,6 +760,7 @@ func TestPersistAndLoadAIPlanNotifiesWhenReplacingCurrentPlan(t *testing.T) {
 	store := mockdb.NewMockStore(ctrl)
 	server := &Server{store: store}
 	userID := int32(1)
+	profile := db.User{ID: userID, Gender: "male", HeightCm: 180, WeightKg: 80, ActiveType: db.ActiveTypeMODERATELYACTIVE, DateOfBirth: time.Now().AddDate(-30, 0, 0)}
 	plan := aiPlannerPlan{
 		Title: "Test Plan",
 		Days: []aiPlannerDay{
@@ -675,6 +780,7 @@ func TestPersistAndLoadAIPlanNotifiesWhenReplacingCurrentPlan(t *testing.T) {
 	store.EXPECT().DeactivateCurrentAIPlans(gomock.Any(), userID).Return(nil)
 	store.EXPECT().ClearRecommendedAIPlans(gomock.Any(), userID).Return(nil)
 	store.EXPECT().CreateAIPlan(gomock.Any(), gomock.Any()).Return(db.AiPlan{ID: 77, UserID: userID}, nil)
+	expectCreateInitialPlanPersonalizationLog(t, store, userID, 77)
 	store.EXPECT().CreateAIPlanDay(gomock.Any(), gomock.Any()).Return(db.AiPlanDay{ID: 10}, nil)
 	store.EXPECT().CreateAIPlanDayWorkout(gomock.Any(), gomock.Any()).Return(db.AiPlanDayWorkout{}, nil)
 	store.EXPECT().CreateAIPlanDayMeal(gomock.Any(), gomock.Any()).Return(db.AiPlanDayMeal{}, nil)
@@ -690,9 +796,68 @@ func TestPersistAndLoadAIPlanNotifiesWhenReplacingCurrentPlan(t *testing.T) {
 		},
 	)
 
-	resp, err := server.persistAndLoadAIPlan(context.Background(), userID, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{}, false)
+	resp, err := server.persistAndLoadAIPlan(context.Background(), userID, profile, plan, sql.NullInt32{}, db.NullAiPlanAdjustmentType{}, featureAccessDecision{}, false)
 	require.NoError(t, err)
 	require.Equal(t, int32(77), resp.ID)
+}
+
+func TestBuildAIPlanPersonalizationLogData(t *testing.T) {
+	profile := db.User{
+		ID:          7,
+		Gender:      "male",
+		HeightCm:    180,
+		WeightKg:    82,
+		ActiveType:  db.ActiveTypeMODERATELYACTIVE,
+		DateOfBirth: time.Date(1994, time.January, 10, 0, 0, 0, 0, time.UTC),
+	}
+	plan := aiPlannerPlan{
+		Title:           "7-Day Muscle Gain Plan",
+		Summary:         "summary",
+		PrimaryGoal:     nullUserGoal(db.UserGoalMUSCLEGAIN),
+		SessionsPerWeek: 4,
+		DailyTargets:    aiPlannerTargets{Calories: 3000, ProteinG: 164, CarbsG: 320, FatG: 83},
+		Days:            make([]aiPlannerDay, 7),
+	}
+
+	t.Run("initial plan populates meaningful input context and baseline rule", func(t *testing.T) {
+		data := buildAIPlanPersonalizationLogData(profile, plan, db.NullAiPlanAdjustmentType{})
+
+		// Real values available today must be populated, not left zero.
+		require.Equal(t, 82.0, data.InputContext.WeightKg)
+		require.Greater(t, data.InputContext.CurrentTDEE, 0.0)
+		// Historical signals are not wired up yet and should stay zero.
+		require.Zero(t, data.InputContext.WeightTrend14dPct)
+		require.Zero(t, data.InputContext.AdherenceScoreNutrition)
+		require.Zero(t, data.InputContext.AdherenceScoreWorkouts)
+		require.Zero(t, data.InputContext.WeighInCount14d)
+
+		require.Len(t, data.RuleEvaluations, 1)
+		require.Equal(t, "goal_based_target_generation", data.RuleEvaluations[0].RuleName)
+		require.Equal(t, "applied", data.RuleEvaluations[0].Status)
+		require.Contains(t, data.RuleEvaluations[0].Evidence, "sessions_per_week=4")
+		require.Contains(t, data.RuleEvaluations[0].Evidence, "daily_calories=3000")
+
+		require.Len(t, data.OutputSuggestions, 1)
+		require.Equal(t, "ai_plan", data.OutputSuggestions[0].Type)
+		require.Equal(t, int32(3000), data.OutputSuggestions[0].DailyCalories)
+		require.Equal(t, int32(4), data.OutputSuggestions[0].SessionsPerWeek)
+		require.Equal(t, 7, data.OutputSuggestions[0].PlannedDayCount)
+		require.Empty(t, data.OutputSuggestions[0].AdjustmentApplied)
+
+		// The whole payload must round-trip cleanly as JSON.
+		raw, err := json.Marshal(data)
+		require.NoError(t, err)
+		require.True(t, json.Valid(raw))
+	})
+
+	t.Run("manual refresh records the applied adjustment", func(t *testing.T) {
+		data := buildAIPlanPersonalizationLogData(profile, plan, db.NullAiPlanAdjustmentType{
+			AiPlanAdjustmentType: db.AiPlanAdjustmentTypeHARDER,
+			Valid:                true,
+		})
+		require.Len(t, data.OutputSuggestions, 1)
+		require.Equal(t, string(db.AiPlanAdjustmentTypeHARDER), data.OutputSuggestions[0].AdjustmentApplied)
+	})
 }
 
 func TestListAIPlansAPI(t *testing.T) {
@@ -907,6 +1072,7 @@ func TestGenerateAIPlanAPI(t *testing.T) {
 				store.EXPECT().DeactivateCurrentAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().ClearRecommendedAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().CreateAIPlan(gomock.Any(), gomock.Any()).Return(db.AiPlan{ID: 1, UserID: user.ID}, nil)
+				expectCreateInitialPlanPersonalizationLog(t, store, user.ID, 1)
 				store.EXPECT().CreateAIPlanDay(gomock.Any(), gomock.Any()).Times(7).Return(db.AiPlanDay{ID: 100}, nil)
 				store.EXPECT().CreateAIPlanDayWorkout(gomock.Any(), gomock.Any()).Times(4).Return(db.AiPlanDayWorkout{}, nil)
 				store.EXPECT().CreateAIPlanDayMeal(gomock.Any(), gomock.Any()).Times(28).Return(db.AiPlanDayMeal{}, nil)
@@ -1207,6 +1373,7 @@ func TestAdjustAIPlanAPI(t *testing.T) {
 				store.EXPECT().DeactivateCurrentAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().ClearRecommendedAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().CreateAIPlan(gomock.Any(), gomock.Any()).Return(db.AiPlan{ID: 124, UserID: user.ID}, nil)
+				expectCreateManualRefreshPersonalizationLog(t, store, user.ID, 124)
 				store.EXPECT().CreateAIPlanDay(gomock.Any(), gomock.Any()).Return(db.AiPlanDay{ID: 200}, nil)
 				store.EXPECT().CreateAIPlanDayWorkout(gomock.Any(), gomock.Any()).Return(db.AiPlanDayWorkout{}, nil)
 				store.EXPECT().CreateAIPlanDayMeal(gomock.Any(), gomock.Any()).Return(db.AiPlanDayMeal{}, nil)
@@ -1311,6 +1478,7 @@ func TestAdjustAIPlanAPI(t *testing.T) {
 				store.EXPECT().DeactivateCurrentAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().ClearRecommendedAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().CreateAIPlan(gomock.Any(), gomock.Any()).Return(db.AiPlan{ID: 124, UserID: user.ID}, nil)
+				expectCreateManualRefreshPersonalizationLog(t, store, user.ID, 124)
 				store.EXPECT().CreateAIPlanDay(gomock.Any(), gomock.Any()).Times(7).Return(db.AiPlanDay{ID: 200}, nil)
 				store.EXPECT().CreateAIPlanDayWorkout(gomock.Any(), gomock.Any()).Times(3).Return(db.AiPlanDayWorkout{}, nil)
 				store.EXPECT().CreateAIPlanDayMeal(gomock.Any(), gomock.Any()).AnyTimes().Return(db.AiPlanDayMeal{}, nil)

@@ -184,6 +184,8 @@ func (server *Server) SetUpRouter() {
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
 	authGroup.GET("/api/user_info", server.ViewUserInformation)
+	authGroup.GET("/api/personalization/why/latest", server.getLatestPersonalizationLog)
+	authGroup.GET("/api/personalization/why/plan/:plan_id", server.getPersonalizationLogByPlanID)
 	authGroup.GET("/api/users/:id/profile", server.GetPublicUserProfile)
 	authGroup.GET("/api/users/me/settings", server.GetUserSettings)
 	authGroup.PUT("/api/users/me/settings", server.UpdateUserSettings)
