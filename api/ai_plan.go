@@ -403,7 +403,7 @@ type PersonalizationRuleEval struct {
 type PersonalizationLogData struct {
 	InputContext      PersonalizationInputContext `json:"input_context"`
 	RuleEvaluations   []PersonalizationRuleEval   `json:"rule_evaluations"`
-	OutputSuggestions []interface{}               `json:"output_suggestions"`
+	OutputSuggestions []aiPlanOutputSuggestion    `json:"output_suggestions"`
 }
 
 type aiPlanOutputSuggestion struct {
@@ -419,8 +419,103 @@ type aiPlanOutputSuggestion struct {
 	AdjustmentApplied string  `json:"adjustment_applied,omitempty"`
 }
 
-func (server *Server) logDecision(ctx context.Context, userID int32, planID *int32, trigger string, data PersonalizationLogData) error {
-	return logDecisionWithQuerier(ctx, server.store, userID, planID, trigger, data)
+// buildAIPlanPersonalizationLogData assembles the v1 personalization decision
+// payload from the data available during plan generation.
+//
+// InputContext is populated with the real values we have today: the user's
+// current weight and the TDEE used to seed the daily targets. Trend/adherence
+// signals (weight trend, nutrition/workout adherence, weigh-in counts) require
+// historical tracking that is not wired up yet, so they remain zero until those
+// data sources land.
+//
+// RuleEvaluations carries a single baseline rule describing the goal-based
+// target generation path, which is the only rule the rule-based planner applies
+// in this phase.
+func buildAIPlanPersonalizationLogData(
+	profile db.User,
+	plan aiPlannerPlan,
+	adjustmentType db.NullAiPlanAdjustmentType,
+) PersonalizationLogData {
+	goal := db.UserGoalGENERALFITNESS
+	if plan.PrimaryGoal.Valid {
+		goal = plan.PrimaryGoal.UserGoal
+	}
+
+	inputContext := PersonalizationInputContext{
+		WeightKg:    round1(profile.WeightKg),
+		CurrentTDEE: round1(estimateProfileTDEE(profile)),
+	}
+
+	ruleEvaluations := []PersonalizationRuleEval{
+		{
+			RuleName: "goal_based_target_generation",
+			Status:   "applied",
+			Evidence: fmt.Sprintf(
+				"goal=%s sessions_per_week=%d daily_calories=%d planned_days=%d",
+				goal,
+				plan.SessionsPerWeek,
+				plan.DailyTargets.Calories,
+				len(plan.Days),
+			),
+			Recommendation: fmt.Sprintf(
+				"Generated %d kcal/day targets across %d planned days for %s goal.",
+				plan.DailyTargets.Calories,
+				len(plan.Days),
+				goalDisplay(goal),
+			),
+		},
+	}
+
+	outputSuggestion := aiPlanOutputSuggestion{
+		Type:            "ai_plan",
+		Title:           plan.Title,
+		Summary:         plan.Summary,
+		DailyCalories:   plan.DailyTargets.Calories,
+		DailyProteinG:   plan.DailyTargets.ProteinG,
+		DailyCarbsG:     plan.DailyTargets.CarbsG,
+		DailyFatG:       plan.DailyTargets.FatG,
+		SessionsPerWeek: plan.SessionsPerWeek,
+		PlannedDayCount: len(plan.Days),
+	}
+	if adjustmentType.Valid {
+		outputSuggestion.AdjustmentApplied = string(adjustmentType.AiPlanAdjustmentType)
+	}
+
+	return PersonalizationLogData{
+		InputContext:      inputContext,
+		RuleEvaluations:   ruleEvaluations,
+		OutputSuggestions: []aiPlanOutputSuggestion{outputSuggestion},
+	}
+}
+
+// estimateProfileTDEE recomputes the maintenance TDEE used to seed daily
+// targets, mirroring the BMR/activity logic in calculateDailyTargets without the
+// goal-based calorie adjustment so the logged value reflects maintenance energy.
+func estimateProfileTDEE(profile db.User) float64 {
+	age := calculateAge(profile.DateOfBirth, time.Now())
+	if age <= 0 {
+		age = 28
+	}
+	height := profile.HeightCm
+	if height < 140 {
+		height = 170
+	}
+	weight := profile.WeightKg
+	if weight < 45 {
+		weight = 68
+	}
+
+	bmr := 10*weight + 6.25*height - 5*float64(age)
+	switch strings.ToLower(strings.TrimSpace(profile.Gender)) {
+	case "male":
+		bmr += 5
+	case "female":
+		bmr -= 161
+	default:
+		bmr -= 78
+	}
+
+	return bmr * activityMultiplier(profile.ActiveType)
 }
 
 func logDecisionWithQuerier(ctx context.Context, q db.Querier, userID int32, planID *int32, trigger string, data PersonalizationLogData) error {
@@ -472,7 +567,7 @@ func (server *Server) GenerateAIPlan(ctx *gin.Context) {
 		return
 	}
 
-	plan, err := server.generateBootstrapAIPlan(ctx, payload.User.ID, req, startDate)
+	plan, profile, err := server.generateBootstrapAIPlan(ctx, payload.User.ID, req, startDate)
 	if err != nil {
 		server.writeAIPlanError(ctx, err)
 		return
@@ -481,6 +576,7 @@ func (server *Server) GenerateAIPlan(ctx *gin.Context) {
 	resp, err := server.persistAndLoadAIPlan(
 		ctx,
 		payload.User.ID,
+		profile,
 		plan,
 		sql.NullInt32{},
 		db.NullAiPlanAdjustmentType{},
@@ -703,7 +799,7 @@ func (server *Server) AdjustAIPlan(ctx *gin.Context) {
 	}
 
 	if currentPlan.Source == db.AiPlanSourceRULEBASED {
-		plan, err := server.buildAdjustedBootstrapAIPlan(ctx, payload.User.ID, currentPlan, currentWorkouts, adjustment, dateOnly(server.aiPlannerNow()))
+		plan, profile, err := server.buildAdjustedBootstrapAIPlan(ctx, payload.User.ID, currentPlan, currentWorkouts, adjustment, dateOnly(server.aiPlannerNow()))
 		if err != nil {
 			server.writeAIPlanError(ctx, err)
 			return
@@ -712,6 +808,7 @@ func (server *Server) AdjustAIPlan(ctx *gin.Context) {
 		resp, err := server.persistAndLoadAIPlan(
 			ctx,
 			payload.User.ID,
+			profile,
 			plan,
 			sql.NullInt32{Int32: currentPlan.ID, Valid: true},
 			db.NullAiPlanAdjustmentType{AiPlanAdjustmentType: adjustment, Valid: true},
@@ -752,6 +849,7 @@ func (server *Server) AdjustAIPlan(ctx *gin.Context) {
 	resp, err := server.persistAndLoadAIPlan(
 		ctx,
 		payload.User.ID,
+		plannerCtx.profile,
 		plan,
 		sql.NullInt32{Int32: currentPlan.ID, Valid: true},
 		db.NullAiPlanAdjustmentType{AiPlanAdjustmentType: adjustment, Valid: true},
@@ -844,6 +942,7 @@ func (server *Server) loadAIPlannerContext(ctx context.Context, userID int32, st
 func (server *Server) persistAndLoadAIPlan(
 	ctx context.Context,
 	userID int32,
+	profile db.User,
 	plan aiPlannerPlan,
 	adjustedFrom sql.NullInt32,
 	adjustmentType db.NullAiPlanAdjustmentType,
@@ -916,27 +1015,7 @@ func (server *Server) persistAndLoadAIPlan(
 		}
 		createdPlan = created
 
-		outputSuggestion := aiPlanOutputSuggestion{
-			Type:            "ai_plan",
-			Title:           plan.Title,
-			Summary:         plan.Summary,
-			DailyCalories:   plan.DailyTargets.Calories,
-			DailyProteinG:   plan.DailyTargets.ProteinG,
-			DailyCarbsG:     plan.DailyTargets.CarbsG,
-			DailyFatG:       plan.DailyTargets.FatG,
-			SessionsPerWeek: plan.SessionsPerWeek,
-			PlannedDayCount: len(plan.Days),
-		}
-		if adjustmentType.Valid {
-			outputSuggestion.AdjustmentApplied = string(adjustmentType.AiPlanAdjustmentType)
-		}
-		decisionData := PersonalizationLogData{
-			InputContext:    PersonalizationInputContext{},
-			RuleEvaluations: []PersonalizationRuleEval{},
-			OutputSuggestions: []interface{}{
-				outputSuggestion,
-			},
-		}
+		decisionData := buildAIPlanPersonalizationLogData(profile, plan, adjustmentType)
 		triggerType := "initial_plan"
 		if adjustmentType.Valid {
 			triggerType = "manual_refresh"
@@ -1216,10 +1295,10 @@ func (server *Server) buildAdjustedBootstrapAIPlan(
 	currentWorkouts []db.ListAIPlanDayWorkoutsForPlanRow,
 	adjustment db.AiPlanAdjustmentType,
 	startDate time.Time,
-) (aiPlannerPlan, error) {
+) (aiPlannerPlan, db.User, error) {
 	profile, err := server.store.GetUserById(ctx, userID)
 	if err != nil {
-		return aiPlannerPlan{}, err
+		return aiPlannerPlan{}, db.User{}, err
 	}
 
 	goal := resolvePrimaryGoal(profile.Goals)
@@ -1255,7 +1334,7 @@ func (server *Server) buildAdjustedBootstrapAIPlan(
 		plannerContext,
 	)
 	if err != nil {
-		return aiPlannerPlan{}, err
+		return aiPlannerPlan{}, db.User{}, err
 	}
 
 	usageByFoodID := make(map[int32]int)
@@ -1303,7 +1382,7 @@ func (server *Server) buildAdjustedBootstrapAIPlan(
 		EndDate:         startDate.AddDate(0, 0, 6),
 		Days:            days,
 		AdjustmentType:  adjustmentType,
-	}, nil
+	}, profile, nil
 }
 
 func extractReferencedWorkoutIDs(rows []db.ListAIPlanDayWorkoutsForPlanRow) []int32 {
@@ -1372,10 +1451,10 @@ func (server *Server) generateBootstrapAIPlan(
 	userID int32,
 	req generateAIPlanRequest,
 	startDate time.Time,
-) (aiPlannerPlan, error) {
+) (aiPlannerPlan, db.User, error) {
 	profile, err := server.store.GetUserById(ctx, userID)
 	if err != nil {
-		return aiPlannerPlan{}, err
+		return aiPlannerPlan{}, db.User{}, err
 	}
 
 	goal := resolveBootstrapGoal(req.Goal, profile.Goals)
@@ -1396,7 +1475,7 @@ func (server *Server) generateBootstrapAIPlan(
 		plannerContext,
 	)
 	if err != nil {
-		return aiPlannerPlan{}, err
+		return aiPlannerPlan{}, db.User{}, err
 	}
 
 	usageByFoodID := make(map[int32]int)
@@ -1440,7 +1519,7 @@ func (server *Server) generateBootstrapAIPlan(
 		StartDate:       startDate,
 		EndDate:         startDate.AddDate(0, 0, 6),
 		Days:            days,
-	}, nil
+	}, profile, nil
 }
 
 func buildBootstrapSummary(sessionCount int32, dailyTargets aiPlannerTargets) string {
