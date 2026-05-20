@@ -1470,9 +1470,11 @@ func calculateDailyTargets(profile db.User, goal db.UserGoal) aiPlannerTargets {
 	}
 
 	bmr := 10*weight + 6.25*height - 5*float64(age)
+	isMale := false
 	switch strings.ToLower(strings.TrimSpace(profile.Gender)) {
 	case "male":
 		bmr += 5
+		isMale = true
 	case "female":
 		bmr -= 161
 	default:
@@ -1480,45 +1482,41 @@ func calculateDailyTargets(profile db.User, goal db.UserGoal) aiPlannerTargets {
 	}
 
 	tdee := bmr * activityMultiplier(profile.ActiveType)
-	switch goal {
-	case db.UserGoalWEIGHTLOSS:
-		tdee -= 350
-	case db.UserGoalMUSCLEGAIN:
-		tdee += 250
-	case db.UserGoalINCREASESTRENGTH, db.UserGoalSPORTSPERFORMANCE:
-		tdee += 125
-	case db.UserGoalIMPROVEENDURANCE:
-		tdee += 100
-	}
 
-	calories := int32(math.Round(math.Max(tdee, 1400)))
-	proteinPerKg := 1.7
-	fatShare := 0.28
+	calories := int32(math.Round(tdee))
+	proteinPerKg := 2.0
+	fatShare := 0.25
+
 	switch goal {
 	case db.UserGoalWEIGHTLOSS:
+		calories = int32(math.Round(tdee * 0.85)) // Default -15%
+		minCals := int32(1200)
+		if isMale {
+			minCals = 1500
+		}
+		if calories < minCals {
+			calories = minCals
+		} // Absolute safety floor
+		proteinPerKg = 2.2
+		fatShare = 0.28
+	case db.UserGoalMUSCLEGAIN:
+		calories = int32(math.Round(tdee * 1.07)) // Default +7%
 		proteinPerKg = 2.0
-		fatShare = 0.27
-	case db.UserGoalMUSCLEGAIN, db.UserGoalINCREASESTRENGTH:
-		proteinPerKg = 2.1
-		fatShare = 0.26
-	case db.UserGoalIMPROVEENDURANCE, db.UserGoalSPORTSPERFORMANCE:
-		proteinPerKg = 1.8
 		fatShare = 0.25
+	default:
+		proteinPerKg = 1.8
 	}
 
 	proteinG := weight * proteinPerKg
-	fatG := (float64(calories) * fatShare) / 9
-	carbsG := (float64(calories) - proteinG*4 - fatG*9) / 4
-	if carbsG < 90 {
-		carbsG = 90
+	// Simple lean-mass scaling for heavy users on a cut
+	if goal == db.UserGoalWEIGHTLOSS && weight > 90 {
+		proteinG = 85 * proteinPerKg
 	}
 
-	return aiPlannerTargets{
-		Calories: calories,
-		ProteinG: round1(proteinG),
-		CarbsG:   round1(carbsG),
-		FatG:     round1(fatG),
-	}
+	fatG := (float64(calories) * fatShare) / 9
+	carbsG := (float64(calories) - proteinG*4 - fatG*9) / 4
+
+	return aiPlannerTargets{Calories: calories, ProteinG: round1(proteinG), CarbsG: round1(carbsG), FatG: round1(fatG)}
 }
 
 func buildAIPlannerProfileContext(profile db.User, goal db.UserGoal, targets aiPlannerTargets) aiPlannerProfileContext {

@@ -295,7 +295,7 @@ func TestCalculateDailyTargets(t *testing.T) {
 				ActiveType:  db.ActiveTypeLIGHTLYACTIVE,
 			},
 			goal:     db.UserGoalWEIGHTLOSS,
-			expected: 1537,
+			expected: 1631, // TDEE * 0.85 with percentage-based scaling
 		},
 	}
 
@@ -308,6 +308,33 @@ func TestCalculateDailyTargets(t *testing.T) {
 			require.Positive(t, targets.FatG)
 		})
 	}
+}
+
+func TestCalculateDailyTargets_PercentageScaling(t *testing.T) {
+	profile := db.User{WeightKg: 80, HeightCm: 180, Gender: "male", DateOfBirth: time.Now().AddDate(-30, 0, 0), ActiveType: db.ActiveTypeLIGHTLYACTIVE}
+
+	// Muscle Gain should be +5-10% (e.g. TDEE * 1.07)
+	targetsBulk := calculateDailyTargets(profile, db.UserGoalMUSCLEGAIN)
+
+	// Weight Loss should be -10-20% (e.g. TDEE * 0.85)
+	targetsCut := calculateDailyTargets(profile, db.UserGoalWEIGHTLOSS)
+
+	// Fat should be 20-25% for muscle gain, 25-30% for weight loss
+	require.Greater(t, targetsBulk.Calories, targetsCut.Calories)
+	require.InDelta(t, float64(targetsBulk.Calories)*0.25/9.0, float64(targetsBulk.FatG), 1.0)
+	require.InDelta(t, float64(targetsCut.Calories)*0.28/9.0, float64(targetsCut.FatG), 1.0)
+}
+
+func TestCalculateDailyTargets_SafetyFloors(t *testing.T) {
+	// Small female, lightly active
+	profileF := db.User{WeightKg: 50, HeightCm: 155, Gender: "female", DateOfBirth: time.Now().AddDate(-30, 0, 0), ActiveType: db.ActiveTypeNOTVERYACTIVE}
+	targetsF := calculateDailyTargets(profileF, db.UserGoalWEIGHTLOSS)
+	require.GreaterOrEqual(t, targetsF.Calories, int32(1200)) // Female safety floor
+
+	// Small male, lightly active
+	profileM := db.User{WeightKg: 55, HeightCm: 165, Gender: "male", DateOfBirth: time.Now().AddDate(-30, 0, 0), ActiveType: db.ActiveTypeNOTVERYACTIVE}
+	targetsM := calculateDailyTargets(profileM, db.UserGoalWEIGHTLOSS)
+	require.GreaterOrEqual(t, targetsM.Calories, int32(1500)) // Male safety floor
 }
 
 func TestValidatePlanWorkoutIDs(t *testing.T) {
