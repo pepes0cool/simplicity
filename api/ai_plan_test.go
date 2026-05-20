@@ -326,15 +326,42 @@ func TestCalculateDailyTargets_PercentageScaling(t *testing.T) {
 }
 
 func TestCalculateDailyTargets_SafetyFloors(t *testing.T) {
-	// Small female, lightly active
-	profileF := db.User{WeightKg: 50, HeightCm: 155, Gender: "female", DateOfBirth: time.Now().AddDate(-30, 0, 0), ActiveType: db.ActiveTypeNOTVERYACTIVE}
+	// Profiles are intentionally small/old so that the pre-clamp cut
+	// calories (TDEE * 0.85) land BELOW the safety floor. This exercises
+	// the floor enforcement branch rather than vacuously passing because
+	// the natural calorie target was already above the floor.
+	//
+	// calculateDailyTargets clamps weight<45 -> 68 and height<140 -> 170,
+	// so we stay just above those thresholds and lean on age + low
+	// activity to drop TDEE.
+	//
+	// Female (45kg, 145cm, age 60, NOTVERYACTIVE -> 1.2x):
+	//   BMR  = 10*45 + 6.25*145 - 5*60 - 161 = 895.25
+	//   TDEE = 895.25 * 1.2     = 1074.3
+	//   Cut  = 1074.3 * 0.85    = 913.155  -> < 1200 floor
+	profileF := db.User{
+		WeightKg:    45,
+		HeightCm:    145,
+		Gender:      "female",
+		DateOfBirth: time.Now().AddDate(-60, 0, 0),
+		ActiveType:  db.ActiveTypeNOTVERYACTIVE,
+	}
 	targetsF := calculateDailyTargets(profileF, db.UserGoalWEIGHTLOSS)
-	require.GreaterOrEqual(t, targetsF.Calories, int32(1200)) // Female safety floor
+	require.Equal(t, int32(1200), targetsF.Calories, "female cut calories should be clamped up to the 1200 floor")
 
-	// Small male, lightly active
-	profileM := db.User{WeightKg: 55, HeightCm: 165, Gender: "male", DateOfBirth: time.Now().AddDate(-30, 0, 0), ActiveType: db.ActiveTypeNOTVERYACTIVE}
+	// Male (50kg, 155cm, age 60, NOTVERYACTIVE -> 1.2x):
+	//   BMR  = 10*50 + 6.25*155 - 5*60 + 5 = 1173.75
+	//   TDEE = 1173.75 * 1.2    = 1408.5
+	//   Cut  = 1408.5 * 0.85    = 1197.225 -> < 1500 floor
+	profileM := db.User{
+		WeightKg:    50,
+		HeightCm:    155,
+		Gender:      "male",
+		DateOfBirth: time.Now().AddDate(-60, 0, 0),
+		ActiveType:  db.ActiveTypeNOTVERYACTIVE,
+	}
 	targetsM := calculateDailyTargets(profileM, db.UserGoalWEIGHTLOSS)
-	require.GreaterOrEqual(t, targetsM.Calories, int32(1500)) // Male safety floor
+	require.Equal(t, int32(1500), targetsM.Calories, "male cut calories should be clamped up to the 1500 floor")
 }
 
 func TestValidatePlanWorkoutIDs(t *testing.T) {
