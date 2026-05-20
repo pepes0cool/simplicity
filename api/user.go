@@ -205,6 +205,100 @@ func (server *Server) VerifyOTP(ctx *gin.Context) {
 	})
 }
 
+type PasswordResetOTPRequest struct {
+	Email string `json:"email" binding:"required,email"`
+}
+
+type ResetPasswordRequest struct {
+	Email       string `json:"email" binding:"required,email"`
+	OTP         string `json:"otp" binding:"required,len=6"`
+	NewPassword string `json:"new_password" binding:"required,min=8"`
+}
+
+const passwordResetSuccessMessage = "If an account exists for that email, we sent a reset code."
+
+func (server *Server) RequestPasswordResetOTP(ctx *gin.Context) {
+	var req PasswordResetOTPRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	user, err := server.store.GetUserByMail(ctx, req.Email)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: passwordResetSuccessMessage})
+			return
+		}
+		writeCatalogError(ctx, http.StatusInternalServerError, "PASSWORD_RESET_SEND_FAILED", "Unable to send the reset code right now.", withRetryable(true))
+		return
+	}
+
+	otp := util.RandomOTP()
+	redisKey := fmt.Sprintf("password_reset_otp:%s", req.Email)
+	if err := server.Cloud.redis.Set(ctx, redisKey, otp, 10*time.Minute).Err(); err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "PASSWORD_RESET_SEND_FAILED", "Unable to send the reset code right now.", withRetryable(true))
+		return
+	}
+
+	if err := server.sendPasswordResetOTPEmail(user.FirstName, user.Email, otp); err != nil {
+		server.Cloud.redis.Del(ctx, redisKey)
+		writeCatalogError(ctx, http.StatusInternalServerError, "PASSWORD_RESET_SEND_FAILED", "Unable to send the reset code right now.", withRetryable(true))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: passwordResetSuccessMessage})
+}
+
+func (server *Server) ResetPassword(ctx *gin.Context) {
+	var req ResetPasswordRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	redisKey := fmt.Sprintf("password_reset_otp:%s", req.Email)
+	storedOTP, err := server.Cloud.redis.Get(ctx, redisKey).Result()
+	if errors.Is(err, redis.Nil) {
+		writeCatalogError(ctx, http.StatusUnauthorized, "OTP_EXPIRED", "Verification code has expired.", withField("otp"))
+		return
+	} else if err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "PASSWORD_RESET_FAILED", "Unable to reset your password right now.", withRetryable(true))
+		return
+	}
+	if storedOTP != req.OTP {
+		writeCatalogError(ctx, http.StatusUnauthorized, "OTP_INVALID", "Verification code is invalid.", withField("otp"))
+		return
+	}
+
+	user, err := server.store.GetUserByMail(ctx, req.Email)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			server.Cloud.redis.Del(ctx, redisKey)
+			writeCatalogError(ctx, http.StatusUnauthorized, "PASSWORD_RESET_INVALID", "Unable to reset your password with this code.", withField("email"))
+			return
+		}
+		writeCatalogError(ctx, http.StatusInternalServerError, "PASSWORD_RESET_FAILED", "Unable to reset your password right now.", withRetryable(true))
+		return
+	}
+
+	hashedPassword, err := util.HashPassword(req.NewPassword)
+	if err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "PASSWORD_RESET_FAILED", "Unable to reset your password right now.", withRetryable(true))
+		return
+	}
+	if err := server.store.UpdateUserPassword(ctx, db.UpdateUserPasswordParams{
+		ID:           user.ID,
+		PasswordHash: hashedPassword,
+	}); err != nil {
+		writeCatalogError(ctx, http.StatusInternalServerError, "PASSWORD_RESET_FAILED", "Unable to reset your password right now.", withRetryable(true))
+		return
+	}
+	server.Cloud.redis.Del(ctx, redisKey)
+
+	ctx.JSON(http.StatusOK, ResponseAPI{Success: true, Message: "Password reset successfully. Please sign in with your new password."})
+}
+
 type UserResponse struct {
 	FirstName   string         `json:"first_name"`
 	LastName    string         `json:"last_name"`

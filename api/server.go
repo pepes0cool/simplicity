@@ -165,6 +165,8 @@ func (server *Server) SetUpRouter() {
 	otpVerifyLimiter := RateLimitMiddleware(server, "otp_verify", 10, time.Minute)
 	router.POST("/api/signup/otp", otpRequestLimiter, server.RequestOTP)
 	router.POST("/api/signup/verify", otpVerifyLimiter, server.VerifyOTP)
+	router.POST("/api/password/forgot", otpRequestLimiter, server.RequestPasswordResetOTP)
+	router.POST("/api/password/reset", otpVerifyLimiter, server.ResetPassword)
 	router.GET("/auth/google/login", server.GoogleLogin)
 	router.GET("/auth/google/callback", server.GoogleCallback)
 	router.POST("/auth/google/signup/otp", otpRequestLimiter, server.RequestGoogleSignupOTP)
@@ -182,6 +184,8 @@ func (server *Server) SetUpRouter() {
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
 	authGroup.GET("/api/user_info", server.ViewUserInformation)
+	authGroup.GET("/api/personalization/why/latest", server.getLatestPersonalizationLog)
+	authGroup.GET("/api/personalization/why/plan/:plan_id", server.getPersonalizationLogByPlanID)
 	authGroup.GET("/api/users/:id/profile", server.GetPublicUserProfile)
 	authGroup.GET("/api/users/me/settings", server.GetUserSettings)
 	authGroup.PUT("/api/users/me/settings", server.UpdateUserSettings)

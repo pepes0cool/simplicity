@@ -147,6 +147,10 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
   Future<void> _handleConfirmedAccess() async {
     if (_showingActivationFlow || !mounted) return;
     _showingActivationFlow = true;
+    if (widget.autoCloseOnSuccess && widget.requiredFeatureKey != null) {
+      Navigator.of(context).pop(SubscriptionCheckoutResult.keepCurrent);
+      return;
+    }
     final action = await _showActivationSheet();
     if (!mounted) return;
     if (action == _ActivationAction.createAiPlan) {
