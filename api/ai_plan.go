@@ -420,6 +420,10 @@ type aiPlanOutputSuggestion struct {
 }
 
 func (server *Server) logDecision(ctx context.Context, userID int32, planID *int32, trigger string, data PersonalizationLogData) error {
+	return logDecisionWithQuerier(ctx, server.store, userID, planID, trigger, data)
+}
+
+func logDecisionWithQuerier(ctx context.Context, q db.Querier, userID int32, planID *int32, trigger string, data PersonalizationLogData) error {
 	jsonData, err := json.Marshal(data)
 	if err != nil {
 		return err
@@ -430,7 +434,7 @@ func (server *Server) logDecision(ctx context.Context, userID int32, planID *int
 		planIDVal = sql.NullInt32{Int32: *planID, Valid: true}
 	}
 
-	_, err = server.store.CreatePersonalizationLog(ctx, db.CreatePersonalizationLogParams{
+	_, err = q.CreatePersonalizationLog(ctx, db.CreatePersonalizationLogParams{
 		UserID:       userID,
 		PlanID:       planIDVal,
 		TriggerType:  trigger,
@@ -933,16 +937,12 @@ func (server *Server) persistAndLoadAIPlan(
 				outputSuggestion,
 			},
 		}
-		jsonData, err := json.Marshal(decisionData)
-		if err != nil {
-			return err
+		triggerType := "initial_plan"
+		if adjustmentType.Valid {
+			triggerType = "manual_refresh"
 		}
-		if _, err := q.CreatePersonalizationLog(ctx, db.CreatePersonalizationLogParams{
-			UserID:       userID,
-			PlanID:       sql.NullInt32{Int32: created.ID, Valid: true},
-			TriggerType:  "initial_plan",
-			DecisionData: jsonData,
-		}); err != nil {
+		planID := created.ID
+		if err := logDecisionWithQuerier(ctx, q, userID, &planID, triggerType, decisionData); err != nil {
 			return err
 		}
 

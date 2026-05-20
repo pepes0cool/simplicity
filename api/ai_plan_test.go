@@ -69,12 +69,20 @@ func TestRuleBasedAIPlannerGeneratePlan(t *testing.T) {
 }
 
 func expectCreateInitialPlanPersonalizationLog(t *testing.T, store *mockdb.MockStore, userID, planID int32) {
+	expectCreatePersonalizationLog(t, store, userID, planID, "initial_plan")
+}
+
+func expectCreateManualRefreshPersonalizationLog(t *testing.T, store *mockdb.MockStore, userID, planID int32) {
+	expectCreatePersonalizationLog(t, store, userID, planID, "manual_refresh")
+}
+
+func expectCreatePersonalizationLog(t *testing.T, store *mockdb.MockStore, userID, planID int32, triggerType string) {
 	store.EXPECT().CreatePersonalizationLog(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, arg db.CreatePersonalizationLogParams) (db.PersonalizationLog, error) {
 			require.Equal(t, userID, arg.UserID)
 			require.True(t, arg.PlanID.Valid)
 			require.Equal(t, planID, arg.PlanID.Int32)
-			require.Equal(t, "initial_plan", arg.TriggerType)
+			require.Equal(t, triggerType, arg.TriggerType)
 			require.True(t, json.Valid(arg.DecisionData))
 			return db.PersonalizationLog{ID: 1, UserID: arg.UserID, PlanID: arg.PlanID, TriggerType: arg.TriggerType, DecisionData: arg.DecisionData}, nil
 		},
@@ -1278,7 +1286,7 @@ func TestAdjustAIPlanAPI(t *testing.T) {
 				store.EXPECT().DeactivateCurrentAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().ClearRecommendedAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().CreateAIPlan(gomock.Any(), gomock.Any()).Return(db.AiPlan{ID: 124, UserID: user.ID}, nil)
-				expectCreateInitialPlanPersonalizationLog(t, store, user.ID, 124)
+				expectCreateManualRefreshPersonalizationLog(t, store, user.ID, 124)
 				store.EXPECT().CreateAIPlanDay(gomock.Any(), gomock.Any()).Return(db.AiPlanDay{ID: 200}, nil)
 				store.EXPECT().CreateAIPlanDayWorkout(gomock.Any(), gomock.Any()).Return(db.AiPlanDayWorkout{}, nil)
 				store.EXPECT().CreateAIPlanDayMeal(gomock.Any(), gomock.Any()).Return(db.AiPlanDayMeal{}, nil)
@@ -1383,7 +1391,7 @@ func TestAdjustAIPlanAPI(t *testing.T) {
 				store.EXPECT().DeactivateCurrentAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().ClearRecommendedAIPlans(gomock.Any(), user.ID).Return(nil)
 				store.EXPECT().CreateAIPlan(gomock.Any(), gomock.Any()).Return(db.AiPlan{ID: 124, UserID: user.ID}, nil)
-				expectCreateInitialPlanPersonalizationLog(t, store, user.ID, 124)
+				expectCreateManualRefreshPersonalizationLog(t, store, user.ID, 124)
 				store.EXPECT().CreateAIPlanDay(gomock.Any(), gomock.Any()).Times(7).Return(db.AiPlanDay{ID: 200}, nil)
 				store.EXPECT().CreateAIPlanDayWorkout(gomock.Any(), gomock.Any()).Times(3).Return(db.AiPlanDayWorkout{}, nil)
 				store.EXPECT().CreateAIPlanDayMeal(gomock.Any(), gomock.Any()).AnyTimes().Return(db.AiPlanDayMeal{}, nil)
