@@ -1930,6 +1930,27 @@ type Payment struct {
 	DiscountPercent      int32          `json:"discount_percent"`
 }
 
+type PersonalizationLog struct {
+	ID           int64           `json:"id"`
+	UserID       int32           `json:"user_id"`
+	PlanID       sql.NullInt32   `json:"plan_id"`
+	TriggerType  string          `json:"trigger_type"`
+	DecisionData json.RawMessage `json:"decision_data"`
+	CreatedAt    time.Time       `json:"created_at"`
+}
+
+type PersonalizationSuggestion struct {
+	ID             int64           `json:"id"`
+	UserID         int32           `json:"user_id"`
+	SuggestionType string          `json:"suggestion_type"`
+	Title          string          `json:"title"`
+	Body           string          `json:"body"`
+	Payload        json.RawMessage `json:"payload"`
+	Status         string          `json:"status"`
+	CreatedAt      time.Time       `json:"created_at"`
+	ResolvedAt     sql.NullTime    `json:"resolved_at"`
+}
+
 type Plan struct {
 	ID             int32        `json:"id"`
 	Name           string       `json:"name"`
