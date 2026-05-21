@@ -9,7 +9,46 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"time"
 )
+
+const countCompletedWorkoutSessionsSince = `-- name: CountCompletedWorkoutSessionsSince :one
+SELECT COUNT(*)::int FROM workout_sessions
+WHERE user_id = $1
+  AND end_time IS NOT NULL
+  AND end_time >= $2
+`
+
+type CountCompletedWorkoutSessionsSinceParams struct {
+	UserID int32        `json:"user_id"`
+	Since  sql.NullTime `json:"since"`
+}
+
+func (q *Queries) CountCompletedWorkoutSessionsSince(ctx context.Context, arg CountCompletedWorkoutSessionsSinceParams) (int32, error) {
+	row := q.db.QueryRowContext(ctx, countCompletedWorkoutSessionsSince, arg.UserID, arg.Since)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countPendingSuggestionsByType = `-- name: CountPendingSuggestionsByType :one
+SELECT COUNT(*)::int FROM personalization_suggestions
+WHERE user_id = $1
+  AND suggestion_type = $2
+  AND status = 'pending'
+`
+
+type CountPendingSuggestionsByTypeParams struct {
+	UserID         int32  `json:"user_id"`
+	SuggestionType string `json:"suggestion_type"`
+}
+
+func (q *Queries) CountPendingSuggestionsByType(ctx context.Context, arg CountPendingSuggestionsByTypeParams) (int32, error) {
+	row := q.db.QueryRowContext(ctx, countPendingSuggestionsByType, arg.UserID, arg.SuggestionType)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
 
 const createPersonalizationLog = `-- name: CreatePersonalizationLog :one
 INSERT INTO personalization_logs (
@@ -50,7 +89,7 @@ INSERT INTO personalization_suggestions (
     user_id, suggestion_type, title, body, payload
 ) VALUES (
     $1, $2, $3, $4, $5
-) RETURNING id, user_id, suggestion_type, title, body, payload, status, created_at, resolved_at
+) RETURNING id, user_id, suggestion_type, title, body, payload, status, created_at, resolved_at, outcome_reason, responded_at, updated_at
 `
 
 type CreateSuggestionParams struct {
@@ -80,6 +119,9 @@ func (q *Queries) CreateSuggestion(ctx context.Context, arg CreateSuggestionPara
 		&i.Status,
 		&i.CreatedAt,
 		&i.ResolvedAt,
+		&i.OutcomeReason,
+		&i.RespondedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -127,6 +169,169 @@ func (q *Queries) GetPersonalizationLogByPlanID(ctx context.Context, arg GetPers
 		&i.TriggerType,
 		&i.DecisionData,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getSuggestionByID = `-- name: GetSuggestionByID :one
+SELECT id, user_id, suggestion_type, title, body, payload, status, created_at, resolved_at, outcome_reason, responded_at, updated_at FROM personalization_suggestions
+WHERE id = $1
+`
+
+func (q *Queries) GetSuggestionByID(ctx context.Context, id int64) (PersonalizationSuggestion, error) {
+	row := q.db.QueryRowContext(ctx, getSuggestionByID, id)
+	var i PersonalizationSuggestion
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.SuggestionType,
+		&i.Title,
+		&i.Body,
+		&i.Payload,
+		&i.Status,
+		&i.CreatedAt,
+		&i.ResolvedAt,
+		&i.OutcomeReason,
+		&i.RespondedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listUserSuggestions = `-- name: ListUserSuggestions :many
+SELECT id, user_id, suggestion_type, title, body, payload, status, created_at, resolved_at, outcome_reason, responded_at, updated_at FROM personalization_suggestions
+WHERE user_id = $1
+  AND (status = 'pending' OR created_at >= $2)
+ORDER BY (status = 'pending') DESC, created_at DESC
+`
+
+type ListUserSuggestionsParams struct {
+	UserID int32     `json:"user_id"`
+	Since  time.Time `json:"since"`
+}
+
+func (q *Queries) ListUserSuggestions(ctx context.Context, arg ListUserSuggestionsParams) ([]PersonalizationSuggestion, error) {
+	rows, err := q.db.QueryContext(ctx, listUserSuggestions, arg.UserID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PersonalizationSuggestion{}
+	for rows.Next() {
+		var i PersonalizationSuggestion
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.SuggestionType,
+			&i.Title,
+			&i.Body,
+			&i.Payload,
+			&i.Status,
+			&i.CreatedAt,
+			&i.ResolvedAt,
+			&i.OutcomeReason,
+			&i.RespondedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sumLoggedNutritionByDay = `-- name: SumLoggedNutritionByDay :many
+SELECT log_date::date AS log_date,
+       SUM(calories_logged)::float AS total_calories
+FROM user_nutrition_logs
+WHERE user_id = $1
+  AND status = 'LOGGED'
+  AND log_date >= $2
+  AND log_date <= $3
+GROUP BY log_date
+ORDER BY log_date
+`
+
+type SumLoggedNutritionByDayParams struct {
+	UserID    int32     `json:"user_id"`
+	StartDate time.Time `json:"start_date"`
+	EndDate   time.Time `json:"end_date"`
+}
+
+type SumLoggedNutritionByDayRow struct {
+	LogDate       time.Time `json:"log_date"`
+	TotalCalories float64   `json:"total_calories"`
+}
+
+func (q *Queries) SumLoggedNutritionByDay(ctx context.Context, arg SumLoggedNutritionByDayParams) ([]SumLoggedNutritionByDayRow, error) {
+	rows, err := q.db.QueryContext(ctx, sumLoggedNutritionByDay, arg.UserID, arg.StartDate, arg.EndDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SumLoggedNutritionByDayRow{}
+	for rows.Next() {
+		var i SumLoggedNutritionByDayRow
+		if err := rows.Scan(&i.LogDate, &i.TotalCalories); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateSuggestionOutcome = `-- name: UpdateSuggestionOutcome :one
+UPDATE personalization_suggestions
+SET status = $1,
+    outcome_reason = $2,
+    responded_at = now(),
+    resolved_at = now(),
+    updated_at = now()
+WHERE id = $3
+  AND user_id = $4
+RETURNING id, user_id, suggestion_type, title, body, payload, status, created_at, resolved_at, outcome_reason, responded_at, updated_at
+`
+
+type UpdateSuggestionOutcomeParams struct {
+	Status        string         `json:"status"`
+	OutcomeReason sql.NullString `json:"outcome_reason"`
+	ID            int64          `json:"id"`
+	UserID        int32          `json:"user_id"`
+}
+
+func (q *Queries) UpdateSuggestionOutcome(ctx context.Context, arg UpdateSuggestionOutcomeParams) (PersonalizationSuggestion, error) {
+	row := q.db.QueryRowContext(ctx, updateSuggestionOutcome,
+		arg.Status,
+		arg.OutcomeReason,
+		arg.ID,
+		arg.UserID,
+	)
+	var i PersonalizationSuggestion
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.SuggestionType,
+		&i.Title,
+		&i.Body,
+		&i.Payload,
+		&i.Status,
+		&i.CreatedAt,
+		&i.ResolvedAt,
+		&i.OutcomeReason,
+		&i.RespondedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
