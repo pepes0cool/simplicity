@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
@@ -102,33 +101,27 @@ func (server *Server) GenerateStarterPlan(ctx *gin.Context) {
 }
 
 func buildStarterTargets(profile token2.UserPayload) starterPlanTargets {
-	weightKg := math.Max(profile.WeightKg, 45)
-	heightCm := math.Max(profile.HeightCm, 140)
-	age := ageYears(profile.DateOfBirth)
-	if age <= 0 {
-		age = 28
+	goal := db.UserGoalHEALTHMANAGEMENT
+	for _, candidate := range profile.Goals {
+		goal = candidate
+		if candidate == db.UserGoalWEIGHTLOSS || candidate == db.UserGoalMUSCLEGAIN {
+			break
+		}
 	}
 
-	sexOffset := -161.0
-	if strings.EqualFold(profile.Gender, "male") {
-		sexOffset = 5
-	}
-	bmr := 10*weightKg + 6.25*heightCm - 5*float64(age) + sexOffset
-	tdee := bmr * activeMultiplier(profile.ActiveType)
-	calories := tdee + goalCalorieAdjustment(profile.Goals)
-	if calories < 1400 {
-		calories = 1400
-	}
-
-	proteinG := weightKg * proteinPerKg(profile.Goals)
-	fatG := math.Max(weightKg*0.7, calories*0.22/9)
-	carbsG := math.Max((calories-proteinG*4-fatG*9)/4, 80)
+	targets := CalculateNutritionTargets(db.User{
+		Gender:      profile.Gender,
+		DateOfBirth: profile.DateOfBirth,
+		HeightCm:    profile.HeightCm,
+		WeightKg:    profile.WeightKg,
+		ActiveType:  profile.ActiveType,
+	}, goal)
 
 	return starterPlanTargets{
-		Calories: int32(math.Round(calories/25) * 25),
-		ProteinG: int32(math.Round(proteinG)),
-		CarbsG:   int32(math.Round(carbsG)),
-		FatG:     int32(math.Round(fatG)),
+		Calories: targets.Calories,
+		ProteinG: int32(math.Round(targets.ProteinG)),
+		CarbsG:   int32(math.Round(targets.CarbsG)),
+		FatG:     int32(math.Round(targets.FatG)),
 	}
 }
 
@@ -348,21 +341,6 @@ func starterRationale(profile token2.UserPayload, daysPerWeek int, difficulty st
 	return "Built for " + goal + " with " + strings.ToLower(string(profile.ActiveType)) + " activity, " + int32String(int32(daysPerWeek)) + " training days per week, and " + strings.ToLower(difficulty) + " exercise selection."
 }
 
-func activeMultiplier(activeType db.ActiveType) float64 {
-	switch activeType {
-	case db.ActiveTypeNOTVERYACTIVE:
-		return 1.2
-	case db.ActiveTypeLIGHTLYACTIVE:
-		return 1.375
-	case db.ActiveTypeMODERATELYACTIVE:
-		return 1.55
-	case db.ActiveTypeVERYACTIVE:
-		return 1.725
-	default:
-		return 1.375
-	}
-}
-
 func chooseTrainingDays(activeType db.ActiveType) int {
 	switch activeType {
 	case db.ActiveTypeNOTVERYACTIVE:
@@ -387,44 +365,11 @@ func chooseStarterDifficulty(activeType db.ActiveType) string {
 	}
 }
 
-func goalCalorieAdjustment(goals []db.UserGoal) float64 {
-	for _, goal := range goals {
-		switch goal {
-		case db.UserGoalWEIGHTLOSS:
-			return -350
-		case db.UserGoalMUSCLEGAIN:
-			return 250
-		}
-	}
-	return 0
-}
-
-func proteinPerKg(goals []db.UserGoal) float64 {
-	for _, goal := range goals {
-		if goal == db.UserGoalMUSCLEGAIN {
-			return 1.9
-		}
-	}
-	return 1.6
-}
-
 func restSecondsForDifficulty(difficulty string) int32 {
 	if difficulty == string(db.DifficultyLevelINTERMEDIATE) {
 		return 75
 	}
 	return 60
-}
-
-func ageYears(dateOfBirth time.Time) int {
-	if dateOfBirth.IsZero() {
-		return 0
-	}
-	now := time.Now()
-	age := now.Year() - dateOfBirth.Year()
-	if now.YearDay() < dateOfBirth.YearDay() {
-		age--
-	}
-	return age
 }
 
 func derefFloat(value *float64) float64 {
