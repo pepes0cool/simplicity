@@ -287,8 +287,9 @@ class _CreatePostSheetState extends State<_CreatePostSheet> {
 
 class _PostCommentsSheet extends StatefulWidget {
   final ForumPostItem post;
+  final ValueChanged<int>? onAuthorTap;
 
-  const _PostCommentsSheet({required this.post});
+  const _PostCommentsSheet({required this.post, this.onAuthorTap});
 
   @override
   State<_PostCommentsSheet> createState() => _PostCommentsSheetState();
@@ -783,6 +784,8 @@ class _PostCommentsSheetState extends State<_PostCommentsSheet> {
             ? comment.authorName!.trim()
             : 'Community user';
         final officialLabel = _officialAuthorLabel(comment);
+        final isAuthorTappable =
+            comment.userId > 0 && widget.onAuthorTap != null;
         return Container(
           padding: const EdgeInsets.all(AppSpacing.sm),
           decoration: BoxDecoration(
@@ -793,26 +796,49 @@ class _PostCommentsSheetState extends State<_PostCommentsSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      commentAuthor,
-                      style: AppTextStyles.caption.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
+              InkWell(
+                onTap: isAuthorTappable
+                    ? () => widget.onAuthorTap?.call(comment.userId)
+                    : null,
+                borderRadius: BorderRadius.circular(AppRadii.lg),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      _CommentAuthorAvatar(
+                        author: commentAuthor,
+                        imageUrl: comment.authorProfilePictureUrl,
                       ),
-                    ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                commentAuthor,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.caption.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (officialLabel != null) ...[
+                              const SizedBox(width: AppSpacing.xxs),
+                              _OfficialAuthorBadge(
+                                label: officialLabel,
+                                badgeStyle: comment.officialBadgeStyle,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  if (officialLabel != null) ...[
-                    const SizedBox(width: AppSpacing.xxs),
-                    _OfficialAuthorBadge(
-                      label: officialLabel,
-                      badgeStyle: comment.officialBadgeStyle,
-                    ),
-                  ],
-                ],
+                ),
               ),
+              if (isAuthorTappable) const SizedBox(height: AppSpacing.xxs),
               const SizedBox(height: AppSpacing.xxs),
               Text(
                 comment.content.trim(),
@@ -862,6 +888,61 @@ String? _officialAuthorLabel(ForumCommentItem comment) {
   final trimmed = comment.officialLabel?.trim();
   if (trimmed == null || trimmed.isEmpty) return 'Official';
   return trimmed;
+}
+
+class _CommentAuthorAvatar extends StatelessWidget {
+  final String author;
+  final String? imageUrl;
+
+  const _CommentAuthorAvatar({required this.author, required this.imageUrl});
+
+  @override
+  Widget build(BuildContext context) {
+    final url = imageUrl?.trim();
+    if (url != null && url.isNotEmpty) {
+      return ClipOval(
+        child: AppNetworkImage(
+          imageUrl: url,
+          width: 32,
+          height: 32,
+          fallback: _CommentInitialAvatar(author: author),
+        ),
+      );
+    }
+    return _CommentInitialAvatar(author: author);
+  }
+}
+
+class _CommentInitialAvatar extends StatelessWidget {
+  final String author;
+
+  const _CommentInitialAvatar({required this.author});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        color: Color(0xFF2A2D33),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        _authorInitial(author),
+        style: AppTextStyles.caption.copyWith(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+String _authorInitial(String author) {
+  final trimmed = author.trim();
+  if (trimmed.isEmpty) return '?';
+  return trimmed.characters.first.toUpperCase();
 }
 
 class _OfficialAuthorBadge extends StatelessWidget {

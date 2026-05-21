@@ -406,6 +406,7 @@ class EntitlementsSnapshot {
   EntitlementFeature? feature(String machineName) => features[machineName];
 
   bool hasFeatureAccess(String machineName) {
+    if (subscription.hasActiveSubscription || isPlus) return true;
     final feature = features[machineName];
     if (feature == null) return false;
     return feature.enabled || feature.remainingCredits > 0;
