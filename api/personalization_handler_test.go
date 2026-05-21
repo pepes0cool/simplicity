@@ -29,6 +29,8 @@ func newPersonalizationTestServer(t *testing.T, store db.Store) *Server {
 	authGroup := router.Group("/", AuthMiddleware(server))
 	authGroup.GET("/api/personalization/why/latest", server.getLatestPersonalizationLog)
 	authGroup.GET("/api/personalization/why/plan/:plan_id", server.getPersonalizationLogByPlanID)
+	authGroup.GET("/api/personalization/suggestions", server.listPersonalizationSuggestions)
+	authGroup.POST("/api/personalization/suggestions/:id/outcome", server.submitSuggestionOutcome)
 
 	server.router = router
 	return server

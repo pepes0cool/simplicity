@@ -186,6 +186,8 @@ func (server *Server) SetUpRouter() {
 	authGroup.GET("/api/user_info", server.ViewUserInformation)
 	authGroup.GET("/api/personalization/why/latest", server.getLatestPersonalizationLog)
 	authGroup.GET("/api/personalization/why/plan/:plan_id", server.getPersonalizationLogByPlanID)
+	authGroup.GET("/api/personalization/suggestions", server.listPersonalizationSuggestions)
+	authGroup.POST("/api/personalization/suggestions/:id/outcome", server.submitSuggestionOutcome)
 	authGroup.GET("/api/users/:id/profile", server.GetPublicUserProfile)
 	authGroup.GET("/api/users/me/settings", server.GetUserSettings)
 	authGroup.PUT("/api/users/me/settings", server.UpdateUserSettings)
@@ -210,6 +212,7 @@ func (server *Server) SetUpRouter() {
 	adminGroup.DELETE("/api/admin/food/:id", server.AdminDeleteFood)
 	adminGroup.POST("/api/admin/exercises", server.AdminCreateExercise)
 	adminGroup.DELETE("/api/admin/exercises/:id", server.AdminDeleteExercise)
+	adminGroup.POST("/api/admin/personalization/evaluate", server.adminEvaluatePersonalization)
 
 	// Subscription Plans
 	adminGroup.POST("/api/admin/features", server.createFeature)

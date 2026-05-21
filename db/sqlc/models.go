@@ -1949,6 +1949,9 @@ type PersonalizationSuggestion struct {
 	Status         string          `json:"status"`
 	CreatedAt      time.Time       `json:"created_at"`
 	ResolvedAt     sql.NullTime    `json:"resolved_at"`
+	OutcomeReason  sql.NullString  `json:"outcome_reason"`
+	RespondedAt    sql.NullTime    `json:"responded_at"`
+	UpdatedAt      time.Time       `json:"updated_at"`
 }
 
 type Plan struct {
