@@ -1223,50 +1223,18 @@ func (server *Server) GenerateMealPlan(ctx *gin.Context) {
 		return
 	}
 
-	var goal string
+	goal := db.UserGoalHEALTHMANAGEMENT
 	if len(payload.User.Goals) > 0 {
-		goal = string(payload.User.Goals[0])
-	} else {
-		goal = string(db.UserGoalHEALTHMANAGEMENT)
+		goal = payload.User.Goals[0]
 	}
-
-	age := time.Now().Year() - payload.User.DateOfBirth.Year()
-
-	// Mifflin-St Jeor Equation
-	var bmr float64
-	if payload.User.Gender == "MALE" || payload.User.Gender == "male" {
-		bmr = 10*payload.User.WeightKg + 6.25*payload.User.HeightCm - 5*float64(age) + 5
-	} else {
-		bmr = 10*payload.User.WeightKg + 6.25*payload.User.HeightCm - 5*float64(age) - 161
-	}
-
-	activityLevel := 1.2
-	switch payload.User.ActiveType {
-	case db.ActiveTypeNOTVERYACTIVE:
-		activityLevel = 1.2
-	case db.ActiveTypeLIGHTLYACTIVE:
-		activityLevel = 1.375
-	case db.ActiveTypeMODERATELYACTIVE:
-		activityLevel = 1.55
-	case db.ActiveTypeVERYACTIVE:
-		activityLevel = 1.725
-	}
-
-	tdee := bmr * activityLevel
-	var targetCals float64
-
-	switch goal {
-	case string(db.UserGoalWEIGHTLOSS):
-		targetCals = tdee - 500
-	case string(db.UserGoalMUSCLEGAIN):
-		targetCals = tdee + 500
-	default: // MAINTAIN or basically others
-		targetCals = tdee
-	}
-
-	if targetCals < 1200 {
-		targetCals = 1200
-	}
+	targets := CalculateNutritionTargets(db.User{
+		Gender:      payload.User.Gender,
+		DateOfBirth: payload.User.DateOfBirth,
+		HeightCm:    payload.User.HeightCm,
+		WeightKg:    payload.User.WeightKg,
+		ActiveType:  payload.User.ActiveType,
+	}, goal)
+	targetCals := float64(targets.Calories)
 
 	randomFoods, err := server.store.GetRandomFoods(ctx, 14)
 	if err != nil {

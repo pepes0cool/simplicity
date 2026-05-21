@@ -1017,7 +1017,7 @@ class _SettingsSheetState extends State<_SettingsSheet> {
             _SettingRow(
               title: 'Pose overlay',
               subtitle:
-                  'Show skeleton from server. Turn off to save bandwidth.',
+                  'Show body-tracking overlay. Turn it off to reduce data use.',
               value: _draft.overlayEnabled,
               onChanged: (v) =>
                   setState(() => _draft = _draft.copyWith(overlayEnabled: v)),

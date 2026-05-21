@@ -185,7 +185,7 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
       return const _CheckoutFeedback(
         tone: _CheckoutFeedbackTone.success,
         title: 'Plus is active now',
-        message: 'Your backend status confirms active Plus access.',
+        message: 'Your Plus membership is active. Enjoy your premium access.',
       );
     }
     if (status.hasPendingCheckout) {
@@ -215,7 +215,7 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
         tone: _CheckoutFeedbackTone.failure,
         title: 'Payment not completed',
         message:
-            'The backend does not show a completed payment yet. You can start a fresh checkout now.',
+            'We haven\'t received a completed payment yet. You can start a fresh checkout now.',
       );
     }
 
@@ -485,8 +485,6 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
                 ),
               ),
             ],
-            const SizedBox(height: AppSpacing.lg),
-            _buildFooterNote(),
           ],
         ),
       ),
@@ -875,21 +873,6 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
           fontWeight: FontWeight.w700,
           color: color,
         ),
-      ),
-    );
-  }
-
-  Widget _buildFooterNote() {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: const Color(0xFF111317),
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Text(
-        'Payment success is never faked on the client. This screen only trusts the backend subscription and entitlement status after you return from checkout.',
-        style: AppTextStyles.body.copyWith(color: Colors.white70),
       ),
     );
   }
