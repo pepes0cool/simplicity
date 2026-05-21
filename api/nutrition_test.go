@@ -26,6 +26,7 @@ type mockNutritionStore struct {
 	listPublicMealPlansFn           func(ctx context.Context, arg db.ListPublicMealPlansParams) ([]db.ListPublicMealPlansRow, error)
 	listMyMealPlansFn               func(ctx context.Context, arg db.ListMyMealPlansParams) ([]db.ListMyMealPlansRow, error)
 	getMealPlanFn                   func(ctx context.Context, id int32) (db.MealPlan, error)
+	getAIPlanByIDForUserFn          func(ctx context.Context, arg db.GetAIPlanByIDForUserParams) (db.AiPlan, error)
 	getCurrentAIPlanFn              func(ctx context.Context, userID int32) (db.AiPlan, error)
 	createNotificationFn            func(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error)
 	clearCurrentAIMealPlansFn       func(ctx context.Context, userID sql.NullInt32) error
@@ -56,6 +57,9 @@ func (m *mockNutritionStore) ListMyMealPlans(ctx context.Context, arg db.ListMyM
 }
 func (m *mockNutritionStore) GetMealPlan(ctx context.Context, id int32) (db.MealPlan, error) {
 	return m.getMealPlanFn(ctx, id)
+}
+func (m *mockNutritionStore) GetAIPlanByIDForUser(ctx context.Context, arg db.GetAIPlanByIDForUserParams) (db.AiPlan, error) {
+	return m.getAIPlanByIDForUserFn(ctx, arg)
 }
 func (m *mockNutritionStore) GetCurrentAIPlan(ctx context.Context, userID int32) (db.AiPlan, error) {
 	return m.getCurrentAIPlanFn(ctx, userID)
@@ -203,6 +207,63 @@ func TestCreateMealPlan(t *testing.T) {
 			tc.checkResponse(t, recorder)
 		})
 	}
+}
+
+func TestCreateMealPlan_AIPlanLinkUsesIdempotentUpsert(t *testing.T) {
+	var captured db.CreateMealPlanTxParams
+	store := &mockNutritionStore{
+		getAIPlanByIDForUserFn: func(ctx context.Context, arg db.GetAIPlanByIDForUserParams) (db.AiPlan, error) {
+			require.Equal(t, int32(77), arg.ID)
+			require.Equal(t, int32(1), arg.UserID)
+			return db.AiPlan{ID: arg.ID, UserID: arg.UserID}, nil
+		},
+		createMealPlanTxFn: func(ctx context.Context, arg db.CreateMealPlanTxParams) (db.CreateMealPlanTxResult, error) {
+			captured = arg
+			return db.CreateMealPlanTxResult{
+				MealPlan: db.MealPlan{
+					ID:                    42,
+					Title:                 arg.Title,
+					CreatorID:             arg.CreatorID,
+					CreatedFor:            arg.CreatedFor,
+					Source:                arg.Source,
+					SourceAiPlanID:        arg.SourceAiPlanID,
+					SourceAiPlanDayNumber: arg.SourceAiPlanDayNumber,
+				},
+				Items: []db.MealPlanItem{
+					{ID: 5, MealPlanID: 42, FoodID: arg.Items[0].FoodID, DayNumber: arg.Items[0].DayNumber, MealTime: arg.Items[0].MealTime},
+				},
+			}, nil
+		},
+	}
+
+	router, authToken, _ := newNutritionTestRouter(t, store, db.UserRoleUSER)
+	body := gin.H{
+		"title":                     "7-Day Endurance Plan • Day 2",
+		"description":               "Linked from AI plan",
+		"diet_tags":                 []string{"NONE"},
+		"source_ai_plan_id":         77,
+		"source_ai_plan_day_number": 2,
+		"items": []gin.H{
+			{"food_id": 1, "day_number": 2, "meal_time": "BREAKFAST", "quantity_multiplier": 1.0, "order_no": 1},
+		},
+	}
+	data, err := json.Marshal(body)
+	require.NoError(t, err)
+
+	recorder := httptest.NewRecorder()
+	req, err := http.NewRequest(http.MethodPost, "/api/nutrition/meal_plan", bytes.NewReader(data))
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+authToken)
+	router.ServeHTTP(recorder, req)
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Equal(t, db.MealPlanSourceAIGENERATED, captured.Source)
+	require.Equal(t, int32(1), captured.CreatedFor.Int32)
+	require.True(t, captured.SourceAiPlanID.Valid)
+	require.Equal(t, int32(77), captured.SourceAiPlanID.Int32)
+	require.True(t, captured.SourceAiPlanDayNumber.Valid)
+	require.Equal(t, int32(2), captured.SourceAiPlanDayNumber.Int32)
+	require.Equal(t, int32(2), captured.Items[0].DayNumber.Int32)
 }
 
 func TestListMealPlans(t *testing.T) {
@@ -1182,6 +1243,71 @@ func TestServer_GenerateMealPlan(t *testing.T) {
 	}
 }
 
+func TestServerGenerateMealPlan_UsesLargerPoolAndAvoidsRepeatedFoods(t *testing.T) {
+	profile := db.User{
+		ID:          1,
+		Role:        db.UserRoleUSER,
+		Email:       "variety@example.com",
+		Gender:      "male",
+		DateOfBirth: time.Now().AddDate(-30, 0, 0),
+		HeightCm:    178,
+		WeightKg:    82,
+		ActiveType:  db.ActiveTypeMODERATELYACTIVE,
+		Goals:       []db.UserGoal{db.UserGoalHEALTHMANAGEMENT},
+	}
+
+	randomFoods := make([]db.GetRandomFoodsRow, 32)
+	highProteinFoods := make([]db.GetRandomHighProteinFoodsRow, 32)
+	for i := 0; i < 32; i++ {
+		randomFoods[i] = db.GetRandomFoodsRow{ID: int32(i + 1), Name: fmt.Sprintf("Random %d", i+1), Calories: sql.NullFloat64{Float64: 100, Valid: true}}
+		highProteinFoods[i] = db.GetRandomHighProteinFoodsRow{ID: int32(i + 101), Name: fmt.Sprintf("Protein %d", i+1), Calories: sql.NullFloat64{Float64: 120, Valid: true}, ProteinG: sql.NullFloat64{Float64: 24, Valid: true}}
+	}
+
+	var captured db.CreateMealPlanTxParams
+	store := &mockNutritionStore{
+		getRandomFoodsFn: func(ctx context.Context, limit int64) ([]db.GetRandomFoodsRow, error) {
+			require.Equal(t, int64(32), limit)
+			return randomFoods, nil
+		},
+		getRandomHighProteinFoodsFn: func(ctx context.Context, limit int64) ([]db.GetRandomHighProteinFoodsRow, error) {
+			require.Equal(t, int64(32), limit)
+			return highProteinFoods, nil
+		},
+		createMealPlanTxFn: func(ctx context.Context, arg db.CreateMealPlanTxParams) (db.CreateMealPlanTxResult, error) {
+			captured = arg
+			return db.CreateMealPlanTxResult{
+				MealPlan: db.MealPlan{ID: 10, Title: arg.Title, CreatorID: arg.CreatorID, CreatedFor: arg.CreatedFor},
+				Items:    []db.MealPlanItem{},
+			}, nil
+		},
+	}
+
+	gin.SetMode(gin.TestMode)
+	maker, err := token.NewPasetoMaker("12345678901234567890123456789012")
+	require.NoError(t, err)
+	server := &Server{store: store, tokenMaker: maker, Cloud: &CloudOps{redis: redisTestClient}}
+	router := gin.New()
+	authGroup := router.Group("/", AuthMiddleware(server))
+	authGroup.POST("/api/nutrition/generate", server.GenerateMealPlan)
+	tokenString, err := maker.CreateToken(token.NewUserPayload(profile), time.Minute)
+	require.NoError(t, err)
+
+	recorder := httptest.NewRecorder()
+	request, err := http.NewRequest(http.MethodPost, "/api/nutrition/generate", nil)
+	require.NoError(t, err)
+	request.Header.Set("authorization", authorizationTypeBearer+" "+tokenString)
+	router.ServeHTTP(recorder, request)
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Len(t, captured.Items, 28)
+	usedFoods := map[int32]bool{}
+	for _, item := range captured.Items {
+		require.True(t, item.FoodID.Valid)
+		require.False(t, usedFoods[item.FoodID.Int32], "food %d repeated within generated plan", item.FoodID.Int32)
+		usedFoods[item.FoodID.Int32] = true
+	}
+}
+
 func TestServerGenerateMealPlan_UsesCentralizedNutritionTargets(t *testing.T) {
 	profile := db.User{
 		ID:          7,
@@ -1203,11 +1329,11 @@ func TestServerGenerateMealPlan_UsesCentralizedNutritionTargets(t *testing.T) {
 	var captured db.CreateMealPlanTxParams
 	store := &mockNutritionStore{
 		getRandomFoodsFn: func(ctx context.Context, limit int64) ([]db.GetRandomFoodsRow, error) {
-			require.Equal(t, int64(14), limit)
+			require.Equal(t, int64(32), limit)
 			return []db.GetRandomFoodsRow{breakfastFood, snackFood}, nil
 		},
 		getRandomHighProteinFoodsFn: func(ctx context.Context, limit int64) ([]db.GetRandomHighProteinFoodsRow, error) {
-			require.Equal(t, int64(14), limit)
+			require.Equal(t, int64(32), limit)
 			return []db.GetRandomHighProteinFoodsRow{lunchFood, dinnerFood}, nil
 		},
 		createMealPlanTxFn: func(ctx context.Context, arg db.CreateMealPlanTxParams) (db.CreateMealPlanTxResult, error) {

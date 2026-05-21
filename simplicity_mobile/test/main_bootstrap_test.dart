@@ -10,28 +10,27 @@ void main() {
   ) async {
     final completer = Completer<bool>();
 
-    await tester.pumpWidget(
-      MyApp(initializeSession: () => completer.future),
-    );
+    await tester.pumpWidget(MyApp(initializeSession: () => completer.future));
 
-    expect(find.text('Đang khôi phục phiên đăng nhập...'), findsOneWidget);
+    expect(find.text('Restoring your session...'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
   });
 
-  testWidgets('shows unauthenticated home when session bootstrap returns false', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MyApp(
-        initializeSession: _falseInitializer,
-        unauthenticatedHomeBuilder: _unauthenticatedHome,
-      ),
-    );
-    await tester.pump();
+  testWidgets(
+    'shows unauthenticated home when session bootstrap returns false',
+    (tester) async {
+      await tester.pumpWidget(
+        const MyApp(
+          initializeSession: _falseInitializer,
+          unauthenticatedHomeBuilder: _unauthenticatedHome,
+        ),
+      );
+      await tester.pump();
 
-    expect(find.text('Please sign in'), findsOneWidget);
-    expect(find.text('Authenticated area'), findsNothing);
-  });
+      expect(find.text('Please sign in'), findsOneWidget);
+      expect(find.text('Authenticated area'), findsNothing);
+    },
+  );
 
   testWidgets('shows authenticated home when session bootstrap returns true', (
     tester,

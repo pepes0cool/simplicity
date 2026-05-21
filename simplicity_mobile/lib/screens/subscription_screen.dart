@@ -9,6 +9,7 @@ import 'package:simplicity_mobile/theme/app_colors.dart';
 import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/theme/app_text_styles.dart';
+import 'package:simplicity_mobile/utils/friendly_error_message.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 
 class SubscriptionScreen extends StatefulWidget {
@@ -72,13 +73,19 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _errorMessage = error.message;
+        _errorMessage = friendlyErrorMessage(
+          error,
+          fallback: 'Unable to load subscription details. Please try again.',
+        );
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _errorMessage = 'Unable to load subscription details. $error';
+        _errorMessage = friendlyErrorMessage(
+          error,
+          fallback: 'Unable to load subscription details. Please try again.',
+        );
       });
     }
   }
@@ -811,6 +818,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         return 'AI plan generation';
       case 'ai_meal_generation':
         return 'AI meal generation';
+      case 'ai_personalization_apply':
+        return 'AI personalization apply';
       case 'premium_ai_priority':
         return 'Priority AI processing';
       default:

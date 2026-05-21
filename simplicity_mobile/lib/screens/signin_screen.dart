@@ -62,6 +62,8 @@ class _SigninScreenState extends State<SigninScreen> {
   }
 
   void _submitSignIn(BuildContext blocContext) {
+    final state = blocContext.read<SigninCubit>().state;
+    if (state.status == SigninStatus.loading || _isGoogleLoading) return;
     FocusScope.of(context).unfocus();
     blocContext.read<SigninCubit>().signIn(
       _emailController.text.trim(),
@@ -512,13 +514,7 @@ class _SigninScreenState extends State<SigninScreen> {
             style: AppTextStyles.body.copyWith(color: const Color(0xFFA5A5A5)),
           ),
           const SizedBox(width: AppSpacing.xs),
-          const Text(
-            'Sign up',
-            style: TextStyle(
-              color: AppColors.primary,
-              decoration: TextDecoration.underline,
-            ),
-          ),
+          const Text('Sign up', style: TextStyle(color: AppColors.primary)),
         ],
       ),
     );
@@ -615,6 +611,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
   }
 
   Future<void> _requestCode() async {
+    if (_loading) return;
     final email = _emailController.text.trim();
     if (!_emailRegex.hasMatch(email)) {
       setState(() => _errorMessage = 'Enter a valid email address.');
@@ -650,6 +647,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
   }
 
   Future<void> _resetPassword() async {
+    if (_loading) return;
     final email = _emailController.text.trim();
     final otp = _otpController.text.trim();
     final password = _passwordController.text;
