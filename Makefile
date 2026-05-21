@@ -38,7 +38,7 @@ seeddev:
 seedcommunity:
 	go run main.go seed-community
 testhtml:
-	CGO_ENABLED=0 go test ./... -json | go-test-report -o test-report.html
+	go test ./... -json | go-test-report -o test-report.html
 meili:
 	docker run -d --name meili-dev -p 7700:7700 -e MEILI_MASTER_KEY=masterKey -v meili_dev_data:/meili_data getmeili/meilisearch:v1.12
 .PHONY: testall migratedown migrateup testhtml createdb dropdb postgres sqlc server migratedown1 migrateup1 composeup uml seed_ex seeddev seedcommunity meili

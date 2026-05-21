@@ -77,11 +77,10 @@ func TestServer_HealthCheck(t *testing.T) {
 	server.SetUpRouter()
 
 	recorder := httptest.NewRecorder()
-	req, _ := http.NewRequest(http.MethodGet, "/api/health", nil)
+	req, _ := http.NewRequest(http.MethodHead, "/api/health", nil)
 	server.router.ServeHTTP(recorder, req)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
-	require.Contains(t, recorder.Body.String(), "ok")
 }
 
 type serverMockMailer struct {
