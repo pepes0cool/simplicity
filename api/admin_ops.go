@@ -367,6 +367,10 @@ func (server *Server) AdminGetStatistics(ctx *gin.Context) {
 	retentionD30Value := interfaceFloat64(retentionD30)
 	churnRateValue := interfaceFloat64(churnRate)
 
+	monthlyRevenue, _ := server.store.GetMonthlyRevenue(ctx)
+	yearlyRevenue, _ := server.store.GetYearlyRevenue(ctx)
+	activePlans, _ := server.store.GetActivePlanSubscribers(ctx)
+
 	// Segments
 	genderSeg, _ := server.store.GetGenderSegmentation(ctx)
 	ageSeg, _ := server.store.GetAgeSegmentation(ctx)
@@ -387,14 +391,64 @@ func (server *Server) AdminGetStatistics(ctx *gin.Context) {
 					"day_7":  retentionD7Value,
 					"day_30": retentionD30Value,
 				},
-				"churn_rate": churnRateValue,
+				"churn_rate":      churnRateValue,
+				"monthly_revenue": monthlyRevenue,
+				"yearly_revenue":  yearlyRevenue,
 			},
+			"active_plans": activePlans,
 			"segments": map[string]interface{}{
 				"gender":   genderSeg,
 				"age":      ageSeg,
 				"location": locSeg,
 				"goals":    goalSeg,
 			},
+		},
+	})
+}
+
+type AdminListVoucherRedemptionsRequest struct {
+	PageID   int32 `form:"page_id" binding:"required,min=1"`
+	PageSize int32 `form:"page_size" binding:"required,min=5,max=100"`
+}
+
+// AdminListVoucherRedemptions godoc
+// @Summary      Get a list of voucher redemptions (Admin only)
+// @Description  Retrieves recent voucher redemptions showing user, coupon code, plan, and date.
+// @Tags         Admin
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        page_id    query     int  true  "Page number" minimum(1)
+// @Param        page_size  query     int  true  "Items per page" minimum(5) maximum(100)
+// @Success      200     {object}  ResponseAPI        "Voucher redemptions list"
+// @Failure      400     {object}  ResponseAPI "Bad Request"
+// @Failure      500     {object}  ResponseAPI "Internal Server Error"
+// @Router       /api/admin/vouchers/redemptions [get]
+func (server *Server) AdminListVoucherRedemptions(ctx *gin.Context) {
+	var req AdminListVoucherRedemptionsRequest
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	arg := db.ListVoucherRedemptionsAdminParams{
+		LimitCount:  req.PageSize,
+		OffsetCount: (req.PageID - 1) * req.PageSize,
+	}
+
+	redemptions, err := server.store.ListVoucherRedemptionsAdmin(ctx, arg)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, ResponseAPI{
+		Success: true,
+		Message: "Successfully retrieved voucher redemptions",
+		Data: map[string]interface{}{
+			"redemptions": redemptions,
+			"page_id":     req.PageID,
+			"page_size":   req.PageSize,
 		},
 	})
 }
@@ -464,6 +518,29 @@ func (server *Server) AdminCreateFood(ctx *gin.Context) {
 		return
 	}
 
+	if server.meili != nil {
+		doc := map[string]interface{}{
+			"id":          food.ID,
+			"name":        food.Name,
+			"image_url":   food.ImageUrl.String,
+			"category":    food.Category.FoodCategory,
+			"ingredients": food.Ingredients,
+			"calories":    food.Calories.Float64,
+			"protein_g":   food.ProteinG.Float64,
+			"fat_g":       food.FatG.Float64,
+			"carbs_g":     food.CarbsG.Float64,
+		}
+		if !food.ImageUrl.Valid {
+			doc["image_url"] = nil
+		}
+		if !food.Category.Valid {
+			doc["category"] = "UNKNOWN"
+		}
+		if err := server.meili.AddDocument(ctx, "foods", doc); err != nil {
+			log.Printf("failed to index food in meilisearch: %v", err)
+		}
+	}
+
 	ctx.JSON(http.StatusCreated, ResponseAPI{
 		Success: true,
 		Message: "Food created successfully",
@@ -508,6 +585,12 @@ func (server *Server) AdminDeleteFood(ctx *gin.Context) {
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
+	}
+
+	if server.meili != nil {
+		if err := server.meili.DeleteDocument(ctx, "foods", fmt.Sprintf("%d", req.ID)); err != nil {
+			log.Printf("failed to delete food from meilisearch: %v", err)
+		}
 	}
 
 	ctx.JSON(http.StatusOK, ResponseAPI{
@@ -617,6 +700,72 @@ func (server *Server) AdminCreateExercise(ctx *gin.Context) {
 		return
 	}
 
+	if server.meili != nil {
+		imagesList := make([]string, 0, len(req.Images))
+		for _, img := range req.Images {
+			imagesList = append(imagesList, img.ImageUrl)
+		}
+		var firstImage *string
+		if len(imagesList) > 0 {
+			firstImage = &imagesList[0]
+		}
+		var force *string
+		if req.Force != nil {
+			s := string(*req.Force)
+			force = &s
+		}
+		var level *string
+		if req.Level != nil {
+			s := string(*req.Level)
+			level = &s
+		}
+		var mechanic *string
+		if req.Mechanic != nil {
+			s := string(*req.Mechanic)
+			mechanic = &s
+		}
+		var equipment *string
+		if req.Equipment != nil {
+			s := string(*req.Equipment)
+			equipment = &s
+		}
+		var category *string
+		if req.Category != nil {
+			s := string(*req.Category)
+			category = &s
+		}
+		primaryMuscles := []string{}
+		secondaryMuscles := []string{}
+		for _, m := range req.Muscles {
+			if m.Role == "primary" {
+				primaryMuscles = append(primaryMuscles, string(m.MuscleName))
+			} else if m.Role == "secondary" {
+				secondaryMuscles = append(secondaryMuscles, string(m.MuscleName))
+			}
+		}
+		instructions := []string{}
+		for _, instr := range req.Instructions {
+			instructions = append(instructions, instr.Text)
+		}
+		doc := map[string]interface{}{
+			"id":               req.ID,
+			"name":             req.Name,
+			"force":            force,
+			"level":            level,
+			"mechanic":         mechanic,
+			"equipment":        equipment,
+			"category":         category,
+			"primaryMuscles":   primaryMuscles,
+			"secondaryMuscles": secondaryMuscles,
+			"instructions":     instructions,
+			"image_url":        firstImage,
+			"images":           imagesList,
+		}
+		if err := server.meili.AddDocument(ctx, "exercises", doc); err != nil {
+			log.Printf("failed to index exercise in meilisearch: %v", err)
+		}
+	}
+
 	ctx.JSON(http.StatusCreated, ResponseAPI{
 		Success: true,
 		Message: "Exercise created successfully",
@@ -661,6 +810,12 @@ func (server *Server) AdminDeleteExercise(ctx *gin.Context) {
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
+	}
+
+	if server.meili != nil {
+		if err := server.meili.DeleteDocument(ctx, "exercises", req.ID); err != nil {
+			log.Printf("failed to delete exercise from meilisearch: %v", err)
+		}
 	}
 
 	ctx.JSON(http.StatusOK, ResponseAPI{

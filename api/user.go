@@ -300,6 +300,7 @@ func (server *Server) ResetPassword(ctx *gin.Context) {
 }
 
 type UserResponse struct {
+	ID          int32          `json:"id"`
 	FirstName   string         `json:"first_name"`
 	LastName    string         `json:"last_name"`
 	Email       string         `json:"email"`
@@ -315,6 +316,7 @@ type UserResponse struct {
 
 func NewUserResponse(user db.User) UserResponse {
 	return UserResponse{
+		ID:          user.ID,
 		FirstName:   user.FirstName,
 		LastName:    user.LastName,
 		Email:       user.Email,

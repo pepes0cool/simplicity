@@ -121,3 +121,58 @@ FROM (
     SELECT unnest(goals)::user_goal as goal FROM users
 ) as goals
 GROUP BY goal;
+
+-- name: GetMonthlyRevenue :one
+SELECT COALESCE(SUM(amount), 0.0)::float AS monthly_revenue
+FROM payments
+WHERE status = 'COMPLETED' AND payment_date >= NOW() - INTERVAL '30 days';
+
+-- name: GetYearlyRevenue :one
+SELECT COALESCE(SUM(amount), 0.0)::float AS yearly_revenue
+FROM payments
+WHERE status = 'COMPLETED' AND payment_date >= NOW() - INTERVAL '1 year';
+
+-- name: GetActivePlanSubscribers :many
+SELECT p.name AS plan_name, COUNT(s.id) AS active_subscribers
+FROM subscriptions s
+JOIN plans p ON s.plan_id = p.id
+WHERE s.status = 'ACTIVE'
+GROUP BY p.name;
+
+-- name: ListVoucherRedemptionsAdmin :many
+SELECT 
+    vr.id AS redemption_id,
+    vc.code AS voucher_code,
+    u.email AS user_email,
+    COALESCE(p.name, 'No Plan') AS plan_name,
+    vr.redeemed_at,
+    vr.status
+FROM voucher_redemptions vr
+JOIN voucher_codes vc ON vr.voucher_id = vc.id
+JOIN users u ON vr.user_id = u.id
+LEFT JOIN payments pay ON vr.payment_id = pay.id
+LEFT JOIN subscriptions s ON pay.subscription_id = s.id
+LEFT JOIN plans p ON s.plan_id = p.id
+ORDER BY vr.redeemed_at DESC
+LIMIT sqlc.arg('limit_count')::int OFFSET sqlc.arg('offset_count')::int;
+
+-- name: AdminListPlanSubscribers :many
+SELECT
+    s.id AS subscription_id,
+    u.id AS user_id,
+    u.first_name,
+    u.last_name,
+    u.email,
+    s.start_date,
+    s.end_date,
+    s.status
+FROM subscriptions s
+JOIN users u ON s.user_id = u.id
+WHERE s.plan_id = sqlc.arg('plan_id')::int AND s.status = 'ACTIVE'
+ORDER BY s.start_date DESC
+LIMIT sqlc.arg('limit_count')::int OFFSET sqlc.arg('offset_count')::int;
+
+-- name: AdminCountPlanSubscribers :one
+SELECT COUNT(*)
+FROM subscriptions
+WHERE plan_id = sqlc.arg('plan_id')::int AND status = 'ACTIVE';

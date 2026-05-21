@@ -48,6 +48,10 @@ type mockAdminStore struct {
 	getAgeSegFn                        func(ctx context.Context) ([]db.GetAgeSegmentationRow, error)
 	getLocSegFn                        func(ctx context.Context) ([]db.GetLocationSegmentationRow, error)
 	getGoalSegFn                       func(ctx context.Context) ([]db.GetGoalSegmentationRow, error)
+	getMonthlyRevenueFn                func(ctx context.Context) (float64, error)
+	getYearlyRevenueFn                 func(ctx context.Context) (float64, error)
+	getActivePlanSubscribersFn         func(ctx context.Context) ([]db.GetActivePlanSubscribersRow, error)
+	listVoucherRedemptionsAdminFn      func(ctx context.Context, arg db.ListVoucherRedemptionsAdminParams) ([]db.ListVoucherRedemptionsAdminRow, error)
 	createFoodFn                       func(ctx context.Context, arg db.CreateFoodParams) (db.Food, error)
 	deleteFoodFn                       func(ctx context.Context, id int32) error
 	createExerciseTxFn                 func(ctx context.Context, arg db.CreateExerciseTxParams) (db.CreateExerciseTxResult, error)
@@ -241,6 +245,30 @@ func (m *mockAdminStore) GetLocationSegmentation(ctx context.Context) ([]db.GetL
 func (m *mockAdminStore) GetGoalSegmentation(ctx context.Context) ([]db.GetGoalSegmentationRow, error) {
 	if m.getGoalSegFn != nil {
 		return m.getGoalSegFn(ctx)
+	}
+	return nil, nil
+}
+func (m *mockAdminStore) GetMonthlyRevenue(ctx context.Context) (float64, error) {
+	if m.getMonthlyRevenueFn != nil {
+		return m.getMonthlyRevenueFn(ctx)
+	}
+	return 0, nil
+}
+func (m *mockAdminStore) GetYearlyRevenue(ctx context.Context) (float64, error) {
+	if m.getYearlyRevenueFn != nil {
+		return m.getYearlyRevenueFn(ctx)
+	}
+	return 0, nil
+}
+func (m *mockAdminStore) GetActivePlanSubscribers(ctx context.Context) ([]db.GetActivePlanSubscribersRow, error) {
+	if m.getActivePlanSubscribersFn != nil {
+		return m.getActivePlanSubscribersFn(ctx)
+	}
+	return nil, nil
+}
+func (m *mockAdminStore) ListVoucherRedemptionsAdmin(ctx context.Context, arg db.ListVoucherRedemptionsAdminParams) ([]db.ListVoucherRedemptionsAdminRow, error) {
+	if m.listVoucherRedemptionsAdminFn != nil {
+		return m.listVoucherRedemptionsAdminFn(ctx, arg)
 	}
 	return nil, nil
 }
