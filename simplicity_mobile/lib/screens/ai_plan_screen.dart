@@ -1460,36 +1460,39 @@ class _QuickSyncBar extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadii.lg),
         border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Expanded(
-            child: Text(
-              'Push workouts to the builder and generate a linked meal plan from this day.',
-              style: TextStyle(
-                fontFamily: 'Barlow',
-                color: Colors.white70,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
+          const Text(
+            'Sync this day',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              color: Colors.white70,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(width: AppSpacing.sm),
-          _SyncPill(
-            label: 'Workout',
-            icon: Icons.fitness_center_rounded,
-            onTap: onSyncWorkout,
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          _SyncPill(
-            label: 'Meals',
-            icon: Icons.restaurant_rounded,
-            onTap: onSyncMeals,
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          _SyncPill(
-            label: 'Plans',
-            icon: Icons.layers_rounded,
-            onTap: onManageMeals,
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: [
+              _SyncPill(
+                label: 'Workout',
+                icon: Icons.fitness_center_rounded,
+                onTap: onSyncWorkout,
+              ),
+              _SyncPill(
+                label: 'Meals',
+                icon: Icons.restaurant_rounded,
+                onTap: onSyncMeals,
+              ),
+              _SyncPill(
+                label: 'Plans',
+                icon: Icons.layers_rounded,
+                onTap: onManageMeals,
+              ),
+            ],
           ),
         ],
       ),

@@ -560,7 +560,7 @@ extension _CommunityScreenController on _CommunityScreenState {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) {
-        return _PostCommentsSheet(post: post);
+        return _PostCommentsSheet(post: post, onAuthorTap: _openUserProfile);
       },
     );
 

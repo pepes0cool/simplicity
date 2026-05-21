@@ -124,5 +124,24 @@ void main() {
       expect(snapshot.creditFeatures, hasLength(1));
       expect(snapshot.creditFeatures.first.remainingCredits, 2);
     });
+
+    test(
+      'active Plus subscription grants premium feature access even if feature map is missing',
+      () {
+        final snapshot = EntitlementsSnapshot.fromMap({
+          'consumer_tier': 'PLUS',
+          'role': 'USER',
+          'subscription': {
+            'has_active_subscription': true,
+            'tier': 'PLUS',
+            'status': 'ACTIVE',
+            'auto_renew': true,
+          },
+          'features': <String, dynamic>{},
+        });
+
+        expect(snapshot.hasFeatureAccess('ai_meal_generation'), isTrue);
+      },
+    );
   });
 }

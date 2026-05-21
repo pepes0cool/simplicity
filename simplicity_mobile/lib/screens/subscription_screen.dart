@@ -214,8 +214,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           ),
           const SizedBox(height: AppSpacing.sm),
           ...overview.plans.map((plan) => _buildPlanCard(overview, plan)),
-          const SizedBox(height: AppSpacing.lg),
-          _buildFooterNote(),
         ],
       ),
     );
@@ -720,21 +718,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           fontWeight: FontWeight.w700,
           color: color,
         ),
-      ),
-    );
-  }
-
-  Widget _buildFooterNote() {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: const Color(0xFF111317),
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Text(
-        'Checkout, voucher application, and payment confirmation now live in a separate flow. This screen is only for browsing plans and reviewing current access.',
-        style: AppTextStyles.body.copyWith(color: Colors.white70),
       ),
     );
   }

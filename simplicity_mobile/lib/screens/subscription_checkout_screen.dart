@@ -83,8 +83,8 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (_usesRenewalFlow || _hasPendingPayment || _plan.isActive) {
-      unawaited(_refreshStatus());
+    if (_usesRenewalFlow || _hasPendingPayment) {
+      unawaited(_refreshStatus(allowConfirmedAccessFlow: true));
     }
   }
 
@@ -98,11 +98,11 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _hasPendingPayment) {
-      unawaited(_refreshStatus());
+      unawaited(_refreshStatus(allowConfirmedAccessFlow: true));
     }
   }
 
-  Future<void> _refreshStatus() async {
+  Future<void> _refreshStatus({bool allowConfirmedAccessFlow = false}) async {
     if (_refreshing) return;
     setState(() {
       _refreshing = true;
@@ -116,7 +116,7 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
         _refreshing = false;
         _feedback = _buildCheckoutFeedback(status);
       });
-      if (_hasConfirmedAccess(status)) {
+      if (allowConfirmedAccessFlow && _hasConfirmedAccess(status)) {
         await _handleConfirmedAccess();
       }
     } on ApiException catch (error) {
@@ -318,7 +318,7 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
   ) async {
     if (session.status.toUpperCase() == 'COMPLETED' ||
         session.paymentUrl.trim().isEmpty) {
-      await _refreshStatus();
+      await _refreshStatus(allowConfirmedAccessFlow: true);
       if (!mounted) return;
       setState(() {
         _buying = false;
