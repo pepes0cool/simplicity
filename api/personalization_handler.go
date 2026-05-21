@@ -66,6 +66,8 @@ var validSuggestionOutcomes = map[string]bool{
 	"dismissed": true,
 }
 
+const featureAIPersonalizationApply = "ai_personalization_apply"
+
 // submitSuggestionOutcome records the user's response to a suggestion. Only the
 // owner may resolve a suggestion; a suggestion owned by another user (or an
 // unknown id) returns 404.
@@ -101,6 +103,23 @@ func (server *Server) submitSuggestionOutcome(ctx *gin.Context) {
 	if existing.UserID != userID {
 		ctx.JSON(http.StatusNotFound, errorResponse(sql.ErrNoRows))
 		return
+	}
+
+	if req.Outcome == "accepted" {
+		_, err := server.resolveFeatureAccessForUse(ctx, userID, featureAIPersonalizationApply)
+		if err != nil {
+			if err == errFeatureAccessDenied {
+				writeCatalogError(
+					ctx,
+					http.StatusForbidden,
+					"FEATURE_ACCESS_REQUIRED",
+					"AI personalization apply requires a Plus membership or an active temporary unlock.",
+				)
+				return
+			}
+			ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+			return
+		}
 	}
 
 	reason := sql.NullString{}

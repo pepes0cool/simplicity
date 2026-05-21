@@ -110,18 +110,27 @@ class AiPlanSyncService {
 
   static Future<AiMealPlanSeed> buildMealPlanSeedForDay(AiPlanDay day) async {
     final items = <AiMealPlanSeedItem>[];
-    for (final meal in day.meals) {
+    final usedFoodIds = <int>{};
+    for (int mealIndex = 0; mealIndex < day.meals.length; mealIndex++) {
+      final meal = day.meals[mealIndex];
       final query = (meal.foodName ?? '').trim().isNotEmpty
           ? meal.foodName!.trim()
           : '${day.focus} ${meal.mealTime}';
       final foods = await _safeSearchFoods(query);
       if (foods.isEmpty) continue;
+      final selectedFood = _selectFoodForMeal(
+        foods: foods,
+        dayNumber: day.dayNumber,
+        mealIndex: mealIndex,
+        usedFoodIds: usedFoodIds,
+      );
+      usedFoodIds.add(selectedFood.id);
       items.add(
         AiMealPlanSeedItem(
-          food: foods.first,
-          dayNumber: 1,
+          food: selectedFood,
+          dayNumber: day.dayNumber,
           mealTime: meal.mealTime.toUpperCase(),
-          quantityMultiplier: _estimateQuantityMultiplier(meal, foods.first),
+          quantityMultiplier: _estimateQuantityMultiplier(meal, selectedFood),
         ),
       );
     }
@@ -284,7 +293,7 @@ class AiPlanSyncService {
       return await ApiService.searchExercises(
         category: '',
         query: normalized,
-        limit: 12,
+        limit: 24,
       );
     } catch (_) {
       return const [];
@@ -295,10 +304,24 @@ class AiPlanSyncService {
     final normalized = query.trim();
     if (normalized.isEmpty) return const [];
     try {
-      return await ApiService.searchFoods(query: normalized, limit: 12);
+      return await ApiService.searchFoods(query: normalized, limit: 24);
     } catch (_) {
       return const [];
     }
+  }
+
+  static FoodSearchItem _selectFoodForMeal({
+    required List<FoodSearchItem> foods,
+    required int dayNumber,
+    required int mealIndex,
+    required Set<int> usedFoodIds,
+  }) {
+    final startIndex = ((dayNumber - 1) * 4 + mealIndex).abs() % foods.length;
+    for (int offset = 0; offset < foods.length; offset++) {
+      final candidate = foods[(startIndex + offset) % foods.length];
+      if (!usedFoodIds.contains(candidate.id)) return candidate;
+    }
+    return foods[startIndex];
   }
 
   static double _estimateQuantityMultiplier(

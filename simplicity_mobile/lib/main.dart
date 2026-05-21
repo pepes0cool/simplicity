@@ -174,7 +174,7 @@ class _AuthBootstrapLoading extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               const Text(
-                'Đang khôi phục phiên đăng nhập...',
+                'Restoring your session...',
                 style: TextStyle(
                   fontFamily: 'Barlow',
                   fontSize: 14,

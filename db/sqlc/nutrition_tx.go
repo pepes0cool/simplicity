@@ -3,7 +3,10 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 type CreateMealPlanTxParams struct {
@@ -46,20 +49,24 @@ func (store *SQLStore) CreateMealPlanTx(ctx context.Context, arg CreateMealPlanT
 			}
 		}
 
-		result.MealPlan, err = q.CreateMealPlan(ctx, CreateMealPlanParams{
-			Title:                 arg.Title,
-			Description:           arg.Description,
-			CreatorID:             arg.CreatorID,
-			CreatedFor:            arg.CreatedFor,
-			IsPublic:              arg.IsPublic,
-			DietTags:              arg.DietTags,
-			ImageUrl:              arg.ImageURL,
-			SourceAiPlanID:        arg.SourceAiPlanID,
-			SourceAiPlanDayNumber: arg.SourceAiPlanDayNumber,
-			Source:                arg.Source,
-			IsCurrent:             arg.IsCurrent,
-			IsRecommended:         arg.IsRecommended,
-		})
+		if arg.Source == MealPlanSourceAIGENERATED && arg.SourceAiPlanID.Valid && arg.SourceAiPlanDayNumber.Valid {
+			result.MealPlan, err = upsertLinkedAIMealPlan(ctx, q, arg)
+		} else {
+			result.MealPlan, err = q.CreateMealPlan(ctx, CreateMealPlanParams{
+				Title:                 arg.Title,
+				Description:           arg.Description,
+				CreatorID:             arg.CreatorID,
+				CreatedFor:            arg.CreatedFor,
+				IsPublic:              arg.IsPublic,
+				DietTags:              arg.DietTags,
+				ImageUrl:              arg.ImageURL,
+				SourceAiPlanID:        arg.SourceAiPlanID,
+				SourceAiPlanDayNumber: arg.SourceAiPlanDayNumber,
+				Source:                arg.Source,
+				IsCurrent:             arg.IsCurrent,
+				IsRecommended:         arg.IsRecommended,
+			})
+		}
 		if err != nil {
 			return err
 		}
@@ -107,6 +114,131 @@ func (store *SQLStore) CreateMealPlanTx(ctx context.Context, arg CreateMealPlanT
 	})
 
 	return result, err
+}
+
+func upsertLinkedAIMealPlan(ctx context.Context, q Querier, arg CreateMealPlanTxParams) (MealPlan, error) {
+	queries := q.(*Queries)
+	var existing MealPlan
+	row := queries.db.QueryRowContext(ctx, `
+		SELECT id, title, description, creator_id, is_public, total_calories, diet_tags,
+		       created_at, updated_at, created_for, image_url, source_ai_plan_id,
+		       source_ai_plan_day_number, source, is_current, is_recommended
+		FROM meal_plans
+		WHERE creator_id = $1
+		  AND source_ai_plan_id = $2
+		  AND source_ai_plan_day_number = $3
+		  AND source = 'AI_GENERATED'
+		ORDER BY updated_at DESC, id DESC
+		LIMIT 1
+		FOR UPDATE`, arg.CreatorID, arg.SourceAiPlanID, arg.SourceAiPlanDayNumber)
+	err := row.Scan(
+		&existing.ID,
+		&existing.Title,
+		&existing.Description,
+		&existing.CreatorID,
+		&existing.IsPublic,
+		&existing.TotalCalories,
+		pq.Array(&existing.DietTags),
+		&existing.CreatedAt,
+		&existing.UpdatedAt,
+		&existing.CreatedFor,
+		&existing.ImageUrl,
+		&existing.SourceAiPlanID,
+		&existing.SourceAiPlanDayNumber,
+		&existing.Source,
+		&existing.IsCurrent,
+		&existing.IsRecommended,
+	)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return MealPlan{}, err
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return q.CreateMealPlan(ctx, CreateMealPlanParams{
+			Title:                 arg.Title,
+			Description:           arg.Description,
+			CreatorID:             arg.CreatorID,
+			CreatedFor:            arg.CreatedFor,
+			IsPublic:              arg.IsPublic,
+			DietTags:              arg.DietTags,
+			ImageUrl:              arg.ImageURL,
+			SourceAiPlanID:        arg.SourceAiPlanID,
+			SourceAiPlanDayNumber: arg.SourceAiPlanDayNumber,
+			Source:                arg.Source,
+			IsCurrent:             arg.IsCurrent,
+			IsRecommended:         arg.IsRecommended,
+		})
+	}
+
+	var updated MealPlan
+	row = queries.db.QueryRowContext(ctx, `
+		UPDATE meal_plans
+		SET title = $1,
+		    description = $2,
+		    created_for = $3,
+		    is_public = $4,
+		    diet_tags = $5,
+		    image_url = $6,
+		    source_ai_plan_id = $7,
+		    source_ai_plan_day_number = $8,
+		    source = $9,
+		    is_current = $10,
+		    is_recommended = $11,
+		    updated_at = NOW()
+		WHERE id = $12
+		  AND creator_id = $13
+		RETURNING id, title, description, creator_id, is_public, total_calories, diet_tags,
+		          created_at, updated_at, created_for, image_url, source_ai_plan_id,
+		          source_ai_plan_day_number, source, is_current, is_recommended`,
+		arg.Title,
+		arg.Description,
+		arg.CreatedFor,
+		arg.IsPublic,
+		pq.Array(arg.DietTags),
+		arg.ImageURL,
+		arg.SourceAiPlanID,
+		arg.SourceAiPlanDayNumber,
+		arg.Source,
+		arg.IsCurrent,
+		arg.IsRecommended,
+		existing.ID,
+		arg.CreatorID,
+	)
+	err = row.Scan(
+		&updated.ID,
+		&updated.Title,
+		&updated.Description,
+		&updated.CreatorID,
+		&updated.IsPublic,
+		&updated.TotalCalories,
+		pq.Array(&updated.DietTags),
+		&updated.CreatedAt,
+		&updated.UpdatedAt,
+		&updated.CreatedFor,
+		&updated.ImageUrl,
+		&updated.SourceAiPlanID,
+		&updated.SourceAiPlanDayNumber,
+		&updated.Source,
+		&updated.IsCurrent,
+		&updated.IsRecommended,
+	)
+	if err != nil {
+		return MealPlan{}, err
+	}
+
+	if _, err := queries.db.ExecContext(ctx, `DELETE FROM meal_plan_items WHERE meal_plan_id = $1`, updated.ID); err != nil {
+		return MealPlan{}, err
+	}
+	if _, err := queries.db.ExecContext(ctx, `
+		DELETE FROM meal_plans
+		WHERE creator_id = $1
+		  AND source_ai_plan_id = $2
+		  AND source_ai_plan_day_number = $3
+		  AND source = 'AI_GENERATED'
+		  AND id <> $4`, arg.CreatorID, arg.SourceAiPlanID, arg.SourceAiPlanDayNumber, updated.ID); err != nil {
+		return MealPlan{}, err
+	}
+
+	return updated, nil
 }
 
 type ApplyMealPlanTxParams struct {

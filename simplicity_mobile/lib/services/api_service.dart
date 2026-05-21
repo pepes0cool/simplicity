@@ -12,6 +12,7 @@ import '../models/community.dart';
 import '../models/exercise.dart';
 import '../models/notification.dart';
 import '../models/nutrition.dart';
+import '../models/personalization_suggestion.dart';
 import '../models/subscription.dart';
 import '../models/signup_data.dart';
 import '../models/user_settings.dart';
@@ -3362,6 +3363,42 @@ class ApiService {
     final plan = AiBackendPlan.fromMap(decoded);
     _invalidateAiPlanCaches();
     return plan;
+  }
+
+  static Future<List<PersonalizationSuggestion>> listPersonalizationSuggestions({
+    bool forceRefresh = false,
+  }) async {
+    final uri = Uri.parse('$apiBaseUrl/personalization/suggestions');
+    final resp = await _getAuthorized(uri);
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    final rawSuggestions = decoded?['suggestions'];
+    if (rawSuggestions is! List) return const [];
+    return rawSuggestions
+        .whereType<Map<String, dynamic>>()
+        .map(PersonalizationSuggestion.fromMap)
+        .toList(growable: false);
+  }
+
+  static Future<PersonalizationSuggestion> submitPersonalizationSuggestionOutcome(
+    int suggestionId,
+    PersonalizationSuggestionOutcome outcome, {
+    String? reason,
+  }) async {
+    final uri = Uri.parse(
+      '$apiBaseUrl/personalization/suggestions/$suggestionId/outcome',
+    );
+    final payload = <String, dynamic>{
+      'outcome': personalizationOutcomeValue(outcome),
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    };
+    final resp = await _postAuthorized(uri, body: jsonEncode(payload));
+    _throwIfFailed(resp);
+    final decoded = _tryDecodeMap(resp.body);
+    if (decoded == null) {
+      throw const ApiException(500, 'Invalid personalization response.');
+    }
+    return PersonalizationSuggestion.fromMap(decoded);
   }
 
   static Future<NutritionMealPlan?> getCurrentAiMealPlan({

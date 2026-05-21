@@ -143,5 +143,21 @@ void main() {
         expect(snapshot.hasFeatureAccess('ai_meal_generation'), isTrue);
       },
     );
+
+    test('free users do not have AI personalization apply by default', () {
+      final snapshot = EntitlementsSnapshot.fromMap({
+        'consumer_tier': 'FREE',
+        'role': 'USER',
+        'subscription': {
+          'has_active_subscription': false,
+          'tier': 'FREE',
+          'status': 'INACTIVE',
+          'auto_renew': false,
+        },
+        'features': <String, dynamic>{},
+      });
+
+      expect(snapshot.hasFeatureAccess('ai_personalization_apply'), isFalse);
+    });
   });
 }

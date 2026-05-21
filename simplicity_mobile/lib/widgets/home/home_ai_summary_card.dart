@@ -12,6 +12,7 @@ import 'package:simplicity_mobile/theme/app_radii.dart';
 import 'package:simplicity_mobile/theme/app_spacing.dart';
 import 'package:simplicity_mobile/utils/premium_access.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
+import 'package:simplicity_mobile/widgets/personalization/personalization_suggestions_section.dart';
 
 class HomeAiSummaryCard extends StatefulWidget {
   final Color cardColor;
@@ -996,6 +997,11 @@ class _SummaryCard extends StatelessWidget {
                   size: 20,
                 ),
               ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            const PersonalizationSuggestionsSection(
+              featuredOnHome: true,
+              maxPending: 1,
             ),
             const SizedBox(height: AppSpacing.md),
             Row(
