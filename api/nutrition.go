@@ -131,6 +131,10 @@ func (server *Server) CreateMealPlan(ctx *gin.Context) {
 		ImageURL:  sql.NullString{String: req.ImageURL, Valid: true},
 		Source:    db.MealPlanSourceMANUAL,
 	}
+	if req.SourceAIPlanID != nil && req.SourceAIPlanDayNumber != nil {
+		arg.Source = db.MealPlanSourceAIGENERATED
+		arg.CreatedFor = sql.NullInt32{Int32: payload.User.ID, Valid: true}
+	}
 	if createdFor {
 		arg.CreatedFor = sql.NullInt32{Int32: *req.CreatedFor, Valid: true}
 	}
@@ -1236,12 +1240,12 @@ func (server *Server) GenerateMealPlan(ctx *gin.Context) {
 	}, goal)
 	targetCals := float64(targets.Calories)
 
-	randomFoods, err := server.store.GetRandomFoods(ctx, 14)
+	randomFoods, err := server.store.GetRandomFoods(ctx, 32)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
 	}
-	highProteinFoods, err := server.store.GetRandomHighProteinFoods(ctx, 14)
+	highProteinFoods, err := server.store.GetRandomHighProteinFoods(ctx, 32)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
 		return
@@ -1260,6 +1264,24 @@ func (server *Server) GenerateMealPlan(ctx *gin.Context) {
 
 		luFood := highProteinFoods[(day*2-2)%len(highProteinFoods)]
 		dnFood := highProteinFoods[(day*2-1)%len(highProteinFoods)]
+
+		if len(randomFoods) >= 14 {
+			bfFood = randomFoods[(day*2-2)%len(randomFoods)]
+			snFood = randomFoods[(day*2-1)%len(randomFoods)]
+		}
+		if len(highProteinFoods) >= 14 {
+			luFood = highProteinFoods[(day*2-2)%len(highProteinFoods)]
+			dnFood = highProteinFoods[(day*2-1)%len(highProteinFoods)]
+		}
+
+		if len(randomFoods) >= 28 {
+			bfFood = randomFoods[(day*4-4)%len(randomFoods)]
+			snFood = randomFoods[(day*4-2)%len(randomFoods)]
+		}
+		if len(highProteinFoods) >= 28 {
+			luFood = highProteinFoods[(day*4-4)%len(highProteinFoods)]
+			dnFood = highProteinFoods[(day*4-2)%len(highProteinFoods)]
+		}
 
 		// Scaling: Breakfast 25%, Snack 15%, Lunch 30%, Dinner 30%
 		bfTarget := targetCals * 0.25

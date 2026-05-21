@@ -35,10 +35,7 @@ class GoogleAuthErrorResult extends GoogleAuthResult {
   final String error;
   final String message;
 
-  const GoogleAuthErrorResult({
-    required this.error,
-    required this.message,
-  });
+  const GoogleAuthErrorResult({required this.error, required this.message});
 }
 
 class GoogleAuthService {
@@ -47,17 +44,17 @@ class GoogleAuthService {
   // Must match the mobile deep-link callback configured in Android/iOS and the
   // backend CLIENT_URL base passed via --dart-define=GOOGLE_AUTH_CLIENT_URL.
   static const String _callbackScheme = 'simplicitymobile';
-  static const String _googleAuthApiHost =
-      String.fromEnvironment('GOOGLE_AUTH_API_HOST');
-  static const String _requiredClientUrl =
-      String.fromEnvironment('GOOGLE_AUTH_CLIENT_URL');
+  static const String _googleAuthApiHost = String.fromEnvironment(
+    'GOOGLE_AUTH_API_HOST',
+  );
+  static const String _requiredClientUrl = String.fromEnvironment(
+    'GOOGLE_AUTH_CLIENT_URL',
+  );
   static const String _callbackPath = '/auth/sso';
 
   static Uri get _loginUri => Uri.parse(
     '${_resolvedGoogleAuthHost()}/auth/google/login',
-  ).replace(queryParameters: {
-    'client_url': _requiredClientUrl,
-  });
+  ).replace(queryParameters: {'client_url': _requiredClientUrl});
 
   static Future<GoogleAuthResult> authenticate() async {
     final configError = _validateConfiguration();
@@ -82,14 +79,14 @@ class GoogleAuthService {
           message: 'Google sign-in was cancelled before completion.',
         );
       }
-      return GoogleAuthErrorResult(
+      return const GoogleAuthErrorResult(
         error: 'platform_error',
-        message: error.message ?? 'Google sign-in failed to start.',
+        message: 'Unable to open Google sign-in right now. Please try again.',
       );
     } catch (error) {
-      return GoogleAuthErrorResult(
+      return const GoogleAuthErrorResult(
         error: 'unexpected_error',
-        message: 'Google sign-in failed: $error',
+        message: 'Unable to sign in with Google right now. Please try again.',
       );
     }
   }
@@ -118,8 +115,7 @@ class GoogleAuthService {
       return GoogleAuthErrorResult(
         error: 'unexpected_callback',
         message:
-            'Google sign-in returned an unexpected callback URL. Expected '
-            '$expectedCallback but received $uri. Check backend CLIENT_URL.',
+            'Google sign-in could not be completed. Please try again or sign in with email.',
       );
     }
 
@@ -128,7 +124,7 @@ class GoogleAuthService {
       return const GoogleAuthErrorResult(
         error: 'missing_fragment',
         message:
-            'Google sign-in callback did not include the fragment payload expected from the backend.',
+            'Google sign-in could not be completed. Please try again or sign in with email.',
       );
     }
 
@@ -137,7 +133,7 @@ class GoogleAuthService {
     if (_hasValue(error)) {
       return GoogleAuthErrorResult(
         error: error!,
-        message: 'Google sign-in failed: $error',
+        message: 'Google sign-in could not be completed. Please try again.',
       );
     }
 
@@ -171,39 +167,27 @@ class GoogleAuthService {
 
   static Uri get expectedCallbackUri {
     final base = Uri.parse(_requiredClientUrl);
-    return base.replace(
-      path: _callbackPath,
-      query: null,
-      fragment: null,
-    );
+    return base.replace(path: _callbackPath, query: null, fragment: null);
   }
 
   static String? _validateConfiguration() {
     if (_requiredClientUrl.isEmpty) {
-      return 'Google SSO is not configured. Add '
-          '--dart-define=GOOGLE_AUTH_CLIENT_URL=simplicitymobile://callback '
-          'to the Flutter app and set backend CLIENT_URL to the same base URL. '
-          'The backend callback must redirect to '
-          'simplicitymobile://callback$_callbackPath#...';
+      return 'Google sign-in is temporarily unavailable. Please sign in with email or try again later.';
     }
 
     final uri = Uri.tryParse(_requiredClientUrl);
     if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
-      return 'GOOGLE_AUTH_CLIENT_URL is invalid. Use a custom-scheme base URL '
-          'such as simplicitymobile://callback.';
+      return 'Google sign-in is temporarily unavailable. Please sign in with email or try again later.';
     }
 
     if (uri.scheme != _callbackScheme) {
-      return 'GOOGLE_AUTH_CLIENT_URL must use the $_callbackScheme scheme so it '
-          'matches the Android and iOS callback configuration. Example: '
-          'simplicitymobile://callback';
+      return 'Google sign-in is temporarily unavailable. Please sign in with email or try again later.';
     }
 
     final authHost = _resolvedGoogleAuthHost();
     final authUri = Uri.tryParse(authHost);
     if (authUri == null || !authUri.hasScheme || authUri.host.isEmpty) {
-      return 'GOOGLE_AUTH_API_HOST is invalid. Use a full base URL such as '
-          'https://your-public-domain.example or omit it to reuse API_HOST.';
+      return 'Google sign-in is temporarily unavailable. Please sign in with email or try again later.';
     }
 
     return null;

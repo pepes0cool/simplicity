@@ -76,6 +76,7 @@ func TestSubmitSuggestionOutcome_Success(t *testing.T) {
 		GetSuggestionByID(gomock.Any(), gomock.Eq(int64(7))).
 		Times(1).
 		Return(existing, nil)
+	stubPersonalizationApplyAccess(store, []db.ListActiveSubscriptionEntitlementsForUserRow{{Features: []string{featureAIPersonalizationApply}}}, nil, nil)
 
 	resolved := existing
 	resolved.Status = "accepted"
@@ -95,6 +96,81 @@ func TestSubmitSuggestionOutcome_Success(t *testing.T) {
 		"reason":  "looks good",
 	})
 	require.Equal(t, http.StatusOK, recorder.Code)
+}
+
+func TestSubmitSuggestionOutcome_AcceptedRequiresPremiumAccess(t *testing.T) {
+	user, _ := randomUser(t)
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	store := mockdb.NewMockStore(ctrl)
+	existing := sampleSuggestion(7, user.ID)
+	store.EXPECT().
+		GetSuggestionByID(gomock.Any(), gomock.Eq(int64(7))).
+		Times(1).
+		Return(existing, nil)
+	stubPersonalizationApplyAccess(store, nil, nil, nil)
+
+	server := newPersonalizationTestServer(t, store)
+	recorder := doOutcomeRequest(t, server, user.ID, user.Role, "/api/personalization/suggestions/7/outcome", map[string]string{
+		"outcome": "accepted",
+	})
+	require.Equal(t, http.StatusForbidden, recorder.Code)
+
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+	require.Equal(t, "FEATURE_ACCESS_REQUIRED", body["error_code"])
+}
+
+func TestSubmitSuggestionOutcome_DismissedDoesNotRequirePremiumAccess(t *testing.T) {
+	user, _ := randomUser(t)
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	store := mockdb.NewMockStore(ctrl)
+	existing := sampleSuggestion(7, user.ID)
+	store.EXPECT().
+		GetSuggestionByID(gomock.Any(), gomock.Eq(int64(7))).
+		Times(1).
+		Return(existing, nil)
+
+	resolved := existing
+	resolved.Status = "dismissed"
+	store.EXPECT().
+		UpdateSuggestionOutcome(gomock.Any(), gomock.Eq(db.UpdateSuggestionOutcomeParams{
+			ID:            7,
+			UserID:        user.ID,
+			Status:        "dismissed",
+			OutcomeReason: sql.NullString{},
+		})).
+		Times(1).
+		Return(resolved, nil)
+
+	server := newPersonalizationTestServer(t, store)
+	recorder := doOutcomeRequest(t, server, user.ID, user.Role, "/api/personalization/suggestions/7/outcome", map[string]string{
+		"outcome": "dismissed",
+	})
+	require.Equal(t, http.StatusOK, recorder.Code)
+}
+
+func stubPersonalizationApplyAccess(
+	store *mockdb.MockStore,
+	activeSubscriptions []db.ListActiveSubscriptionEntitlementsForUserRow,
+	featureGrants []db.FeatureEntitlementGrant,
+	featureCredits []db.FeatureCreditGrant,
+) {
+	store.EXPECT().
+		ListActiveSubscriptionEntitlementsForUser(gomock.Any(), gomock.Any()).
+		Return(activeSubscriptions, nil).
+		AnyTimes()
+	store.EXPECT().
+		ListActiveFeatureEntitlementGrantsForUser(gomock.Any(), gomock.Any()).
+		Return(featureGrants, nil).
+		AnyTimes()
+	store.EXPECT().
+		ListActiveFeatureCreditGrantsForUser(gomock.Any(), gomock.Any()).
+		Return(featureCredits, nil).
+		AnyTimes()
 }
 
 func TestSubmitSuggestionOutcome_InvalidOutcome(t *testing.T) {

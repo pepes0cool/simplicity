@@ -15,6 +15,7 @@ import 'package:simplicity_mobile/widgets/ai_plan/ai_adjust_sheet.dart';
 import 'package:simplicity_mobile/widgets/ai_plan/ai_day_detail.dart';
 import 'package:simplicity_mobile/widgets/ai_plan/ai_day_strip.dart';
 import 'package:simplicity_mobile/widgets/ai_plan/ai_macro_row.dart';
+import 'package:simplicity_mobile/widgets/personalization/personalization_suggestions_section.dart';
 
 class AiPlanScreen extends StatefulWidget {
   final AiBackendPlan plan;
@@ -584,6 +585,8 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
               onOpenPlans: _openPlanPicker,
             ),
             const SizedBox(height: AppSpacing.md),
+            const PersonalizationSuggestionsSection(showHistory: true),
+            const SizedBox(height: AppSpacing.lg),
             if (_loadingCalendar)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: AppSpacing.s40),

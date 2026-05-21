@@ -16,6 +16,7 @@ import 'package:simplicity_mobile/services/ai_plan_sync_service.dart';
 import 'package:simplicity_mobile/services/ai_personalization_service.dart';
 import 'package:simplicity_mobile/services/api_service.dart';
 import 'package:simplicity_mobile/utils/delete_confirmation_copy.dart';
+import 'package:simplicity_mobile/utils/friendly_error_message.dart';
 import 'package:simplicity_mobile/utils/premium_access.dart';
 import 'package:simplicity_mobile/utils/route_transitions.dart';
 import 'package:simplicity_mobile/widgets/app_network_image.dart';
@@ -114,9 +115,15 @@ class _MealScreenState extends State<MealScreen> {
     try {
       nextDiary = await ApiService.getDailyNutritionDiary(date: DateTime.now());
     } on ApiException catch (error) {
-      diaryError = error.message;
+      diaryError = friendlyErrorMessage(
+        error,
+        fallback: 'Unable to load your meal diary. Please try again.',
+      );
     } catch (error) {
-      diaryError = 'Unable to load your meal diary. $error';
+      diaryError = friendlyErrorMessage(
+        error,
+        fallback: 'Unable to load your meal diary. Please try again.',
+      );
     }
 
     try {
@@ -125,9 +132,15 @@ class _MealScreenState extends State<MealScreen> {
         pageNumber: 1,
       );
     } on ApiException catch (error) {
-      mealPlanError = error.message;
+      mealPlanError = friendlyErrorMessage(
+        error,
+        fallback: 'Unable to load meal plans. Please try again.',
+      );
     } catch (error) {
-      mealPlanError = 'Unable to load meal plans. $error';
+      mealPlanError = friendlyErrorMessage(
+        error,
+        fallback: 'Unable to load meal plans. Please try again.',
+      );
     }
 
     if (nextMealPlans.isEmpty && !_attemptedAiMealPlanBootstrap) {
@@ -144,9 +157,15 @@ class _MealScreenState extends State<MealScreen> {
           mealPlanError = null;
         }
       } on ApiException catch (error) {
-        mealPlanError ??= error.message;
+        mealPlanError ??= friendlyErrorMessage(
+          error,
+          fallback: 'Unable to generate your AI meal plan. Please try again.',
+        );
       } catch (error) {
-        mealPlanError ??= 'Unable to generate your AI meal plan. $error';
+        mealPlanError ??= friendlyErrorMessage(
+          error,
+          fallback: 'Unable to generate your AI meal plan. Please try again.',
+        );
       }
     }
 
@@ -317,15 +336,23 @@ class _MealScreenState extends State<MealScreen> {
       return detail;
     } on ApiException catch (error) {
       if (!mounted) return null;
+      final message = friendlyErrorMessage(
+        error,
+        fallback: 'Unable to load that meal plan. Please try again.',
+      );
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      ).showSnackBar(SnackBar(content: Text(message)));
       return null;
     } catch (error) {
       if (!mounted) return null;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to load that meal plan. $error')),
+      final message = friendlyErrorMessage(
+        error,
+        fallback: 'Unable to load that meal plan. Please try again.',
       );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
       return null;
     } finally {
       if (mounted) {
@@ -361,13 +388,20 @@ class _MealScreenState extends State<MealScreen> {
       );
     } on ApiException catch (error) {
       if (!mounted) return;
-      setState(() => _mealPlanErrorMessage = error.message);
+      final message = friendlyErrorMessage(
+        error,
+        fallback: 'Unable to apply that meal plan. Please try again.',
+      );
+      setState(() => _mealPlanErrorMessage = message);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      ).showSnackBar(SnackBar(content: Text(message)));
     } catch (error) {
       if (!mounted) return;
-      final message = 'Unable to apply that meal plan. $error';
+      final message = friendlyErrorMessage(
+        error,
+        fallback: 'Unable to apply that meal plan. Please try again.',
+      );
       setState(() => _mealPlanErrorMessage = message);
       ScaffoldMessenger.of(
         context,
@@ -393,14 +427,22 @@ class _MealScreenState extends State<MealScreen> {
       );
     } on ApiException catch (error) {
       if (!mounted) return;
+      final message = friendlyErrorMessage(
+        error,
+        fallback: 'Unable to switch that meal plan. Please try again.',
+      );
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      ).showSnackBar(SnackBar(content: Text(message)));
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to switch that meal plan. $error')),
+      final message = friendlyErrorMessage(
+        error,
+        fallback: 'Unable to switch that meal plan. Please try again.',
       );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) {
         setState(() => _settingCurrentMealPlanIds.remove(plan.id));
@@ -447,14 +489,22 @@ class _MealScreenState extends State<MealScreen> {
       );
     } on ApiException catch (error) {
       if (!mounted) return;
+      final message = friendlyErrorMessage(
+        error,
+        fallback: 'Unable to delete that meal plan. Please try again.',
+      );
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      ).showSnackBar(SnackBar(content: Text(message)));
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to delete that meal plan. $error')),
+      final message = friendlyErrorMessage(
+        error,
+        fallback: 'Unable to delete that meal plan. Please try again.',
       );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) {
         setState(() => _deletingMealPlanIds.remove(plan.id));
@@ -475,14 +525,22 @@ class _MealScreenState extends State<MealScreen> {
       );
     } on ApiException catch (error) {
       if (!mounted) return;
+      final message = friendlyErrorMessage(
+        error,
+        fallback: 'Unable to update that meal right now. Please try again.',
+      );
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      ).showSnackBar(SnackBar(content: Text(message)));
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to update that meal right now. $error')),
+      final message = friendlyErrorMessage(
+        error,
+        fallback: 'Unable to update that meal right now. Please try again.',
       );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) {
         setState(() => _consumingLogIds.remove(meal.id));

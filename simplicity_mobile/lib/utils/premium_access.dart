@@ -6,6 +6,7 @@ import 'package:simplicity_mobile/utils/route_transitions.dart';
 const premiumFeatureAiPlanGeneration = 'ai_plan_generation';
 const premiumFeatureAiMealGeneration = 'ai_meal_generation';
 const premiumFeatureAiFormCheck = 'ai_form_check';
+const premiumFeatureAiPersonalizationApply = 'ai_personalization_apply';
 
 Future<bool> ensurePremiumFeatureAccess(
   BuildContext context, {
