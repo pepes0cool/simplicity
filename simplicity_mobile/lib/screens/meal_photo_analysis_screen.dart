@@ -367,8 +367,8 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
           const SizedBox(height: AppSpacing.xs),
           Text(
             hasSelection
-                ? 'We keep this step read-only for now. Review the AI prediction and food matches before logging anything.'
-                : 'Take a new photo or choose one from your library. We will send it to the backend analyzer and show likely food matches from the local dataset.',
+                ? 'Review the AI prediction and suggested food matches before logging anything.'
+                : 'Take a new photo or choose one from your library, and we\'ll suggest likely food matches.',
             style: const TextStyle(
               fontFamily: 'Barlow',
               fontSize: 13,
@@ -679,7 +679,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
             ),
             SizedBox(height: AppSpacing.xs),
             Text(
-              'The AI returned a result, but we could not match it to the local foods dataset yet.',
+              'We found a likely result, but could not match it to a food in your library yet.',
               style: TextStyle(
                 fontFamily: 'Barlow',
                 fontSize: 13,
@@ -962,7 +962,7 @@ class _MealPhotoAnalysisScreenState extends State<MealPhotoAnalysisScreen> {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  'Dataset portion: $portionHint',
+                  'Reference portion: $portionHint',
                   style: const TextStyle(
                     fontFamily: 'Barlow',
                     fontSize: 12,

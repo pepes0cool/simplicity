@@ -38,6 +38,8 @@ type mockNutritionStore struct {
 	consumePlannedLogFn             func(ctx context.Context, arg db.ConsumePlannedLogParams) (db.UserNutritionLog, error)
 	createManualNutritionLogFn      func(ctx context.Context, arg db.CreateManualNutritionLogParams) (db.UserNutritionLog, error)
 	getDailyWorkoutCaloriesBurnedFn func(ctx context.Context, arg db.GetDailyWorkoutCaloriesBurnedParams) (float64, error)
+	getRandomFoodsFn                func(ctx context.Context, limit int64) ([]db.GetRandomFoodsRow, error)
+	getRandomHighProteinFoodsFn     func(ctx context.Context, limit int64) ([]db.GetRandomHighProteinFoodsRow, error)
 }
 
 func (m *mockNutritionStore) ExecTx(ctx context.Context, fn func(q db.Querier) error) error {
@@ -90,6 +92,12 @@ func (m *mockNutritionStore) CreateManualNutritionLog(ctx context.Context, arg d
 }
 func (m *mockNutritionStore) GetDailyWorkoutCaloriesBurned(ctx context.Context, arg db.GetDailyWorkoutCaloriesBurnedParams) (float64, error) {
 	return m.getDailyWorkoutCaloriesBurnedFn(ctx, arg)
+}
+func (m *mockNutritionStore) GetRandomFoods(ctx context.Context, limit int64) ([]db.GetRandomFoodsRow, error) {
+	return m.getRandomFoodsFn(ctx, limit)
+}
+func (m *mockNutritionStore) GetRandomHighProteinFoods(ctx context.Context, limit int64) ([]db.GetRandomHighProteinFoodsRow, error) {
+	return m.getRandomHighProteinFoodsFn(ctx, limit)
 }
 
 func newNutritionTestRouter(t *testing.T, store db.Store, role db.UserRole) (*gin.Engine, string, db.User) {
@@ -1172,6 +1180,76 @@ func TestServer_GenerateMealPlan(t *testing.T) {
 			tt.checkResponse(t, recorder)
 		})
 	}
+}
+
+func TestServerGenerateMealPlan_UsesCentralizedNutritionTargets(t *testing.T) {
+	profile := db.User{
+		ID:          7,
+		Role:        db.UserRoleUSER,
+		Email:       "tester@example.com",
+		Gender:      "male",
+		DateOfBirth: time.Now().AddDate(-30, 0, 0),
+		HeightCm:    180,
+		WeightKg:    80,
+		ActiveType:  db.ActiveTypeMODERATELYACTIVE,
+		Goals:       []db.UserGoal{db.UserGoalMUSCLEGAIN},
+	}
+	expectedTargets := CalculateNutritionTargets(profile, db.UserGoalMUSCLEGAIN)
+	breakfastFood := db.GetRandomFoodsRow{ID: 1, Name: "Breakfast", Calories: sql.NullFloat64{Float64: 100, Valid: true}}
+	snackFood := db.GetRandomFoodsRow{ID: 2, Name: "Snack", Calories: sql.NullFloat64{Float64: 100, Valid: true}}
+	lunchFood := db.GetRandomHighProteinFoodsRow{ID: 3, Name: "Lunch", Calories: sql.NullFloat64{Float64: 100, Valid: true}}
+	dinnerFood := db.GetRandomHighProteinFoodsRow{ID: 4, Name: "Dinner", Calories: sql.NullFloat64{Float64: 100, Valid: true}}
+
+	var captured db.CreateMealPlanTxParams
+	store := &mockNutritionStore{
+		getRandomFoodsFn: func(ctx context.Context, limit int64) ([]db.GetRandomFoodsRow, error) {
+			require.Equal(t, int64(14), limit)
+			return []db.GetRandomFoodsRow{breakfastFood, snackFood}, nil
+		},
+		getRandomHighProteinFoodsFn: func(ctx context.Context, limit int64) ([]db.GetRandomHighProteinFoodsRow, error) {
+			require.Equal(t, int64(14), limit)
+			return []db.GetRandomHighProteinFoodsRow{lunchFood, dinnerFood}, nil
+		},
+		createMealPlanTxFn: func(ctx context.Context, arg db.CreateMealPlanTxParams) (db.CreateMealPlanTxResult, error) {
+			captured = arg
+			return db.CreateMealPlanTxResult{
+				MealPlan: db.MealPlan{ID: 10, Title: arg.Title, CreatorID: arg.CreatorID, CreatedFor: arg.CreatedFor},
+				Items:    []db.MealPlanItem{},
+			}, nil
+		},
+	}
+
+	gin.SetMode(gin.TestMode)
+	maker, err := token.NewPasetoMaker("12345678901234567890123456789012")
+	require.NoError(t, err)
+	server := &Server{store: store, tokenMaker: maker, Cloud: &CloudOps{redis: redisTestClient}}
+	router := gin.New()
+	authGroup := router.Group("/", AuthMiddleware(server))
+	authGroup.POST("/api/nutrition/generate", server.GenerateMealPlan)
+
+	tokenPayload := token.NewUserPayload(profile)
+	tokenString, err := maker.CreateToken(tokenPayload, time.Minute)
+	require.NoError(t, err)
+
+	recorder := httptest.NewRecorder()
+	request, err := http.NewRequest(http.MethodPost, "/api/nutrition/generate", nil)
+	require.NoError(t, err)
+	request.Header.Set("authorization", authorizationTypeBearer+" "+tokenString)
+	router.ServeHTTP(recorder, request)
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Len(t, captured.Items, 28)
+
+	var firstBreakfast db.CreateMealPlanItemParams
+	for _, item := range captured.Items {
+		if item.DayNumber.Int32 == 1 && item.MealTime == db.MealTimeBREAKFAST {
+			firstBreakfast = item
+			break
+		}
+	}
+	require.True(t, firstBreakfast.QuantityMultiplier.Valid)
+	expectedBreakfastMultiplier := float64(expectedTargets.Calories) * 0.25 / breakfastFood.Calories.Float64
+	require.InDelta(t, expectedBreakfastMultiplier, firstBreakfast.QuantityMultiplier.Float64, 0.0001)
 }
 
 func TestServer_AnalyzeNutritionPhoto(t *testing.T) {
