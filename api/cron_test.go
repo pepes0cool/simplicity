@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	db "github.com/pepes0cool/simplicity/db/sqlc"
+	"github.com/pepes0cool/simplicity/util"
 	"github.com/stretchr/testify/require"
 )
 
@@ -36,6 +37,9 @@ type mockCronStore struct {
 	workoutCandidates         []db.WorkoutRecommendationCandidate
 	listNotificationsFn       func(ctx context.Context, arg db.ListNotificationsParams) ([]db.ListNotificationsRow, error)
 	listUserCheckinsFn        func(ctx context.Context, arg db.ListUserCheckinsParams) ([]db.ChallengeCheckin, error)
+	activeUsers               []db.User
+	listActiveUsersCalls      int
+	getCurrentAIPlanFn        func(userID int32) (db.AiPlan, error)
 }
 
 func (m *mockCronStore) ListPendingHeroes(ctx context.Context) ([]uuid.UUID, error) {
@@ -132,6 +136,26 @@ func (m *mockCronStore) GetPlan(ctx context.Context, id int32) (db.Plan, error) 
 func (m *mockCronStore) CreateNotification(ctx context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
 	m.createdNotifications = append(m.createdNotifications, arg)
 	return db.Notification{ID: int32(len(m.createdNotifications)), UserID: arg.UserID, Type: arg.Type}, nil
+}
+
+func (m *mockCronStore) ListActiveUsers(ctx context.Context, arg db.ListActiveUsersParams) ([]db.User, error) {
+	m.listActiveUsersCalls++
+	start := int(arg.OffsetCount)
+	if start >= len(m.activeUsers) {
+		return nil, nil
+	}
+	end := start + int(arg.LimitCount)
+	if end > len(m.activeUsers) {
+		end = len(m.activeUsers)
+	}
+	return m.activeUsers[start:end], nil
+}
+
+func (m *mockCronStore) GetCurrentAIPlan(ctx context.Context, userID int32) (db.AiPlan, error) {
+	if m.getCurrentAIPlanFn != nil {
+		return m.getCurrentAIPlanFn(userID)
+	}
+	return db.AiPlan{}, sql.ErrNoRows
 }
 
 type mockCronCloud struct {
@@ -386,4 +410,60 @@ func TestServer_runSubscriptionMaintenanceJobs(t *testing.T) {
 	require.Len(t, store.createdNotifications, 2)
 	require.Equal(t, notificationTypeSubscriptionRenewalDue, store.createdNotifications[0].Type)
 	require.Equal(t, notificationTypeSubscriptionExpired, store.createdNotifications[1].Type)
+}
+
+func personalizationServer(store db.Store, enabled bool) *Server {
+	return &Server{
+		store: store,
+		util: &Util{
+			config: util.Config{EnablePersonalizationCron: enabled},
+		},
+	}
+}
+
+func TestRunPersonalizationEvaluationJobs_DisabledByConfig(t *testing.T) {
+	store := &mockCronStore{activeUsers: []db.User{{ID: 1}}}
+	server := personalizationServer(store, false)
+
+	nowUTC := time.Date(2026, 5, 10, personalizationEvalHourUTC, 0, 0, 0, time.UTC)
+	summary := server.runPersonalizationEvaluationJobs(context.Background(), nowUTC)
+
+	require.False(t, summary.Ran)
+	require.Equal(t, 0, store.listActiveUsersCalls)
+}
+
+func TestRunPersonalizationEvaluationJobs_OffHourGuard(t *testing.T) {
+	store := &mockCronStore{activeUsers: []db.User{{ID: 1}}}
+	server := personalizationServer(store, true)
+
+	// One hour past the daily evaluation hour.
+	offHour := (personalizationEvalHourUTC + 1) % 24
+	nowUTC := time.Date(2026, 5, 10, offHour, 0, 0, 0, time.UTC)
+	summary := server.runPersonalizationEvaluationJobs(context.Background(), nowUTC)
+
+	require.False(t, summary.Ran)
+	require.Equal(t, 0, store.listActiveUsersCalls)
+}
+
+func TestRunPersonalizationEvaluationJobs_ContinuesOnUserError(t *testing.T) {
+	store := &mockCronStore{
+		activeUsers: []db.User{{ID: 1}, {ID: 2}},
+		getCurrentAIPlanFn: func(userID int32) (db.AiPlan, error) {
+			if userID == 1 {
+				// A real DB error for user 1 must not kill the whole job.
+				return db.AiPlan{}, fmt.Errorf("boom")
+			}
+			// User 2 simply has no current plan; evaluation skips gracefully.
+			return db.AiPlan{}, sql.ErrNoRows
+		},
+	}
+	server := personalizationServer(store, true)
+
+	nowUTC := time.Date(2026, 5, 10, personalizationEvalHourUTC, 0, 0, 0, time.UTC)
+	summary := server.runPersonalizationEvaluationJobs(context.Background(), nowUTC)
+
+	require.True(t, summary.Ran)
+	require.Equal(t, 2, summary.EvaluatedUsers)
+	require.Equal(t, 1, summary.Errors)
+	require.Equal(t, 0, summary.Generated)
 }

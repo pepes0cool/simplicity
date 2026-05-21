@@ -21,6 +21,7 @@ func (server *Server) startCronJobs() {
 		server.runSubscriptionMaintenanceJobs()
 		server.runPersonalRecommendationJobs()
 		server.runChallengeNotificationJobs()
+		server.runPersonalizationEvaluationJobs(context.Background(), time.Now().UTC())
 
 		// Run every hour
 		ticker := time.NewTicker(1 * time.Hour)
@@ -30,8 +31,88 @@ func (server *Server) startCronJobs() {
 			server.cleanPendingUploads()
 			server.runSubscriptionMaintenanceJobs()
 			server.runChallengeNotificationJobs()
+			server.runPersonalizationEvaluationJobs(context.Background(), time.Now().UTC())
 		}
 	}()
+}
+
+// personalizationEvalHourUTC is the single UTC hour each day at which the
+// personalization evaluator runs. The cron loop fires hourly, so this guard
+// ensures evaluation happens at most once per day and never spams suggestions.
+const personalizationEvalHourUTC = 2
+
+// personalizationCronSummary captures the structured outcome of one evaluator run.
+type personalizationCronSummary struct {
+	Ran              bool
+	EvaluatedUsers   int
+	Generated        int
+	SkippedDuplicate int
+	Errors           int
+}
+
+// personalizationCronEnabled reports whether the personalization evaluator is
+// allowed to run, gated by the ENABLE_PERSONALIZATION_CRON config flag.
+func (server *Server) personalizationCronEnabled() bool {
+	if server == nil || server.util == nil {
+		return false
+	}
+	return server.util.config.EnablePersonalizationCron
+}
+
+// runPersonalizationEvaluationJobs evaluates every active user once per day. It
+// is safe to call hourly: the daily guard and config flag short-circuit most
+// invocations. A single user's failure is logged and skipped so it cannot abort
+// the whole run. Suggestion de-duplication is handled inside
+// evaluateUserPersonalization (it skips creating a suggestion when a pending one
+// of the same type already exists), so repeated runs do not create duplicates.
+func (server *Server) runPersonalizationEvaluationJobs(ctx context.Context, nowUTC time.Time) personalizationCronSummary {
+	var summary personalizationCronSummary
+	if server == nil || server.store == nil {
+		return summary
+	}
+	if !server.personalizationCronEnabled() {
+		return summary
+	}
+	if nowUTC.Hour() != personalizationEvalHourUTC {
+		return summary
+	}
+
+	summary.Ran = true
+
+	const pageSize = int32(500)
+	var offset int32
+	for {
+		users, err := server.store.ListActiveUsers(ctx, db.ListActiveUsersParams{
+			LimitCount:  pageSize,
+			OffsetCount: offset,
+		})
+		if err != nil {
+			log.Printf("personalization cron: list active users failed at offset %d: %v", offset, err)
+			break
+		}
+		for _, u := range users {
+			res, err := server.evaluateUserPersonalization(ctx, u.ID)
+			summary.EvaluatedUsers++
+			if err != nil {
+				summary.Errors++
+				log.Printf("personalization cron: evaluate user %d failed: %v", u.ID, err)
+				continue
+			}
+			summary.Generated += res.Generated
+			summary.SkippedDuplicate += res.SkippedDuplicate
+		}
+		if int32(len(users)) < pageSize {
+			break
+		}
+		offset += pageSize
+	}
+
+	log.Printf(
+		"personalization cron: evaluated=%d generated=%d skipped_duplicate=%d errors=%d",
+		summary.EvaluatedUsers, summary.Generated, summary.SkippedDuplicate, summary.Errors,
+	)
+
+	return summary
 }
 
 func (server *Server) cleanPendingUploads() {
