@@ -222,6 +222,7 @@ func (server *Server) SetUpRouter() {
 	adminGroup.GET("/api/admin/plans", server.listPlans)
 	adminGroup.POST("/api/admin/vouchers", server.createVoucher)
 	adminGroup.GET("/api/admin/vouchers", server.listVouchers)
+	adminGroup.GET("/api/admin/vouchers/redemptions", server.AdminListVoucherRedemptions)
 	adminGroup.POST("/api/admin/vouchers/:id/disable", server.disableVoucher)
 	authGroup.GET("/api/subscriptions/plans", server.listUserSubscriptions)
 	authGroup.GET("/api/subscriptions/status", server.getSubscriptionStatus)
@@ -229,6 +230,7 @@ func (server *Server) SetUpRouter() {
 	authGroup.POST("/api/vouchers/redeem", server.redeemVoucher)
 	adminGroup.POST("/api/admin/plans/:id", server.updatePlan)
 	adminGroup.DELETE("/api/admin/plans/:id", server.deletePlan)
+	adminGroup.GET("/api/admin/plans/:id/subscribers", server.listPlanSubscribers)
 
 	authGroup.POST("/api/subscriptions/checkout", server.createCheckoutSession)
 	authGroup.POST("/api/subscriptions/:id/cancel", server.cancelSubscription)

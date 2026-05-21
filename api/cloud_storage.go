@@ -31,6 +31,7 @@ func (server *Server) GeneratePresignedURLForUpload(ctx *gin.Context) {
 	// Standard image types for most uploads
 	isStandardImage := map[string]bool{
 		"image/jpeg": true,
+		"image/jpg":  true,
 		"image/png":  true,
 		"image/webp": true,
 		"image/avif": true,
