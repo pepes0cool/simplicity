@@ -371,3 +371,71 @@ func (server *Server) deletePlan(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, gin.H{"status": "success", "message": "plan deleted"})
 }
+
+type listPlanSubscribersRequestURI struct {
+	ID int32 `uri:"id" binding:"required,min=1"`
+}
+
+type listPlanSubscribersRequest struct {
+	PageID   int32 `form:"page_id" binding:"required,min=1"`
+	PageSize int32 `form:"page_size" binding:"required,min=5,max=100"`
+}
+
+// @Summary List subscribers for a plan
+// @Description Allows admin to view active subscribers for a specific plan
+// @Tags admin
+// @Accept json
+// @Produce json
+// @Param id path int true "Plan ID"
+// @Param page_id query int true "Page ID"
+// @Param page_size query int true "Page Size"
+// @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} errorResponse
+// @Failure 401 {object} errorResponse
+// @Failure 403 {object} errorResponse
+// @Failure 500 {object} errorResponse
+// @Router /admin/plans/{id}/subscribers [get]
+func (server *Server) listPlanSubscribers(ctx *gin.Context) {
+	var reqURI listPlanSubscribersRequestURI
+	if err := ctx.ShouldBindUri(&reqURI); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	var req listPlanSubscribersRequest
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		return
+	}
+
+	arg := db.AdminListPlanSubscribersParams{
+		PlanID:      reqURI.ID,
+		LimitCount:  int32(req.PageSize),
+		OffsetCount: int32((req.PageID - 1) * req.PageSize),
+	}
+
+	subscribers, err := server.store.AdminListPlanSubscribers(ctx, arg)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	totalCount, err := server.store.AdminCountPlanSubscribers(ctx, reqURI.ID)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+
+	totalPages := (totalCount + int64(req.PageSize) - 1) / int64(req.PageSize)
+
+	// ensure empty array instead of null
+	if subscribers == nil {
+		subscribers = []db.AdminListPlanSubscribersRow{}
+	}
+
+	ctx.JSON(http.StatusOK, gin.H{
+		"subscribers":  subscribers,
+		"total_active": totalCount,
+		"total_pages":  totalPages,
+	})
+}

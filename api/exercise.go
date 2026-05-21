@@ -3,11 +3,13 @@ package api
 import (
 	"database/sql"
 	"encoding/json"
-	"github.com/gin-gonic/gin"
-	db "github.com/pepes0cool/simplicity/db/sqlc"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
+
+	"github.com/gin-gonic/gin"
+	db "github.com/pepes0cool/simplicity/db/sqlc"
 )
 
 // ListExercise Get all exercises
@@ -46,7 +48,9 @@ func (server *Server) ListExercise(ctx *gin.Context) {
 		return
 	}
 	for i := range exercises {
-		exercises[i].ImageUrl = baseUrl + exercises[i].ImageUrl
+		if !strings.HasPrefix(exercises[i].ImageUrl, "http") && !strings.HasPrefix(exercises[i].ImageUrl, "/") {
+			exercises[i].ImageUrl = baseUrl + exercises[i].ImageUrl
+		}
 	}
 	ctx.JSON(http.StatusOK, ResponseAPI{
 		Success: true,

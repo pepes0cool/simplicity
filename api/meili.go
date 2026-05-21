@@ -135,3 +135,19 @@ func (c *MeiliClient) do(ctx context.Context, method, path string, body interfac
 	}
 	return nil
 }
+
+func (c *MeiliClient) AddDocument(ctx context.Context, indexName string, document interface{}) error {
+	if c == nil {
+		return fmt.Errorf("meili client is not configured")
+	}
+	path := fmt.Sprintf("/indexes/%s/documents", indexName)
+	return c.do(ctx, http.MethodPost, path, []interface{}{document}, nil)
+}
+
+func (c *MeiliClient) DeleteDocument(ctx context.Context, indexName string, documentId string) error {
+	if c == nil {
+		return fmt.Errorf("meili client is not configured")
+	}
+	path := fmt.Sprintf("/indexes/%s/documents/%s", indexName, documentId)
+	return c.do(ctx, http.MethodDelete, path, nil, nil)
+}
