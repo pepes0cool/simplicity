@@ -368,6 +368,21 @@ func (mr *MockStoreMockRecorder) CountCommentsByPost(ctx, postID any) *gomock.Ca
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountCommentsByPost", reflect.TypeOf((*MockStore)(nil).CountCommentsByPost), ctx, postID)
 }
 
+// CountCompletedWorkoutSessionsSince mocks base method.
+func (m *MockStore) CountCompletedWorkoutSessionsSince(ctx context.Context, arg db.CountCompletedWorkoutSessionsSinceParams) (int32, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountCompletedWorkoutSessionsSince", ctx, arg)
+	ret0, _ := ret[0].(int32)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountCompletedWorkoutSessionsSince indicates an expected call of CountCompletedWorkoutSessionsSince.
+func (mr *MockStoreMockRecorder) CountCompletedWorkoutSessionsSince(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountCompletedWorkoutSessionsSince", reflect.TypeOf((*MockStore)(nil).CountCompletedWorkoutSessionsSince), ctx, arg)
+}
+
 // CountDirectMessagesForConversationForUser mocks base method.
 func (m *MockStore) CountDirectMessagesForConversationForUser(ctx context.Context, arg db.CountDirectMessagesForConversationForUserParams) (int64, error) {
 	m.ctrl.T.Helper()
@@ -486,6 +501,21 @@ func (m *MockStore) CountParticipants(ctx context.Context, challengeID int32) (i
 func (mr *MockStoreMockRecorder) CountParticipants(ctx, challengeID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountParticipants", reflect.TypeOf((*MockStore)(nil).CountParticipants), ctx, challengeID)
+}
+
+// CountPendingSuggestionsByType mocks base method.
+func (m *MockStore) CountPendingSuggestionsByType(ctx context.Context, arg db.CountPendingSuggestionsByTypeParams) (int32, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountPendingSuggestionsByType", ctx, arg)
+	ret0, _ := ret[0].(int32)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountPendingSuggestionsByType indicates an expected call of CountPendingSuggestionsByType.
+func (mr *MockStoreMockRecorder) CountPendingSuggestionsByType(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountPendingSuggestionsByType", reflect.TypeOf((*MockStore)(nil).CountPendingSuggestionsByType), ctx, arg)
 }
 
 // CountPostsInForum mocks base method.
@@ -2879,6 +2909,21 @@ func (mr *MockStoreMockRecorder) GetSubscriptionFeature(ctx, machineName any) *g
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetSubscriptionFeature", reflect.TypeOf((*MockStore)(nil).GetSubscriptionFeature), ctx, machineName)
 }
 
+// GetSuggestionByID mocks base method.
+func (m *MockStore) GetSuggestionByID(ctx context.Context, id int64) (db.PersonalizationSuggestion, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetSuggestionByID", ctx, id)
+	ret0, _ := ret[0].(db.PersonalizationSuggestion)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetSuggestionByID indicates an expected call of GetSuggestionByID.
+func (mr *MockStoreMockRecorder) GetSuggestionByID(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetSuggestionByID", reflect.TypeOf((*MockStore)(nil).GetSuggestionByID), ctx, id)
+}
+
 // GetUserById mocks base method.
 func (m *MockStore) GetUserById(ctx context.Context, id int32) (db.User, error) {
 	m.ctrl.T.Helper()
@@ -4003,6 +4048,21 @@ func (mr *MockStoreMockRecorder) ListUserSubscriptions(ctx, userID any) *gomock.
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUserSubscriptions", reflect.TypeOf((*MockStore)(nil).ListUserSubscriptions), ctx, userID)
 }
 
+// ListUserSuggestions mocks base method.
+func (m *MockStore) ListUserSuggestions(ctx context.Context, arg db.ListUserSuggestionsParams) ([]db.PersonalizationSuggestion, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListUserSuggestions", ctx, arg)
+	ret0, _ := ret[0].([]db.PersonalizationSuggestion)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListUserSuggestions indicates an expected call of ListUserSuggestions.
+func (mr *MockStoreMockRecorder) ListUserSuggestions(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUserSuggestions", reflect.TypeOf((*MockStore)(nil).ListUserSuggestions), ctx, arg)
+}
+
 // ListUsers mocks base method.
 func (m *MockStore) ListUsers(ctx context.Context, arg db.ListUsersParams) ([]db.User, error) {
 	m.ctrl.T.Helper()
@@ -4303,6 +4363,21 @@ func (mr *MockStoreMockRecorder) SubtractUserCoins(ctx, arg any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SubtractUserCoins", reflect.TypeOf((*MockStore)(nil).SubtractUserCoins), ctx, arg)
 }
 
+// SumLoggedNutritionByDay mocks base method.
+func (m *MockStore) SumLoggedNutritionByDay(ctx context.Context, arg db.SumLoggedNutritionByDayParams) ([]db.SumLoggedNutritionByDayRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SumLoggedNutritionByDay", ctx, arg)
+	ret0, _ := ret[0].([]db.SumLoggedNutritionByDayRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// SumLoggedNutritionByDay indicates an expected call of SumLoggedNutritionByDay.
+func (mr *MockStoreMockRecorder) SumLoggedNutritionByDay(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SumLoggedNutritionByDay", reflect.TypeOf((*MockStore)(nil).SumLoggedNutritionByDay), ctx, arg)
+}
+
 // SumUserCheckinValue mocks base method.
 func (m *MockStore) SumUserCheckinValue(ctx context.Context, arg db.SumUserCheckinValueParams) (int64, error) {
 	m.ctrl.T.Helper()
@@ -4570,6 +4645,21 @@ func (m *MockStore) UpdateSubscription(ctx context.Context, arg db.UpdateSubscri
 func (mr *MockStoreMockRecorder) UpdateSubscription(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateSubscription", reflect.TypeOf((*MockStore)(nil).UpdateSubscription), ctx, arg)
+}
+
+// UpdateSuggestionOutcome mocks base method.
+func (m *MockStore) UpdateSuggestionOutcome(ctx context.Context, arg db.UpdateSuggestionOutcomeParams) (db.PersonalizationSuggestion, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateSuggestionOutcome", ctx, arg)
+	ret0, _ := ret[0].(db.PersonalizationSuggestion)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UpdateSuggestionOutcome indicates an expected call of UpdateSuggestionOutcome.
+func (mr *MockStoreMockRecorder) UpdateSuggestionOutcome(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateSuggestionOutcome", reflect.TypeOf((*MockStore)(nil).UpdateSuggestionOutcome), ctx, arg)
 }
 
 // UpdateUser mocks base method.
