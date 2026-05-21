@@ -213,7 +213,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
             icon: Icons.ramen_dining_rounded,
             title: 'No foods found',
             message: _searchQuery.isEmpty
-                ? 'The food dataset is empty for this account right now.'
+                ? 'No foods are available for this account right now.'
                 : 'Try a broader search term or switch back to All.',
             actionLabel: _searchQuery.isEmpty ? 'Refresh' : null,
             onAction: _searchQuery.isEmpty

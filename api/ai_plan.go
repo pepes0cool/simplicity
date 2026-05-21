@@ -443,7 +443,7 @@ func buildAIPlanPersonalizationLogData(
 
 	inputContext := PersonalizationInputContext{
 		WeightKg:    round1(profile.WeightKg),
-		CurrentTDEE: round1(estimateProfileTDEE(profile)),
+		CurrentTDEE: round1(EstimateProfileTDEE(profile)),
 	}
 
 	ruleEvaluations := []PersonalizationRuleEval{
@@ -486,36 +486,6 @@ func buildAIPlanPersonalizationLogData(
 		RuleEvaluations:   ruleEvaluations,
 		OutputSuggestions: []aiPlanOutputSuggestion{outputSuggestion},
 	}
-}
-
-// estimateProfileTDEE recomputes the maintenance TDEE used to seed daily
-// targets, mirroring the BMR/activity logic in calculateDailyTargets without the
-// goal-based calorie adjustment so the logged value reflects maintenance energy.
-func estimateProfileTDEE(profile db.User) float64 {
-	age := calculateAge(profile.DateOfBirth, time.Now())
-	if age <= 0 {
-		age = 28
-	}
-	height := profile.HeightCm
-	if height < 140 {
-		height = 170
-	}
-	weight := profile.WeightKg
-	if weight < 45 {
-		weight = 68
-	}
-
-	bmr := 10*weight + 6.25*height - 5*float64(age)
-	switch strings.ToLower(strings.TrimSpace(profile.Gender)) {
-	case "male":
-		bmr += 5
-	case "female":
-		bmr -= 161
-	default:
-		bmr -= 78
-	}
-
-	return bmr * activityMultiplier(profile.ActiveType)
 }
 
 func logDecisionWithQuerier(ctx context.Context, q db.Querier, userID int32, planID *int32, trigger string, data PersonalizationLogData) error {
@@ -1625,67 +1595,13 @@ func (server *Server) writeAIPlanError(ctx *gin.Context, err error) {
 }
 
 func calculateDailyTargets(profile db.User, goal db.UserGoal) aiPlannerTargets {
-	age := calculateAge(profile.DateOfBirth, time.Now())
-	if age <= 0 {
-		age = 28
+	targets := CalculateNutritionTargets(profile, goal)
+	return aiPlannerTargets{
+		Calories: targets.Calories,
+		ProteinG: targets.ProteinG,
+		CarbsG:   targets.CarbsG,
+		FatG:     targets.FatG,
 	}
-	height := profile.HeightCm
-	if height < 140 {
-		height = 170
-	}
-	weight := profile.WeightKg
-	if weight < 45 {
-		weight = 68
-	}
-
-	bmr := 10*weight + 6.25*height - 5*float64(age)
-	isMale := false
-	switch strings.ToLower(strings.TrimSpace(profile.Gender)) {
-	case "male":
-		bmr += 5
-		isMale = true
-	case "female":
-		bmr -= 161
-	default:
-		bmr -= 78
-	}
-
-	tdee := bmr * activityMultiplier(profile.ActiveType)
-
-	calories := int32(math.Round(tdee))
-	proteinPerKg := 2.0
-	fatShare := 0.25
-
-	switch goal {
-	case db.UserGoalWEIGHTLOSS:
-		calories = int32(math.Round(tdee * 0.85)) // Default -15%
-		minCals := int32(1200)
-		if isMale {
-			minCals = 1500
-		}
-		if calories < minCals {
-			calories = minCals
-		} // Absolute safety floor
-		proteinPerKg = 2.2
-		fatShare = 0.28
-	case db.UserGoalMUSCLEGAIN:
-		calories = int32(math.Round(tdee * 1.07)) // Default +7%
-		proteinPerKg = 2.0
-		fatShare = 0.25
-	default:
-		proteinPerKg = 1.8
-	}
-
-	proteinG := weight * proteinPerKg
-	// Simple lean-mass scaling for heavy users on a cut
-	if goal == db.UserGoalWEIGHTLOSS && weight > 90 {
-		proteinG = 85 * proteinPerKg
-	}
-
-	fatG := (float64(calories) * fatShare) / 9
-	carbsG := (float64(calories) - proteinG*4 - fatG*9) / 4
-
-	return aiPlannerTargets{Calories: calories, ProteinG: round1(proteinG), CarbsG: round1(carbsG), FatG: round1(fatG)}
 }
 
 func buildAIPlannerProfileContext(profile db.User, goal db.UserGoal, targets aiPlannerTargets) aiPlannerProfileContext {

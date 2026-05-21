@@ -869,7 +869,7 @@ class _MealPlanItemSheetState extends State<_MealPlanItemSheet> {
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: AppSpacing.xl),
           child: Text(
-            'Search for a food from the backend dataset, then set the day, meal time, and portion.',
+            'Search for a food, then set the day, meal time, and portion.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: 'Barlow',
