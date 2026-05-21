@@ -16,6 +16,7 @@ secrets/
 
 .config/
 .agents/
+/.agent/
 ARCHITECTURE.md
 dev.local.mk
 AGENTS.md
