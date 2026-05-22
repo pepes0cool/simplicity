@@ -7,6 +7,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+var supportedWorkoutExercises = map[string]struct{}{
+	"squat":      {},
+	"pushup":     {},
+	"bicep_curl": {},
+	"pullup":     {},
+}
+
 // GetWorkoutExerciseConfig proxies GET /v1/exercise-config from the Workout-tracking service.
 // The client supplies their workout service token via X-Workout-Token header.
 //
@@ -160,6 +167,10 @@ func (server *Server) GetWorkoutLiveWSURL(ctx *gin.Context) {
 		return
 	}
 	exercise := ctx.DefaultQuery("exercise", "pushup")
+	if _, ok := supportedWorkoutExercises[exercise]; !ok {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "unsupported exercise for live workout tracking"})
+		return
+	}
 	wsURL := server.workoutClient.LiveWebSocketURL(exercise)
 	ctx.JSON(http.StatusOK, gin.H{"ws_url": wsURL})
 }

@@ -65,6 +65,27 @@ func TestFoodLookupServiceFallsBackToNormalizedName(t *testing.T) {
 	require.Equal(t, "normalized_name_exact", results[0].MatchType)
 }
 
+func TestFoodLookupServiceDeduplicatesByNormalizedName(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeFoodLookupStore{
+		fallbackByQuery: map[string][]db.Food{
+			"pho bo": {
+				{ID: 31, Name: "Pho Bo"},
+				{ID: 32, Name: "Pho-Bo"},
+				{ID: 33, Name: "Pho Bo"},
+			},
+		},
+	}
+
+	service := NewFoodLookupService(store)
+	results, err := service.LookupFoods(context.Background(), []string{"Pho Bo"}, 5)
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	require.Equal(t, int32(31), results[0].Food.ID)
+	require.Equal(t, "normalized_name_exact", results[0].MatchType)
+}
+
 func TestNormalizeLookupText(t *testing.T) {
 	t.Parallel()
 

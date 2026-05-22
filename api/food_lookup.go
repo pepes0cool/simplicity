@@ -217,8 +217,21 @@ func nullableScore(value sql.NullFloat64) float64 {
 }
 
 func rankedLookupCandidates(items map[int32]FoodLookupCandidate, limit int) []FoodLookupCandidate {
-	out := make([]FoodLookupCandidate, 0, len(items))
+	byNormalizedName := make(map[string]FoodLookupCandidate, len(items))
 	for _, item := range items {
+		key := normalizeLookupText(item.Food.Name)
+		if key == "" {
+			key = fmt.Sprintf("id:%d", item.Food.ID)
+		}
+
+		existing, exists := byNormalizedName[key]
+		if !exists || item.RankScore > existing.RankScore || (item.RankScore == existing.RankScore && item.Food.ID < existing.Food.ID) {
+			byNormalizedName[key] = item
+		}
+	}
+
+	out := make([]FoodLookupCandidate, 0, len(byNormalizedName))
+	for _, item := range byNormalizedName {
 		out = append(out, item)
 	}
 
