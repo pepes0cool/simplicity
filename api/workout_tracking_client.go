@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -177,7 +178,9 @@ func (c *WorkoutTrackingClient) LiveWebSocketURL(exercise string) string {
 	}
 	wsBase := strings.Replace(c.publicURL, "http://", "ws://", 1)
 	wsBase = strings.Replace(wsBase, "https://", "wss://", 1)
-	return fmt.Sprintf("%s/v1/live/ws?exercise=%s&overlay=true", wsBase, exercise)
+
+	// Safe URL construction with query encoding
+	return fmt.Sprintf("%s/v1/live/ws?exercise=%s&overlay=true", wsBase, url.QueryEscape(exercise))
 }
 
 func doJSON[T any](client *http.Client, req *http.Request) (T, error) {

@@ -218,15 +218,12 @@ func (p *RuleBasedAIPlanner) buildPlan(
 	}
 
 	categoryCycle := goalCategoryCycle(primaryGoal)
-	usageByWorkoutID := make(map[int32]int)
 	avoidWorkoutIDs := map[int32]struct{}{}
 	if override != nil && len(override.AvoidWorkoutIDs) > 0 {
 		avoidWorkoutIDs = override.AvoidWorkoutIDs
-		for workoutID := range override.AvoidWorkoutIDs {
-			usageByWorkoutID[workoutID] = 4
-		}
 	}
-	usageByFoodID := make(map[int32]int)
+	foodUsage := newAIPlannerFoodUsage()
+	workoutUsage := newAIPlannerWorkoutUsage(avoidWorkoutIDs)
 	days := make([]aiPlannerDay, 0, 7)
 	for dayNumber := int32(1); dayNumber <= 7; dayNumber++ {
 		currentDate := startDate.AddDate(0, 0, int(dayNumber-1))
@@ -239,8 +236,8 @@ func (p *RuleBasedAIPlanner) buildPlan(
 
 		if _, ok := workoutDaySet[dayNumber]; ok {
 			preferredCategory := categoryCycle[(int(dayNumber)-1)%len(categoryCycle)]
-			selectedWorkout := selectWorkoutCandidate(profile.ID, candidates, usageByWorkoutID, avoidWorkoutIDs, preferredCategory, baseDifficulty, difficultyBias)
-			usageByWorkoutID[selectedWorkout.WorkoutID]++
+			selectedWorkout := selectWorkoutCandidate(profile.ID, candidates, workoutUsage, avoidWorkoutIDs, preferredCategory, baseDifficulty, primaryGoal, difficultyBias)
+			workoutUsage.record(selectedWorkout)
 			day.DayType = db.AiPlanDayTypeWORKOUT
 			day.Focus = buildWorkoutFocus(selectedWorkout)
 			day.Notes = buildWorkoutNotes(primaryGoal, selectedWorkout, difficultyBias)
@@ -252,7 +249,7 @@ func (p *RuleBasedAIPlanner) buildPlan(
 			day.Workouts = []aiPlannerDayWorkout{}
 		}
 
-		day.Meals = assignFoodsToMeals(day.Meals, foodCandidates, usageByFoodID)
+		day.Meals = assignFoodsToMeals(day.DayNumber, day.Meals, foodCandidates, foodUsage, plannerContext)
 
 		days = append(days, day)
 	}
@@ -1307,7 +1304,7 @@ func (server *Server) buildAdjustedBootstrapAIPlan(
 		return aiPlannerPlan{}, db.User{}, err
 	}
 
-	usageByFoodID := make(map[int32]int)
+	foodUsage := newAIPlannerFoodUsage()
 	templates := bootstrapWeekTemplates(goal, sessionCount)
 	days := make([]aiPlannerDay, 0, len(templates))
 	workoutIdx := 0
@@ -1319,7 +1316,7 @@ func (server *Server) buildAdjustedBootstrapAIPlan(
 			Focus:     template.Focus,
 			Notes:     template.Notes,
 			Targets:   dailyTargets,
-			Meals:     assignFoodsToMeals(buildMealsForTargets(dailyTargets, plannerContext), foodCandidates, usageByFoodID),
+			Meals:     assignFoodsToMeals(int32(dayIdx+1), buildMealsForTargets(dailyTargets, plannerContext), foodCandidates, foodUsage, plannerContext),
 			Workouts:  []aiPlannerDayWorkout{},
 		}
 
@@ -1448,7 +1445,7 @@ func (server *Server) generateBootstrapAIPlan(
 		return aiPlannerPlan{}, db.User{}, err
 	}
 
-	usageByFoodID := make(map[int32]int)
+	foodUsage := newAIPlannerFoodUsage()
 	templates := bootstrapWeekTemplates(goal, sessionCount)
 	days := make([]aiPlannerDay, 0, len(templates))
 	workoutIdx := 0
@@ -1461,7 +1458,7 @@ func (server *Server) generateBootstrapAIPlan(
 			Focus:     template.Focus,
 			Notes:     template.Notes,
 			Targets:   dailyTargets,
-			Meals:     assignFoodsToMeals(buildMealsForTargets(dailyTargets, plannerContext), foodCandidates, usageByFoodID),
+			Meals:     assignFoodsToMeals(int32(dayIdx+1), buildMealsForTargets(dailyTargets, plannerContext), foodCandidates, foodUsage, plannerContext),
 			Workouts:  []aiPlannerDayWorkout{},
 		}
 
@@ -1778,9 +1775,9 @@ func (server *Server) loadAIPlanFoodCandidates(ctx context.Context, plannerConte
 
 	for _, mealTime := range mealTimes {
 		labels := aiPlanMealLookupLabelsForContext(mealTime, plannerContext)
-		candidates := server.lookupAIPlanMealFoodsWithMeili(ctx, mealTime, labels, 24)
+		candidates := server.lookupAIPlanMealFoodsWithMeili(ctx, mealTime, labels, 48)
 		if len(candidates) < 4 && server.foodLookup != nil {
-			results, err := server.foodLookup.LookupFoods(ctx, labels, 24)
+			results, err := server.foodLookup.LookupFoods(ctx, labels, 48)
 			if err != nil {
 				log.Printf("ai plan food lookup skipped for %s: %v", mealTime, err)
 			} else {
@@ -1804,12 +1801,14 @@ func (server *Server) lookupAIPlanMealFoodsWithMeili(
 	}
 
 	items := make([]aiPlannerFood, 0, limit)
-	seen := make(map[int32]struct{}, limit)
+	seenIDs := make(map[int32]struct{}, limit)
+	seenNames := make(map[string]struct{}, limit)
+	perLabelLimit := minInt(limit, 12)
 	for _, label := range labels {
 		if len(items) >= limit {
 			break
 		}
-		result, err := server.meili.SearchFoods(ctx, label, "", minInt(limit, 8), 0)
+		result, err := server.meili.SearchFoods(ctx, label, "", perLabelLimit, 0)
 		if err != nil {
 			continue
 		}
@@ -1818,26 +1817,62 @@ func (server *Server) lookupAIPlanMealFoodsWithMeili(
 			if food.ID <= 0 || food.Calories == nil || food.ProteinG == nil || food.CarbsG == nil || food.FatG == nil {
 				continue
 			}
-			if _, exists := seen[food.ID]; exists {
+			name := strings.TrimSpace(food.Name)
+			nameKey := normalizedPlannerFoodName(name)
+			if name == "" || nameKey == "" {
+				continue
+			}
+			if _, exists := seenIDs[food.ID]; exists {
+				continue
+			}
+			if _, exists := seenNames[nameKey]; exists {
 				continue
 			}
 
 			items = append(items, aiPlannerFood{
 				ID:          food.ID,
-				Name:        strings.TrimSpace(food.Name),
+				Name:        name,
 				Calories:    *food.Calories,
 				ProteinG:    *food.ProteinG,
 				CarbsG:      *food.CarbsG,
 				FatG:        *food.FatG,
-				LookupScore: float64(len(items) + 1),
+				LookupScore: float64(limit - len(items)),
 			})
-			seen[food.ID] = struct{}{}
+			seenIDs[food.ID] = struct{}{}
+			seenNames[nameKey] = struct{}{}
 			if len(items) >= limit {
 				break
 			}
 		}
 	}
 	return items
+}
+
+func normalizedPlannerFoodName(name string) string {
+	raw := strings.ToLower(strings.TrimSpace(name))
+	if raw == "" {
+		return ""
+	}
+	// Basic helper to strip hyphens, extra spaces, and common separators
+	var b strings.Builder
+	b.Grow(len(raw))
+	lastSpace := false
+	for _, r := range raw {
+		switch {
+		case r >= 'a' && r <= 'z':
+			b.WriteRune(r)
+			lastSpace = false
+		case r >= '0' && r <= '9':
+			b.WriteRune(r)
+			lastSpace = false
+		default:
+			if !lastSpace {
+				b.WriteByte(' ')
+				lastSpace = true
+			}
+		}
+	}
+	return strings.TrimSpace(b.String())
 }
 
 func aiPlanFoodsFromLookup(results []FoodLookupCandidate) []aiPlannerFood {
@@ -1870,19 +1905,54 @@ func aiPlanFoodsFromLookup(results []FoodLookupCandidate) []aiPlannerFood {
 }
 
 func mergeAIPlanFoodCandidates(primary, fallback []aiPlannerFood) []aiPlannerFood {
-	merged := make([]aiPlannerFood, 0, len(primary)+len(fallback))
-	seen := make(map[int32]struct{}, len(primary)+len(fallback))
+	bestByName := make(map[string]aiPlannerFood, len(primary)+len(fallback))
+	nameByID := make(map[int32]string, len(primary)+len(fallback))
+	order := make([]string, 0, len(primary)+len(fallback))
 	for _, item := range append(primary, fallback...) {
-		if item.ID <= 0 || item.Name == "" {
+		name := strings.TrimSpace(item.Name)
+		nameKey := normalizedPlannerFoodName(name)
+		if item.ID <= 0 || name == "" || nameKey == "" {
 			continue
 		}
-		if _, exists := seen[item.ID]; exists {
+
+		if previousNameKey, exists := nameByID[item.ID]; exists && previousNameKey != nameKey {
+			previous := bestByName[previousNameKey]
+			if shouldPreferAIPlanFood(item, previous) {
+				delete(bestByName, previousNameKey)
+			} else {
+				continue
+			}
+		}
+
+		existing, exists := bestByName[nameKey]
+		if !exists {
+			order = append(order, nameKey)
+			bestByName[nameKey] = item
+			nameByID[item.ID] = nameKey
 			continue
 		}
-		seen[item.ID] = struct{}{}
+		if shouldPreferAIPlanFood(item, existing) {
+			bestByName[nameKey] = item
+			nameByID[item.ID] = nameKey
+		}
+	}
+
+	merged := make([]aiPlannerFood, 0, len(bestByName))
+	for _, nameKey := range order {
+		item, exists := bestByName[nameKey]
+		if !exists {
+			continue
+		}
 		merged = append(merged, item)
 	}
 	return merged
+}
+
+func shouldPreferAIPlanFood(candidate, existing aiPlannerFood) bool {
+	if candidate.LookupScore != existing.LookupScore {
+		return candidate.LookupScore > existing.LookupScore
+	}
+	return candidate.ID < existing.ID
 }
 
 func foodHasUsableNutrition(food db.Food) bool {
@@ -1895,10 +1965,47 @@ func foodHasUsableNutrition(food db.Food) bool {
 		food.Calories.Float64 > 0
 }
 
+type aiPlannerFoodUsage struct {
+	byID                map[int32]int
+	byName              map[string]int
+	lastUsedDayByID     map[int32]int32
+	lastUsedDayByName   map[string]int32
+	mealSlotUsageByName map[db.MealTime]map[string]int
+}
+
+func newAIPlannerFoodUsage() *aiPlannerFoodUsage {
+	return &aiPlannerFoodUsage{
+		byID:                make(map[int32]int),
+		byName:              make(map[string]int),
+		lastUsedDayByID:     make(map[int32]int32),
+		lastUsedDayByName:   make(map[string]int32),
+		mealSlotUsageByName: make(map[db.MealTime]map[string]int),
+	}
+}
+
+func (u *aiPlannerFoodUsage) record(dayNumber int32, mealTime db.MealTime, candidate aiPlannerFood) {
+	if u == nil || candidate.ID <= 0 {
+		return
+	}
+	nameKey := normalizedPlannerFoodName(candidate.Name)
+	u.byID[candidate.ID]++
+	u.lastUsedDayByID[candidate.ID] = dayNumber
+	if nameKey != "" {
+		u.byName[nameKey]++
+		u.lastUsedDayByName[nameKey] = dayNumber
+		if _, ok := u.mealSlotUsageByName[mealTime]; !ok {
+			u.mealSlotUsageByName[mealTime] = make(map[string]int)
+		}
+		u.mealSlotUsageByName[mealTime][nameKey]++
+	}
+}
+
 func assignFoodsToMeals(
+	dayNumber int32,
 	meals []aiPlannerMeal,
 	foodCandidates map[db.MealTime][]aiPlannerFood,
-	usageByFoodID map[int32]int,
+	usage *aiPlannerFoodUsage,
+	plannerContext aiPlannerProfileContext,
 ) []aiPlannerMeal {
 	if len(meals) == 0 {
 		return []aiPlannerMeal{}
@@ -1908,7 +2015,7 @@ func assignFoodsToMeals(
 	copy(assigned, meals)
 
 	for i := range assigned {
-		candidate := selectFoodCandidate(assigned[i], foodCandidates, usageByFoodID)
+		candidate := selectFoodCandidate(dayNumber, assigned[i], foodCandidates, usage, plannerContext)
 		if candidate == nil {
 			continue
 		}
@@ -1917,16 +2024,18 @@ func assignFoodsToMeals(
 		foodName := candidate.Name
 		assigned[i].FoodID = &foodID
 		assigned[i].FoodName = &foodName
-		usageByFoodID[candidate.ID]++
+		usage.record(dayNumber, assigned[i].MealTime, *candidate)
 	}
 
 	return assigned
 }
 
 func selectFoodCandidate(
+	dayNumber int32,
 	meal aiPlannerMeal,
 	foodCandidates map[db.MealTime][]aiPlannerFood,
-	usageByFoodID map[int32]int,
+	usage *aiPlannerFoodUsage,
+	plannerContext aiPlannerProfileContext,
 ) *aiPlannerFood {
 	pool := foodCandidates[meal.MealTime]
 	if len(pool) == 0 && meal.MealTime == db.MealTimeLUNCH {
@@ -1942,7 +2051,7 @@ func selectFoodCandidate(
 	var best *aiPlannerFood
 	bestScore := math.Inf(-1)
 	for i := range pool {
-		score, ok := scoreFoodCandidateForMeal(meal, pool[i], usageByFoodID[pool[i].ID])
+		score, ok := scoreFoodCandidateForMeal(dayNumber, meal, pool[i], usage, plannerContext)
 		if !ok {
 			continue
 		}
@@ -1955,11 +2064,12 @@ func selectFoodCandidate(
 	return best
 }
 
-func scoreFoodCandidateForMeal(meal aiPlannerMeal, candidate aiPlannerFood, usageCount int) (float64, bool) {
+func scoreFoodCandidateForMeal(dayNumber int32, meal aiPlannerMeal, candidate aiPlannerFood, usage *aiPlannerFoodUsage, plannerContext aiPlannerProfileContext) (float64, bool) {
 	targetCalories := math.Max(float64(meal.TargetCalories), 1)
 	targetProtein := math.Max(meal.TargetProteinG, 1)
 	targetCarbs := math.Max(meal.TargetCarbsG, 1)
 	targetFat := math.Max(meal.TargetFatG, 1)
+	nameKey := normalizedPlannerFoodName(candidate.Name)
 
 	switch meal.MealTime {
 	case db.MealTimeBREAKFAST:
@@ -1990,12 +2100,22 @@ func scoreFoodCandidateForMeal(meal aiPlannerMeal, candidate aiPlannerFood, usag
 		if candidate.Calories <= targetCalories*1.15 {
 			score += 8
 		}
-	case db.MealTimeLUNCH, db.MealTimeDINNER:
+		if candidate.FatG > targetFat*1.35 {
+			score -= 12
+		}
+	case db.MealTimeLUNCH:
 		if candidate.ProteinG >= 25 {
 			score += 18
 		}
 		if candidate.Calories >= targetCalories*0.75 {
 			score += 10
+		}
+	case db.MealTimeDINNER:
+		if candidate.ProteinG >= 25 {
+			score += 16
+		}
+		if plannerContext.Goal == db.UserGoalWEIGHTLOSS && candidate.Calories > targetCalories*1.15 {
+			score -= 18
 		}
 	case db.MealTimeSNACK:
 		if candidate.Calories <= targetCalories*1.1 {
@@ -2006,9 +2126,28 @@ func scoreFoodCandidateForMeal(meal aiPlannerMeal, candidate aiPlannerFood, usag
 		}
 	}
 
-	score -= float64(usageCount) * 35
-	if usageCount >= 2 {
-		score -= 40
+	if usage != nil {
+		usageCount := usage.byID[candidate.ID]
+		score -= float64(usageCount) * 35
+		if usageCount >= 2 {
+			score -= 40
+		}
+		if lastDay, ok := usage.lastUsedDayByID[candidate.ID]; ok {
+			if dayNumber-lastDay <= 2 {
+				score -= 95
+			}
+		}
+		if nameKey != "" {
+			score -= float64(usage.byName[nameKey]) * 24
+			if lastDay, ok := usage.lastUsedDayByName[nameKey]; ok {
+				if dayNumber-lastDay <= 2 {
+					score -= 110
+				}
+			}
+			if slotUsage, ok := usage.mealSlotUsageByName[meal.MealTime]; ok {
+				score -= float64(slotUsage[nameKey]) * 32
+			}
+		}
 	}
 
 	return score, true
@@ -2143,13 +2282,47 @@ func sessionDayNumbers(sessionCount int32) []int32 {
 	}
 }
 
+type aiPlannerWorkoutUsage struct {
+	byID            map[int32]int
+	byTitle         map[string]int
+	categoryCounts  map[db.WorkoutCategory]int
+	lastCategory    db.WorkoutCategory
+	hasLastCategory bool
+}
+
+func newAIPlannerWorkoutUsage(avoidWorkoutIDs map[int32]struct{}) *aiPlannerWorkoutUsage {
+	usage := &aiPlannerWorkoutUsage{
+		byID:           make(map[int32]int),
+		byTitle:        make(map[string]int),
+		categoryCounts: make(map[db.WorkoutCategory]int),
+	}
+	for workoutID := range avoidWorkoutIDs {
+		usage.byID[workoutID] = 4
+	}
+	return usage
+}
+
+func (u *aiPlannerWorkoutUsage) record(workout aiPlannerDayWorkout) {
+	if u == nil || workout.WorkoutID <= 0 {
+		return
+	}
+	u.byID[workout.WorkoutID]++
+	if titleKey := normalizePlannerLabel(workout.Title); titleKey != "" {
+		u.byTitle[titleKey]++
+	}
+	u.categoryCounts[workout.Category]++
+	u.lastCategory = workout.Category
+	u.hasLastCategory = true
+}
+
 func selectWorkoutCandidate(
 	userID int32,
 	candidates []aiPlannerWorkout,
-	usageByWorkoutID map[int32]int,
+	usage *aiPlannerWorkoutUsage,
 	avoidWorkoutIDs map[int32]struct{},
 	preferredCategory db.WorkoutCategory,
 	preferredDifficulty db.DifficultyLevel,
+	goal db.UserGoal,
 	difficultyBias int,
 ) aiPlannerDayWorkout {
 	best := candidates[0]
@@ -2183,7 +2356,23 @@ func selectWorkoutCandidate(
 		}
 
 		score += 30 - (difficultyDistance(candidate.Difficulty, preferredDifficulty) * 10)
-		score -= usageByWorkoutID[candidate.ID] * 15
+		if usage != nil {
+			score -= usage.byID[candidate.ID] * 28
+			if titleKey := normalizePlannerLabel(candidate.Title); titleKey != "" {
+				score -= usage.byTitle[titleKey] * 20
+			}
+			score -= usage.categoryCounts[candidate.Category] * 12
+			if usage.hasLastCategory && usage.lastCategory == candidate.Category {
+				if goal == db.UserGoalMUSCLEGAIN || goal == db.UserGoalINCREASESTRENGTH {
+					score -= 12
+				} else {
+					score -= 35
+				}
+			}
+		}
+		if isAITrackableWorkoutCandidate(candidate) {
+			score += 8
+		}
 		score += workoutSourcePreferenceScore(userID, candidate)
 
 		loadFactor := int(candidate.DurationMin/10) + int(candidate.CaloriesBurned/75)
@@ -2203,11 +2392,26 @@ func selectWorkoutCandidate(
 	return aiPlannerDayWorkout{
 		WorkoutID:      best.ID,
 		Title:          best.Title,
+		Description:    best.Description,
 		Category:       best.Category,
 		Difficulty:     best.Difficulty,
 		DurationMin:    best.DurationMin,
 		CaloriesBurned: best.CaloriesBurned,
 	}
+}
+
+func isAITrackableWorkoutCandidate(candidate aiPlannerWorkout) bool {
+	text := normalizePlannerLabel(candidate.Title + " " + candidate.Description)
+	if text == "" {
+		return false
+	}
+	trackablePhrases := []string{"squat", "pushup", "push up", "bicep curl", "pullup", "pull up"}
+	for _, phrase := range trackablePhrases {
+		if strings.Contains(text, phrase) {
+			return true
+		}
+	}
+	return false
 }
 
 func workoutSourcePreferenceScore(userID int32, candidate aiPlannerWorkout) int {
@@ -2322,10 +2526,11 @@ func buildWorkoutNotes(goal db.UserGoal, workout aiPlannerDayWorkout, difficulty
 	}
 
 	return fmt.Sprintf(
-		"%s for %s with %s pacing. Aim to complete the full %d-minute session.",
+		"%s for %s with %s pacing, chosen to balance this week's %s rotation. Aim to complete the full %d-minute session.",
 		workout.Title,
 		strings.ToLower(goalDisplay(goal)),
 		intensity,
+		strings.ToLower(titleCaseEnum(string(workout.Category))),
 		workout.DurationMin,
 	)
 }

@@ -293,6 +293,135 @@ func TestBuildWorkoutNotesAvoidsDuplicateWorkoutWording(t *testing.T) {
 	require.NotContains(t, notes, "workout workout")
 }
 
+func TestMergeAIPlanFoodCandidatesDeduplicatesByNormalizedName(t *testing.T) {
+	t.Parallel()
+
+	got := mergeAIPlanFoodCandidates(
+		[]aiPlannerFood{
+			{ID: 1, Name: "Pho Bo", Calories: 500, ProteinG: 30, CarbsG: 60, FatG: 10, LookupScore: 10},
+			{ID: 2, Name: "Chicken Rice", Calories: 600, ProteinG: 35, CarbsG: 70, FatG: 12, LookupScore: 20},
+		},
+		[]aiPlannerFood{
+			{ID: 3, Name: "Pho-Bo", Calories: 520, ProteinG: 32, CarbsG: 62, FatG: 11, LookupScore: 30},
+			{ID: 4, Name: "Chicken Rice", Calories: 610, ProteinG: 35, CarbsG: 71, FatG: 12, LookupScore: 20},
+			{ID: 5, Name: "Tofu Bowl", Calories: 450, ProteinG: 24, CarbsG: 50, FatG: 9, LookupScore: 15},
+		},
+	)
+
+	require.Len(t, got, 3)
+	require.Equal(t, int32(3), got[0].ID)
+	require.Equal(t, "Pho-Bo", got[0].Name)
+	require.Equal(t, int32(2), got[1].ID)
+	require.Equal(t, int32(5), got[2].ID)
+}
+
+func TestRuleBasedAIPlannerAvoidsRepeatingSameFoodNameAcrossRecentDays(t *testing.T) {
+	t.Parallel()
+
+	planner := NewRuleBasedAIPlanner(func() time.Time {
+		return time.Date(2026, time.May, 6, 9, 0, 0, 0, time.UTC)
+	})
+
+	mealCandidates := map[db.MealTime][]aiPlannerFood{}
+	for _, mealTime := range []db.MealTime{db.MealTimeBREAKFAST, db.MealTimeLUNCH, db.MealTimeDINNER, db.MealTimeSNACK} {
+		mealCandidates[mealTime] = []aiPlannerFood{
+			{ID: 1000 + int32(len(mealCandidates))*10 + 1, Name: "Pho Bo", Calories: 520, ProteinG: 32, CarbsG: 58, FatG: 12, LookupScore: 1000},
+			{ID: 1000 + int32(len(mealCandidates))*10 + 2, Name: "Pho-Bo", Calories: 525, ProteinG: 31, CarbsG: 59, FatG: 12, LookupScore: 990},
+			{ID: 1000 + int32(len(mealCandidates))*10 + 3, Name: "Chicken Rice", Calories: 540, ProteinG: 35, CarbsG: 62, FatG: 11, LookupScore: 930},
+			{ID: 1000 + int32(len(mealCandidates))*10 + 4, Name: "Salmon Bowl", Calories: 530, ProteinG: 34, CarbsG: 55, FatG: 14, LookupScore: 920},
+			{ID: 1000 + int32(len(mealCandidates))*10 + 5, Name: "Tofu Bowl", Calories: 500, ProteinG: 28, CarbsG: 54, FatG: 10, LookupScore: 910},
+		}
+	}
+
+	plan, err := planner.GeneratePlan(context.Background(), AIPlannerGenerateInput{
+		Profile: db.User{
+			ID:          61,
+			Gender:      "male",
+			DateOfBirth: time.Date(1993, time.January, 1, 0, 0, 0, 0, time.UTC),
+			HeightCm:    175,
+			WeightKg:    75,
+			Goals:       []db.UserGoal{db.UserGoalGENERALFITNESS},
+			ActiveType:  db.ActiveTypeMODERATELYACTIVE,
+		},
+		Candidates: []aiPlannerWorkout{
+			{ID: 1, Title: "Strength Builder", Difficulty: db.DifficultyLevelINTERMEDIATE, Category: db.WorkoutCategorySTRENGTH, DurationMin: 40, CaloriesBurned: 250, Published: true},
+			{ID: 2, Title: "Cardio Builder", Difficulty: db.DifficultyLevelINTERMEDIATE, Category: db.WorkoutCategoryCARDIO, DurationMin: 35, CaloriesBurned: 260, Published: true},
+			{ID: 3, Title: "Mobility Builder", Difficulty: db.DifficultyLevelBEGINNER, Category: db.WorkoutCategoryMOBILITY, DurationMin: 25, CaloriesBurned: 120, Published: true},
+		},
+		FoodCandidates: mealCandidates,
+		StartDate:      time.Date(2026, time.May, 6, 0, 0, 0, 0, time.UTC),
+	})
+	require.NoError(t, err)
+
+	for _, mealTime := range []db.MealTime{db.MealTimeBREAKFAST, db.MealTimeLUNCH, db.MealTimeDINNER, db.MealTimeSNACK} {
+		consecutiveRecentPho := 0
+		for _, day := range plan.Days {
+			for _, meal := range day.Meals {
+				if meal.MealTime != mealTime || meal.FoodName == nil {
+					continue
+				}
+				if normalizedPlannerFoodName(*meal.FoodName) == "pho bo" {
+					consecutiveRecentPho++
+				} else {
+					consecutiveRecentPho = 0
+				}
+				require.LessOrEqual(t, consecutiveRecentPho, 2)
+			}
+		}
+	}
+}
+
+func TestRuleBasedAIPlannerRotatesWorkoutCategoriesWhenAlternativesExist(t *testing.T) {
+	t.Parallel()
+
+	planner := NewRuleBasedAIPlanner(func() time.Time {
+		return time.Date(2026, time.May, 6, 9, 0, 0, 0, time.UTC)
+	})
+
+	plan, err := planner.GeneratePlan(context.Background(), AIPlannerGenerateInput{
+		Profile: db.User{
+			ID:          62,
+			Gender:      "female",
+			DateOfBirth: time.Date(1995, time.January, 1, 0, 0, 0, 0, time.UTC),
+			HeightCm:    165,
+			WeightKg:    62,
+			Goals:       []db.UserGoal{db.UserGoalWEIGHTLOSS},
+			ActiveType:  db.ActiveTypeVERYACTIVE,
+		},
+		Candidates: []aiPlannerWorkout{
+			{ID: 10, Title: "HIIT Pushup Circuit", Description: "pushup bodyweight intervals", Difficulty: db.DifficultyLevelINTERMEDIATE, Category: db.WorkoutCategoryHIIT, DurationMin: 30, CaloriesBurned: 300, Published: true},
+			{ID: 11, Title: "Cardio Intervals", Difficulty: db.DifficultyLevelINTERMEDIATE, Category: db.WorkoutCategoryCARDIO, DurationMin: 35, CaloriesBurned: 320, Published: true},
+			{ID: 12, Title: "Strength Squat Session", Description: "squat strength basics", Difficulty: db.DifficultyLevelINTERMEDIATE, Category: db.WorkoutCategorySTRENGTH, DurationMin: 40, CaloriesBurned: 260, Published: true},
+			{ID: 13, Title: "Mobility Reset", Difficulty: db.DifficultyLevelBEGINNER, Category: db.WorkoutCategoryMOBILITY, DurationMin: 25, CaloriesBurned: 120, Published: true},
+			{ID: 14, Title: "Tempo Cardio", Difficulty: db.DifficultyLevelINTERMEDIATE, Category: db.WorkoutCategoryCARDIO, DurationMin: 32, CaloriesBurned: 280, Published: true},
+		},
+		StartDate: time.Date(2026, time.May, 6, 0, 0, 0, 0, time.UTC),
+	})
+	require.NoError(t, err)
+
+	categories := map[db.WorkoutCategory]struct{}{}
+	var previous *db.WorkoutCategory
+	immediateRepeats := 0
+	workoutDays := 0
+	for _, day := range plan.Days {
+		if day.DayType != db.AiPlanDayTypeWORKOUT {
+			continue
+		}
+		require.Len(t, day.Workouts, 1)
+		category := day.Workouts[0].Category
+		categories[category] = struct{}{}
+		if previous != nil && *previous == category {
+			immediateRepeats++
+		}
+		previous = &category
+		workoutDays++
+	}
+
+	require.Equal(t, int(plan.SessionsPerWeek), workoutDays)
+	require.GreaterOrEqual(t, len(categories), 3)
+	require.LessOrEqual(t, immediateRepeats, 1)
+}
+
 func testPlannerFoodCandidates() map[db.MealTime][]aiPlannerFood {
 	return map[db.MealTime][]aiPlannerFood{
 		db.MealTimeBREAKFAST: {
