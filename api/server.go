@@ -224,6 +224,7 @@ func (server *Server) SetUpRouter() {
 	adminGroup.GET("/api/admin/vouchers", server.listVouchers)
 	adminGroup.GET("/api/admin/vouchers/redemptions", server.AdminListVoucherRedemptions)
 	adminGroup.POST("/api/admin/vouchers/:id/disable", server.disableVoucher)
+	adminGroup.POST("/api/admin/vouchers/:id/enable", server.enableVoucher)
 	authGroup.GET("/api/subscriptions/plans", server.listUserSubscriptions)
 	authGroup.GET("/api/subscriptions/status", server.getSubscriptionStatus)
 	authGroup.GET("/api/me/entitlements", server.getMyEntitlements)

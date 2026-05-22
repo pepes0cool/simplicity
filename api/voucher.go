@@ -48,7 +48,7 @@ type listVouchersRequest struct {
 	PageSize int32 `form:"page_size" binding:"required,min=5,max=100"`
 }
 
-type disableVoucherRequestURI struct {
+type voucherStatusRequestURI struct {
 	ID int64 `uri:"id" binding:"required,min=1"`
 }
 
@@ -281,7 +281,15 @@ func (server *Server) listVouchers(ctx *gin.Context) {
 }
 
 func (server *Server) disableVoucher(ctx *gin.Context) {
-	var req disableVoucherRequestURI
+	server.updateVoucherActive(ctx, false)
+}
+
+func (server *Server) enableVoucher(ctx *gin.Context) {
+	server.updateVoucherActive(ctx, true)
+}
+
+func (server *Server) updateVoucherActive(ctx *gin.Context, active bool) {
+	var req voucherStatusRequestURI
 	if err := ctx.ShouldBindUri(&req); err != nil {
 		ctx.JSON(http.StatusBadRequest, errorResponse(err))
 		return
@@ -298,7 +306,7 @@ func (server *Server) disableVoucher(ctx *gin.Context) {
 
 	voucher, err := server.store.UpdateVoucherCodeActive(ctx, db.UpdateVoucherCodeActiveParams{
 		ID:     req.ID,
-		Active: false,
+		Active: active,
 	})
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, errorResponse(err))

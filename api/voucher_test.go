@@ -34,6 +34,7 @@ func newVoucherTestServer(t *testing.T, store db.Store) *Server {
 	adminGroup.POST("/api/admin/vouchers", server.createVoucher)
 	adminGroup.GET("/api/admin/vouchers", server.listVouchers)
 	adminGroup.POST("/api/admin/vouchers/:id/disable", server.disableVoucher)
+	adminGroup.POST("/api/admin/vouchers/:id/enable", server.enableVoucher)
 	authGroup.POST("/api/vouchers/redeem", server.redeemVoucher)
 
 	server.router = router
@@ -244,6 +245,51 @@ func TestDisableVoucherAPI(t *testing.T) {
 	err = json.Unmarshal(recorder.Body.Bytes(), &response)
 	require.NoError(t, err)
 	require.False(t, response.Active)
+}
+
+func TestEnableVoucherAPI(t *testing.T) {
+	admin, _ := randomUser(t)
+	admin.Role = db.UserRoleADMIN
+	voucher := db.VoucherCode{
+		ID:           5,
+		Code:         "BACKON",
+		VoucherType:  db.VoucherTypeFEATUREUNLOCK,
+		Active:       false,
+		PerUserLimit: 1,
+		CreatedAt:    time.Now().UTC(),
+		UpdatedAt:    time.Now().UTC(),
+	}
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	store := mockdb.NewMockStore(ctrl)
+	store.EXPECT().GetVoucherCode(gomock.Any(), voucher.ID).Times(1).Return(voucher, nil)
+	store.EXPECT().
+		UpdateVoucherCodeActive(gomock.Any(), db.UpdateVoucherCodeActiveParams{ID: voucher.ID, Active: true}).
+		Times(1).
+		Return(db.VoucherCode{
+			ID:           voucher.ID,
+			Code:         voucher.Code,
+			VoucherType:  voucher.VoucherType,
+			Active:       true,
+			PerUserLimit: voucher.PerUserLimit,
+			CreatedAt:    voucher.CreatedAt,
+			UpdatedAt:    time.Now().UTC(),
+		}, nil)
+
+	server := newVoucherTestServer(t, store)
+	req, err := http.NewRequest(http.MethodPost, "/api/admin/vouchers/5/enable", nil)
+	require.NoError(t, err)
+	addAuthorization(t, req, server.TokenMaker(), authorizationTypeBearer, admin.ID, admin.Role, time.Minute)
+
+	recorder := httptest.NewRecorder()
+	server.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusOK, recorder.Code)
+
+	var response voucherResponse
+	err = json.Unmarshal(recorder.Body.Bytes(), &response)
+	require.NoError(t, err)
+	require.True(t, response.Active)
 }
 
 func TestRedeemVoucherSubscriptionTrialSuccess(t *testing.T) {
