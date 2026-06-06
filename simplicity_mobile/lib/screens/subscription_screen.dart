@@ -505,6 +505,13 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         .toList(growable: false);
     final isCurrentPlan =
         overview.entitlements.subscription.planId == plan.id || plan.isActive;
+    final hasActiveCurrentPlan =
+        overview.entitlements.subscription.hasActiveSubscription;
+    final checkoutBlockedByCurrentPlan =
+        hasActiveCurrentPlan &&
+        !isCurrentPlan &&
+        !plan.hasPendingCheckout &&
+        !plan.hasPendingRenewal;
     final latestStatus = (plan.latestSubscriptionStatus ?? '').toUpperCase();
     final buttonLabel = plan.hasPendingRenewal
         ? 'Continue renewal'
@@ -512,9 +519,16 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         ? 'Continue checkout'
         : isCurrentPlan
         ? 'Manage plan'
+        : checkoutBlockedByCurrentPlan
+        ? 'Current plan active'
         : 'Open checkout';
-    final stateDescription = _planStateDescription(plan, isCurrentPlan);
+    final stateDescription = _planStateDescription(
+      plan,
+      isCurrentPlan,
+      checkoutBlockedByCurrentPlan: checkoutBlockedByCurrentPlan,
+    );
     final isOpening = _openingPlanId == plan.id;
+    final isDisabled = isOpening || checkoutBlockedByCurrentPlan;
 
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -679,9 +693,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           SizedBox(
             width: double.infinity,
             child: FilledButton(
-              onPressed: isOpening
-                  ? null
-                  : () => _openPlanCheckout(overview, plan),
+              onPressed: isDisabled ? null : () => _openPlanCheckout(overview, plan),
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 disabledBackgroundColor: Colors.white10,
@@ -756,7 +768,14 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     }
   }
 
-  String? _planStateDescription(SubscriptionPlan plan, bool isCurrentPlan) {
+  String? _planStateDescription(
+    SubscriptionPlan plan,
+    bool isCurrentPlan, {
+    bool checkoutBlockedByCurrentPlan = false,
+  }) {
+    if (checkoutBlockedByCurrentPlan) {
+      return 'Your current plan is already active.';
+    }
     switch (plan.currentState.toUpperCase()) {
       case 'RENEWAL_PENDING':
         return 'A renewal payment is open for this plan. Continue it before the checkout window expires.';
