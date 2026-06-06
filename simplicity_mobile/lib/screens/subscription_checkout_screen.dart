@@ -135,13 +135,7 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
   }
 
   bool _hasConfirmedAccess(SubscriptionStatus status) {
-    if (status.hasActiveSubscription) return true;
-    final requiredFeatureKey = widget.requiredFeatureKey;
-    if (requiredFeatureKey == null) {
-      return widget.overview.isPlus;
-    }
-    final feature = widget.overview.entitlements.feature(requiredFeatureKey);
-    return feature?.enabled == true || (feature?.remainingCredits ?? 0) > 0;
+    return status.hasActiveSubscription;
   }
 
   Future<void> _handleConfirmedAccess() async {
@@ -1135,7 +1129,7 @@ class _ActivationSheetState extends State<_ActivationSheet> {
         ),
         const SizedBox(height: AppSpacing.sm),
         const Text(
-          '🎉 Pro activated! You’ve unlocked AI meal planning, smart workout recommendations, premium tools, and advanced progress insights.',
+          'Plus is ready.',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontFamily: 'Barlow',
@@ -1207,7 +1201,7 @@ class _ActivationSheetState extends State<_ActivationSheet> {
         ),
         const SizedBox(height: AppSpacing.sm),
         const Text(
-          '🤖 Want AI to build a personalized meal and workout plan for you?\n\nYour current plan will be saved in Plan History for 30 days, so you can restore it anytime.',
+          'Create a personalized AI plan now?',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontFamily: 'Barlow',
@@ -1228,7 +1222,7 @@ class _ActivationSheetState extends State<_ActivationSheet> {
             ),
           ),
           child: const Text(
-            'Create AI Plan',
+            'Create',
             style: TextStyle(
               fontFamily: 'Barlow',
               fontWeight: FontWeight.w700,
@@ -1244,7 +1238,7 @@ class _ActivationSheetState extends State<_ActivationSheet> {
             padding: const EdgeInsets.symmetric(vertical: 12),
           ),
           child: const Text(
-            'Keep Current Plan',
+            'Keep',
             style: TextStyle(
               fontFamily: 'Barlow',
               fontWeight: FontWeight.w600,

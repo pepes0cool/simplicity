@@ -96,6 +96,10 @@ func TestCreateCheckoutSessionReusesPendingCheckout(t *testing.T) {
 		Times(1).
 		Return(db.Subscription{}, sql.ErrNoRows)
 	store.EXPECT().
+		ListUserSubscriptions(goMock.Any(), user.ID).
+		Times(1).
+		Return(nil, nil)
+	store.EXPECT().
 		GetPlan(goMock.Any(), plan.ID).
 		Times(1).
 		Return(plan, nil)
@@ -138,6 +142,48 @@ func TestCreateCheckoutSessionReusesPendingCheckout(t *testing.T) {
 	require.NotNil(t, response.ExpiresAt)
 }
 
+func TestCreateCheckoutSessionRejectsCheckoutWhenAnotherPlanIsActive(t *testing.T) {
+	user, _ := randomUser(t)
+	requestedPlan := randomPlan()
+	activePlan := randomPlan()
+	activePlan.ID = requestedPlan.ID + 100
+	now := time.Now().UTC()
+	activeSubscription := db.ListUserSubscriptionsRow{
+		ID:        77,
+		UserID:    user.ID,
+		PlanID:    activePlan.ID,
+		Status:    db.SubscriptionStatusACTIVE,
+		EndDate:   sql.NullTime{Time: now.Add(24 * time.Hour), Valid: true},
+		AutoRenew: false,
+	}
+
+	ctrl := goMock.NewController(t)
+	defer ctrl.Finish()
+	store := mockdb.NewMockStore(ctrl)
+	store.EXPECT().
+		GetActiveSubscriptionByUserAndPlan(goMock.Any(), db.GetActiveSubscriptionByUserAndPlanParams{
+			UserID: user.ID,
+			PlanID: requestedPlan.ID,
+		}).
+		Times(1).
+		Return(db.Subscription{}, sql.ErrNoRows)
+	store.EXPECT().
+		ListUserSubscriptions(goMock.Any(), user.ID).
+		Times(1).
+		Return([]db.ListUserSubscriptionsRow{activeSubscription}, nil)
+
+	server := newSubscriptionPaymentTestServer(t, store, newUnusedCheckoutGateway())
+	body, err := json.Marshal(gin.H{"plan_id": requestedPlan.ID, "payment_provider": "VNPAY"})
+	require.NoError(t, err)
+	req, err := http.NewRequest(http.MethodPost, "/api/subscriptions/checkout", bytes.NewReader(body))
+	require.NoError(t, err)
+	addAuthorization(t, req, server.TokenMaker(), authorizationTypeBearer, user.ID, user.Role, time.Minute)
+
+	recorder := httptest.NewRecorder()
+	server.Router().ServeHTTP(recorder, req)
+	require.Equal(t, http.StatusConflict, recorder.Code)
+}
+
 func TestCreateCheckoutSessionWithFreeVoucherCompletesImmediately(t *testing.T) {
 	user, _ := randomUser(t)
 	plan := randomPlan()
@@ -178,6 +224,10 @@ func TestCreateCheckoutSessionWithFreeVoucherCompletesImmediately(t *testing.T) 
 		}).
 		Times(1).
 		Return(db.Subscription{}, sql.ErrNoRows)
+	store.EXPECT().
+		ListUserSubscriptions(goMock.Any(), user.ID).
+		Times(1).
+		Return(nil, nil)
 	store.EXPECT().
 		GetPlan(goMock.Any(), plan.ID).
 		Times(1).
@@ -339,6 +389,10 @@ func TestCreateCheckoutSessionWithDiscountVoucherCreatesPendingCheckout(t *testi
 		}).
 		Times(1).
 		Return(db.Subscription{}, sql.ErrNoRows)
+	store.EXPECT().
+		ListUserSubscriptions(goMock.Any(), user.ID).
+		Times(1).
+		Return(nil, nil)
 	store.EXPECT().
 		GetPlan(goMock.Any(), plan.ID).
 		Times(1).

@@ -206,6 +206,22 @@ func (server *Server) createCheckoutSession(ctx *gin.Context) {
 	}
 
 	now := time.Now().UTC()
+	userSubscriptions, err := server.store.ListUserSubscriptions(ctx, authPayload.User.ID)
+	if err != nil {
+		log.Printf("[Checkout Error] ListUserSubscriptions failed: %v", err)
+		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		return
+	}
+	for _, subscription := range userSubscriptions {
+		if subscription.PlanID == req.PlanID {
+			continue
+		}
+		if subscriptionIsCurrentlyActive(subscription.Status, subscription.EndDate, now) {
+			ctx.JSON(http.StatusConflict, errorResponse(errors.New("you already have an active subscription")))
+			return
+		}
+	}
+
 	plan, err := server.store.GetPlan(ctx, req.PlanID)
 	if err != nil {
 		if err == sql.ErrNoRows {
