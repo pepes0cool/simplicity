@@ -554,13 +554,30 @@ extension _CommunityScreenController on _CommunityScreenState {
     );
   }
 
+  Future<void> _openCompactUserProfile(int userId) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return _CompactPublicProfileSheet(
+          userId: userId,
+          onViewFullProfile: () => _openUserProfile(userId),
+        );
+      },
+    );
+  }
+
   Future<void> _openComments(ForumPostItem post) async {
     final didCreateComment = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) {
-        return _PostCommentsSheet(post: post, onAuthorTap: _openUserProfile);
+        return _PostCommentsSheet(
+          post: post,
+          onAuthorTap: _openCompactUserProfile,
+        );
       },
     );
 

@@ -91,20 +91,24 @@ class LiveCameraFrameSource implements FrameSource {
       final sensorOrientation = controller.description.sensorOrientation;
       final isFront =
           controller.description.lensDirection == CameraLensDirection.front;
+      final rotationDegrees = _rotationForPortraitFrame(controller.description);
+      final previewSize = controller.value.previewSize;
 
       if (!_firstFrameLogged) {
         _firstFrameLogged = true;
         developer.log(
           'first frame src=${image.width}x${image.height} '
+          'preview=${previewSize?.width ?? 0}x${previewSize?.height ?? 0} '
           'format=${image.format.group.name} planes=${image.planes.length} '
-          'rotation=$sensorOrientation mirror=$isFront',
+          'sensor=$sensorOrientation rotation=$rotationDegrees '
+          'lens=${controller.description.lensDirection.name} mirror=$isFront',
           name: _logTag,
         );
       }
 
       final request = FrameEncodeRequest.fromCameraImage(
         image,
-        rotationDegrees: sensorOrientation,
+        rotationDegrees: rotationDegrees,
         mirror: isFront,
         targetWidth: 0,
         targetHeight: 0,
@@ -132,12 +136,17 @@ class LiveCameraFrameSource implements FrameSource {
   Widget? get previewWidget {
     final ctrl = _controller;
     if (ctrl == null || !ctrl.value.isInitialized) return null;
-    return FittedBox(
-      fit: BoxFit.cover,
-      child: SizedBox(
-        width: ctrl.value.previewSize?.height ?? 1,
-        height: ctrl.value.previewSize?.width ?? 1,
-        child: CameraPreview(ctrl),
+    final previewSize = ctrl.value.previewSize;
+    if (previewSize == null) return CameraPreview(ctrl);
+
+    return ClipRect(
+      child: FittedBox(
+        fit: BoxFit.cover,
+        child: SizedBox(
+          width: previewSize.width,
+          height: previewSize.height,
+          child: CameraPreview(ctrl),
+        ),
       ),
     );
   }
@@ -154,6 +163,17 @@ class LiveCameraFrameSource implements FrameSource {
       }
       await ctrl.dispose();
     }
+  }
+
+  int _rotationForPortraitFrame(CameraDescription description) {
+    final sensor = description.sensorOrientation % 360;
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      return 0;
+    }
+    if (description.lensDirection == CameraLensDirection.front) {
+      return (360 - sensor) % 360;
+    }
+    return sensor;
   }
 }
 

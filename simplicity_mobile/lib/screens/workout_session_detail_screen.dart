@@ -397,6 +397,13 @@ class _WorkoutSessionDetailScreenState
                           : () => setState(() => _repsCompleted += 1),
                     ),
                     const SizedBox(height: AppSpacing.sm),
+                    _TargetStatusBanner(
+                      status: _targetStatusFor(nextStep),
+                      minReps: nextStep.minReps,
+                      maxReps: nextStep.maxReps,
+                      repsCompleted: _repsCompleted,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
                     _StepperRow(
                       label: 'Weight (kg)',
                       value: _formatWeight(_weightKg),
@@ -663,6 +670,73 @@ class _WorkoutSessionDetailScreenState
     final sessionId = _activeSession?.session?.sessionId;
     if (sessionId == null) return;
 
+    final nextStep = _activeSession?.nextStep;
+    if (nextStep != null) {
+      final decision = await _showFinishWorkoutDialog(nextStep);
+      if (!mounted || decision == null) return;
+      if (decision == _FinishWorkoutDecision.logCurrentSet) {
+        await _logCurrentSet();
+        final refreshedSessionId = _activeSession?.session?.sessionId;
+        if (!mounted || refreshedSessionId == null) return;
+        if (_activeSession?.isFinished == true ||
+            _activeSession?.nextStep == null) {
+          return;
+        }
+        await _finishSessionNow(refreshedSessionId);
+        return;
+      }
+    }
+
+    await _finishSessionNow(sessionId);
+  }
+
+  Future<_FinishWorkoutDecision?> _showFinishWorkoutDialog(
+    WorkoutSessionNextStep nextStep,
+  ) {
+    final status = _targetStatusFor(nextStep);
+    return showDialog<_FinishWorkoutDecision>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text(
+          'Log current set?',
+          style: TextStyle(
+            fontFamily: 'Barlow',
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
+          ),
+        ),
+        content: Text(
+          'You have $_repsCompleted reps selected for set ${nextStep.nextSetNumber}/${nextStep.targetSets} '
+          '(${status.label.toLowerCase()}). Log it before finishing so these reps count in your workout summary?',
+          style: const TextStyle(
+            fontFamily: 'Barlow',
+            height: 1.35,
+            color: Colors.white70,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(
+              context,
+            ).pop(_FinishWorkoutDecision.finishWithoutLogging),
+            child: const Text('Finish without logging'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(context).pop(_FinishWorkoutDecision.logCurrentSet),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Log set and finish'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _finishSessionNow(int sessionId) async {
     setState(() => _isSubmitting = true);
     try {
       await ApiService.finishWorkoutSession(sessionId);
@@ -787,7 +861,11 @@ class _WorkoutSessionDetailScreenState
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('AI session saved — ${result.reps} reps')),
+        SnackBar(
+          content: Text(
+            'AI detected ${result.reps} reps. Review and tap Log set to count them.',
+          ),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
@@ -829,6 +907,94 @@ class _WorkoutSessionDetailScreenState
       return value.round().toString();
     }
     return value.toStringAsFixed(1);
+  }
+
+  _SetTargetStatus _targetStatusFor(WorkoutSessionNextStep nextStep) {
+    if (_repsCompleted < nextStep.minReps) return _SetTargetStatus.below;
+    if (nextStep.maxReps > 0 && _repsCompleted > nextStep.maxReps) {
+      return _SetTargetStatus.exceeded;
+    }
+    return _SetTargetStatus.onTarget;
+  }
+}
+
+enum _FinishWorkoutDecision { finishWithoutLogging, logCurrentSet }
+
+enum _SetTargetStatus {
+  below(
+    label: 'Below target',
+    icon: Icons.trending_down_rounded,
+    color: Color(0xFFFFA62B),
+  ),
+  onTarget(
+    label: 'On target',
+    icon: Icons.check_circle_outline_rounded,
+    color: AppColors.primary,
+  ),
+  exceeded(
+    label: 'Exceeded target',
+    icon: Icons.trending_up_rounded,
+    color: Color(0xFF48D597),
+  );
+
+  final String label;
+  final IconData icon;
+  final Color color;
+
+  const _SetTargetStatus({
+    required this.label,
+    required this.icon,
+    required this.color,
+  });
+}
+
+class _TargetStatusBanner extends StatelessWidget {
+  final _SetTargetStatus status;
+  final int minReps;
+  final int maxReps;
+  final int repsCompleted;
+
+  const _TargetStatusBanner({
+    required this.status,
+    required this.minReps,
+    required this.maxReps,
+    required this.repsCompleted,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final targetText = maxReps > 0
+        ? '$minReps-$maxReps reps'
+        : '$minReps+ reps';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.s10,
+      ),
+      decoration: BoxDecoration(
+        color: status.color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: status.color.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        children: [
+          Icon(status.icon, size: 18, color: status.color),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Text(
+              '${status.label} · $repsCompleted/$targetText',
+              style: TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: status.color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
