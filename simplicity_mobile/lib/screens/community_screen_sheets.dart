@@ -1130,6 +1130,214 @@ class _CommentReactionButton extends StatelessWidget {
   }
 }
 
+class _CompactPublicProfileSheet extends StatefulWidget {
+  final int userId;
+  final VoidCallback onViewFullProfile;
+
+  const _CompactPublicProfileSheet({
+    required this.userId,
+    required this.onViewFullProfile,
+  });
+
+  @override
+  State<_CompactPublicProfileSheet> createState() =>
+      _CompactPublicProfileSheetState();
+}
+
+class _CompactPublicProfileSheetState extends State<_CompactPublicProfileSheet> {
+  PublicUserProfile? _profile;
+  bool _isLoading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final profile = await ApiService.fetchPublicUserProfile(widget.userId);
+      if (!mounted) return;
+      setState(() {
+        _profile = profile;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = friendlyErrorMessage(
+          e,
+          fallback: 'Unable to load this profile right now.',
+        );
+        _isLoading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.sheetBackground,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xxxl)),
+      ),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.lg,
+      ),
+      child: SafeArea(
+        top: false,
+        child: _isLoading
+            ? const Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+                child: Center(
+                  child: CircularProgressIndicator(
+                    color: AppColors.primaryAccent,
+                  ),
+                ),
+              )
+            : _error != null
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _error!,
+                    textAlign: TextAlign.center,
+                    style: AppTextStyles.body.copyWith(color: Colors.white70),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  FilledButton(
+                    onPressed: _loadProfile,
+                    child: const Text('Retry'),
+                  ),
+                ],
+              )
+            : _buildContent(_profile!),
+      ),
+    );
+  }
+
+  Widget _buildContent(PublicUserProfile profile) {
+    final displayName = profile.displayName.trim().isEmpty
+        ? 'Community user'
+        : profile.displayName.trim();
+    final goalsText = profile.goals.isEmpty
+        ? 'No goals shared yet.'
+        : profile.goals.join(', ');
+    final forumText = profile.forum == null
+        ? null
+        : '${profile.forum!.postCount} posts • ${profile.forum!.commentCount} comments';
+    final workoutText = profile.workoutStats == null
+        ? null
+        : '${profile.workoutStats!.totalSessions} workout sessions';
+    final avatarUrl = ApiService.resolveWorkoutImageUrl(profile.avatarUrl);
+    final connectionText = profile.connectionStatus
+        .replaceAll('_', ' ')
+        .toLowerCase()
+        .split(' ')
+        .map((word) => word.isEmpty ? word : '${word[0].toUpperCase()}${word.substring(1)}')
+        .join(' ');
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(
+          child: Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.white24,
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Row(
+          children: [
+            ClipOval(
+              child: AppNetworkImage(
+                imageUrl: avatarUrl,
+                width: 56,
+                height: 56,
+                fallback: Container(
+                  width: 56,
+                  height: 56,
+                  color: AppColors.inputBackground,
+                  child: const Icon(
+                    Icons.person_outline_rounded,
+                    color: Colors.white70,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    displayName,
+                    style: AppTextStyles.sectionTitle.copyWith(fontSize: 18),
+                  ),
+                  if (profile.role.isNotEmpty)
+                    Text(
+                      profile.role,
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Text('Goals', style: AppTextStyles.bodyStrong),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          goalsText,
+          style: AppTextStyles.body.copyWith(color: Colors.white70),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Text(
+          'Connection: $connectionText',
+          style: AppTextStyles.body.copyWith(color: Colors.white70),
+        ),
+        if (forumText != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Forum: $forumText',
+            style: AppTextStyles.body.copyWith(color: Colors.white70),
+          ),
+        ],
+        if (workoutText != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Workout: $workoutText',
+            style: AppTextStyles.body.copyWith(color: Colors.white70),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.lg),
+        FilledButton(
+          onPressed: () {
+            Navigator.of(context).pop();
+            widget.onViewFullProfile();
+          },
+          child: const Text('View full profile'),
+        ),
+      ],
+    );
+  }
+}
+
 class _InputField extends StatelessWidget {
   final TextEditingController controller;
   final String hintText;

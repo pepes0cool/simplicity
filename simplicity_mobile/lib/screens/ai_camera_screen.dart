@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:simplicity_mobile/services/ai_camera_settings.dart';
 import 'package:simplicity_mobile/services/ai_feedback_controller.dart';
@@ -109,12 +109,16 @@ class _AiCameraScreenState extends State<AiCameraScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(
+      SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]),
+    );
     _bootstrap();
   }
 
   @override
   void dispose() {
     _isDisposed = true;
+    unawaited(SystemChrome.setPreferredOrientations(DeviceOrientation.values));
     _calibrationTimer?.cancel();
     _reconnectTimer?.cancel();
     _noPoseTimer?.cancel();

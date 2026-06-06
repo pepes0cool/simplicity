@@ -44,6 +44,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isDeletingAccount = false;
   bool _isUpdatingLocation = false;
   bool _isSavingBodyMetrics = false;
+  VoidCallback? _refreshMyProfileSheet;
   SignupData? _profile;
   EntitlementsSnapshot? _entitlements;
   AiBackendPlan? _currentPlan;
@@ -447,6 +448,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       setState(() {
         _profile = refreshed;
       });
+      _refreshMyProfileSheet?.call();
       messenger.showSnackBar(
         const SnackBar(content: Text('Avatar updated successfully.')),
       );
@@ -475,123 +477,129 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final avatarSize = (MediaQuery.of(context).size.width * 0.28)
             .clamp(80.0, 110.0)
             .toDouble();
-        return SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: maxHeight),
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                16,
-                20,
-                24 + MediaQuery.of(context).viewInsets.bottom,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Row(
+        return StatefulBuilder(
+          builder: (sheetContext, sheetSetState) {
+            _refreshMyProfileSheet = () => sheetSetState(() {});
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeight),
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    16,
+                    20,
+                    24 + MediaQuery.of(sheetContext).viewInsets.bottom,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      const Expanded(
-                        child: Text(
-                          'My profile',
-                          style: TextStyle(
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'My profile',
+                              style: TextStyle(
+                                fontFamily: ProfileScreen._fontFamily,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.pop(context),
+                            icon: const Icon(Icons.close, color: Colors.white70),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      _buildAvatar(context, avatarSize),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        _displayName(_profile),
+                        style: const TextStyle(
+                          fontFamily: ProfileScreen._fontFamily,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: AppSpacing.s6),
+                      if (_profile?.email.isNotEmpty == true)
+                        Text(
+                          _profile!.email,
+                          style: const TextStyle(
                             fontFamily: ProfileScreen._fontFamily,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                            color: Colors.white54,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      const SizedBox(height: AppSpacing.s10),
+                      TextButton.icon(
+                        onPressed: _isUploadingAvatar ? null : _onChangeAvatar,
+                        icon: _isUploadingAvatar
+                            ? const SizedBox(
+                                height: 16,
+                                width: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.edit, color: Colors.white, size: 18),
+                        label: Text(
+                          _isUploadingAvatar ? 'Saving avatar' : 'Change avatar',
+                          style: const TextStyle(
+                            fontFamily: ProfileScreen._fontFamily,
                             color: Colors.white,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                      IconButton(
-                        onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.close, color: Colors.white70),
+                      const SizedBox(height: AppSpacing.s6),
+                      _buildLocationActionCard(),
+                      const SizedBox(height: AppSpacing.sm),
+                      _buildProfileInfoCard(),
+                      const SizedBox(height: AppSpacing.sm),
+                      SizedBox(
+                        width: double.infinity,
+                        child: TextButton(
+                          onPressed: _isDeletingAccount
+                              ? null
+                              : _showDeleteAccountDialog,
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.danger,
+                          ),
+                          child: _isDeletingAccount
+                              ? const SizedBox(
+                                  height: 18,
+                                  width: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.danger,
+                                  ),
+                                )
+                              : const Text(
+                                  'Delete account',
+                                  style: TextStyle(
+                                    fontFamily: ProfileScreen._fontFamily,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.xs),
-                  _buildAvatar(context, avatarSize),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    _displayName(_profile),
-                    style: const TextStyle(
-                      fontFamily: ProfileScreen._fontFamily,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: AppSpacing.s6),
-                  if (_profile?.email.isNotEmpty == true)
-                    Text(
-                      _profile!.email,
-                      style: const TextStyle(
-                        fontFamily: ProfileScreen._fontFamily,
-                        fontSize: 13,
-                        color: Colors.white54,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  const SizedBox(height: AppSpacing.s10),
-                  TextButton.icon(
-                    onPressed: _isUploadingAvatar ? null : _onChangeAvatar,
-                    icon: _isUploadingAvatar
-                        ? const SizedBox(
-                            height: 16,
-                            width: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.edit, color: Colors.white, size: 18),
-                    label: Text(
-                      _isUploadingAvatar ? 'Saving avatar' : 'Change avatar',
-                      style: const TextStyle(
-                        fontFamily: ProfileScreen._fontFamily,
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.s6),
-                  _buildLocationActionCard(),
-                  const SizedBox(height: AppSpacing.sm),
-                  _buildProfileInfoCard(),
-                  const SizedBox(height: AppSpacing.sm),
-                  SizedBox(
-                    width: double.infinity,
-                    child: TextButton(
-                      onPressed: _isDeletingAccount
-                          ? null
-                          : _showDeleteAccountDialog,
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.danger,
-                      ),
-                      child: _isDeletingAccount
-                          ? const SizedBox(
-                              height: 18,
-                              width: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.danger,
-                              ),
-                            )
-                          : const Text(
-                              'Delete account',
-                              style: TextStyle(
-                                fontFamily: ProfileScreen._fontFamily,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );
+    _refreshMyProfileSheet = null;
   }
 
   Widget _buildAvatar(BuildContext context, double size) {
@@ -728,7 +736,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: TextButton(
                         onPressed: () => Navigator.of(dialogContext).pop(false),
                         child: const Text(
-                          'Keep current',
+                          'Cancel',
                           style: TextStyle(
                             fontFamily: ProfileScreen._fontFamily,
                             color: Colors.white70,
@@ -751,7 +759,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                         icon: const Icon(Icons.check_rounded, size: 18),
                         label: const Text(
-                          'Use avatar',
+                          'Apply',
                           style: TextStyle(
                             fontFamily: ProfileScreen._fontFamily,
                             fontWeight: FontWeight.w700,

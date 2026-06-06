@@ -353,8 +353,16 @@ LEFT JOIN LATERAL (
 ) conn ON TRUE
 LEFT JOIN LATERAL (
     SELECT
-        COUNT(DISTINCT p.id)::int AS post_count,
-        COUNT(DISTINCT c.id)::int AS comment_count,
+        (
+            SELECT COUNT(*)::int
+            FROM forum_posts p
+            WHERE p.user_id = u.id
+        ) AS post_count,
+        (
+            SELECT COUNT(*)::int
+            FROM forum_comments c
+            WHERE c.user_id = u.id
+        ) AS comment_count,
         COALESCE((
             SELECT p2.title
             FROM forum_posts p2
@@ -369,9 +377,6 @@ LEFT JOIN LATERAL (
             ORDER BY p2.created_at DESC, p2.id DESC
             LIMIT 1
         ) AS latest_post_at
-    FROM forum_posts p
-    FULL OUTER JOIN forum_comments c ON c.user_id = u.id
-    WHERE p.user_id = u.id OR c.user_id = u.id
 ) forum_stats ON TRUE
 LEFT JOIN LATERAL (
     SELECT
