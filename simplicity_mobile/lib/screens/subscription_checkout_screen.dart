@@ -11,6 +11,30 @@ import 'package:url_launcher/url_launcher.dart';
 
 enum SubscriptionCheckoutResult { keepCurrent, createAiPlan }
 
+@visibleForTesting
+bool debugShouldShowConfirmedAccessFlow({
+  required bool allowConfirmedAccessFlow,
+  required bool hasActionInSession,
+  required SubscriptionStatus status,
+}) {
+  return _shouldShowConfirmedAccessFlow(
+    allowConfirmedAccessFlow: allowConfirmedAccessFlow,
+    hasActionInSession: hasActionInSession,
+    status: status,
+  );
+}
+
+bool _shouldShowConfirmedAccessFlow({
+  required bool allowConfirmedAccessFlow,
+  required bool hasActionInSession,
+  required SubscriptionStatus status,
+}) {
+  return allowConfirmedAccessFlow &&
+      hasActionInSession &&
+      status.hasActiveSubscription &&
+      !status.hasPendingRenewal;
+}
+
 class SubscriptionCheckoutScreen extends StatefulWidget {
   final MembershipOverview overview;
   final SubscriptionPlan plan;
@@ -58,6 +82,7 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
   bool _renewing = false;
   bool _cancelling = false;
   bool _showingActivationFlow = false;
+  bool _hasBillingActionInSession = false;
   String? _errorMessage;
   _CheckoutFeedback? _feedback;
 
@@ -97,7 +122,8 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _hasPendingPayment) {
+    if (state == AppLifecycleState.resumed &&
+        (_hasPendingPayment || _hasBillingActionInSession)) {
       unawaited(_refreshStatus(allowConfirmedAccessFlow: true));
     }
   }
@@ -116,7 +142,12 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
         _refreshing = false;
         _feedback = _buildCheckoutFeedback(status);
       });
-      if (allowConfirmedAccessFlow && _hasConfirmedAccess(status)) {
+      if (_shouldShowConfirmedAccessFlow(
+        allowConfirmedAccessFlow: allowConfirmedAccessFlow,
+        hasActionInSession: _hasBillingActionInSession,
+        status: status,
+      )) {
+        setState(() => _hasBillingActionInSession = false);
         await _handleConfirmedAccess();
       }
     } on ApiException catch (error) {
@@ -132,10 +163,6 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
         _errorMessage = 'Unable to refresh payment status. $error';
       });
     }
-  }
-
-  bool _hasConfirmedAccess(SubscriptionStatus status) {
-    return status.hasActiveSubscription;
   }
 
   Future<void> _handleConfirmedAccess() async {
@@ -245,6 +272,7 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
           voucherCode: voucherCode.isEmpty ? null : voucherCode,
         ),
       );
+      setState(() => _hasBillingActionInSession = true);
       await _handleBillingSessionResult(
         session,
         'Finish payment in your browser',
@@ -285,6 +313,7 @@ class _SubscriptionCheckoutScreenState extends State<SubscriptionCheckoutScreen>
           voucherCode: voucherCode.isEmpty ? null : voucherCode,
         ),
       );
+      setState(() => _hasBillingActionInSession = true);
       await _handleBillingSessionResult(
         session,
         'Finish renewal in your browser',
@@ -1211,40 +1240,59 @@ class _ActivationSheetState extends State<_ActivationSheet> {
           ),
         ),
         const SizedBox(height: AppSpacing.xl),
-        FilledButton(
-          onPressed: () =>
-              Navigator.of(context).pop(_ActivationAction.createAiPlan),
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadii.lg),
-            ),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.04),
+            borderRadius: BorderRadius.circular(AppRadii.r18),
+            border: Border.all(color: Colors.white10),
           ),
-          child: const Text(
-            'Create',
-            style: TextStyle(
-              fontFamily: 'Barlow',
-              fontWeight: FontWeight.w700,
-              fontSize: 16,
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        TextButton(
-          onPressed: () =>
-              Navigator.of(context).pop(_ActivationAction.keepCurrent),
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-          ),
-          child: const Text(
-            'Keep',
-            style: TextStyle(
-              fontFamily: 'Barlow',
-              fontWeight: FontWeight.w600,
-              fontSize: 15,
-              color: Colors.white54,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FilledButton.icon(
+                onPressed: () =>
+                    Navigator.of(context).pop(_ActivationAction.createAiPlan),
+                icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                label: const Text(
+                  'Create AI Plan',
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                  ),
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.lg),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              OutlinedButton(
+                onPressed: () =>
+                    Navigator.of(context).pop(_ActivationAction.keepCurrent),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white70,
+                  side: const BorderSide(color: Colors.white24),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.lg),
+                  ),
+                ),
+                child: const Text(
+                  'Keep Current Plan',
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ],
